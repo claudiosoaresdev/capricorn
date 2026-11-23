@@ -9,6 +9,7 @@
     "check-types": "turbo run check-types",
     "test": "turbo run test",
     "test:cov": "turbo run test:cov",
+    "test:e2e": "turbo run test:e2e",
     "format:check": "prettier . --check",
     "commit": "cz",
     "prepare": "husky config/husky"
