@@ -7,6 +7,8 @@
     "lint": "turbo run lint",
     "format": "prettier . --write",
     "check-types": "turbo run check-types",
+    "test": "turbo run test",
+    "test:cov": "turbo run test:cov",
     "format:check": "prettier . --check",
     "commit": "cz",
     "prepare": "husky config/husky"
@@ -44,5 +46,8 @@
     "commitizen": {
       "path": "cz-conventional-changelog"
     }
+  },
+  "allowScripts": {
+    "fsevents": false
   }
 }

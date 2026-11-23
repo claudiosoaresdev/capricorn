@@ -2,6 +2,9 @@
   "$schema": "https://turborepo.dev/schema.json",
   "ui": "tui",
   "tasks": {
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
@@ -14,6 +17,18 @@
       "dependsOn": ["^check-types"]
     },
     "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "test": {
+      "dependsOn": ["^build", "transit"],
+      "outputs": []
+    },
+    "test:cov": {
+      "dependsOn": ["^build", "transit"],
+      "outputs": ["coverage/**"]
+    },
+    "test:watch": {
       "cache": false,
       "persistent": true
     }
