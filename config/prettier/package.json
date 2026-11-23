@@ -6,6 +6,9 @@
   "exports": {
     ".": "./index.mjs"
   },
+  "scripts": {
+    "lint": "eslint ."
+  },
   "peerDependencies": {
     "prettier": "^3.0.0"
   },
