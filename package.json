@@ -13,11 +13,13 @@
   "devDependencies": {
     "@capricorn/commitlint-config": "*",
     "@capricorn/eslint-config": "*",
+    "@capricorn/lint-staged-config": "*",
     "@capricorn/prettier-config": "*",
     "@commitlint/cli": "^21.2.4",
     "commitizen": "^4.3.2",
     "cz-conventional-changelog": "^3.3.0",
     "eslint": "^9.39.5",
+    "lint-staged": "^17.6.1",
     "prettier": "3.10.1",
     "turbo": "^2.11.13",
     "typescript": "6.0.3"
