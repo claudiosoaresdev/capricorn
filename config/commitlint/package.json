@@ -1,0 +1,23 @@
+{
+  "name": "@capricorn/commitlint-config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.mjs"
+  },
+  "scripts": {
+    "lint": "eslint ."
+  },
+  "peerDependencies": {
+    "@commitlint/cli": "^21.0.0"
+  },
+  "devDependencies": {
+    "@commitlint/config-conventional": "^21.2.3"
+  },
+  "peerDependenciesMeta": {
+    "@commitlint/cli": {
+      "optional": true
+    }
+  }
+}
