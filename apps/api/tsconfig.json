@@ -1,6 +1,7 @@
 {
   "extends": "@capricorn/typescript-config/node.json",
   "compilerOptions": {
+    "rootDir": "src",
     "types": ["node"]
   },
   "include": ["src"]
