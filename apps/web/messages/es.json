@@ -1,0 +1,45 @@
+{
+  "common": {
+    "appName": "Capricorn",
+    "theme": {
+      "label": "Tema",
+      "toggle": "Cambiar tema",
+      "light": "Claro",
+      "dark": "Oscuro",
+      "system": "Del sistema"
+    },
+    "locale": {
+      "label": "Idioma",
+      "switch": "Cambiar idioma",
+      "pt-BR": "Português",
+      "en": "English",
+      "es": "Español"
+    },
+    "errors": {
+      "invalid_credentials": "Correo o contraseña incorrectos.",
+      "invalid_token": "Este enlace ya no es válido. Pide uno nuevo.",
+      "invalid_code": "Código incorrecto o vencido.",
+      "session_expired": "Tu sesión expiró. Vuelve a entrar.",
+      "session_revoked": "Esta sesión fue cerrada. Vuelve a entrar.",
+      "refresh_reuse": "Por seguridad, cerramos tu sesión. Vuelve a entrar.",
+      "weak_password": "Contraseña débil. Usa al menos 12 caracteres.",
+      "password_too_long": "Contraseña demasiado larga. Usa una más corta (hasta 72 bytes).",
+      "email_not_verified": "Confirma tu correo para continuar.",
+      "forbidden": "No tienes permiso para hacer esto.",
+      "not_found": "No encontramos lo que buscabas.",
+      "last_owner": "La empresa necesita al menos un dueño.",
+      "invite_email_mismatch": "Esta invitación es para otro correo.",
+      "already_member": "Esta persona ya forma parte de la empresa.",
+      "invalid_request": "Revisa los campos e inténtalo de nuevo.",
+      "rate_limited": "Demasiados intentos. Espera un poco e inténtalo de nuevo.",
+      "network": "No hay conexión con el servidor. Inténtalo de nuevo.",
+      "unknown": "Algo salió mal. Inténtalo de nuevo."
+    }
+  },
+  "login": {
+    "title": "Entrar"
+  },
+  "dashboard": {
+    "title": "Inicio"
+  }
+}

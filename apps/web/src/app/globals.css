@@ -1,0 +1,121 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+/*
+ * Tokens do Capricorn (cores, letras, raios, larguras) e a variante `dark:`,
+ * que lê `data-theme="dark"` no <html>. O next-themes grava `class="dark"` e
+ * `data-theme="dark"` juntos (ver components/providers.tsx).
+ */
+@import '@capricorn/design-tokens/theme.css';
+
+/*
+ * Raios: vale a escala do Capricorn (xs 4 · sm 6 · md 10 · lg 16 · full).
+ * Os componentes de src/components/ui foram convertidos para ela ao serem
+ * adicionados: controles (botão, campo, select) = rounded-sm (6px),
+ * cartões/popovers = rounded-md, itens de menu = rounded-xs.
+ * Ao adicionar componentes do shadcn, aplique a mesma troca
+ * (sm/md → xs, lg → sm, xl → md, 2xl+ → lg).
+ */
+
+/* Fontes via next/font (app/[locale]/layout.tsx) */
+@theme inline {
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  --font-display: var(--font-anybody), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-display);
+}
+
+/*
+ * Nomes do shadcn → tokens do Capricorn. `--color-primary` e `--color-border`
+ * já vêm do design-tokens com o mesmo sentido; os demais são só do shadcn.
+ */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+/*
+ * Referências, não valores: o tema escuro troca os tokens do Capricorn e estes
+ * acompanham. Repetido em [data-theme] para valer também num subtema.
+ */
+:root,
+[data-theme] {
+  --radius: 6px;
+
+  --background: var(--color-surface);
+  --foreground: var(--color-text);
+  --card: var(--color-surface);
+  --card-foreground: var(--color-text);
+  --popover: var(--color-surface);
+  --popover-foreground: var(--color-text);
+  --primary: var(--color-primary);
+  --primary-foreground: var(--color-on-primary);
+  --secondary: var(--color-fill-2);
+  --secondary-foreground: var(--color-text);
+  --muted: var(--color-fill-1);
+  --muted-foreground: var(--color-text-muted);
+  --accent: var(--color-fill-2);
+  --accent-foreground: var(--color-text);
+  --destructive: var(--color-danger);
+  --border: var(--color-border);
+  --input: var(--color-border);
+  --ring: var(--color-focus);
+
+  --chart-1: var(--color-primary);
+  --chart-2: var(--color-info);
+  --chart-3: var(--color-live);
+  --chart-4: var(--color-warn);
+  --chart-5: var(--color-agent-violet);
+
+  --sidebar: var(--color-fill-1);
+  --sidebar-foreground: var(--color-text);
+  --sidebar-primary: var(--color-primary);
+  --sidebar-primary-foreground: var(--color-on-primary);
+  --sidebar-accent: var(--color-fill-2);
+  --sidebar-accent-foreground: var(--color-text);
+  --sidebar-border: var(--color-border);
+  --sidebar-ring: var(--color-focus);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    color-scheme: light;
+  }
+  html[data-theme='dark'] {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}

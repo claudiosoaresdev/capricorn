@@ -1,0 +1,45 @@
+{
+  "common": {
+    "appName": "Capricorn",
+    "theme": {
+      "label": "Theme",
+      "toggle": "Change theme",
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System"
+    },
+    "locale": {
+      "label": "Language",
+      "switch": "Change language",
+      "pt-BR": "Português",
+      "en": "English",
+      "es": "Español"
+    },
+    "errors": {
+      "invalid_credentials": "Wrong e-mail or password.",
+      "invalid_token": "This link is no longer valid. Request a new one.",
+      "invalid_code": "Wrong or expired code.",
+      "session_expired": "Your session expired. Sign in again.",
+      "session_revoked": "This session was ended. Sign in again.",
+      "refresh_reuse": "For your security, we ended your session. Sign in again.",
+      "weak_password": "Weak password. Use at least 12 characters.",
+      "password_too_long": "Password too long. Use a shorter one (up to 72 bytes).",
+      "email_not_verified": "Confirm your e-mail to continue.",
+      "forbidden": "You don't have permission to do this.",
+      "not_found": "We couldn't find what you were looking for.",
+      "last_owner": "The company needs at least one owner.",
+      "invite_email_mismatch": "This invite is for a different e-mail.",
+      "already_member": "This person is already part of the company.",
+      "invalid_request": "Check the fields and try again.",
+      "rate_limited": "Too many attempts. Wait a moment and try again.",
+      "network": "Can't reach the server. Try again.",
+      "unknown": "Something went wrong. Try again."
+    }
+  },
+  "login": {
+    "title": "Sign in"
+  },
+  "dashboard": {
+    "title": "Home"
+  }
+}
