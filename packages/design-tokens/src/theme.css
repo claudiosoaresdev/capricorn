@@ -1,0 +1,166 @@
+/*
+ * Capricorn · tokens do design system (Tailwind v4).
+ * Fonte da verdade: Paper › "Capricorn · Design system" (1 · Fundamentos, 2 · Temas).
+ * Uso: `@import 'tailwindcss'; @import '@capricorn/design-tokens/theme.css';`
+ * Tema escuro (Night City): `data-theme="dark"` no <html>. Mesmos nomes, outro valor.
+ * Mantido em sincronia com src/tokens.ts (o teste tokens.spec.ts confere).
+ */
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@theme {
+  /* Texto */
+  --color-text: #16121c;
+  --color-text-muted: #5f5869;
+  --color-text-placeholder: #6e6779;
+  --color-text-disabled: #b4aebc;
+  --color-on-dark: #ffffff;
+  --color-on-dark-muted: #ffffff59;
+  --color-on-primary: #ffffff;
+
+  /* Superfícies e linhas */
+  --color-surface: #ffffff;
+  --color-fill-1: #f6f4f8;
+  --color-fill-2: #eeebf2;
+  --color-border: #e3dfe8;
+  --color-border-hover: #c9c3d1;
+  --color-divider: #eeebf2;
+  --color-tint-hover: #16121c0a;
+  --color-tint-pressed: #16121c14;
+  --color-tint-selected: #fff0f6;
+  --color-overlay: #16121c66;
+
+  /* Ação e marca na interface */
+  --color-primary: #d4136f;
+  --color-primary-hover: #bd1063;
+  --color-primary-pressed: #a10d53;
+  --color-primary-bg: #ffe6f1;
+  --color-primary-text: #a10d53;
+  --color-neon: #ff3d9a;
+
+  /* Status (sempre cor + palavra) */
+  --color-live: #22e3a0;
+  --color-live-bg: #ddfbef;
+  --color-live-text: #047a55;
+  --color-info: #0a7891;
+  --color-info-bg: #ddf6fb;
+  --color-warn: #e0a100;
+  --color-warn-bg: #fff3d6;
+  --color-warn-text: #8a5300;
+  --color-danger: #c8321e;
+  --color-danger-bg: #ffe9e4;
+  --color-danger-text: #a32714;
+  --color-focus: #0a7891;
+
+  /* Ranks (seguem o tema pelos tokens que referenciam) */
+  --color-rank-recruta: var(--color-text-muted);
+  --color-rank-operador: var(--color-info);
+  --color-rank-especialista: var(--color-live-text);
+  --color-rank-elite: var(--color-primary);
+  --color-rank-lenda: var(--color-text);
+
+  /* Marca (momentos de marca: capa, rank up) */
+  --color-brand-ink: #0d0b14;
+  --color-brand-pink: #ff2e88;
+  --color-brand-acid: #a3ff12;
+  --color-brand-cyan: #29d8ff;
+  --color-brand-haze: #f3f1f6;
+
+  /* Ícones dos agentes (só no ícone: não é status nem erro) */
+  --color-agent-red: #ee1b4f;
+  --color-agent-green: #22ee6e;
+  --color-agent-violet: #6b3cff;
+  --color-agent-iris: #1e6bff;
+
+  /* Integrações (só no ícone/chip da integração) */
+  --color-ext-github: #181717;
+  --color-ext-slack: #4a154b;
+  --color-ext-discord: #5865f2;
+  --color-ext-linear: #5e6ad2;
+
+  /* Letras */
+  --font-display: 'Anybody', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* só mono (atalhos, hora, caminhos) e barras de rank; Geist começa em xs */
+  --text-2xs: 11px;
+  --text-2xs--line-height: 14px;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 18px;
+  --text-base: 14px;
+  --text-base--line-height: 20px;
+  --text-md: 15px;
+  --text-md--line-height: 22px;
+  --text-lg: 17px;
+  --text-lg--line-height: 24px;
+  --text-xl: 22px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 30px;
+  --text-2xl--line-height: 36px;
+  --text-3xl: 44px;
+  --text-3xl--line-height: 48px;
+  --text-4xl: 64px;
+  --text-4xl--line-height: 64px;
+
+  --tracking-tight: -0.02em;
+  --tracking-normal: 0em;
+  --tracking-caps: 0.12em;
+
+  /* Raios */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-full: 999px;
+
+  /* Larguras de layout */
+  --container-sidebar: 280px;
+  --container-panel: 440px;
+  --container-chat: 760px;
+
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 1024px;
+  --breakpoint-lg: 1440px;
+}
+
+/* Tema escuro · Night City */
+@layer base {
+  [data-theme='dark'] {
+    --color-text: #f4f1f8;
+    --color-text-muted: #a39db0;
+    --color-text-placeholder: #8e879e;
+    --color-text-disabled: #4e485c;
+    --color-on-primary: #0d0b14;
+
+    --color-surface: #0d0b14;
+    --color-fill-1: #16131f;
+    --color-fill-2: #201c2b;
+    --color-border: #2c2738;
+    --color-border-hover: #443d57;
+    --color-divider: #201c2b;
+    --color-tint-hover: #ffffff0d;
+    --color-tint-pressed: #ffffff17;
+    --color-tint-selected: #ff2e881f;
+
+    --color-primary: #ff2e88;
+    --color-primary-hover: #ff5fa3;
+    --color-primary-bg: #3a1028;
+    --color-primary-text: #ff7ab5;
+
+    --color-live: #a3ff12;
+    --color-live-bg: #1e2a0c;
+    --color-live-text: #a3ff12;
+    --color-info: #29d8ff;
+    --color-info-bg: #0b2a33;
+    --color-warn: #ffc233;
+    --color-warn-bg: #33260a;
+    --color-warn-text: #ffc233;
+    --color-danger: #ff5a3d;
+    --color-danger-bg: #3a140e;
+    --color-danger-text: #ff8a73;
+    --color-focus: #29d8ff;
+  }
+}

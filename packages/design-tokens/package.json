@@ -1,0 +1,28 @@
+{
+  "name": "@capricorn/design-tokens",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tokens do design system Capricorn (Tailwind v4) e ícones dos agentes. Fonte: Paper › Capricorn · Design system.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./theme.css": "./src/theme.css",
+    "./agent-icons/*": "./assets/agent-icons/*"
+  },
+  "files": [
+    "src",
+    "assets"
+  ],
+  "scripts": {
+    "lint": "eslint .",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@capricorn/eslint-config": "*",
+    "@capricorn/typescript-config": "*",
+    "@capricorn/vitest-config": "*",
+    "@types/node": "^24.19.2"
+  }
+}
