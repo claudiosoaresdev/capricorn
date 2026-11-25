@@ -323,7 +323,10 @@ esconder ou travar ações na tela. **A API sempre decide de novo**; o cliente n
   da sessão. Depois disso: computador pede login; celular pede novo QR.
 - Armazenamento no cliente: Electron com `safeStorage` (Keychain / DPAPI); React Native com armazenamento seguro
   (Keychain / Keystore, ex.: `expo-secure-store` ou `react-native-keychain`). Nunca `localStorage` nem
-  `AsyncStorage`.
+  `AsyncStorage`. **Web (revisto):** o access fica só em memória; o refresh vai no cookie httpOnly `cap_refresh`
+  que a API grava quando o pedido traz `Origin` liberada (`SameSite=Lax`, `Secure` em produção, `Path=/auth`)
+  e não volta no corpo. `POST /auth/refresh` sem corpo lê esse cookie, só da origem do web (CSRF); o logout
+  o apaga.
 
 ### 7.3.1 Links dos e-mails
 
@@ -383,18 +386,18 @@ Alternativa à senha, só no computador. A conta continua tendo senha.
 
 **Refresh / saída / aparelhos**
 
-| Cenário                                 | Comportamento                                                                                         |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Access expirou                          | `POST /auth/refresh {refreshToken}` → par novo, antigo marcado como usado.                            |
-| Refresh reutilizado fora da graça       | Sessão revogada, 401, evento no Histórico.                                                            |
-| Duas renovações simultâneas             | Janela de 30 s (ver 7.3).                                                                             |
-| Inativo 30 d / teto 90 d                | 401 `session_expired`; computador → login, celular → QR.                                              |
-| `POST /auth/logout`                     | Revoga a sessão atual.                                                                                |
-| `GET /auth/sessions`                    | Lista aparelhos (nome, tipo, último uso, atual?).                                                     |
-| `DELETE /auth/sessions/:id`             | Revoga um aparelho da própria pessoa.                                                                 |
-| `PATCH /auth/sessions/:id {deviceName}` | Renomeia um aparelho da própria pessoa (1–40 caracteres). **[lacuna]**                                |
-| `DELETE /auth/sessions?scope=others`    | "Desconectar os outros": revoga todas menos a atual (`others_removed`), com confirmação. **[lacuna]** |
-| Pessoa removida da empresa              | Sessão continua; a ability deixa de dar acesso àquela empresa.                                        |
+| Cenário                                 | Comportamento                                                                                          |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Access expirou                          | `POST /auth/refresh {refreshToken}` (web: cookie `cap_refresh`) → par novo, antigo marcado como usado. |
+| Refresh reutilizado fora da graça       | Sessão revogada, 401, evento no Histórico.                                                             |
+| Duas renovações simultâneas             | Janela de 30 s (ver 7.3).                                                                              |
+| Inativo 30 d / teto 90 d                | 401 `session_expired`; computador → login, celular → QR.                                               |
+| `POST /auth/logout`                     | Revoga a sessão atual.                                                                                 |
+| `GET /auth/sessions`                    | Lista aparelhos (nome, tipo, último uso, atual?).                                                      |
+| `DELETE /auth/sessions/:id`             | Revoga um aparelho da própria pessoa.                                                                  |
+| `PATCH /auth/sessions/:id {deviceName}` | Renomeia um aparelho da própria pessoa (1–40 caracteres). **[lacuna]**                                 |
+| `DELETE /auth/sessions?scope=others`    | "Desconectar os outros": revoga todas menos a atual (`others_removed`), com confirmação. **[lacuna]**  |
+| Pessoa removida da empresa              | Sessão continua; a ability deixa de dar acesso àquela empresa.                                         |
 
 **Esqueci a senha**
 
@@ -806,7 +809,8 @@ Ambiente local: Postgres em `docker compose` na raiz; `DATABASE_URL` no `.env`.
   `test` → memory). Com resend, `RESEND_API_KEY` e `EMAIL_FROM` são obrigatórios; em produção, `APP_URL` também
   (só `http`/`https`).
 - O `onClose` do app fecha o container, que desconecta o Prisma; `main.ts` fecha o app em `SIGINT`/`SIGTERM`.
-- Na Etapa 2, o app web chama a API pelo proxy (rewrites) do Next, sem CORS extra.
+- O app web chama a API direto do navegador (axios, CORS com `credentials` só para `CORS_ORIGIN`); o Next não
+  tem route handlers nem proxy para a API.
 - Variáveis novas em `env.ts`: `DATABASE_URL`, `JWT_ACCESS_SECRET`, `APP_URL` (links de e-mail),
   `EMAIL_FROM`, `MAIL_TRANSPORT`, `RESEND_API_KEY` (produção), `ETHEREAL_USER` / `ETHEREAL_PASS` (opcionais em
   desenvolvimento), `CODE_PEPPER` (≥ 32 bytes) e `TOTP_ENCRYPTION_KEY` (32 bytes).

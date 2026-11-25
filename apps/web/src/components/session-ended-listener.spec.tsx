@@ -1,11 +1,10 @@
-import { signOut } from 'next-auth/react'
-
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, render } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { sessionQueryKey } from '@/hooks/use-session'
 import { setSessionEndedHandler } from '@/lib/api/session-ended'
+import { useAuthStore } from '@/stores/auth-store'
 import { testQueryClient } from '@/testing/providers'
 
 import { SessionEndedListener } from './session-ended-listener'
@@ -17,7 +16,6 @@ vi.mock('@/i18n/navigation', () => ({
   usePathname: () => pathname,
 }))
 vi.mock('@/lib/api/session-ended', () => ({ setSessionEndedHandler: vi.fn() }))
-vi.mock('next-auth/react', () => ({ signOut: vi.fn() }))
 const register = vi.mocked(setSessionEndedHandler)
 
 function mount() {
@@ -41,13 +39,14 @@ describe('SessionEndedListener', () => {
   })
 
   it('sessão encerrada: esquece os dados e vai ao login com next e motivo', () => {
+    useAuthStore.getState().setAccessToken('at-1', 900)
     const { queryClient, handler } = mount()
 
     act(() => handler('refresh_reuse'))
 
     expect(queryClient.getQueryData(sessionQueryKey)).toBeNull()
     expect(queryClient.getQueryData(['sessions'])).toBeUndefined()
-    expect(signOut).toHaveBeenCalledWith({ redirect: false })
+    expect(useAuthStore.getState().accessToken).toBeNull()
     expect(replace).toHaveBeenCalledWith({
       pathname: '/sign-in',
       query: { next: '/settings', reason: 'refresh_reuse' },

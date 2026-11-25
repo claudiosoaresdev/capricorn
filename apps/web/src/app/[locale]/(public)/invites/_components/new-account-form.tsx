@@ -23,7 +23,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { useAcceptInvite } from '@/hooks/use-accept-invite'
 import { useFieldMessage } from '@/hooks/use-field-message'
 import { useRouter } from '@/i18n/navigation'
-import { errorCodeOf, errorMessageKey } from '@/lib/api/errors'
+import { errorCodeOf, errorMessageKey, isTokenIssue } from '@/lib/api/errors'
 import type { InvitePreview } from '@/lib/api/types'
 import {
   type AcceptInviteInput,
@@ -73,9 +73,8 @@ export function NewAccountForm({
   const password = useWatch({ control: form.control, name: 'password' })
 
   const code = accept.error ? errorCodeOf(accept.error) : null
-  // token que não serve (o servidor do next-auth traduz o 422 do formato
-  // do token para `invalid_token`)
-  if (code === 'invalid_token') {
+  // token que não serve: expirado/gasto (401) ou com formato inválido (422)
+  if (code === 'invalid_token' || isTokenIssue(accept.error)) {
     return <InviteExpired />
   }
 
@@ -102,7 +101,7 @@ export function NewAccountForm({
           router.replace('/')
         },
         onError: (error) => {
-          if (errorCodeOf(error) === 'invalid_token') {
+          if (errorCodeOf(error) === 'invalid_token' || isTokenIssue(error)) {
             setPendingInviteToken(null)
           }
           const message = apiPasswordError(error)

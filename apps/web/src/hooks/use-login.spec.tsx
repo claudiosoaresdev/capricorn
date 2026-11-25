@@ -1,14 +1,16 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { signInWithCredentials } from '@/lib/auth/sign-in'
+import { signIn } from '@/services/auth.service'
+import { useAuthStore } from '@/stores/auth-store'
+import { useUiStore } from '@/stores/ui-store'
 import { createHookWrapper } from '@/testing/providers'
 
 import { useLogin } from './use-login'
 import { sessionQueryKey } from './use-session'
-vi.mock('@/lib/auth/sign-in', () => ({ signInWithCredentials: vi.fn() }))
 
-const post = vi.mocked(signInWithCredentials)
+vi.mock('@/services/auth.service', () => ({ signIn: vi.fn() }))
+const post = vi.mocked(signIn)
 
 const chromeOnMac =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
@@ -20,26 +22,39 @@ const credentials = {
 describe('useLogin', () => {
   beforeEach(() => {
     post.mockReset()
+    useAuthStore.getState().clear()
+    useUiStore.setState({ twoFactorChallenge: null })
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(chromeOnMac)
   })
 
-  it('next-auth (password) com o nome do aparelho e invalida a sessão', async () => {
-    post.mockResolvedValueOnce('signed-in')
+  it('POST /auth/login com o aparelho; guarda o access em memória e invalida a sessão', async () => {
+    post.mockResolvedValueOnce({
+      accessToken: 'at-1',
+      sessionId: 'sid',
+      expiresIn: 900,
+    })
     const { wrapper, queryClient } = createHookWrapper()
     queryClient.setQueryData(sessionQueryKey, null)
     const { result } = renderHook(() => useLogin(), { wrapper })
 
-    await act(() => result.current.mutateAsync(credentials))
+    await expect(
+      act(() => result.current.mutateAsync(credentials)),
+    ).resolves.toBe('signed-in')
 
-    expect(post).toHaveBeenCalledWith('password', {
+    expect(post).toHaveBeenCalledWith({
       ...credentials,
       deviceName: 'Chrome no macOS',
     })
+    expect(useAuthStore.getState().accessToken).toBe('at-1')
     expect(queryClient.getQueryState(sessionQueryKey)?.isInvalidated).toBe(true)
   })
 
-  it('duas etapas: devolve mfa-required e não mexe na sessão', async () => {
-    post.mockResolvedValueOnce('mfa-required')
+  it('duas etapas: guarda o desafio e não mexe na sessão', async () => {
+    post.mockResolvedValueOnce({
+      mfaRequired: true,
+      challengeToken: 'ch-1',
+      expiresIn: 300,
+    })
     const { wrapper, queryClient } = createHookWrapper()
     queryClient.setQueryData(sessionQueryKey, null)
     const { result } = renderHook(() => useLogin(), { wrapper })
@@ -47,13 +62,19 @@ describe('useLogin', () => {
     await expect(
       act(() => result.current.mutateAsync(credentials)),
     ).resolves.toBe('mfa-required')
+    expect(useUiStore.getState().twoFactorChallenge).toBe('ch-1')
+    expect(useAuthStore.getState().accessToken).toBeNull()
     expect(queryClient.getQueryState(sessionQueryKey)?.isInvalidated).toBe(
       false,
     )
   })
 
   it('a senha não fica no cache de mutações', async () => {
-    post.mockResolvedValueOnce('signed-in')
+    post.mockResolvedValueOnce({
+      accessToken: 'at-1',
+      sessionId: 'sid',
+      expiresIn: 900,
+    })
     const { wrapper, queryClient } = createHookWrapper()
     const { result, unmount } = renderHook(() => useLogin(), { wrapper })
     await act(() => result.current.mutateAsync(credentials))

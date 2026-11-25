@@ -2,8 +2,15 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { api } from '@/lib/api/client'
-import type { CompanyRole, Member, PendingInvite } from '@/lib/api/types'
+import type { CompanyRole } from '@/lib/api/types'
+import {
+  changeMemberRole,
+  createInvite,
+  listInvites,
+  listMembers,
+  removeMember,
+  revokeInvite,
+} from '@/services/companies.service'
 
 import { sessionQueryKey } from './use-session'
 
@@ -12,21 +19,11 @@ export const membersQueryKey = (companyId: string) =>
 export const invitesQueryKey = (companyId: string) =>
   ['companies', companyId, 'invites'] as const
 
-const companyPath = (companyId: string, ...rest: string[]) =>
-  ['/companies', companyId, ...rest]
-    .map((part, index) => (index === 0 ? part : encodeURIComponent(part)))
-    .join('/')
-
 /** Pessoas da empresa (`GET /companies/:companyId/memberships`). */
 export function useMembers(companyId: string) {
   return useQuery({
     queryKey: membersQueryKey(companyId),
-    queryFn: async () =>
-      (
-        await api.get<{ members: Member[] }>(
-          companyPath(companyId, 'memberships'),
-        )
-      ).data.members,
+    queryFn: () => listMembers(companyId),
   })
 }
 
@@ -37,12 +34,7 @@ export function useMembers(companyId: string) {
 export function useInvites(companyId: string) {
   return useQuery({
     queryKey: invitesQueryKey(companyId),
-    queryFn: async () =>
-      (
-        await api.get<{ invites: PendingInvite[] }>(
-          companyPath(companyId, 'invites'),
-        )
-      ).data.invites,
+    queryFn: () => listInvites(companyId),
   })
 }
 
@@ -50,17 +42,8 @@ export function useInvites(companyId: string) {
 export function useChangeMemberRole(companyId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({
-      membershipId,
-      role,
-    }: {
-      membershipId: string
-      role: CompanyRole
-    }) => {
-      await api.patch(companyPath(companyId, 'memberships', membershipId), {
-        role,
-      })
-    },
+    mutationFn: (input: { membershipId: string; role: CompanyRole }) =>
+      changeMemberRole(companyId, input),
     onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: membersQueryKey(companyId) }),
@@ -74,9 +57,7 @@ export function useChangeMemberRole(companyId: string) {
 export function useRemoveMember(companyId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (membershipId: string) => {
-      await api.delete(companyPath(companyId, 'memberships', membershipId))
-    },
+    mutationFn: (membershipId: string) => removeMember(companyId, membershipId),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: membersQueryKey(companyId) }),
   })
@@ -95,17 +76,8 @@ export type CreateInviteInput = {
 export function useCreateInvite(companyId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ email, role, projectIds = [] }: CreateInviteInput) =>
-      (
-        await api.post<{ inviteId: string }>(
-          companyPath(companyId, 'invites'),
-          {
-            email,
-            role,
-            projectIds,
-          },
-        )
-      ).data,
+    mutationFn: ({ email, role, projectIds = [] }: CreateInviteInput) =>
+      createInvite(companyId, { email, role, projectIds }),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: invitesQueryKey(companyId) }),
   })
@@ -115,9 +87,7 @@ export function useCreateInvite(companyId: string) {
 export function useRevokeInvite(companyId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (inviteId: string) => {
-      await api.delete(companyPath(companyId, 'invites', inviteId))
-    },
+    mutationFn: (inviteId: string) => revokeInvite(companyId, inviteId),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: invitesQueryKey(companyId) }),
   })

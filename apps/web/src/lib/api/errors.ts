@@ -36,8 +36,8 @@ export function isApiErrorCode(value: unknown): value is ApiErrorCode {
 }
 
 /**
- * Falha de login pelo next-auth (`signIn('credentials')`): o código da API
- * chega como texto, não como resposta do axios.
+ * Falha detectada no próprio navegador com um código da API (ex.: duas
+ * etapas sem o desafio em memória → `invalid_token`).
  */
 export class SignInError extends Error {
   readonly code: string
@@ -85,4 +85,27 @@ export function retryAfterSeconds(error: unknown): number | null {
 
 export function errorMessageKey(error: unknown): ErrorMessageKey {
   return `errors.${errorCodeOf(error)}`
+}
+
+/**
+ * 422 da API apontando o campo `token` (formato inválido = link que não
+ * serve): as telas com token o tratam como link expirado.
+ */
+export function isTokenIssue(error: unknown): boolean {
+  if (!isAxiosError(error) || error.response?.status !== 422) return false
+  const data: unknown = error.response.data
+  if (typeof data !== 'object' || data === null || !('issues' in data)) {
+    return false
+  }
+  const { issues } = data
+  return (
+    Array.isArray(issues) &&
+    issues.some(
+      (issue: unknown) =>
+        typeof issue === 'object' &&
+        issue !== null &&
+        'path' in issue &&
+        issue.path === 'token',
+    )
+  )
 }

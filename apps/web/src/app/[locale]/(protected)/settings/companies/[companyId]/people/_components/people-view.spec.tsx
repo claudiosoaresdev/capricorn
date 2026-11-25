@@ -2,13 +2,13 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api/client'
-import { fetchMe } from '@/lib/api/me'
+import { getCurrentUser } from '@/services/session.service'
 import { apiError } from '@/testing/api-error'
 import { renderWithProviders } from '@/testing/providers'
 
 import { PeopleView } from './people-view'
 
-vi.mock('@/lib/api/me', () => ({ fetchMe: vi.fn() }))
+vi.mock('@/services/session.service', () => ({ getCurrentUser: vi.fn() }))
 vi.mock('@/lib/api/client', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }))
@@ -33,7 +33,7 @@ const get = vi.mocked(api.get)
 const post = vi.mocked(api.post)
 const patch = vi.mocked(api.patch)
 const del = vi.mocked(api.delete)
-const getSession = vi.mocked(fetchMe)
+const getSession = vi.mocked(getCurrentUser)
 
 type Role = 'owner' | 'admin' | 'member'
 

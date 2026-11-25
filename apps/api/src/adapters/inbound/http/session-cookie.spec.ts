@@ -36,7 +36,7 @@ function login(headers: Record<string, string> = {}) {
 function refreshCookieOf(response: {
   cookies: { name: string; value: string }[]
 }) {
-  return response.cookies.find((cookie) => cookie.name === 'cap_rt')
+  return response.cookies.find((cookie) => cookie.name === 'cap_refresh')
 }
 
 describe('refresh token em cookie para o web', () => {
@@ -70,7 +70,7 @@ describe('refresh token em cookie para o web', () => {
     const response = await t.call({
       method: 'POST',
       url: '/auth/refresh',
-      headers: { ...WEB, cookie: `cap_rt=${first}` },
+      headers: { ...WEB, cookie: `cap_refresh=${first}` },
     })
     expect(response.statusCode).toBe(200)
     expect(response.json()).not.toHaveProperty('refreshToken')
@@ -86,7 +86,7 @@ describe('refresh token em cookie para o web', () => {
     const response = await t.call({
       method: 'POST',
       url: '/auth/refresh',
-      headers: { ...headers, cookie: `cap_rt=${value}` },
+      headers: { ...headers, cookie: `cap_refresh=${value}` },
     })
     expect(response.statusCode).toBe(401)
     expect(response.json().code).toBe('invalid_token')
@@ -107,7 +107,7 @@ describe('refresh token em cookie para o web', () => {
     const response = await t.call({
       method: 'POST',
       url: '/auth/refresh',
-      headers: { ...WEB, cookie: 'cap_rt=nao-existe' },
+      headers: { ...WEB, cookie: 'cap_refresh=nao-existe' },
     })
     expect(response.statusCode).toBe(401)
     expect(refreshCookieOf(response)?.value).toBe('')
@@ -127,7 +127,7 @@ describe('refresh token em cookie para o web', () => {
     const after = await t.call({
       method: 'POST',
       url: '/auth/refresh',
-      headers: { ...WEB, cookie: `cap_rt=${value}` },
+      headers: { ...WEB, cookie: `cap_refresh=${value}` },
     })
     expect(after.statusCode).toBe(401)
   })

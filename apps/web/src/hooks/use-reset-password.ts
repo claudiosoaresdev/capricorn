@@ -2,8 +2,8 @@
 
 import { useMutation } from '@tanstack/react-query'
 
-import { api } from '@/lib/api/client'
 import type { ResetPasswordInput } from '@/lib/validation/auth'
+import { resetPassword } from '@/services/auth.service'
 
 type ResetPasswordVariables = ResetPasswordInput & { token: string }
 
@@ -15,8 +15,7 @@ export function useResetPassword() {
   return useMutation({
     // token e senha nova não ficam no cache de mutações depois de usados
     gcTime: 0,
-    mutationFn: async ({ token, newPassword }: ResetPasswordVariables) => {
-      await api.post('/auth/password/reset', { token, newPassword })
-    },
+    mutationFn: ({ token, newPassword }: ResetPasswordVariables) =>
+      resetPassword({ token, newPassword }),
   })
 }

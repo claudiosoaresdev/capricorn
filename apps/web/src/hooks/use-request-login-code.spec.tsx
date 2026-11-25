@@ -18,7 +18,7 @@ describe('useRequestLoginCode', () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(chromeOnMac)
   })
 
-  it('POST /auth/login/code/request (BFF, rota pública) com e-mail e aparelho', async () => {
+  it('POST /auth/login/code/request (rota pública) com e-mail e aparelho', async () => {
     post.mockResolvedValueOnce({ status: 202, data: '' })
     const { wrapper } = createHookWrapper()
     const { result } = renderHook(() => useRequestLoginCode(), { wrapper })

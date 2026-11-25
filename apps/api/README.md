@@ -75,8 +75,8 @@ Todas também passam pelo limite global de 100/min por IP. Os contadores ficam e
 
 ### Atrás de proxy
 
-Os limites contam por `request.ip`. Se a API estiver atrás de um proxy (o app web em Next.js
-chama a API pelo servidor e por um proxy), o proxy **precisa** repassar o IP do cliente em
+Os limites contam por `request.ip`. O navegador (app web), o Electron e o React Native chamam a
+API direto. Se ela estiver atrás de um proxy ou balanceador, ele **precisa** repassar o IP do cliente em
 `X-Forwarded-For` e a API precisa confiar nele; sem isso todo mundo compartilha o IP do proxy e
 um só cliente esgota o limite de todos.
 
@@ -85,12 +85,22 @@ um só cliente esgota o limite de todos.
 - `false` (padrão): ignora `X-Forwarded-For`; o IP é o da conexão.
 - uma lista de IPs/CIDRs separados por vírgula (ex.: `10.0.0.5` ou `10.0.0.0/8, ::1`): só lê
   `X-Forwarded-For` quando a conexão vem de um desses endereços. **É o que vai em produção**:
-  o(s) endereço(s) do servidor Next. Clientes que chamam a API direto (Electron, React Native)
-  não conseguem falsificar o IP mandando o cabeçalho.
+  o(s) endereço(s) do proxy/balanceador. Quem chama a API sem passar por ele não consegue
+  falsificar o IP mandando o cabeçalho.
 - `true`: confia em qualquer um. Só serve quando a API não é alcançável a não ser pelo proxy;
   com cliente direto, qualquer um escolhe o próprio IP e escapa dos limites.
 
 Número de saltos não é aceito: o Fastify o trata como "não confia em ninguém".
+
+### Sessão do web (cookie)
+
+Login, código, duas etapas, convite com conta nova e `POST /auth/refresh` gravam o refresh token
+no cookie `cap_refresh` (httpOnly, `SameSite=Lax`, `Secure` em produção, `Path=/auth`, 30 dias) quando
+o pedido traz `Origin` igual a uma de `CORS_ORIGIN`; nesse caso o refresh sai do corpo e o access
+(15 min) fica só em memória no navegador. `POST /auth/refresh` sem corpo lê o cookie, mas só com
+`Origin` liberada (defesa contra CSRF; outra origem ou sem `Origin` → 401). `POST /auth/logout`
+revoga a sessão e apaga o cookie. Apps (Electron, React Native) não mandam `Origin` e seguem com o
+refresh no corpo, como no spec. O CORS libera só `CORS_ORIGIN`, com `credentials`.
 
 ### Agentes
 

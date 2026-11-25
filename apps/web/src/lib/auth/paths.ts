@@ -1,11 +1,5 @@
 import { defaultLocale, isLocale, type Locale } from '@/i18n/routing'
 
-/**
- * Cabeçalho que o proxy.ts grava na requisição com o caminho atual (sem o
- * idioma, com a query): o layout protegido o usa como `next` do login.
- */
-export const CURRENT_PATH_HEADER = 'x-capricorn-path'
-
 /** Telas de entrada (grupo `(public)`), sem o prefixo de idioma. */
 const PUBLIC_PATHS = [
   '/sign-in',

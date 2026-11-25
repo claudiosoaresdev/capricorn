@@ -42,7 +42,8 @@
     "copyFailed": "Não deu para copiar. Selecione e copie à mão.",
     "session": {
       "loadError": "Não deu para carregar sua conta.",
-      "retry": "Tentar de novo"
+      "retry": "Tentar de novo",
+      "loading": "Abrindo sua conta…"
     }
   },
   "login": {

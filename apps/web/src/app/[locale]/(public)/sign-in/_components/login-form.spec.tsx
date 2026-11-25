@@ -1,19 +1,22 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { signInWithCredentials } from '@/lib/auth/sign-in'
+import { signIn } from '@/services/auth.service'
 import { apiError } from '@/testing/api-error'
 import { renderWithProviders } from '@/testing/providers'
 
 import { LoginForm } from './login-form'
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
-vi.mock('@/lib/auth/sign-in', () => ({ signInWithCredentials: vi.fn() }))
+vi.mock('@/services/auth.service', async (original) => ({
+  ...(await original<typeof import('@/services/auth.service')>()),
+  signIn: vi.fn(),
+}))
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ href, ...props }: { href: string }) => <a href={href} {...props} />,
   useRouter: () => router,
 }))
-const post = vi.mocked(signInWithCredentials)
+const post = vi.mocked(signIn)
 
 function fill(email: string, password: string) {
   fireEvent.change(screen.getByLabelText('E-mail'), {
@@ -72,7 +75,11 @@ describe('LoginForm', () => {
   })
 
   it('sucesso → vai para o next', async () => {
-    post.mockResolvedValueOnce('signed-in')
+    post.mockResolvedValueOnce({
+      accessToken: 'at-1',
+      sessionId: 'sid-1',
+      expiresIn: 900,
+    })
     renderWithProviders(<LoginForm next="/settings" reason={null} />)
     fill(' ana@capricornlabs.dev ', 'senha-forte-12')
     submit()
@@ -80,7 +87,7 @@ describe('LoginForm', () => {
     await waitFor(() =>
       expect(router.replace).toHaveBeenCalledWith('/settings'),
     )
-    expect(post).toHaveBeenCalledWith('password', {
+    expect(post).toHaveBeenCalledWith({
       email: 'ana@capricornlabs.dev',
       password: 'senha-forte-12',
       deviceName: expect.any(String),
@@ -88,7 +95,11 @@ describe('LoginForm', () => {
   })
 
   it('sucesso sem next → início', async () => {
-    post.mockResolvedValueOnce('signed-in')
+    post.mockResolvedValueOnce({
+      accessToken: 'at-1',
+      sessionId: 'sid-1',
+      expiresIn: 900,
+    })
     renderWithProviders(<LoginForm next={null} reason={null} />)
     fill('ana@capricornlabs.dev', 'x')
     submit()
@@ -96,7 +107,11 @@ describe('LoginForm', () => {
   })
 
   it('duas etapas → /sign-in/two-factor levando o next', async () => {
-    post.mockResolvedValueOnce('mfa-required')
+    post.mockResolvedValueOnce({
+      mfaRequired: true,
+      challengeToken: 'ch-1',
+      expiresIn: 300,
+    })
     renderWithProviders(<LoginForm next="/x?y=1" reason={null} />)
     fill('ana@capricornlabs.dev', 'x')
     submit()

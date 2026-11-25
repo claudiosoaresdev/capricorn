@@ -51,7 +51,7 @@ export const idParam = z.string().min(1)
 
 export const tokenPairResponse = z.object({
   accessToken: z.string(),
-  /** Só para os apps (sem `Origin`): o web recebe o refresh no cookie httpOnly `cap_rt`. */
+  /** Só para os apps (sem `Origin`): o web recebe o refresh no cookie httpOnly `cap_refresh`. */
   refreshToken: z.string().optional(),
   sessionId: z.string(),
   expiresIn: z.literal(900),

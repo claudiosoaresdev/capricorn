@@ -1,5 +1,3 @@
-import { signOut } from 'next-auth/react'
-
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -9,7 +7,6 @@ import { renderWithProviders } from '@/testing/providers'
 
 import { DevicesView } from './devices-view'
 
-vi.mock('next-auth/react', () => ({ signOut: vi.fn() }))
 vi.mock('@/lib/api/client', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }))
@@ -143,7 +140,6 @@ describe('DevicesView', () => {
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/sign-in'))
     expect(post).toHaveBeenCalledWith('/auth/logout')
-    expect(signOut).toHaveBeenCalledWith({ redirect: false })
     expect(del).not.toHaveBeenCalled()
   })
 

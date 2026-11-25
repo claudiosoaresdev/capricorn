@@ -1,16 +1,16 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { fetchMe } from '@/lib/api/me'
+import { getCurrentUser } from '@/services/session.service'
 import { useCompanyStore } from '@/stores/company-store'
 import { createHookWrapper } from '@/testing/providers'
 
 import { useCurrentCompany } from './use-current-company'
 
 const params = vi.hoisted(() => ({ value: {} as Record<string, string> }))
-vi.mock('@/lib/api/me', () => ({ fetchMe: vi.fn() }))
+vi.mock('@/services/session.service', () => ({ getCurrentUser: vi.fn() }))
 vi.mock('next/navigation', () => ({ useParams: () => params.value }))
-const get = vi.mocked(fetchMe)
+const get = vi.mocked(getCurrentUser)
 
 const me = (companies: { companyId: string; name: string }[]) => ({
   user: { id: 'u1', name: 'Ana', email: 'ana@x.dev', emailVerified: true },

@@ -1,8 +1,8 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { fetchMe } from '@/lib/api/me'
 import type { CompanyRole, Me } from '@/lib/api/types'
+import { getCurrentUser } from '@/services/session.service'
 import { useCompanyStore } from '@/stores/company-store'
 import { renderWithProviders } from '@/testing/providers'
 
@@ -13,7 +13,7 @@ const nav = vi.hoisted(() => ({
   params: {} as Record<string, string>,
   push: vi.fn(),
 }))
-vi.mock('@/lib/api/me', () => ({ fetchMe: vi.fn() }))
+vi.mock('@/services/session.service', () => ({ getCurrentUser: vi.fn() }))
 vi.mock('next/navigation', () => ({ useParams: () => nav.params }))
 vi.mock('@/i18n/navigation', () => ({
   usePathname: () => nav.pathname,
@@ -24,7 +24,7 @@ vi.mock('@/i18n/navigation', () => ({
     </a>
   ),
 }))
-const get = vi.mocked(fetchMe)
+const get = vi.mocked(getCurrentUser)
 
 const me = (
   companies: { companyId: string; name: string; role: string }[],

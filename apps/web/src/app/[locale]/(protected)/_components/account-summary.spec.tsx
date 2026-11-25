@@ -1,13 +1,13 @@
 import { screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { fetchMe } from '@/lib/api/me'
+import { getCurrentUser } from '@/services/session.service'
 import { renderWithProviders } from '@/testing/providers'
 
 import { AccountSummary } from './account-summary'
-vi.mock('@/lib/api/me', () => ({ fetchMe: vi.fn() }))
+vi.mock('@/services/session.service', () => ({ getCurrentUser: vi.fn() }))
 
-const get = vi.mocked(fetchMe)
+const get = vi.mocked(getCurrentUser)
 
 const me = {
   user: { id: 'u1', name: 'Ana Lima', email: 'ana@x.dev', emailVerified: true },

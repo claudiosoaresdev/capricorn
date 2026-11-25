@@ -6,13 +6,17 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 
-import { api } from '@/lib/api/client'
 import { errorCodeOf } from '@/lib/api/errors'
-import type { RecoveryCodes, TwoFactorSetup } from '@/lib/api/types'
 import type {
   DisableTwoFactorInput,
   SetupTwoFactorInput,
 } from '@/lib/validation/account'
+import {
+  disableTwoFactor,
+  enableTwoFactor,
+  regenerateRecoveryCodes,
+  setupTwoFactor,
+} from '@/services/two-factor.service'
 
 import { sessionQueryKey } from './use-session'
 
@@ -35,8 +39,7 @@ function refreshOnForbidden(queryClient: QueryClient) {
 export function useSetupTwoFactor() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (input: SetupTwoFactorInput) =>
-      (await api.post<TwoFactorSetup>('/auth/2fa/setup', input)).data,
+    mutationFn: (input: SetupTwoFactorInput) => setupTwoFactor(input),
     onError: refreshOnForbidden(queryClient),
     gcTime: 0,
   })
@@ -46,8 +49,7 @@ export function useSetupTwoFactor() {
 export function useEnableTwoFactor() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (input: { code: string }) =>
-      (await api.post<RecoveryCodes>('/auth/2fa/enable', input)).data,
+    mutationFn: (input: { code: string }) => enableTwoFactor(input),
     onSuccess: () => refreshSession(queryClient),
     onError: refreshOnForbidden(queryClient),
     gcTime: 0,
@@ -58,8 +60,7 @@ export function useEnableTwoFactor() {
 export function useRegenerateRecoveryCodes() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (input: { code: string }) =>
-      (await api.post<RecoveryCodes>('/auth/2fa/recovery-codes', input)).data,
+    mutationFn: (input: { code: string }) => regenerateRecoveryCodes(input),
     onSuccess: () => refreshSession(queryClient),
     onError: refreshOnForbidden(queryClient),
     gcTime: 0,
@@ -70,9 +71,7 @@ export function useRegenerateRecoveryCodes() {
 export function useDisableTwoFactor() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (input: DisableTwoFactorInput) => {
-      await api.post('/auth/2fa/disable', input)
-    },
+    mutationFn: (input: DisableTwoFactorInput) => disableTwoFactor(input),
     onSuccess: () => refreshSession(queryClient),
     onError: refreshOnForbidden(queryClient),
     // a senha não fica no cache de mutações

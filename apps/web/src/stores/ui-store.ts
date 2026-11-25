@@ -11,6 +11,12 @@ type UiState = {
   /** Convite a aceitar depois de entrar (só em memória, nunca na URL). */
   pendingInviteToken: string | null
   setPendingInviteToken: (token: string | null) => void
+  /**
+   * Desafio das duas etapas entre o login e o código (só em memória; vale
+   * 5 min). Sem ele a tela de duas etapas pede para entrar de novo.
+   */
+  twoFactorChallenge: string | null
+  setTwoFactorChallenge: (challengeToken: string | null) => void
 }
 
 export const useUiStore = create<UiState>()((set) => ({
@@ -18,4 +24,6 @@ export const useUiStore = create<UiState>()((set) => ({
   setPendingEmail: (pendingEmail) => set({ pendingEmail }),
   pendingInviteToken: null,
   setPendingInviteToken: (pendingInviteToken) => set({ pendingInviteToken }),
+  twoFactorChallenge: null,
+  setTwoFactorChallenge: (twoFactorChallenge) => set({ twoFactorChallenge }),
 }))

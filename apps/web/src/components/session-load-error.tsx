@@ -6,7 +6,7 @@ import { FormAlert } from '@/components/form-alert'
 import { Button } from '@/components/ui/button'
 
 /**
- * Falha ao carregar a sessão (`GET /api/session`) numa tela da área logada:
+ * Falha ao carregar a sessão (`GET /me`) numa tela da área logada:
  * a mesma mensagem e o mesmo "Tentar de novo" em todas, em vez de esqueleto
  * eterno ou de um aviso que não é o caso (ex.: "não faz parte da empresa").
  * Não observa a sessão por conta própria: montar outro observador de uma

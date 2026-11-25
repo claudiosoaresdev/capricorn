@@ -1,10 +1,8 @@
-import { signOut } from 'next-auth/react'
-
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { resetAccessToken } from '@/lib/api/access-token'
 import { api } from '@/lib/api/client'
+import { useAuthStore } from '@/stores/auth-store'
 import { useCompanyStore } from '@/stores/company-store'
 import { useUiStore } from '@/stores/ui-store'
 import { createHookWrapper } from '@/testing/providers'
@@ -13,8 +11,6 @@ import { useLogout } from './use-logout'
 import { sessionQueryKey } from './use-session'
 
 vi.mock('@/lib/api/client', () => ({ api: { post: vi.fn() } }))
-vi.mock('@/lib/api/access-token', () => ({ resetAccessToken: vi.fn() }))
-vi.mock('next-auth/react', () => ({ signOut: vi.fn() }))
 const post = vi.mocked(api.post)
 
 const me = { user: { name: 'Ana' }, companies: [] }
@@ -22,10 +18,10 @@ const me = { user: { name: 'Ana' }, companies: [] }
 describe('useLogout', () => {
   beforeEach(() => {
     post.mockReset()
-    vi.mocked(signOut).mockReset()
+    useAuthStore.getState().setAccessToken('at-1', 900)
   })
 
-  it('POST /auth/logout na API, sai do next-auth, zera a sessão e apaga os outros dados', async () => {
+  it('POST /auth/logout (a API apaga o cookie), esquece o access, zera a sessão e apaga os outros dados', async () => {
     post.mockResolvedValueOnce({ status: 204 })
     const { wrapper, queryClient } = createHookWrapper()
     queryClient.setQueryData(sessionQueryKey, me)
@@ -35,13 +31,12 @@ describe('useLogout', () => {
     await act(() => result.current.mutateAsync())
 
     expect(post).toHaveBeenCalledWith('/auth/logout')
-    expect(signOut).toHaveBeenCalledWith({ redirect: false })
-    expect(resetAccessToken).toHaveBeenCalled()
+    expect(useAuthStore.getState().accessToken).toBeNull()
     expect(queryClient.getQueryData(sessionQueryKey)).toBeNull()
     expect(queryClient.getQueryData(['sessions'])).toBeUndefined()
   })
 
-  it('mesmo com erro da API, sai do next-auth e zera a sessão local', async () => {
+  it('mesmo com erro da API, esquece o access e zera a sessão local', async () => {
     post.mockRejectedValueOnce(new Error('network'))
     const { wrapper, queryClient } = createHookWrapper()
     queryClient.setQueryData(sessionQueryKey, me)
@@ -49,7 +44,7 @@ describe('useLogout', () => {
 
     await act(() => result.current.mutateAsync().catch(() => undefined))
 
-    expect(signOut).toHaveBeenCalledWith({ redirect: false })
+    expect(useAuthStore.getState().accessToken).toBeNull()
     expect(queryClient.getQueryData(sessionQueryKey)).toBeNull()
   })
 

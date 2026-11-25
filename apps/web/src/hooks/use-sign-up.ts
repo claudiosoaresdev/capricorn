@@ -2,8 +2,8 @@
 
 import { useMutation } from '@tanstack/react-query'
 
-import { api } from '@/lib/api/client'
 import type { SignUpInput } from '@/lib/validation/auth'
+import { signUp } from '@/services/auth.service'
 
 /**
  * Cadastro: `POST /auth/signup`. A API responde 202 igual para e-mail novo ou
@@ -14,8 +14,6 @@ export function useSignUp() {
   return useMutation({
     // a senha está nas variáveis: sai do cache assim que ninguém observa
     gcTime: 0,
-    mutationFn: async (input: SignUpInput) => {
-      await api.post('/auth/signup', input)
-    },
+    mutationFn: (input: SignUpInput) => signUp(input),
   })
 }

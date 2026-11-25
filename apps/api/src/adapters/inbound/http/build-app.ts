@@ -59,7 +59,7 @@ export async function buildApp({
 
   await app.register(helmet)
   // O navegador (apps/web) chama a API direto: o access token vai no `Authorization` e o refresh
-  // fica no cookie httpOnly `cap_rt` (Path=/auth), que só as rotas de auth leem e só aceitam da
+  // fica no cookie httpOnly `cap_refresh` (Path=/auth), que só as rotas de auth leem e só aceitam da
   // origem do web (ver session-cookie.ts). O CORS só libera CORS_ORIGIN, com credenciais.
   await app.register(cookie)
   await app.register(cors, {

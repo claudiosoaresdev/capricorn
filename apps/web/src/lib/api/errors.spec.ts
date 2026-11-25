@@ -40,7 +40,7 @@ describe('errorCodeOf', () => {
     )
   })
 
-  it('502/503/504 (API fora do ar atrás do BFF) é falha de rede', () => {
+  it('502/503/504 (API fora do ar atrás de um proxy) é falha de rede', () => {
     expect(errorCodeOf(responseError(502, { code: 'unavailable' }))).toBe(
       'network',
     )

@@ -10,14 +10,17 @@ import {
 } from 'vitest'
 
 import { api } from '@/lib/api/client'
-import { signInWithCredentials } from '@/lib/auth/sign-in'
+import { verifyLoginCode } from '@/services/auth.service'
 import { useUiStore } from '@/stores/ui-store'
 import { apiError } from '@/testing/api-error'
 import { renderWithProviders } from '@/testing/providers'
 
 import { VerifyCodeForm } from './verify-code-form'
 
-vi.mock('@/lib/auth/sign-in', () => ({ signInWithCredentials: vi.fn() }))
+vi.mock('@/services/auth.service', async (original) => ({
+  ...(await original<typeof import('@/services/auth.service')>()),
+  verifyLoginCode: vi.fn(),
+}))
 vi.mock('@/lib/api/client', () => ({
   api: { post: vi.fn() },
 }))
@@ -27,7 +30,7 @@ vi.mock('@/i18n/navigation', () => ({
   useRouter: () => router,
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn() } }))
-const verifyPost = vi.mocked(signInWithCredentials)
+const verifyPost = vi.mocked(verifyLoginCode)
 const requestPost = vi.mocked(api.post)
 
 const email = 'ana@capricornlabs.dev'
@@ -80,7 +83,11 @@ describe('VerifyCodeForm', () => {
   })
 
   it('código certo → entra, esquece o e-mail e vai para o next', async () => {
-    verifyPost.mockResolvedValueOnce('signed-in')
+    verifyPost.mockResolvedValueOnce({
+      accessToken: 'at-1',
+      sessionId: 'sid-1',
+      expiresIn: 900,
+    })
     renderWithProviders(<VerifyCodeForm next="/settings" />)
     typeCode('482913')
     submit()
@@ -88,7 +95,7 @@ describe('VerifyCodeForm', () => {
     await waitFor(() =>
       expect(router.replace).toHaveBeenCalledWith('/settings'),
     )
-    expect(verifyPost).toHaveBeenCalledWith('code', {
+    expect(verifyPost).toHaveBeenCalledWith({
       email,
       code: '482913',
       deviceName: expect.any(String),
@@ -100,7 +107,11 @@ describe('VerifyCodeForm', () => {
   })
 
   it('duas etapas → /sign-in/two-factor com o next', async () => {
-    verifyPost.mockResolvedValueOnce('mfa-required')
+    verifyPost.mockResolvedValueOnce({
+      mfaRequired: true,
+      challengeToken: 'ch-1',
+      expiresIn: 300,
+    })
     renderWithProviders(<VerifyCodeForm next="/settings" />)
     typeCode('482913')
     submit()

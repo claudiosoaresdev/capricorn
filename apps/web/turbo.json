@@ -4,17 +4,11 @@
   "tasks": {
     "build": {
       // next.config.ts valida as variáveis do servidor durante o build
-      "env": ["$TURBO_EXTENDS$", "API_URL", "AUTH_SECRET", "PUBLIC_API_URL"]
+      "env": ["$TURBO_EXTENDS$", "PUBLIC_API_URL"]
     },
     "dev": {
       // modo estrito filtra o ambiente; o .env da raiz é lido pelo next.config.ts
-      "passThroughEnv": [
-        "API_URL",
-        "AUTH_SECRET",
-        "TRUSTED_IP_HEADER",
-        "TRUSTED_PROXY_HOPS",
-        "PUBLIC_API_URL"
-      ]
+      "passThroughEnv": ["PUBLIC_API_URL"]
     }
   }
 }

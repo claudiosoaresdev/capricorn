@@ -2,8 +2,7 @@
 
 import { useMutation, useQuery } from '@tanstack/react-query'
 
-import { api } from '@/lib/api/client'
-import type { Pairing, PairingStatus } from '@/lib/api/types'
+import { getPairingStatus, startPairing } from '@/services/sessions.service'
 
 /** O computador consulta o pareamento a cada 2 s (spec §7.4). */
 export const PAIRING_POLL_MS = 2000
@@ -11,8 +10,7 @@ export const PAIRING_POLL_MS = 2000
 /** Gera o código do QR (`POST /auth/pairing`): 2 min, uso único. */
 export function useStartPairing() {
   return useMutation({
-    mutationFn: async () => (await api.post<Pairing>('/auth/pairing')).data,
-    // o código entra na conta sem senha: não fica no cache
+    mutationFn: () => startPairing(),
     gcTime: 0,
   })
 }
@@ -25,12 +23,7 @@ export function useStartPairing() {
 export function usePairingStatus(pairingId: string | null, active: boolean) {
   return useQuery({
     queryKey: ['pairing', pairingId],
-    queryFn: async () =>
-      (
-        await api.get<PairingStatus>(
-          `/auth/pairing/${encodeURIComponent(pairingId ?? '')}`,
-        )
-      ).data,
+    queryFn: () => getPairingStatus(pairingId ?? ''),
     enabled: pairingId !== null && active,
     // só para quando a API dá a resposta final: sem dados (falha de rede)
     // continua tentando

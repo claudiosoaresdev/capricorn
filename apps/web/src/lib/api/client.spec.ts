@@ -6,137 +6,192 @@ import {
 } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { accessToken, renewAccessToken } from './access-token'
-import { api, setApiBaseUrl } from './client'
+import { useAuthStore } from '@/stores/auth-store'
+
+import {
+  api,
+  ensureAccessToken,
+  refreshAccessToken,
+  setApiBaseUrl,
+} from './client'
 import { setSessionEndedHandler } from './session-ended'
 
-vi.mock('./access-token', () => ({
-  accessToken: vi.fn(),
-  renewAccessToken: vi.fn(),
-}))
-const current = vi.mocked(accessToken)
-const renew = vi.mocked(renewAccessToken)
+type Answer = 'ok' | 'token' | [number, string]
 
-type Adapter = (config: InternalAxiosRequestConfig) => Promise<AxiosResponse>
-
-/** Adapter que responde em ordem: número = erro com esse status e código. */
-function replies(...answers: ([number, string] | 'ok')[]) {
-  const seen: (string | undefined)[] = []
-  const adapter: Adapter = vi.fn(async (config) => {
-    seen.push(config.headers.get('Authorization') as string | undefined)
-    const answer = answers.shift() ?? 'ok'
-    if (answer === 'ok') {
-      return {
-        data: { ok: true },
+/**
+ * Adapter falso: responde em ordem; anota a URL e o Authorization de cada
+ * pedido. `token` = resposta do `/auth/refresh` com o access `at-new`.
+ */
+function adapterWith(...answers: Answer[]) {
+  const seen: { url: string; auth: string | undefined }[] = []
+  const adapter = vi.fn(
+    async (config: InternalAxiosRequestConfig): Promise<AxiosResponse> => {
+      seen.push({
+        url: config.url ?? '',
+        auth: (config.headers.get('Authorization') as string) ?? undefined,
+      })
+      const answer = answers.shift() ?? 'ok'
+      const respond = (data: unknown) => ({
+        data,
         status: 200,
         statusText: '',
         headers: {},
         config,
+      })
+      if (answer === 'ok') return respond({ ok: true })
+      if (answer === 'token') {
+        return respond({
+          accessToken: 'at-new',
+          sessionId: 's',
+          expiresIn: 900,
+        })
       }
-    }
-    const [status, code] = answer
-    throw new AxiosError('falhou', undefined, config, undefined, {
-      status,
-      statusText: '',
-      headers: new AxiosHeaders(),
-      config,
-      data: { code },
-    })
-  })
+      const [status, code] = answer
+      throw new AxiosError('falhou', undefined, config, undefined, {
+        status,
+        statusText: '',
+        headers: new AxiosHeaders(),
+        config,
+        data: { code },
+      })
+    },
+  )
+  api.defaults.adapter = adapter
   return { adapter, seen }
 }
 
+const original = api.defaults.adapter
+
 beforeEach(() => {
-  current.mockReset()
-  renew.mockReset()
+  useAuthStore.getState().clear()
 })
-afterEach(() => setSessionEndedHandler(null))
+afterEach(() => {
+  api.defaults.adapter = original
+  setSessionEndedHandler(null)
+})
 
 describe('cliente da API', () => {
-  it('baseURL vem dos providers (PUBLIC_API_URL)', () => {
+  it('baseURL dos providers e cookies (withCredentials)', () => {
     setApiBaseUrl('http://api.test:3333')
     expect(api.defaults.baseURL).toBe('http://api.test:3333')
+    expect(api.defaults.withCredentials).toBe(true)
   })
 
-  it('manda o access token da sessão no Authorization', async () => {
-    current.mockResolvedValue('at-1')
-    const { adapter, seen } = replies('ok')
-    await api.get('/me', { adapter })
-    expect(seen).toEqual(['Bearer at-1'])
-  })
-
-  it('sem sessão vai sem Authorization', async () => {
-    current.mockResolvedValue(null)
-    const { adapter, seen } = replies('ok')
-    await api.get('/me', { adapter })
-    expect(seen).toEqual([undefined])
+  it('manda o access em memória no Authorization', async () => {
+    useAuthStore.getState().setAccessToken('at-1', 900)
+    const { seen } = adapterWith('ok')
+    await api.get('/me')
+    expect(seen[0]?.auth).toBe('Bearer at-1')
   })
 
   it('rotas públicas vão sem Bearer e 401 delas não renova', async () => {
-    current.mockResolvedValue('at-1')
-    const { adapter, seen } = replies([401, 'invalid_token'])
-    await expect(
-      api.post('/auth/verify-email?x=1', {}, { adapter }),
-    ).rejects.toBeInstanceOf(AxiosError)
-    expect(seen).toEqual([undefined])
-    expect(current).not.toHaveBeenCalled()
-    expect(renew).not.toHaveBeenCalled()
+    useAuthStore.getState().setAccessToken('at-1', 900)
+    const { seen } = adapterWith([401, 'invalid_token'])
+    await expect(api.post('/auth/verify-email', {})).rejects.toBeInstanceOf(
+      AxiosError,
+    )
+    expect(seen).toEqual([{ url: '/auth/verify-email', auth: undefined }])
   })
 
   it.each(['invalid_token', 'session_expired'])(
-    '401 %s → renova uma vez e repete com o access novo',
+    '401 %s → renova pelo cookie e repete com o access novo',
     async (code) => {
-      current.mockResolvedValue('at-1')
-      renew.mockResolvedValue('at-2')
-      const { adapter, seen } = replies([401, code], 'ok')
-      const response = await api.get('/me', { adapter })
+      useAuthStore.getState().setAccessToken('at-1', 900)
+      const { seen } = adapterWith([401, code], 'token', 'ok')
+      const response = await api.get('/me')
       expect(response.data).toEqual({ ok: true })
-      expect(seen).toEqual(['Bearer at-1', 'Bearer at-2'])
+      expect(seen.map((call) => call.url)).toEqual([
+        '/me',
+        '/auth/refresh',
+        '/me',
+      ])
+      expect(seen[1]?.auth).toBeUndefined()
+      expect(seen[2]?.auth).toBe('Bearer at-new')
+      expect(useAuthStore.getState().accessToken).toBe('at-new')
     },
   )
 
-  it('não repete duas vezes', async () => {
-    current.mockResolvedValue('at-1')
-    renew.mockResolvedValue('at-2')
-    const { adapter } = replies([401, 'invalid_token'], [401, 'invalid_token'])
-    await expect(api.get('/me', { adapter })).rejects.toBeInstanceOf(AxiosError)
-    expect(renew).toHaveBeenCalledTimes(1)
+  it('pedidos que falham juntos dividem um refresh só (single-flight)', async () => {
+    useAuthStore.getState().setAccessToken('at-1', 900)
+    const { seen } = adapterWith(
+      [401, 'invalid_token'],
+      [401, 'invalid_token'],
+      'token',
+      'ok',
+      'ok',
+    )
+    await Promise.all([api.get('/me'), api.get('/auth/sessions')])
+    expect(seen.filter((call) => call.url === '/auth/refresh')).toHaveLength(1)
   })
 
-  it('renovação sem sessão → repassa o erro', async () => {
-    current.mockResolvedValue('at-1')
-    renew.mockResolvedValue(null)
-    const { adapter } = replies([401, 'invalid_token'])
-    await expect(api.get('/me', { adapter })).rejects.toBeInstanceOf(AxiosError)
+  it('access perto de vencer → renova antes de mandar', async () => {
+    useAuthStore.getState().setAccessToken('at-1', 10)
+    const { seen } = adapterWith('token', 'ok')
+    await api.get('/me')
+    expect(seen.map((call) => call.url)).toEqual(['/auth/refresh', '/me'])
+    expect(seen[1]?.auth).toBe('Bearer at-new')
   })
 
-  it('401 session_revoked → avisa que a sessão acabou, sem renovar', async () => {
+  it('refresh recusado → esquece o access e avisa que a sessão acabou', async () => {
     const handler = vi.fn()
     setSessionEndedHandler(handler)
-    current.mockResolvedValue('at-1')
-    const { adapter } = replies([401, 'session_revoked'])
-    await expect(api.get('/me', { adapter })).rejects.toBeInstanceOf(AxiosError)
+    useAuthStore.getState().setAccessToken('at-1', 900)
+    adapterWith([401, 'invalid_token'], [401, 'refresh_reuse'])
+    await expect(api.get('/me')).rejects.toBeInstanceOf(AxiosError)
+    expect(useAuthStore.getState().accessToken).toBeNull()
+    expect(handler).toHaveBeenCalledWith('invalid_token')
+  })
+
+  it('401 session_revoked → avisa, sem renovar', async () => {
+    const handler = vi.fn()
+    setSessionEndedHandler(handler)
+    useAuthStore.getState().setAccessToken('at-1', 900)
+    const { seen } = adapterWith([401, 'session_revoked'])
+    await expect(api.get('/me')).rejects.toBeInstanceOf(AxiosError)
     expect(handler).toHaveBeenCalledWith('session_revoked')
-    expect(renew).not.toHaveBeenCalled()
+    expect(seen).toHaveLength(1)
   })
 
-  it('outros erros seguem como vieram', async () => {
-    current.mockResolvedValue('at-1')
-    const forbidden = replies([403, 'forbidden'])
-    await expect(
-      api.get('/me', { adapter: forbidden.adapter }),
-    ).rejects.toBeInstanceOf(AxiosError)
-    const other = replies([401, 'invalid_credentials'])
-    await expect(
-      api.get('/me', { adapter: other.adapter }),
-    ).rejects.toBeInstanceOf(AxiosError)
-    expect(renew).not.toHaveBeenCalled()
+  it('não repete duas vezes; outros erros seguem como vieram', async () => {
+    useAuthStore.getState().setAccessToken('at-1', 900)
+    const { seen } = adapterWith([401, 'invalid_token'], 'token', [
+      401,
+      'invalid_token',
+    ])
+    await expect(api.get('/me')).rejects.toBeInstanceOf(AxiosError)
+    expect(seen).toHaveLength(3)
+
+    adapterWith([403, 'forbidden'])
+    await expect(api.get('/me')).rejects.toBeInstanceOf(AxiosError)
+  })
+})
+
+describe('ensureAccessToken / refreshAccessToken', () => {
+  it('access válido em memória → sem refresh', async () => {
+    useAuthStore.getState().setAccessToken('at-1', 900)
+    const { seen } = adapterWith()
+    expect(await ensureAccessToken()).toBe('at-1')
+    expect(seen).toHaveLength(0)
   })
 
-  it('401 sem Bearer (sem sessão) não renova', async () => {
-    current.mockResolvedValue(null)
-    const { adapter } = replies([401, 'invalid_token'])
-    await expect(api.get('/me', { adapter })).rejects.toBeInstanceOf(AxiosError)
-    expect(renew).not.toHaveBeenCalled()
+  it('sem access → renova pelo cookie, com corpo JSON vazio', async () => {
+    const { adapter } = adapterWith('token')
+    expect(await ensureAccessToken()).toBe('at-new')
+    const config = adapter.mock.calls[0]![0]
+    expect(config.url).toBe('/auth/refresh')
+    expect(config.data).toBe('{}')
+    expect(config.headers.get('Content-Type')).toContain('application/json')
+  })
+
+  it('sem sessão (401) → null', async () => {
+    adapterWith([401, 'invalid_token'])
+    expect(await refreshAccessToken()).toBeNull()
+  })
+
+  it('API fora (5xx) → erro sobe e o access fica', async () => {
+    useAuthStore.getState().setAccessToken('at-1', 900)
+    adapterWith([503, 'unavailable'])
+    await expect(refreshAccessToken()).rejects.toBeInstanceOf(AxiosError)
+    expect(useAuthStore.getState().accessToken).toBe('at-1')
   })
 })

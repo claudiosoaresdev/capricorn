@@ -5,7 +5,6 @@ import {
   DEVICE_NAME_MAX_CHARS,
   deviceNameFrom,
 } from './device-name'
-import { deviceNameFor } from './device-name-field'
 
 const ua = {
   chromeMac:
@@ -87,16 +86,5 @@ describe('deviceNameFrom', () => {
     })
     expect(name).toHaveLength(DEVICE_NAME_MAX_CHARS)
     expect(name.startsWith('x')).toBe(true)
-  })
-})
-
-describe('deviceNameFor', () => {
-  it('nome enviado: aparado e com até 40 unidades UTF-16', () => {
-    expect(deviceNameFor(`  ${'😀'.repeat(30)}  `, null).length).toBe(40)
-    expect(deviceNameFor('  Mac  ', null)).toBe('Mac')
-  })
-
-  it('sem nome: derivado do User-Agent', () => {
-    expect(deviceNameFor('   ', ua.firefoxLinux)).toBe('Firefox no Linux')
   })
 })

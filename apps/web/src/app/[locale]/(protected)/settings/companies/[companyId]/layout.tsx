@@ -1,25 +1,13 @@
-import { notFound } from 'next/navigation'
-
 import { pageLocale } from '@/i18n/page-locale'
-import { getServerMe } from '@/lib/auth/server-me'
 
-/**
- * Telas de uma empresa: a empresa vem da URL e precisa ser da pessoa (o `/me`
- * da sessão, já pedido pelo layout da área logada). Sem vínculo → 404, como
- * a API (`/companies/:companyId/*` responde 404 sem vínculo).
- */
+import { CompanyGuard } from './_components/company-guard'
+
+/** Telas de uma empresa: só para quem tem vínculo com ela (ver `CompanyGuard`). */
 export default async function CompanyLayout({
   children,
   params,
 }: LayoutProps<'/[locale]/settings/companies/[companyId]'>) {
   await pageLocale(params)
   const { companyId } = await params
-  const session = await getServerMe()
-  if (
-    session.status === 'authenticated' &&
-    !session.me.companies.some((company) => company.companyId === companyId)
-  ) {
-    notFound()
-  }
-  return children
+  return <CompanyGuard companyId={companyId}>{children}</CompanyGuard>
 }

@@ -199,7 +199,7 @@ export const authRoutes: FastifyPluginAsyncZod<{
       schema: {
         tags,
         summary:
-          'Troca o refresh token por um par novo (apps: no corpo; web: cookie cap_rt, só da origem liberada)',
+          'Troca o refresh token por um par novo (apps: no corpo; web: cookie cap_refresh, só da origem liberada)',
         body: z.object({ refreshToken: tokenField.optional() }).nullish(),
         response: { 200: tokenPairResponse },
       },

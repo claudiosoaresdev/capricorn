@@ -2,9 +2,12 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
-import { api } from '@/lib/api/client'
-import { signInWithCredentials } from '@/lib/auth/sign-in'
 import type { AcceptInviteInput } from '@/lib/validation/auth'
+import {
+  acceptInvite,
+  acceptInviteWithNewAccount,
+} from '@/services/invites.service'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { useDeviceName } from './use-device-name'
 import { sessionQueryKey } from './use-session'
@@ -14,9 +17,9 @@ export type AcceptInviteVariables =
   { token: string } | ({ token: string } & AcceptInviteInput)
 
 /**
- * Aceitar convite (`POST /invites/accept`). Com sessão, o axios chama a API
- * com o Bearer; sem conta, entra pelo next-auth, que cria a conta na API e
- * grava a sessão.
+ * Aceitar convite (`POST /invites/accept`). Com sessão, a conta atual entra
+ * na empresa; sem conta, a API cria a conta e devolve a sessão (access em
+ * memória, refresh no cookie httpOnly).
  */
 export function useAcceptInvite() {
   const queryClient = useQueryClient()
@@ -25,14 +28,17 @@ export function useAcceptInvite() {
     // a senha (conta nova) vai nas variáveis: não guardar a mutação
     gcTime: 0,
     mutationFn: async (variables: AcceptInviteVariables) => {
-      if ('name' in variables) {
-        await signInWithCredentials('invite', {
-          ...variables,
-          deviceName: deviceName(),
-        })
+      if (!('name' in variables)) {
+        await acceptInvite(variables.token)
         return
       }
-      await api.post('/invites/accept', { token: variables.token })
+      const { tokens } = await acceptInviteWithNewAccount({
+        ...variables,
+        deviceName: deviceName(),
+      })
+      useAuthStore
+        .getState()
+        .setAccessToken(tokens.accessToken, tokens.expiresIn)
     },
     // marca a sessão como velha sem buscar agora: a tela do convite troca de
     // modo com uma sessão nova (e desmontaria antes de navegar); o início

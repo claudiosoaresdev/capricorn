@@ -1,7 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 
 /** Cookie httpOnly com o refresh token do navegador (o web). */
-export const REFRESH_COOKIE = 'cap_rt'
+export const REFRESH_COOKIE = 'cap_refresh'
 
 /** Só as rotas de auth leem o cookie (`/auth/refresh`, `/auth/logout`). */
 export const REFRESH_COOKIE_PATH = '/auth'

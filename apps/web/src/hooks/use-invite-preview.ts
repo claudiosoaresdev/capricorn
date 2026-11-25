@@ -2,8 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 
-import { api } from '@/lib/api/client'
-import type { InvitePreview } from '@/lib/api/types'
+import { previewInvite } from '@/services/invites.service'
 
 /** Id opaco por token: o token não vai para a chave (nem para o devtools). */
 const opaqueIds = new Map<string, string>()
@@ -17,15 +16,14 @@ function opaqueId(token: string): string {
 }
 
 /**
- * Prévia do convite (`POST /invites/preview` com o token no corpo, rota pública do BFF):
+ * Prévia do convite (`POST /invites/preview` com o token no corpo, rota pública da API):
  * empresa, quem convidou, papel e e-mail, antes de aceitar. Não consome o
  * convite. Some do cache assim que a tela sai (gcTime 0).
  */
 export function useInvitePreview(token: string | null) {
   return useQuery({
     queryKey: ['invite-preview', token ? opaqueId(token) : null],
-    queryFn: async () =>
-      (await api.post<InvitePreview>('/invites/preview', { token })).data,
+    queryFn: () => previewInvite(token ?? ''),
     enabled: token !== null,
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,

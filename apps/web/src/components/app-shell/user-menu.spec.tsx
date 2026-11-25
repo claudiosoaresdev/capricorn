@@ -2,13 +2,12 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api/client'
-import { fetchMe } from '@/lib/api/me'
+import { getCurrentUser } from '@/services/session.service'
 import { renderWithProviders } from '@/testing/providers'
 
 import { UserMenu } from './user-menu'
 
-vi.mock('@/lib/api/me', () => ({ fetchMe: vi.fn() }))
-vi.mock('next-auth/react', () => ({ signOut: vi.fn() }))
+vi.mock('@/services/session.service', () => ({ getCurrentUser: vi.fn() }))
 vi.mock('@/lib/api/client', () => ({ api: { post: vi.fn() } }))
 const router = vi.hoisted(() => ({ replace: vi.fn() }))
 vi.mock('@/i18n/navigation', () => ({
@@ -19,7 +18,7 @@ vi.mock('@/i18n/navigation', () => ({
     </a>
   ),
 }))
-const get = vi.mocked(fetchMe)
+const get = vi.mocked(getCurrentUser)
 const post = vi.mocked(api.post)
 
 const me = {

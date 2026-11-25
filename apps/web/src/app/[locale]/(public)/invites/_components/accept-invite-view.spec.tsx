@@ -2,19 +2,20 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api/client'
-import { SignInError } from '@/lib/api/errors'
-import { fetchMe } from '@/lib/api/me'
 import type { Me } from '@/lib/api/types'
-import { signInWithCredentials } from '@/lib/auth/sign-in'
+import { acceptInviteWithNewAccount } from '@/services/invites.service'
+import { getCurrentUser } from '@/services/session.service'
 import { useUiStore } from '@/stores/ui-store'
 import { apiError } from '@/testing/api-error'
 import { renderWithProviders } from '@/testing/providers'
 
 import { AcceptInviteView } from './accept-invite-view'
 
-vi.mock('@/lib/api/me', () => ({ fetchMe: vi.fn() }))
-vi.mock('@/lib/auth/sign-in', () => ({ signInWithCredentials: vi.fn() }))
-vi.mock('next-auth/react', () => ({ signOut: vi.fn() }))
+vi.mock('@/services/session.service', () => ({ getCurrentUser: vi.fn() }))
+vi.mock('@/services/invites.service', async (original) => ({
+  ...(await original<typeof import('@/services/invites.service')>()),
+  acceptInviteWithNewAccount: vi.fn(),
+}))
 vi.mock('@/lib/api/client', () => ({
   api: { post: vi.fn() },
 }))
@@ -23,8 +24,8 @@ vi.mock('@/i18n/navigation', () => ({
   Link: ({ href, ...props }: { href: string }) => <a href={href} {...props} />,
   useRouter: () => router,
 }))
-const get = vi.mocked(fetchMe)
-const post = vi.mocked(signInWithCredentials)
+const get = vi.mocked(getCurrentUser)
+const post = vi.mocked(acceptInviteWithNewAccount)
 const previewGet = vi.mocked(api.post)
 /** `api.post` fora da prévia: aceitar com sessão e sair. */
 const accept = vi.fn()
@@ -83,7 +84,7 @@ describe('AcceptInviteView', () => {
     expect(previewGet).not.toHaveBeenCalled()
   })
 
-  it('pede a prévia do convite pelo BFF com o token', async () => {
+  it('pede a prévia do convite à API com o token', async () => {
     loggedOut()
     renderView()
     await screen.findByRole('heading', { name: 'Entrar na Capricorn Labs' })
@@ -142,7 +143,10 @@ describe('AcceptInviteView', () => {
     }
 
     it('cria a conta, aceita e vai para o início', async () => {
-      post.mockResolvedValueOnce('signed-in')
+      post.mockResolvedValueOnce({
+        membershipId: 'm-2',
+        tokens: { accessToken: 'at-1', sessionId: 'sid-1', expiresIn: 900 },
+      })
       renderView()
       expect(
         await screen.findByRole('heading', {
@@ -162,7 +166,7 @@ describe('AcceptInviteView', () => {
       fill()
 
       await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/'))
-      expect(post).toHaveBeenCalledWith('invite', {
+      expect(post).toHaveBeenCalledWith({
         token: 'convite-1',
         name: 'Carla Dias',
         password: 'senha-forte-12',
@@ -213,8 +217,15 @@ describe('AcceptInviteView', () => {
       ).toBeDefined()
     })
 
-    it('token com formato inválido (o next-auth traduz o 422 para invalid_token) → "Convite expirado"', async () => {
-      post.mockRejectedValueOnce(new SignInError('invalid_token'))
+    it('token com formato inválido (422 no campo token) → "Convite expirado"', async () => {
+      post.mockRejectedValueOnce(
+        apiError(
+          422,
+          'invalid_request',
+          {},
+          { issues: [{ path: 'token', message: 'x' }] },
+        ),
+      )
       renderView()
       await screen.findByLabelText('Seu nome')
       fill()
@@ -244,7 +255,10 @@ describe('AcceptInviteView', () => {
     })
 
     it('conta nova: depois de aceitar não pisca "Convite expirado"', async () => {
-      post.mockResolvedValueOnce('signed-in')
+      post.mockResolvedValueOnce({
+        membershipId: 'm-2',
+        tokens: { accessToken: 'at-1', sessionId: 'sid-1', expiresIn: 900 },
+      })
       useUiStore.setState({ pendingInviteToken: 'convite-guardado' })
       renderView('')
       await screen.findByLabelText('Seu nome')

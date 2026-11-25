@@ -16,9 +16,25 @@ export type Me = {
   twoFactor: { enabled: boolean; recoveryCodesLeft: number }
 }
 
-/** Resposta de `POST /api/session/login`. */
-export type LoginResult =
-  { ok: true } | { mfaRequired: true; expiresIn: number }
+/**
+ * Access token do web (`/auth/login`, `/auth/refresh`, `/auth/2fa/verify`…):
+ * o refresh token fica no cookie httpOnly da API e não vem no corpo.
+ */
+export type AccessTokenReply = {
+  accessToken: string
+  sessionId: string
+  expiresIn: number
+}
+
+/** Login com duas etapas ligadas: o desafio para `POST /auth/2fa/verify`. */
+export type MfaChallenge = {
+  mfaRequired: true
+  challengeToken: string
+  expiresIn: number
+}
+
+/** `POST /auth/login` e `/auth/login/code/verify`. */
+export type LoginReply = AccessTokenReply | MfaChallenge
 
 /** Uma linha de `GET /auth/sessions`. */
 export type DeviceSession = {

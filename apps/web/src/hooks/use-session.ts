@@ -2,19 +2,19 @@
 
 import { useQuery } from '@tanstack/react-query'
 
-import { fetchMe } from '@/lib/api/me'
 import type { Me } from '@/lib/api/types'
+import { getCurrentUser } from '@/services/session.service'
 
 export const sessionQueryKey = ['session'] as const
 
 /**
- * Quem está logado (`GET /me` na API). `null` sem sessão do next-auth ou
- * depois de sair.
+ * Quem está logado (`GET /me`). Sem access em memória, tenta o refresh
+ * (cookie httpOnly da API) antes; sem sessão → `null`.
  */
 export function useSession() {
   return useQuery<Me | null>({
     queryKey: sessionQueryKey,
-    queryFn: fetchMe,
+    queryFn: getCurrentUser,
     staleTime: 60_000,
   })
 }
