@@ -1,2 +1,19 @@
 export { createPrismaClient } from './client.ts'
+export {
+  createPrismaAuthRepositories,
+  type PrismaAuthRepositories,
+} from './create-prisma-auth-repositories.ts'
 export * from './generated/client.ts'
+export { PrismaAuditLog } from './repositories/prisma-audit-log.repository.ts'
+export { PrismaCompanyRepository } from './repositories/prisma-company.repository.ts'
+export { PrismaInviteRepository } from './repositories/prisma-invite.repository.ts'
+export { PrismaLoginCodeRepository } from './repositories/prisma-login-code.repository.ts'
+export { PrismaMembershipRepository } from './repositories/prisma-membership.repository.ts'
+export { PrismaMfaChallengeRepository } from './repositories/prisma-mfa-challenge.repository.ts'
+export { PrismaPairingCodeRepository } from './repositories/prisma-pairing-code.repository.ts'
+export { PrismaRecoveryCodeRepository } from './repositories/prisma-recovery-code.repository.ts'
+export { PrismaRefreshTokenRepository } from './repositories/prisma-refresh-token.repository.ts'
+export { PrismaSessionRepository } from './repositories/prisma-session.repository.ts'
+export { PrismaTwoFactorRepository } from './repositories/prisma-two-factor.repository.ts'
+export { PrismaUserRepository } from './repositories/prisma-user.repository.ts'
+export { PrismaVerificationTokenRepository } from './repositories/prisma-verification-token.repository.ts'
