@@ -92,4 +92,32 @@ describe('SignUp', () => {
       }),
     ])
   })
+
+  it('cadastro concorrente: create falha e a conta já existe -> avisa, sem token nem audit', async () => {
+    const { deps, useCase } = setup()
+    const original = deps.users.create.bind(deps.users)
+    deps.users.create = async (user) => {
+      await original({ ...user, id: 'outro', name: 'Vencedora' })
+      throw new Error('unique constraint')
+    }
+
+    await expect(useCase.execute(input)).resolves.toBeUndefined()
+
+    expect(deps.email.sent).toHaveLength(1)
+    expect(deps.email.sent[0]).toMatchObject({
+      kind: 'account_already_exists',
+      to: 'ana@x.com',
+      data: { name: 'Vencedora' },
+    })
+    expect(deps.verificationTokens.items.size).toBe(0)
+    expect(deps.audit.events).toHaveLength(0)
+  })
+
+  it('create falha sem a conta existir: repropaga o erro', async () => {
+    const { deps, useCase } = setup()
+    deps.users.create = () => Promise.reject(new Error('banco fora'))
+
+    await expect(useCase.execute(input)).rejects.toThrow('banco fora')
+    expect(deps.email.sent).toHaveLength(0)
+  })
 })

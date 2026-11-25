@@ -27,9 +27,7 @@ export class SignUp {
 
     const existing = await users.findByEmail(email)
     if (existing) {
-      await this.deps.email.sendAccountAlreadyExists(email, {
-        name: existing.name,
-      })
+      await this.notifyAccountExists(email, existing.name)
       return
     }
 
@@ -43,7 +41,15 @@ export class SignUp {
       passwordChangedAt: null,
       createdAt: now,
     }
-    await users.create(user)
+    try {
+      await users.create(user)
+    } catch (error) {
+      // Cadastro concorrente: o outro pedido criou a conta primeiro.
+      const winner = await users.findByEmail(email)
+      if (!winner) throw error
+      await this.notifyAccountExists(email, winner.name)
+      return
+    }
 
     const token = secureTokens.generate()
     await verificationTokens.create({
@@ -66,5 +72,12 @@ export class SignUp {
       subjectId: user.id,
       outcome: 'success',
     })
+  }
+
+  private async notifyAccountExists(
+    email: string,
+    name: string,
+  ): Promise<void> {
+    await this.deps.email.sendAccountAlreadyExists(email, { name })
   }
 }
