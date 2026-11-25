@@ -41,12 +41,12 @@ function forwardedCookie(response: Response) {
 }
 
 describe('proxy · páginas protegidas', () => {
-  it('sem refresh token → /login?next=…', async () => {
+  it('sem refresh token → /sign-in?next=…', async () => {
     const proxy = await loadProxy()
-    const response = await proxy(page('/configuracoes?aba=1'))
+    const response = await proxy(page('/settings?aba=1'))
     expect(response.status).toBe(307)
     expect(response.headers.get('location')).toBe(
-      'http://localhost:3000/login?next=%2Fconfiguracoes%3Faba%3D1',
+      'http://localhost:3000/sign-in?next=%2Fsettings%3Faba%3D1',
     )
   })
 
@@ -54,7 +54,7 @@ describe('proxy · páginas protegidas', () => {
     const proxy = await loadProxy()
     const response = await proxy(page('/en'))
     expect(response.headers.get('location')).toBe(
-      'http://localhost:3000/en/login',
+      'http://localhost:3000/en/sign-in',
     )
   })
 
@@ -67,21 +67,21 @@ describe('proxy · páginas protegidas', () => {
 
   it('só o access (sem refresh) também segue: o layout confere na API, sem laço com o login', async () => {
     const proxy = await loadProxy()
-    const response = await proxy(page('/configuracoes', { cap_at: 'at-1' }))
+    const response = await proxy(page('/settings', { cap_at: 'at-1' }))
     expect(response.headers.get('location')).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('passa à renderização o caminho atual (next do layout), sem o idioma', async () => {
     const proxy = await loadProxy()
-    const request = page('/en/configuracoes?aba=1', {
+    const request = page('/en/settings?aba=1', {
       cap_at: 'at-1',
       cap_rt: 'rt-1',
     })
     request.headers.set('x-capricorn-path', '//evil.test')
     const response = await proxy(request)
     expect(response.headers.get('x-middleware-request-x-capricorn-path')).toBe(
-      '/configuracoes?aba=1',
+      '/settings?aba=1',
     )
   })
 
@@ -111,7 +111,7 @@ describe('proxy · páginas protegidas', () => {
     const response = await proxy(page('/', { cap_rt: 'rt-1' }))
 
     expect(response.headers.get('location')).toBe(
-      'http://localhost:3000/login?reason=session_expired',
+      'http://localhost:3000/sign-in?reason=session_expired',
     )
     expect(setCookies(response).cap_rt).toMatch(/Max-Age=0/)
   })
@@ -120,13 +120,15 @@ describe('proxy · páginas protegidas', () => {
 describe('proxy · telas de entrada', () => {
   it('login sem sessão não redireciona', async () => {
     const proxy = await loadProxy()
-    const response = await proxy(page('/login'))
+    const response = await proxy(page('/sign-in'))
     expect(response.headers.get('location')).toBeNull()
   })
 
   it('pt-BR com prefixo continua indo para a URL sem prefixo (next-intl)', async () => {
     const proxy = await loadProxy()
-    const response = await proxy(page('/pt-BR/login'))
-    expect(response.headers.get('location')).toBe('http://localhost:3000/login')
+    const response = await proxy(page('/pt-BR/sign-in'))
+    expect(response.headers.get('location')).toBe(
+      'http://localhost:3000/sign-in',
+    )
   })
 })

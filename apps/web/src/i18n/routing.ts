@@ -6,7 +6,7 @@ export const defaultLocale: Locale = 'pt-BR'
 
 /**
  * Locale no prefixo da URL; pt-BR (padrão) fica sem prefixo:
- * `/login` (pt-BR), `/en/login`, `/es/login`.
+ * `/sign-in` (pt-BR), `/en/sign-in`, `/es/sign-in`.
  */
 export const routing = defineRouting({
   locales,

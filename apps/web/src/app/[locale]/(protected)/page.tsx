@@ -20,7 +20,7 @@ export default async function DashboardPage({
   const locale = await pageLocale(params)
   const session = await getServerSession()
   if (session.status === 'authenticated' && session.me.companies.length === 0) {
-    redirect({ href: '/empresas/nova', locale })
+    redirect({ href: '/companies/new', locale })
   }
   const t = await getTranslations('dashboard')
 

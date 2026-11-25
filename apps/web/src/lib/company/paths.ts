@@ -1,14 +1,14 @@
 /** Telas de uma empresa nas Configurações. */
-export type CompanyPage = 'pessoas' | 'permissoes'
+export type CompanyPage = 'people' | 'permissions'
 
 export const companyHref = (companyId: string, page: CompanyPage) =>
-  `/configuracoes/empresas/${encodeURIComponent(companyId)}/${page}`
+  `/settings/companies/${encodeURIComponent(companyId)}/${page}`
 
-const COMPANY_PATH = /^\/configuracoes\/empresas\/[^/]+(\/.*)?$/
+const COMPANY_PATH = /^\/settings\/companies\/[^/]+(\/.*)?$/
 
 /**
- * A mesma tela em outra empresa (`/configuracoes/empresas/c1/permissoes` →
- * `…/c2/permissoes`), ou `null` fora das telas de empresa.
+ * A mesma tela em outra empresa (`/settings/companies/c1/permissions` →
+ * `…/c2/permissions`), ou `null` fora das telas de empresa.
  */
 export function samePageInCompany(
   pathname: string,
@@ -16,6 +16,6 @@ export function samePageInCompany(
 ): string | null {
   const match = COMPANY_PATH.exec(pathname)
   return match
-    ? `/configuracoes/empresas/${encodeURIComponent(companyId)}${match[1] ?? ''}`
+    ? `/settings/companies/${encodeURIComponent(companyId)}${match[1] ?? ''}`
     : null
 }

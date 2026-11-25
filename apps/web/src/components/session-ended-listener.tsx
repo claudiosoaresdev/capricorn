@@ -24,7 +24,7 @@ export function SessionEndedListener() {
       forgetSessionData(queryClient)
       if (isPublicPath(pathname)) return
       router.replace({
-        pathname: '/login',
+        pathname: '/sign-in',
         // a query é lida na hora (useSearchParams exigiria Suspense na raiz)
         query: { next: `${pathname}${window.location.search}`, reason: code },
       })

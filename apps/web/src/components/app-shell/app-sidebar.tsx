@@ -19,10 +19,10 @@ const items = [
     match: (path: string) => path === '/',
   },
   {
-    href: '/configuracoes/perfil',
+    href: '/settings/profile',
     key: 'settings',
     icon: SettingsIcon,
-    match: (path: string) => path.startsWith('/configuracoes'),
+    match: (path: string) => path.startsWith('/settings'),
   },
 ] as const
 

@@ -27,7 +27,7 @@ const intlProxy = createMiddleware(routing)
  * 1. sem o cookie do access e com o refresh → renova aqui (o único lugar de
  *    uma navegação que pode gravar cookies) e passa o par novo à renderização;
  *    renovação recusada → limpa os cookies;
- * 2. página protegida sem sessão (nem access nem refresh) → `/login?next=…`
+ * 2. página protegida sem sessão (nem access nem refresh) → `/sign-in?next=…`
  *    no idioma do prefixo;
  * 3. o resto vai para o next-intl (locale).
  * O layout de (protected) ainda confere a sessão na API (GET /me).

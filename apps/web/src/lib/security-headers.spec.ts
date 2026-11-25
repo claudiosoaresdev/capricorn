@@ -12,9 +12,9 @@ describe('noReferrerHeaders', () => {
 
   it('páginas com token, em todos os locales (com e sem prefixo)', () => {
     expect(tokenPagePaths).toEqual([
-      '/confirmar-email',
-      '/redefinir-senha',
-      '/convite',
+      '/confirm-email',
+      '/reset-password',
+      '/invites',
     ])
     for (const path of tokenPagePaths) {
       expect(sources).toContain(path)

@@ -8,15 +8,15 @@ export const CURRENT_PATH_HEADER = 'x-capricorn-path'
 
 /** Telas de entrada (grupo `(public)`), sem o prefixo de idioma. */
 const PUBLIC_PATHS = [
-  '/login',
-  '/cadastro',
-  '/esqueci-a-senha',
-  '/redefinir-senha',
-  '/confirmar-email',
-  '/convite',
+  '/sign-in',
+  '/sign-up',
+  '/forgot-password',
+  '/reset-password',
+  '/confirm-email',
+  '/invites',
 ]
 
-/** Separa `/en/login` em `{ locale: 'en', path: '/login' }`. */
+/** Separa `/en/sign-in` em `{ locale: 'en', path: '/sign-in' }`. */
 export function splitLocale(pathname: string): {
   locale: Locale | undefined
   path: string
@@ -38,7 +38,7 @@ export function isPublicPath(path: string): boolean {
  * Única tela de entrada aceita como `next`: quem precisa entrar para aceitar
  * um convite volta para ele.
  */
-export const INVITE_PATH = '/convite'
+export const INVITE_PATH = '/invites'
 
 const NEXT_BASE = new URL('http://app.invalid')
 
@@ -49,7 +49,7 @@ const CONTROL_CHARS = /[\u0000-\u001f\u007f]/
 /**
  * `next` vindo da URL: só caminho interno, nunca outra origem (`//host`,
  * `/\\host`, `/\t/host`, URL absoluta → open redirect) nem tela de entrada
- * (exceto `/convite`, sem a query). Devolve o caminho normalizado
+ * (exceto `/invites`, sem a query). Devolve o caminho normalizado
  * (pathname + search + hash), não a entrada.
  */
 export function safeNextPath(value: string | null | undefined): string | null {
@@ -95,7 +95,7 @@ export function loginPath(
   if (next && next !== '/') query.set('next', next)
   if (reason) query.set('reason', reason)
   const search = query.size > 0 ? `?${query.toString()}` : ''
-  return `${prefix}/login${search}`
+  return `${prefix}/sign-in${search}`
 }
 
 /** Caminho de uma tela de entrada levando o `next` (já validado) adiante. */

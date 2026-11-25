@@ -54,7 +54,7 @@ describe('UserMenu', () => {
     openMenu()
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Sair' }))
 
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/login'))
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/sign-in'))
     expect(post).toHaveBeenCalledWith('/logout')
   })
 })

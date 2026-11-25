@@ -114,7 +114,7 @@ export function CompanySwitcher({ onNavigate }: { onNavigate?: () => void }) {
             <DropdownMenuGroup>
               <DropdownMenuItem asChild>
                 <Link
-                  href={companyHref(company.companyId, 'pessoas')}
+                  href={companyHref(company.companyId, 'people')}
                   onClick={onNavigate}
                 >
                   <UsersIcon />
@@ -123,7 +123,7 @@ export function CompanySwitcher({ onNavigate }: { onNavigate?: () => void }) {
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <Link
-                  href={companyHref(company.companyId, 'permissoes')}
+                  href={companyHref(company.companyId, 'permissions')}
                   onClick={onNavigate}
                 >
                   <ShieldCheckIcon />
@@ -135,7 +135,7 @@ export function CompanySwitcher({ onNavigate }: { onNavigate?: () => void }) {
           </>
         ) : null}
         <DropdownMenuItem asChild>
-          <Link href="/empresas/nova" onClick={onNavigate}>
+          <Link href="/companies/new" onClick={onNavigate}>
             <PlusIcon />
             {company ? t('create') : t('createFirst')}
           </Link>

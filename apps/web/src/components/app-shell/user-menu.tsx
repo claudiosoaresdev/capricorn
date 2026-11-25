@@ -27,7 +27,7 @@ export function UserMenu({ onNavigate }: { onNavigate?: () => void }) {
   const user = session.data?.user
 
   const signOut = () =>
-    logout.mutate(undefined, { onSettled: () => router.replace('/login') })
+    logout.mutate(undefined, { onSettled: () => router.replace('/sign-in') })
 
   return (
     <DropdownMenu>
@@ -62,7 +62,7 @@ export function UserMenu({ onNavigate }: { onNavigate?: () => void }) {
         ) : null}
         <DropdownMenuGroup>
           <DropdownMenuItem asChild>
-            <Link href="/configuracoes/perfil" onClick={onNavigate}>
+            <Link href="/settings/profile" onClick={onNavigate}>
               <SettingsIcon />
               {t('settings')}
             </Link>

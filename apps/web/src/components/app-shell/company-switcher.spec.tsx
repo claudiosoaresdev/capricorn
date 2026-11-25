@@ -68,16 +68,16 @@ describe('CompanySwitcher', () => {
     ).toBeDefined()
     expect(
       screen.getByRole('menuitem', { name: 'Pessoas' }).getAttribute('href'),
-    ).toBe('/configuracoes/empresas/c1/pessoas')
+    ).toBe('/settings/companies/c1/people')
     expect(
       screen
         .getByRole('menuitem', { name: 'Criar empresa' })
         .getAttribute('href'),
-    ).toBe('/empresas/nova')
+    ).toBe('/companies/new')
   })
 
   it('trocar numa tela de empresa leva à mesma tela da outra', async () => {
-    nav.pathname = '/configuracoes/empresas/c1/permissoes'
+    nav.pathname = '/settings/companies/c1/permissions'
     nav.params = { companyId: 'c1' }
     get.mockResolvedValueOnce(me(two))
     renderWithProviders(<CompanySwitcher />)
@@ -91,9 +91,7 @@ describe('CompanySwitcher', () => {
     fireEvent.click(await screen.findByRole('menuitemradio', { name: /Acme/ }))
     unsubscribe()
 
-    expect(nav.push).toHaveBeenCalledWith(
-      '/configuracoes/empresas/c2/permissoes',
-    )
+    expect(nav.push).toHaveBeenCalledWith('/settings/companies/c2/permissions')
     // a URL nova (c2) é que passa a valer como a última escolhida: o clique
     // não grava antes (gravar e a URL ainda em c1 desfazer era um vaivém)
     expect(stored).not.toContain('c2')
@@ -124,7 +122,7 @@ describe('CompanySwitcher', () => {
           name: 'Criar sua primeira empresa',
         })
       ).getAttribute('href'),
-    ).toBe('/empresas/nova')
+    ).toBe('/companies/new')
     expect(screen.queryByRole('menuitem', { name: 'Pessoas' })).toBeNull()
   })
 })

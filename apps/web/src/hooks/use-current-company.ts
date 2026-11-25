@@ -9,7 +9,7 @@ import { useCompanyStore } from '@/stores/company-store'
 import { useSession } from './use-session'
 
 /**
- * Empresa em uso: a da URL (`/configuracoes/empresas/[companyId]/…`), senão a
+ * Empresa em uso: a da URL (`/settings/companies/[companyId]/…`), senão a
  * última escolhida no seletor, senão a primeira do `/me`. Abrir pela URL uma
  * empresa da pessoa também a guarda como a última escolhida.
  */

@@ -62,7 +62,7 @@ httpOnly (`SameSite=Lax`, `Secure` em produção).
 ```
 navegador (sem tokens)
   ├─ páginas ─► proxy.ts ─ sem cap_at e com cap_rt → POST /auth/refresh, grava os cookies novos
-  │               │        página protegida sem cap_at nem cap_rt → /login?next=…
+  │               │        página protegida sem cap_at nem cap_rt → /sign-in?next=…
   │               └─► (protected)/layout.tsx: GET /me com o access → 401 → login?reason=…
   ├─ sessionApi ─► /api/session/{login,login-code,two-factor,logout,invite/accept} e GET /api/session
   └─ api ────────► /api/backend/[...path] (BFF) ─► API_URL/<path>
@@ -99,7 +99,7 @@ navegador (sem tokens)
 ## i18n
 
 next-intl com `pt-BR` (padrão, sem prefixo), `en` e `es` no prefixo da URL
-(`/login`, `/en/login`, `/es/login`). Catálogos em `messages/{pt-BR,en,es}.json`
+(`/sign-in`, `/en/sign-in`, `/es/sign-in`). Catálogos em `messages/{pt-BR,en,es}.json`
 (o teste `src/i18n/messages.spec.ts` exige as mesmas chaves nos três). Os
 códigos de erro da API (`{ code, message }`) viram texto em `common.errors`.
 

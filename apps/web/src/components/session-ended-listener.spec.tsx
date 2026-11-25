@@ -9,7 +9,7 @@ import { testQueryClient } from '@/testing/providers'
 import { SessionEndedListener } from './session-ended-listener'
 
 const replace = vi.fn()
-let pathname = '/configuracoes'
+let pathname = '/settings'
 vi.mock('@/i18n/navigation', () => ({
   useRouter: () => ({ replace }),
   usePathname: () => pathname,
@@ -34,7 +34,7 @@ describe('SessionEndedListener', () => {
   beforeEach(() => {
     replace.mockReset()
     register.mockReset()
-    pathname = '/configuracoes'
+    pathname = '/settings'
   })
 
   it('sessão encerrada: esquece os dados e vai ao login com next e motivo', () => {
@@ -45,24 +45,24 @@ describe('SessionEndedListener', () => {
     expect(queryClient.getQueryData(sessionQueryKey)).toBeNull()
     expect(queryClient.getQueryData(['sessions'])).toBeUndefined()
     expect(replace).toHaveBeenCalledWith({
-      pathname: '/login',
-      query: { next: '/configuracoes', reason: 'refresh_reuse' },
+      pathname: '/sign-in',
+      query: { next: '/settings', reason: 'refresh_reuse' },
     })
   })
 
   it('next leva também a query da página', () => {
-    window.history.replaceState(null, '', '/configuracoes?aba=2')
+    window.history.replaceState(null, '', '/settings?aba=2')
     const { handler } = mount()
     act(() => handler('session_expired'))
     expect(replace).toHaveBeenCalledWith({
-      pathname: '/login',
-      query: { next: '/configuracoes?aba=2', reason: 'session_expired' },
+      pathname: '/sign-in',
+      query: { next: '/settings?aba=2', reason: 'session_expired' },
     })
     window.history.replaceState(null, '', '/')
   })
 
   it('já numa tela de entrada: não navega', () => {
-    pathname = '/login/duas-etapas'
+    pathname = '/sign-in/two-factor'
     const { handler } = mount()
     act(() => handler('session_expired'))
     expect(replace).not.toHaveBeenCalled()

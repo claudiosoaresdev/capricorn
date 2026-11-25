@@ -3,11 +3,11 @@
  * Slugs em pt-BR, iguais em todos os idiomas (o locale vem do prefixo).
  */
 export const emailLinkTargets = {
-  verify: '/confirmar-email',
-  reset: '/redefinir-senha',
-  invite: '/convite',
-  login: '/login',
-  'forgot-password': '/esqueci-a-senha',
+  verify: '/confirm-email',
+  reset: '/reset-password',
+  invite: '/invites',
+  login: '/sign-in',
+  'forgot-password': '/forgot-password',
 } as const
 
 export type EmailLinkTarget = keyof typeof emailLinkTargets
