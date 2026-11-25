@@ -44,9 +44,19 @@ export async function completeFirstFactor(
     }
   }
 
+  return startDesktopSession(deps, user.id, deviceName, now)
+}
+
+/** Cria a sessão desktop (teto de 90 d) e devolve o primeiro par de tokens dela. */
+export async function startDesktopSession(
+  deps: AuthDeps,
+  userId: string,
+  deviceName: string,
+  now: Date,
+): Promise<TokenPair> {
   const session: Session = {
     id: deps.ids.next(),
-    userId: user.id,
+    userId,
     deviceName,
     deviceKind: 'desktop',
     createdAt: now,
