@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createInMemoryAuthDeps, expectTokenPair } from '../../testing.ts'
 import { Login } from './login.use-case.ts'
 import { RedeemPairing } from './redeem-pairing.use-case.ts'
+import { RevokeSession } from './revoke-session.use-case.ts'
 import { SignUp } from './sign-up.use-case.ts'
 import { StartPairing } from './start-pairing.use-case.ts'
 
@@ -26,7 +27,12 @@ async function setup() {
   })
   deps.audit.events.length = 0
   deps.email.sent.length = 0
-  return { deps, started, useCase: new RedeemPairing(deps) }
+  return {
+    deps,
+    started,
+    desktop,
+    useCase: new RedeemPairing(deps),
+  }
 }
 
 describe('RedeemPairing', () => {
@@ -144,5 +150,42 @@ describe('RedeemPairing', () => {
       'mobile',
     )
     expect(deps.mfaChallenges.items.size).toBe(0)
+  })
+
+  it('sessão de origem removida depois de gerar o código → invalid_token e nenhuma sessão criada', async () => {
+    const { deps, started, desktop, useCase } = await setup()
+    await new RevokeSession(deps).execute({
+      userId: 'id-1',
+      sessionId: desktop.sessionId,
+    })
+    const sessionsBefore = deps.sessions.items.size
+
+    await expect(
+      useCase.execute({ code: started.code, deviceName: 'iPhone' }),
+    ).rejects.toMatchObject({ code: 'invalid_token' })
+    expect(deps.sessions.items.size).toBe(sessionsBefore)
+    expect((await deps.pairingCodes.findById(started.pairingId))?.usedAt).toBe(
+      null,
+    )
+  })
+
+  it('sessão de origem vencida (absoluteExpiresAt) → invalid_token', async () => {
+    const { deps, started, desktop, useCase } = await setup()
+    const origin = deps.sessions.items.get(desktop.sessionId)
+    if (!origin) throw new Error('sessão de origem ausente')
+    origin.absoluteExpiresAt = deps.clock.now()
+
+    await expect(
+      useCase.execute({ code: started.code, deviceName: 'iPhone' }),
+    ).rejects.toMatchObject({ code: 'invalid_token' })
+  })
+
+  it('sessão de origem não existe mais → invalid_token', async () => {
+    const { deps, started, desktop, useCase } = await setup()
+    deps.sessions.items.delete(desktop.sessionId)
+
+    await expect(
+      useCase.execute({ code: started.code, deviceName: 'iPhone' }),
+    ).rejects.toMatchObject({ code: 'invalid_token' })
   })
 })

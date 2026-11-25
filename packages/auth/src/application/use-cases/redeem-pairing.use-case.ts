@@ -30,6 +30,15 @@ export class RedeemPairing {
     if (!stored || stored.usedAt || isExpired(stored.expiresAt, now)) {
       throw new AuthError('invalid_token', INVALID_CODE_MESSAGE)
     }
+    // Remover o computador (ou trocar a senha) depois de gerar o QR invalida o código.
+    const origin = await sessions.findById(stored.originSessionId)
+    if (
+      !origin ||
+      origin.revokedAt !== null ||
+      isExpired(origin.absoluteExpiresAt, now)
+    ) {
+      throw new AuthError('invalid_token', INVALID_CODE_MESSAGE)
+    }
     const user = await users.findById(stored.userId)
     const sessionId = this.deps.ids.next()
     if (!user || !(await pairingCodes.markUsed(stored.id, now, sessionId))) {
