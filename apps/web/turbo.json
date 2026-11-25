@@ -4,7 +4,7 @@
   "tasks": {
     "build": {
       // next.config.ts valida as variáveis do servidor durante o build
-      "env": ["$TURBO_EXTENDS$", "API_URL", "APP_URL"]
+      "env": ["$TURBO_EXTENDS$", "API_URL", "APP_URL", "PUBLIC_API_URL"]
     },
     "dev": {
       // modo estrito filtra o ambiente; o .env do app o Next lê sozinho
@@ -12,7 +12,8 @@
         "API_URL",
         "APP_URL",
         "TRUSTED_IP_HEADER",
-        "TRUSTED_PROXY_HOPS"
+        "TRUSTED_PROXY_HOPS",
+        "PUBLIC_API_URL"
       ]
     }
   }

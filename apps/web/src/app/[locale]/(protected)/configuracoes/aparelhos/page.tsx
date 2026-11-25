@@ -1,6 +1,7 @@
 import { getTranslations } from 'next-intl/server'
 
 import { pageLocale } from '@/i18n/page-locale'
+import { serverEnv } from '@/lib/env'
 
 import { DevicesView } from './_components/devices-view'
 
@@ -16,5 +17,6 @@ export default async function DevicesPage({
   params,
 }: PageProps<'/[locale]/configuracoes/aparelhos'>) {
   await pageLocale(params)
-  return <DevicesView />
+  // lida na requisição (não no build): a URL pública da API vai no QR
+  return <DevicesView pairingApiUrl={serverEnv().PUBLIC_API_URL} />
 }

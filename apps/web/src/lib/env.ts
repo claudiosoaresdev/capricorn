@@ -31,7 +31,19 @@ const serverEnvSchema = z
         .transform((name) => name.toLowerCase()),
     ),
     TRUSTED_PROXY_HOPS: optional(z.coerce.number().int().min(1).max(10)),
+    /**
+     * URL da API que o celular alcança, posta no QR do pareamento
+     * (`capricorn://pair?code=…&api=…`). Sem ela vale a API_URL (serve quando
+     * a API_URL já é pública).
+     */
+    PUBLIC_API_URL: optional(
+      z.url().transform((url) => url.replace(/\/+$/, '')),
+    ),
   })
+  .transform((env) => ({
+    ...env,
+    PUBLIC_API_URL: env.PUBLIC_API_URL ?? env.API_URL.replace(/\/+$/, ''),
+  }))
   .refine(
     (env) =>
       env.TRUSTED_IP_HEADER === undefined ||
@@ -61,6 +73,7 @@ const ENV_NAMES = [
   'APP_URL',
   'TRUSTED_IP_HEADER',
   'TRUSTED_PROXY_HOPS',
+  'PUBLIC_API_URL',
 ] as const
 let cached: { key: string; env: ServerEnv } | undefined
 

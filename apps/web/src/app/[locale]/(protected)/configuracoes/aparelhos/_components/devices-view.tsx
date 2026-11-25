@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
 
-import { parseAsStringLiteral, useQueryState } from 'nuqs'
+import { parseAsBoolean, parseAsStringLiteral, useQueryState } from 'nuqs'
 import { toast } from 'sonner'
 
 import { ApiErrorBanner } from '@/components/api-error-banner'
@@ -21,13 +21,15 @@ import type { DeviceSession } from '@/lib/api/types'
 import { SettingsHeader } from '../../_components/settings-header'
 import { ConfirmDialog } from './confirm-dialog'
 import { deviceSortOrders, DevicesTable } from './devices-table'
+import { PairingDialog } from './pairing-dialog'
 import { RenameSessionDialog } from './rename-session-dialog'
 
 /**
  * Configurações › Aparelhos (Paper AUTH-06): lista com ordem na URL
- * (`?ordem=`), renomear e desconectar um ou os outros.
+ * (`?ordem=`), renomear, desconectar um ou os outros, e "Parear celular"
+ * (`?parear=true`).
  */
-export function DevicesView() {
+export function DevicesView({ pairingApiUrl }: { pairingApiUrl: string }) {
   const t = useTranslations('settings.devices')
   const router = useRouter()
   const sessions = useSessions()
@@ -38,6 +40,10 @@ export function DevicesView() {
   const [sort, setSort] = useQueryState(
     'ordem',
     parseAsStringLiteral(deviceSortOrders).withDefault('recentes'),
+  )
+  const [pairing, setPairing] = useQueryState(
+    'parear',
+    parseAsBoolean.withDefault(false),
   )
   const [renaming, setRenaming] = useState<DeviceSession | null>(null)
   const [revoking, setRevoking] = useState<DeviceSession | null>(null)
@@ -85,6 +91,12 @@ export function DevicesView() {
               className="h-9 font-semibold"
             >
               {t('revokeOthers')}
+            </Button>
+            <Button
+              onClick={() => void setPairing(true)}
+              className="h-9 bg-primary font-semibold text-on-primary hover:bg-primary-hover"
+            >
+              {t('pair')}
             </Button>
           </>
         }
@@ -160,6 +172,12 @@ export function DevicesView() {
             <ApiErrorBanner error={revokeOthers.error} />
           ) : null
         }
+      />
+
+      <PairingDialog
+        open={pairing}
+        onOpenChange={(open) => void setPairing(open ? true : null)}
+        apiUrl={pairingApiUrl}
       />
     </section>
   )

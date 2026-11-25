@@ -15,10 +15,12 @@ const router = vi.hoisted(() => ({ replace: vi.fn() }))
 vi.mock('@/i18n/navigation', () => ({ useRouter: () => router }))
 const toast = vi.hoisted(() => ({ success: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
+vi.mock('qrcode.react', () => ({ QRCodeSVG: () => <div data-testid="qr" /> }))
 
 const get = vi.mocked(api.get)
 const patch = vi.mocked(api.patch)
 const del = vi.mocked(api.delete)
+const post = vi.mocked(api.post)
 const logout = vi.mocked(sessionApi.post)
 
 const sessions = [
@@ -41,7 +43,7 @@ const sessions = [
 function renderView(searchParams = '') {
   get.mockResolvedValue({ data: { sessions } })
   const onUrlUpdate = vi.fn()
-  renderWithProviders(<DevicesView />, {
+  renderWithProviders(<DevicesView pairingApiUrl="https://api.test" />, {
     searchParams,
     onUrlUpdate,
   })
@@ -50,7 +52,7 @@ function renderView(searchParams = '') {
 
 describe('DevicesView', () => {
   beforeEach(() => {
-    for (const fn of [get, patch, del, logout]) fn.mockReset()
+    for (const fn of [get, patch, del, post, logout]) fn.mockReset()
     router.replace.mockReset()
     toast.success.mockReset()
   })
@@ -158,6 +160,28 @@ describe('DevicesView', () => {
     )
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith('2 aparelhos saíram.'),
+    )
+  })
+
+  it('"Parear celular" abre a janela (?parear=true na URL)', async () => {
+    post.mockResolvedValueOnce({
+      data: {
+        pairingId: 'p1',
+        code: 'c',
+        expiresAt: new Date(Date.now() + 120_000).toISOString(),
+      },
+    })
+    get.mockResolvedValue({ data: { status: 'pending' } })
+    const { onUrlUpdate } = renderView()
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Parear celular' }),
+    )
+
+    expect(await screen.findByRole('dialog')).toBeDefined()
+    await waitFor(() =>
+      expect(onUrlUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({ queryString: '?parear=true' }),
+      ),
     )
   })
 

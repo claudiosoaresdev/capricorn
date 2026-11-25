@@ -83,3 +83,20 @@ describe('serverEnv', () => {
     expect(serverEnv().API_URL).toBe('http://api.test:2')
   })
 })
+
+describe('parseServerEnv · PUBLIC_API_URL', () => {
+  it('sem ela, o QR do pareamento usa a API_URL', () => {
+    expect(
+      parseServerEnv({ API_URL: 'http://api.interna:3333' }).PUBLIC_API_URL,
+    ).toBe('http://api.interna:3333')
+  })
+
+  it('com ela, a URL pública da API (sem barra final)', () => {
+    expect(
+      parseServerEnv({
+        API_URL: 'http://api.interna:3333',
+        PUBLIC_API_URL: 'https://api.capricorn.app/',
+      }).PUBLIC_API_URL,
+    ).toBe('https://api.capricorn.app')
+  })
+})
