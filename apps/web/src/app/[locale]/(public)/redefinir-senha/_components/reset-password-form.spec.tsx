@@ -72,6 +72,17 @@ describe('ResetPasswordForm', () => {
     ).toBe('/esqueci-a-senha')
   })
 
+  it('token malformado (422 invalid_request): também "Link expirado"', async () => {
+    post.mockRejectedValueOnce(apiError(422, 'invalid_request'))
+    renderWithProviders(<ResetPasswordForm />, { searchParams: '?token=%20' })
+    submitPassword('senha-bem-longa')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Link expirado' }),
+    ).toBeDefined()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('sem token: "Link expirado" direto', () => {
     renderWithProviders(<ResetPasswordForm />)
     expect(screen.getByRole('heading', { name: 'Link expirado' })).toBeDefined()

@@ -33,9 +33,10 @@ export function renderWithProviders(
   ui: ReactNode,
   { searchParams, onUrlUpdate }: ProviderOptions = {},
 ) {
-  return render(
+  const queryClient = testQueryClient()
+  const result = render(
     <NextIntlClientProvider locale="pt-BR" messages={messages} timeZone="UTC">
-      <QueryClientProvider client={testQueryClient()}>
+      <QueryClientProvider client={queryClient}>
         <NuqsTestingAdapter
           searchParams={searchParams}
           onUrlUpdate={onUrlUpdate}
@@ -46,4 +47,5 @@ export function renderWithProviders(
       </QueryClientProvider>
     </NextIntlClientProvider>,
   )
+  return { ...result, queryClient }
 }

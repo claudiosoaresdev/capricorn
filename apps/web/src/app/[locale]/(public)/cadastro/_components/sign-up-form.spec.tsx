@@ -88,6 +88,25 @@ describe('SignUpForm', () => {
     })
   })
 
+  it('a senha não fica no cache de mutações depois do sucesso', async () => {
+    post.mockResolvedValueOnce({ status: 202, data: '' })
+    const { queryClient } = renderWithProviders(<SignUpForm />)
+    fillValid()
+    submit()
+    await screen.findByRole('heading', { name: 'Confira seu e-mail' })
+
+    await waitFor(() =>
+      expect(
+        JSON.stringify(
+          queryClient
+            .getMutationCache()
+            .getAll()
+            .map((m) => m.state.variables),
+        ),
+      ).not.toContain('senha-bem-longa'),
+    )
+  })
+
   it('"Corrigir e-mail" volta ao formulário com os dados', async () => {
     post.mockResolvedValueOnce({ status: 202, data: '' })
     renderWithProviders(<SignUpForm />)

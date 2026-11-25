@@ -1,8 +1,9 @@
+import { QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api/client'
-import { QueryWrapper } from '@/testing/providers'
+import { QueryWrapper, testQueryClient } from '@/testing/providers'
 
 import { useSignUp } from './use-sign-up'
 
@@ -25,6 +26,29 @@ describe('useSignUp', () => {
 
     expect(post).toHaveBeenCalledWith('/auth/signup', input)
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
+  })
+
+  it('não guarda a senha no cache depois de reset (gcTime 0)', async () => {
+    post.mockResolvedValueOnce({ status: 202, data: '' })
+    const client = testQueryClient()
+    const { result } = renderHook(() => useSignUp(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    })
+
+    await act(() =>
+      result.current.mutateAsync({
+        name: 'a',
+        email: 'a@b.co',
+        password: 'senha-bem-longa',
+      }),
+    )
+    act(() => result.current.reset())
+
+    await waitFor(() =>
+      expect(client.getMutationCache().getAll()).toHaveLength(0),
+    )
   })
 
   it('repassa o erro da API', async () => {

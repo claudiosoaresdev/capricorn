@@ -69,7 +69,8 @@
       "showLabel": "Show password",
       "hideLabel": "Hide password",
       "counter": "{count} of 12 characters minimum",
-      "ready": "{count} characters · ready"
+      "ready": "{count} characters · ready",
+      "minReached": "The password has the 12-character minimum."
     },
     "validation": {
       "nameRequired": "Enter your name.",
@@ -108,9 +109,9 @@
       "signIn": "Sign in"
     },
     "invalid": {
-      "title": "Link expired",
-      "description": "Confirmation links are valid for 24 hours or one use. Sign in to request another and use the latest one.",
-      "signIn": "Sign in to request another"
+      "title": "Link already used or expired",
+      "description": "Confirmation links are valid for 24 hours and one use. If you already confirmed, just sign in; if not, sign in and request another.",
+      "signIn": "Sign in"
     },
     "failed": {
       "title": "Could not confirm",

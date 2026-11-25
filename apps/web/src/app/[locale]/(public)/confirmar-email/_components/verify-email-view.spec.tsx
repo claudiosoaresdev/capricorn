@@ -43,23 +43,28 @@ describe('VerifyEmailView', () => {
     ).toBe('/login')
   })
 
-  it('token inválido ou vencido: "Link expirado" com saída para entrar', async () => {
+  it('token inválido, usado ou vencido: texto neutro e saída para entrar', async () => {
     post.mockRejectedValueOnce(apiError(401, 'invalid_token'))
     renderWithProviders(<VerifyEmailView />, { searchParams: '?token=velho' })
 
     expect(
-      await screen.findByRole('heading', { name: 'Link expirado' }),
+      await screen.findByRole('heading', { name: 'Link já usado ou expirado' }),
     ).toBeDefined()
     expect(
-      screen
-        .getByRole('link', { name: 'Entrar para pedir outro' })
-        .getAttribute('href'),
+      screen.getByText(
+        'Links de confirmação valem 24 horas e um uso. Se você já confirmou, é só entrar; se não, entre e peça outro.',
+      ),
+    ).toBeDefined()
+    expect(
+      screen.getByRole('link', { name: 'Entrar' }).getAttribute('href'),
     ).toBe('/login')
   })
 
-  it('sem token: "Link expirado" sem chamar a API', () => {
+  it('sem token (ex.: recarregou depois de usar): link já usado ou expirado, sem chamar a API', () => {
     renderWithProviders(<VerifyEmailView />)
-    expect(screen.getByRole('heading', { name: 'Link expirado' })).toBeDefined()
+    expect(
+      screen.getByRole('heading', { name: 'Link já usado ou expirado' }),
+    ).toBeDefined()
     expect(post).not.toHaveBeenCalled()
   })
 

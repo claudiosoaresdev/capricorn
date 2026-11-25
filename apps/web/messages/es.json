@@ -69,7 +69,8 @@
       "showLabel": "Mostrar la contraseña",
       "hideLabel": "Ocultar la contraseña",
       "counter": "{count} de 12 caracteres como mínimo",
-      "ready": "{count} caracteres · lista"
+      "ready": "{count} caracteres · lista",
+      "minReached": "La contraseña ya tiene el mínimo de 12 caracteres."
     },
     "validation": {
       "nameRequired": "Escribe tu nombre.",
@@ -108,9 +109,9 @@
       "signIn": "Entrar"
     },
     "invalid": {
-      "title": "Enlace vencido",
-      "description": "Los enlaces de confirmación valen 24 horas o un uso. Entra en tu cuenta para pedir otro y usa el más reciente.",
-      "signIn": "Entrar para pedir otro"
+      "title": "Enlace ya usado o vencido",
+      "description": "Los enlaces de confirmación valen 24 horas y un uso. Si ya confirmaste, solo entra; si no, entra y pide otro.",
+      "signIn": "Entrar"
     },
     "failed": {
       "title": "No se pudo confirmar",

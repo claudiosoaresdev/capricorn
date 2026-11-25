@@ -69,7 +69,8 @@
       "showLabel": "Mostrar a senha",
       "hideLabel": "Ocultar a senha",
       "counter": "{count} de 12 caracteres no mínimo",
-      "ready": "{count} caracteres · pronta"
+      "ready": "{count} caracteres · pronta",
+      "minReached": "A senha já tem o mínimo de 12 caracteres."
     },
     "validation": {
       "nameRequired": "Informe seu nome.",
@@ -108,9 +109,9 @@
       "signIn": "Entrar"
     },
     "invalid": {
-      "title": "Link expirado",
-      "description": "Links de confirmação valem 24 horas ou um uso. Entre na sua conta para pedir outro e use o mais recente.",
-      "signIn": "Entrar para pedir outro"
+      "title": "Link já usado ou expirado",
+      "description": "Links de confirmação valem 24 horas e um uso. Se você já confirmou, é só entrar; se não, entre e peça outro.",
+      "signIn": "Entrar"
     },
     "failed": {
       "title": "Não deu para confirmar",

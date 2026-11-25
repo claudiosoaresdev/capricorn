@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslations } from 'next-intl'
 
@@ -38,6 +39,8 @@ export function SignUpForm() {
   const tAuth = useTranslations('auth')
   const tCommon = useTranslations('common')
   const signUp = useSignUp()
+  // só o e-mail segue para a tela de sucesso; a mutação (com a senha) é solta
+  const [sentTo, setSentTo] = useState<string | null>(null)
 
   const form = useForm<SignUpInput>({
     resolver: zodResolver(signUpSchema),
@@ -51,6 +54,10 @@ export function SignUpForm() {
 
   const onSubmit = form.handleSubmit((input) =>
     signUp.mutate(input, {
+      onSuccess: () => {
+        setSentTo(input.email)
+        signUp.reset()
+      },
       onError: (error) => {
         const message = apiPasswordError(error)
         if (message) form.setError('password', { message })
@@ -58,17 +65,17 @@ export function SignUpForm() {
     }),
   )
 
-  if (signUp.isSuccess) {
+  if (sentTo) {
     return (
       <AuthResult
         icon="mail"
         title={t('sent.title')}
-        description={t('sent.description', { email: signUp.variables.email })}
+        description={t('sent.description', { email: sentTo })}
       >
         <AuthButton asChild>
           <Link href="/login">{t('sent.signIn')}</Link>
         </AuthButton>
-        <AuthButton tone="secondary" onClick={() => signUp.reset()}>
+        <AuthButton tone="secondary" onClick={() => setSentTo(null)}>
           {t('sent.changeEmail')}
         </AuthButton>
       </AuthResult>

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { renderHook, waitFor } from '@testing-library/react'
+import { render, renderHook, screen, waitFor } from '@testing-library/react'
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -46,5 +46,35 @@ describe('useUrlToken', () => {
     expect(result.current).toBeNull()
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(onUrlUpdate).not.toHaveBeenCalled()
+  })
+
+  it('adota um token que só chega depois (ex.: query lida após hidratar)', async () => {
+    const onUrlUpdate = vi.fn()
+    function Probe() {
+      return <output>{useUrlToken() ?? 'sem token'}</output>
+    }
+    const tree = (searchParams: string) => (
+      <NuqsTestingAdapter
+        searchParams={searchParams}
+        onUrlUpdate={onUrlUpdate}
+        hasMemory
+      >
+        <Probe />
+      </NuqsTestingAdapter>
+    )
+
+    const { rerender } = render(tree(''))
+    expect(screen.getByRole('status').textContent).toBe('sem token')
+
+    rerender(tree('?token=tardio'))
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe('tardio'),
+    )
+    // ainda sai da URL, e o valor adotado fica
+    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled())
+    expect(onUrlUpdate.mock.calls.at(-1)![0].searchParams.has('token')).toBe(
+      false,
+    )
+    expect(screen.getByRole('status').textContent).toBe('tardio')
   })
 })

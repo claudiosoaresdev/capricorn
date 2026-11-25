@@ -46,7 +46,8 @@ export function ResetPasswordForm() {
   const passwordError = form.formState.errors.newPassword?.message
 
   const code = reset.error ? errorCodeOf(reset.error) : null
-  if (!token || code === 'invalid_token') {
+  // invalid_request: o único campo além da senha (já validada aqui) é o token
+  if (!token || code === 'invalid_token' || code === 'invalid_request') {
     return (
       <AuthResult
         icon="expired"
