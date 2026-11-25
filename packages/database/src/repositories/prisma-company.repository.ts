@@ -2,6 +2,7 @@ import type { Company, CompanyRepository, Membership } from '@capricorn/auth'
 
 import type { PrismaClient } from '../generated/client.ts'
 import { membershipCreateData } from './prisma-membership.repository.ts'
+import { INTERACTIVE_TRANSACTION } from './transaction-options.ts'
 
 /** A Capri já vem contratada como Diretoria: rank Lenda, travado. */
 const CAPRI_NAME = 'Capri'
@@ -38,7 +39,7 @@ export class PrismaCompanyRepository implements CompanyRepository {
           rankLocked: true,
         },
       })
-    })
+    }, INTERACTIVE_TRANSACTION)
   }
 
   async findProjectIds(

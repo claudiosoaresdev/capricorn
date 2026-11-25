@@ -66,12 +66,10 @@ describe('DevicesView', () => {
   it('renomear: valida, manda o nome aparado e fecha', async () => {
     patch.mockResolvedValueOnce({ status: 204 })
     renderView()
-    // espera a lista pelo texto (barato) e só então procura o botão pelo
-    // papel: findByRole na tabela inteira passava de 1 s com a máquina ocupada
+    // espera a lista pelo texto e acha o botão pelo aria-label: *ByRole na
+    // página inteira é lento demais sob carga (cobertura + turbo em paralelo)
     await screen.findByText('iPhone de Claudio')
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Renomear iPhone de Claudio' }),
-    )
+    fireEvent.click(screen.getByLabelText('Renomear iPhone de Claudio'))
     const dialog = await screen.findByRole('dialog')
     const input = within(dialog).getByLabelText('Nome do aparelho')
     expect((input as HTMLInputElement).value).toBe('iPhone de Claudio')

@@ -7,6 +7,7 @@ import type {
   PrismaClient,
 } from '../generated/client.ts'
 import { fromPrismaEnum, toPrismaEnum } from './enum-mapping.ts'
+import { INTERACTIVE_TRANSACTION } from './transaction-options.ts'
 
 /** Lê o vínculo junto com os ids dos projetos dele. */
 const MEMBERSHIP_WITH_PROJECTS = {
@@ -155,7 +156,7 @@ export class PrismaMembershipRepository implements MembershipRepository {
         data: { role: toPrismaEnum(role) },
       })
       return true
-    })
+    }, INTERACTIVE_TRANSACTION)
   }
 
   removeUnlessLastOwner(id: string): Promise<boolean> {
@@ -165,7 +166,7 @@ export class PrismaMembershipRepository implements MembershipRepository {
       if (isOnlyOwner(owners, id)) return false
       await tx.membership.deleteMany({ where: { id } })
       return true
-    })
+    }, INTERACTIVE_TRANSACTION)
   }
 
   countOwners(companyId: string): Promise<number> {
