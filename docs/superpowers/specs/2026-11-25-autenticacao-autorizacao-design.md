@@ -251,6 +251,18 @@ Histórico.
 Computador e celular recebem do `/me` o mesmo `PersonContext` e montam a ability localmente só para mostrar,
 esconder ou travar ações na tela. **A API sempre decide de novo**; o cliente nunca é fonte de verdade.
 
+### 6.5 Como ficou na implementação
+
+- `@capricorn/authz` é um pacote puro (sem `node:*`, `Buffer`, `process`), com CASL 6. Não tem camadas, então
+  fica sem a regra de camadas do ESLint; arquivos só de tipos saem da cobertura.
+- Dono altera **e remove** outro Dono (o CASL não restringe); quem impede a empresa de ficar sem Dono é o caso
+  de uso (`last_owner`, 409), com a contagem de Donos feita no banco.
+- Admin não convida Dono (a tabela 6.2 vence o esboço do plano): `cannot('create', 'Invite', { role: 'owner' })`.
+- Membro sem projetos (`projectIds: []`) não lê projeto nem aprova nada; só lê Empresa, Pessoas e as
+  permissões dos agentes.
+- O `PersonContext` de cada requisição sai do vínculo lido no banco (7.5); os `projectIds` do convite só são
+  aceitos se forem projetos da própria empresa (achado da revisão OWASP, ver 7.8).
+
 ## 7. Autenticação (`@capricorn/auth`)
 
 ### 7.1 Portas
@@ -296,6 +308,11 @@ esconder ou travar ações na tela. **A API sempre decide de novo**; o cliente n
   grava no Histórico.
 - **Janela de graça de 30 s**: token usado há menos de 30 s é aceito e emite **outro par novo** (não dá para
   devolver o mesmo par, porque só guardamos hashes), sem disparar o alarme.
+  **[decisão de implementação]** O par da graça é **paralelo**: o refresh token novo não substitui o que o
+  vencedor da corrida recebeu, então as duas cadeias valem até a próxima rotação de cada uma, a revogação da
+  sessão ou o teto de 90 dias. Só um dos pedidos rotaciona o token (`markUsed` condicional no banco, atômico);
+  o outro cai na graça. Custo aceito: quem repetir um refresh token roubado dentro de 30 s ganha uma cadeia
+  paralela na mesma sessão (some com o logout, a revogação do aparelho ou a troca de senha).
 - Expira por inatividade em **30 dias** (cada rotação empurra) e tem teto absoluto de **90 dias** desde a criação
   da sessão. Depois disso: computador pede login; celular pede novo QR.
 - Armazenamento no cliente: Electron com `safeStorage` (Keychain / DPAPI); React Native com armazenamento seguro
@@ -305,7 +322,8 @@ esconder ou travar ações na tela. **A API sempre decide de novo**; o cliente n
 ### 7.3.1 Links dos e-mails
 
 **[decisão do Claude]** Os links apontam para `APP_URL` (domínio próprio, HTTPS), em caminhos `/l/verify`,
-`/l/reset`, `/l/invite`. Esse domínio serve:
+`/l/reset`, `/l/invite` (com `?token=`) e, sem token, `/l/login` (e-mail "você já tem conta") e
+`/l/forgot-password` (mesmo e-mail, para quem esqueceu a senha). Esse domínio serve:
 
 - `apple-app-site-association` e `assetlinks.json`, para o celular abrir o app direto (universal link / app link);
 - uma página estática mínima que tenta `capricorn://<ação>?token=…` (abre o Electron ou o app) e, se nada abrir,
@@ -483,6 +501,44 @@ Claude]** até o Claudio revisar.
 | Biblioteca dos modelos de e-mail           | React Email.                                                                                                                                                |
 | Arquivos de universal link em `APP_URL`    | Continuam com o builder (infra).                                                                                                                            |
 | Telas desenhadas a partir das lacunas      | Tema escuro, Windows, Android, sessão expirou, e-mail 375, senha alterada, câmera negada, Aparelhos 375, toast, já é membro, Projetos de {pessoa}, Remover. |
+
+### 7.8 Decisões de implementação
+
+Itens que o design deixava em aberto e como ficaram no código (Tasks 1–15).
+
+| Tema                             | Decisão                                                                                                                                                                                                                                                                                                               |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Janela de graça do refresh       | Par paralelo (ver 7.3). Rotação atômica: `RefreshTokenRepository.markUsed` só marca se `usedAt` ainda é nulo e devolve `false` para o perdedor.                                                                                                                                                                       |
+| Expiração                        | Token, código ou sessão vale enquanto `now < expiresAt`; no instante `expiresAt` já expirou.                                                                                                                                                                                                                          |
+| Senha                            | Mínimo conta code points (12 emoji passam), máximo conta bytes UTF-8 (`"ç".repeat(40)` = 80 bytes → `password_too_long`).                                                                                                                                                                                             |
+| Cadastro concorrente             | Se `users.create` falha, o caso de uso relê o e-mail; se a conta existe, segue o caminho "você já tem conta" (mesma resposta 202), senão relança.                                                                                                                                                                     |
+| Códigos de uso único             | `markUsed`, `incrementAttempts`, `setLastUsedStep` (TOTP) e o aceite do convite são condicionais no banco: duas abas com o mesmo código TOTP → só a primeira passa. Ligar as duas etapas não volta um registro já ligado a pendente (`setup` recusa com `forbidden`).                                                 |
+| Cifra do segredo TOTP            | AES-256-GCM com IV de 12 bytes e tag de **16 bytes** obrigatória (`authTagLength: 16`); tamanhos diferentes são recusados.                                                                                                                                                                                            |
+| Falhas auditadas nas duas etapas | `auth.2fa_failed` com `metadata.step` (`enable`, `verify`, `regenerate_recovery_codes`, `setup`, `disable`) e `reason` (`invalid_code` ou `invalid_credentials` quando a senha atual está errada em `setup`/`disable`).                                                                                               |
+| Convite                          | `projectIds` precisam ser projetos da empresa do convite (`CompanyRepository.findProjectIds`), senão 404 `not_found`; ids repetidos são gravados uma vez. Aceite de convite por quem já é membro → 409 `already_member`. Aceite "sem conta" para um e-mail que já tem conta → `forbidden` (o app manda para o login). |
+| Capri                            | Criada com a empresa, rank `LEGEND` e `rankLocked: true` (Diretoria fixa).                                                                                                                                                                                                                                            |
+| `Clock` e `IdGenerator`          | `@capricorn/auth` declara as próprias portas; o `apps/api` reaproveita `SystemClock` e `UuidIdGenerator` (mesma forma, tipagem estrutural). Nada de pacote compartilhado.                                                                                                                                             |
+| Prisma                           | **Prisma 7.10.1** com o driver adapter `@prisma/adapter-pg` e cliente gerado em `packages/database/src/generated` (o design dizia "versão atual"; a 8 não foi adotada nesta entrega).                                                                                                                                 |
+| Testes de integração             | `docker compose` (Postgres 17 na porta 5433), sem Testcontainers. O `globalSetup` aplica `prisma migrate deploy` e cada teste limpa as tabelas com `TRUNCATE` (o Prisma 7 bloqueia `migrate reset` vindo de agente).                                                                                                  |
+| Limites de tentativa             | Em memória (`@fastify/rate-limit`), válidos para **uma instância** da API. Com mais de uma, trocar o store por Redis. Atrás de proxy, só contam o IP real com `TRUST_PROXY=true`.                                                                                                                                     |
+
+`TRUST_PROXY=false` é o padrão: sem proxy na frente, `X-Forwarded-For` não é confiável.
+
+### 7.9 Revisão de segurança (OWASP, Task 15)
+
+Revisão com a skill `owasp-security` sobre `packages/auth`, `packages/database` e as rotas de auth, empresa e
+convite. Corrigido, com teste: `projectIds` do convite presos à empresa (A01), 5xx sem detalhe interno (A10),
+limite de tentativas em `2fa/setup` e `2fa/disable` (A07) e auditoria da senha errada nesses dois passos
+(A09). Ficam como risco aceito, com o motivo:
+
+| Item                                                | Por que fica                                                                                                                                                                                                        |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cadeia paralela na janela de graça do refresh (7.3) | Decisão do design: evita deslogar quem renova em duas abas. Some com logout, revogação do aparelho, troca de senha ou o teto de 90 dias.                                                                            |
+| Limites de tentativa em memória                     | Uma instância na v1. Com mais de uma, trocar o store do `@fastify/rate-limit` por Redis antes de escalar.                                                                                                           |
+| Token na query dos links de e-mail (`/l/*?token=`)  | É o formato de link de e-mail; o token é de uso único e curto (1 h a 7 d). A página `/l/*` não pode registrar nem repassar a URL: `Referrer-Policy: no-referrer`, sem analytics, e o token vai à API só por `POST`. |
+| `/docs` (Swagger) aberto                            | Só descreve as rotas, que já exigem token. Fechar ou esconder em produção fica com a infra da hospedagem.                                                                                                           |
+| Códigos de recuperação em SHA-256 sem sal           | Cerca de 40 bits cada, de uso único, e só servem depois da senha ou do código por e-mail, com 5 erros por desafio. Um vazamento do banco ainda exige o primeiro fator.                                              |
+| `password/forgot` sem limite próprio por IP         | Fica no limite global (100/min por IP) mais 3/h por e-mail; a resposta é sempre 202 igual e nada revela a conta.                                                                                                    |
 
 ## 8. Dados (`@capricorn/database`)
 
@@ -676,11 +732,43 @@ Ambiente local: Postgres em `docker compose` na raiz; `DATABASE_URL` no `.env`.
 ## 9. API (`apps/api`)
 
 - `adapters/inbound/http/plugins/authenticate.ts`: lê `Authorization: Bearer`, valida JWT e sessão, põe
-  `request.user`.
-- `adapters/inbound/http/plugins/authorize.ts`: para rotas `/companies/:companyId/*`, monta `request.ability`.
+  `request.auth` (`{ userId, sessionId }`). Toda rota do escopo da API exige token, salvo as marcadas com
+  `config: { public: true }` (`/health`, cadastro, confirmar e-mail, login com senha ou código, refresh,
+  esqueci/redefinir, redeem, `2fa/verify` e `/invites/accept`, que lê o token por conta própria quando vem). `/docs` fica fora do escopo.
+- `adapters/inbound/http/plugins/authorize.ts`: para rotas `/companies/:companyId/*`, põe `request.person` e
+  `request.ability`. O plugin recusa registrar rota abaixo de `/companies/` com outro nome de parâmetro (ela
+  escaparia da checagem de vínculo).
 - `adapters/inbound/http/routes/auth.routes.ts`, `company.routes.ts`, `invite.routes.ts`.
 - Erros: 401 (sem token, token inválido, sessão revogada/expirada), 403 (ability negou), 404 (empresa sem
   vínculo), 409 (invariante de Dono), 422 (validação de domínio), 429 (limite).
+  **[decisão de implementação]** Corpo sempre `{ code, message }` com mensagem em pt-BR:
+  - validação do schema → **422 `invalid_request`** com `issues: [{ path, message }]`; as mensagens padrão do
+    Zod saem em pt-BR (`z.config(z.locales.ptBR())`) e os campos comuns têm texto próprio;
+  - pedido que passa no schema mas não fecha (ex.: aceite sem conta e sem nome/senha) → 422 `invalid_request`;
+  - limite → 429 `rate_limited` com `Retry-After`;
+  - 5xx → `internal_error` genérico; o detalhe (Prisma, driver) fica só no log (achado da revisão OWASP);
+  - 4xx do próprio Fastify (ex.: JSON malformado → 400) seguem o padrão dele.
+- Limites por rota (além do global de 100/min por IP), em memória e para uma instância (ver 7.8):
+
+  | Rota                                        | Limite                                         |
+  | ------------------------------------------- | ---------------------------------------------- |
+  | `POST /auth/signup`                         | 10/h por IP                                    |
+  | `POST /auth/verify-email/resend`            | 3/h por pessoa                                 |
+  | `POST /auth/login`                          | 5/15 min por e-mail+IP e 20/15 min por IP      |
+  | `POST /auth/login/code/request`             | 3/15 min por e-mail e 20/h por IP              |
+  | `POST /auth/login/code/verify`              | 20/15 min por IP (mais 5 erros por código)     |
+  | `POST /auth/password/forgot`                | 3/h por e-mail (o IP fica no global)           |
+  | `POST /auth/password/change`                | 5/15 min por pessoa                            |
+  | `POST /auth/2fa/setup`, `/auth/2fa/disable` | 5/15 min por pessoa cada (pedem a senha atual) |
+  | `POST /auth/pairing/redeem`                 | 10/min por IP                                  |
+  | `POST /auth/2fa/verify`                     | 20/15 min por IP (mais 5 erros por desafio)    |
+
+- O transporte de e-mail vem resolvido no `AppConfig` como união discriminada (`mail: TransportConfig`):
+  `MAIL_TRANSPORT` explícito ou o padrão do `NODE_ENV` (`production` → resend, `development` → ethereal,
+  `test` → memory). Com resend, `RESEND_API_KEY` e `EMAIL_FROM` são obrigatórios; em produção, `APP_URL` também
+  (só `http`/`https`).
+- O `onClose` do app fecha o container, que desconecta o Prisma; `main.ts` fecha o app em `SIGINT`/`SIGTERM`.
+- Na Etapa 2, o app web chama a API pelo proxy (rewrites) do Next, sem CORS extra.
 - Variáveis novas em `env.ts`: `DATABASE_URL`, `JWT_ACCESS_SECRET`, `APP_URL` (links de e-mail),
   `EMAIL_FROM`, `MAIL_TRANSPORT`, `RESEND_API_KEY` (produção), `ETHEREAL_USER` / `ETHEREAL_PASS` (opcionais em
   desenvolvimento), `CODE_PEPPER` (≥ 32 bytes) e `TOTP_ENCRYPTION_KEY` (32 bytes).
@@ -697,6 +785,21 @@ pareamento, esqueci/redefiniu/trocou senha, convite criado/aceito/revogado, pape
 membro adicionado/removido de projeto, exceção criada/revogada, restrição de rank alterada, toda decisão
 `ask` de agente. Dono e Admin leem os eventos da empresa; eventos só da conta ficam visíveis para a própria
 pessoa em Aparelhos.
+
+**Como ficou nesta entrega.** O `AuditLog` grava (Prisma, tabela `AuditEvent`) as ações:
+
+| Área     | `action`                                                                                                                                                                                                                                                                           |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Conta    | `auth.signup`, `auth.email_verified`, `auth.login` (`outcome` `success`, `denied` ou `asked` quando pede as duas etapas; falha com `metadata.reason`), `auth.login_code_requested`, `auth.logout`, `auth.password_reset_requested`, `auth.password_reset`, `auth.password_changed` |
+| Sessões  | `auth.session_revoked`, `auth.session_renamed`, `auth.other_sessions_revoked`, `auth.refresh_reuse` (ator `system`), `auth.device_paired`                                                                                                                                          |
+| 2 etapas | `auth.2fa_enabled`, `auth.2fa_disabled`, `auth.2fa_failed` (com `step` e `reason`), `auth.recovery_code_used`, `auth.recovery_codes_regenerated`                                                                                                                                   |
+| Empresa  | `company.created`, `invite.created`, `invite.accepted`, `invite.revoked`, `membership.role_changed`, `membership.removed`                                                                                                                                                          |
+
+Ficam para quando existirem as rotas de projetos e agentes (fora deste plano): membro adicionado/removido de
+projeto, exceção criada/revogada, restrição de rank alterada e decisões `ask` de agente. A leitura do Histórico
+(`read AuditLog`) também não tem rota ainda. O evento guarda `ip` só onde a rota o repassa (login com senha, pedido e uso do código por e-mail,
+`2fa/verify`); nenhum
+evento guarda senha, token, código ou hash.
 
 ## 11. Testes
 
