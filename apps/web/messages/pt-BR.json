@@ -233,5 +233,46 @@
       "description": "Links para criar senha nova valem 1 hora ou um uso. Peça outro e use o mais recente.",
       "requestNew": "Pedir outro link"
     }
+  },
+  "invite": {
+    "metaTitle": "Aceitar convite",
+    "eyebrow": "Convite · Capricorn",
+    "loading": "Abrindo o convite…",
+    "withAccount": {
+      "title": "Aceitar convite",
+      "description": "Você entra com a conta {email}. Seu papel e seus projetos vêm do convite.",
+      "accept": "Aceitar convite",
+      "accepting": "Aceitando…",
+      "notNow": "Agora não"
+    },
+    "newAccount": {
+      "title": "Criar conta e entrar",
+      "description": "Crie sua conta para entrar na empresa que convidou você. O e-mail é o mesmo para onde o convite foi.",
+      "submit": "Aceitar e criar conta",
+      "submitting": "Criando conta…",
+      "haveAccount": "Já tem conta com este e-mail?",
+      "signIn": "Entrar"
+    },
+    "accountExists": {
+      "title": "Você já tem conta",
+      "description": "Já existe uma conta com o e-mail deste convite. Entre para aceitar.",
+      "action": "Entrar para aceitar"
+    },
+    "emailMismatch": {
+      "title": "Este convite é para outro e-mail",
+      "description": "Você entrou como {email}. Saia e entre com o e-mail do convite.",
+      "switchAccount": "Trocar de conta",
+      "back": "Voltar"
+    },
+    "alreadyMember": {
+      "title": "Você já está nesta empresa",
+      "description": "Este convite é de uma empresa da qual você já faz parte. Seu papel e seus projetos continuam como estavam.",
+      "action": "Ir para o início"
+    },
+    "expired": {
+      "title": "Convite expirado",
+      "description": "Peça um novo a quem convidou. Convites valem 7 dias e um uso.",
+      "action": "Ir para o Capricorn"
+    }
   }
 }

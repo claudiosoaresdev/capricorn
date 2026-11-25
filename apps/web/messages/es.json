@@ -233,5 +233,46 @@
       "description": "Los enlaces para crear contraseña valen 1 hora o un uso. Pide otro y usa el más reciente.",
       "requestNew": "Pedir otro enlace"
     }
+  },
+  "invite": {
+    "metaTitle": "Aceptar invitación",
+    "eyebrow": "Invitación · Capricorn",
+    "loading": "Abriendo la invitación…",
+    "withAccount": {
+      "title": "Aceptar invitación",
+      "description": "Entras con la cuenta {email}. Tu rol y tus proyectos vienen de la invitación.",
+      "accept": "Aceptar invitación",
+      "accepting": "Aceptando…",
+      "notNow": "Ahora no"
+    },
+    "newAccount": {
+      "title": "Crear cuenta y entrar",
+      "description": "Crea tu cuenta para entrar en la empresa que te invitó. El correo es el mismo al que llegó la invitación.",
+      "submit": "Aceptar y crear cuenta",
+      "submitting": "Creando cuenta…",
+      "haveAccount": "¿Ya tienes cuenta con este correo?",
+      "signIn": "Entrar"
+    },
+    "accountExists": {
+      "title": "Ya tienes cuenta",
+      "description": "Ya existe una cuenta con el correo de esta invitación. Entra para aceptarla.",
+      "action": "Entrar para aceptar"
+    },
+    "emailMismatch": {
+      "title": "Esta invitación es para otro correo",
+      "description": "Entraste como {email}. Sal y entra con el correo de la invitación.",
+      "switchAccount": "Cambiar de cuenta",
+      "back": "Volver"
+    },
+    "alreadyMember": {
+      "title": "Ya estás en esta empresa",
+      "description": "Esta invitación es de una empresa de la que ya formas parte. Tu rol y tus proyectos siguen como estaban.",
+      "action": "Ir al inicio"
+    },
+    "expired": {
+      "title": "Invitación vencida",
+      "description": "Pide una nueva a quien te invitó. Las invitaciones valen 7 días y un uso.",
+      "action": "Ir a Capricorn"
+    }
   }
 }

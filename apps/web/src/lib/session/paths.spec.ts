@@ -72,6 +72,13 @@ describe('safeNextPath', () => {
     expect(safeNextPath('/es/cadastro?x=1')).toBeNull()
   })
 
+  it('exceção: /convite (aceitar depois de entrar), sem query nem hash — o token do convite nunca volta para a URL', () => {
+    expect(safeNextPath('/convite')).toBe('/convite')
+    expect(safeNextPath('/convite?token=abc#x')).toBe('/convite')
+    expect(safeNextPath('/en/convite?token=abc')).toBe('/en/convite')
+    expect(safeNextPath('/convite/outra')).toBeNull()
+  })
+
   it.each([
     '/\t/evil.com',
     '/\n/evil.com',

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { apiError } from '@/testing/api-error'
 
 import {
+  acceptInviteSchema,
   apiPasswordError,
   forgotPasswordSchema,
   loginCodeSchema,
@@ -232,5 +233,21 @@ describe('loginCodeSchema', () => {
       const result = loginCodeSchema.safeParse({ code })
       expect(result.error?.issues[0]?.message).toBe('codeInvalid')
     }
+  })
+})
+
+describe('acceptInviteSchema', () => {
+  it('nome aparado e senha com as regras do cadastro', () => {
+    expect(
+      acceptInviteSchema.parse({
+        name: ' Carla Dias ',
+        password: 'senha-forte-12',
+      }),
+    ).toEqual({ name: 'Carla Dias', password: 'senha-forte-12' })
+    const result = acceptInviteSchema.safeParse({ name: '', password: 'curta' })
+    expect(result.error?.issues.map((issue) => issue.message)).toEqual([
+      'nameRequired',
+      'passwordTooShort',
+    ])
   })
 })

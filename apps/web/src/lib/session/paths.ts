@@ -34,6 +34,12 @@ export function isPublicPath(path: string): boolean {
   )
 }
 
+/**
+ * Única tela de entrada aceita como `next`: quem precisa entrar para aceitar
+ * um convite volta para ele.
+ */
+export const INVITE_PATH = '/convite'
+
 const NEXT_BASE = new URL('http://app.invalid')
 
 /** Caracteres de controle ASCII (o parser de URL descarta tab/CR/LF). */
@@ -42,8 +48,9 @@ const CONTROL_CHARS = /[\u0000-\u001f\u007f]/
 
 /**
  * `next` vindo da URL: só caminho interno, nunca outra origem (`//host`,
- * `/\\host`, `/\t/host`, URL absoluta → open redirect) nem tela de entrada.
- * Devolve o caminho normalizado (pathname + search + hash), não a entrada.
+ * `/\\host`, `/\t/host`, URL absoluta → open redirect) nem tela de entrada
+ * (exceto `/convite`, sem a query). Devolve o caminho normalizado
+ * (pathname + search + hash), não a entrada.
  */
 export function safeNextPath(value: string | null | undefined): string | null {
   if (!value || !value.startsWith('/') || CONTROL_CHARS.test(value)) {
@@ -63,7 +70,11 @@ export function safeNextPath(value: string | null | undefined): string | null {
   if (url.pathname.startsWith('//') || url.pathname.startsWith('/\\')) {
     return null
   }
-  if (isPublicPath(splitLocale(url.pathname).path)) return null
+  const { path } = splitLocale(url.pathname)
+  // aceitar convite depois de entrar: o token fica no store de UI, nunca na
+  // URL — por isso a query some
+  if (path === INVITE_PATH) return url.pathname
+  if (isPublicPath(path)) return null
   return `${url.pathname}${url.search}${url.hash}`
 }
 

@@ -72,6 +72,13 @@ export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>
 export const resetPasswordSchema = z.object({ newPassword: passwordField })
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>
 
+/** Aceitar convite sem conta: o e-mail é o do convite (não vai no corpo). */
+export const acceptInviteSchema = z.object({
+  name: nameField,
+  password: passwordField,
+})
+export type AcceptInviteInput = z.infer<typeof acceptInviteSchema>
+
 /** Login: a senha só precisa existir (regras de tamanho são do cadastro). */
 export const loginSchema = z.object({
   email: emailField,

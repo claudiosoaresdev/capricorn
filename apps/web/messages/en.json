@@ -233,5 +233,46 @@
       "description": "New password links are valid for 1 hour or one use. Request another and use the latest one.",
       "requestNew": "Request another link"
     }
+  },
+  "invite": {
+    "metaTitle": "Accept invite",
+    "eyebrow": "Invite · Capricorn",
+    "loading": "Opening the invite…",
+    "withAccount": {
+      "title": "Accept invite",
+      "description": "You'll join with the account {email}. Your role and projects come from the invite.",
+      "accept": "Accept invite",
+      "accepting": "Accepting…",
+      "notNow": "Not now"
+    },
+    "newAccount": {
+      "title": "Create account and join",
+      "description": "Create your account to join the company that invited you. The email is the one the invite was sent to.",
+      "submit": "Accept and create account",
+      "submitting": "Creating account…",
+      "haveAccount": "Already have an account with this email?",
+      "signIn": "Sign in"
+    },
+    "accountExists": {
+      "title": "You already have an account",
+      "description": "There's already an account with this invite's email. Sign in to accept.",
+      "action": "Sign in to accept"
+    },
+    "emailMismatch": {
+      "title": "This invite is for another email",
+      "description": "You're signed in as {email}. Sign out and sign in with the invite's email.",
+      "switchAccount": "Switch account",
+      "back": "Back"
+    },
+    "alreadyMember": {
+      "title": "You're already in this company",
+      "description": "This invite is from a company you're already part of. Your role and projects stay as they were.",
+      "action": "Go to home"
+    },
+    "expired": {
+      "title": "Invite expired",
+      "description": "Ask whoever invited you for a new one. Invites are valid for 7 days and one use.",
+      "action": "Go to Capricorn"
+    }
   }
 }
