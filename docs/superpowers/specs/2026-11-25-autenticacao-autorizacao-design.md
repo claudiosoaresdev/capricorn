@@ -435,7 +435,8 @@ Alternativa à senha, só no computador. A conta continua tendo senha.
 4. Limite de 10 tentativas de `redeem` por minuto por IP.
 5. **[decisão do Claude · lacuna revisada]** Sem confirmação extra no computador na v1; em troca, cada pareamento
    novo aparece em Aparelhos, vai para o Histórico e manda o e-mail "Novo celular conectado". O celular não pede
-   duas etapas: o computador que mostra o QR já passou por elas.
+   duas etapas: o computador que mostra o QR já passou por elas. Por isso o código só vale enquanto a sessão do
+   computador que o gerou está ativa: remover esse aparelho ou trocar a senha antes do `redeem` → `invalid_token`.
 6. Câmera negada no celular: tela "Sem acesso à câmera" com "Abrir Ajustes". Android e iOS seguem a mesma tela,
    com a barra de sistema de cada um.
 
@@ -537,8 +538,18 @@ o trata como "não confia em ninguém".
 
 Revisão com a skill `owasp-security` sobre `packages/auth`, `packages/database` e as rotas de auth, empresa e
 convite. Corrigido, com teste: `projectIds` do convite presos à empresa (A01), 5xx sem detalhe interno (A10),
-limite de tentativas em `2fa/setup`, `2fa/disable`, `2fa/enable` e `2fa/recovery-codes` (A07; os dois últimos na revisão final) e auditoria da senha errada nesses dois passos
-(A09). Ficam como risco aceito, com o motivo:
+limite de tentativas em `2fa/setup` e `2fa/disable` (A07) e auditoria da senha errada nesses dois passos (A09).
+
+Revisão final da branch (também com teste): código de pareamento morre se a sessão de origem foi revogada ou
+venceu; checagem do último Dono atômica no banco; tempo de resposta de cadastro, esqueci a senha e código por
+e-mail igual com ou sem conta (e-mails em segundo plano, hash no cadastro repetido); `TRUST_PROXY` por lista de
+IPs/CIDRs; limite em `2fa/enable` e `2fa/recovery-codes`; troca de senha com e-mail e `{ revoked }`; aceite de
+convite e `2fa/enable` condicionais (envio duplo não vira 500 nem gera dois jogos de códigos). Ficam para depois,
+sem ação: confirmação de e-mail não atômica, redefinir senha sem invalidar códigos por e-mail e desafios de duas
+etapas, corpo dos 4xx do próprio Fastify fora do padrão, N+1 em `GetMe`/`ListMembers`, download preguiçoso do
+engine no CI e FKs `Restrict`.
+
+Ficam como risco aceito, com o motivo:
 
 | Item                                                | Por que fica                                                                                                                                                                                                        |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
