@@ -10,7 +10,8 @@ const TOTP_KEY_BYTES = 32
 const BASE64 =
   /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
 
-const DEFAULT_APP_URL = 'http://localhost:5174'
+/** Porta padrão do app web (Next.js) em desenvolvimento. */
+const DEFAULT_APP_URL = 'http://localhost:3000'
 const DEFAULT_EMAIL_FROM = 'Capricorn <no-reply@capricorn.local>'
 
 const DEFAULT_MAIL_TRANSPORT: Record<NodeEnv, MailTransportKind> = {

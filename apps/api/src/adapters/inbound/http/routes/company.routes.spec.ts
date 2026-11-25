@@ -72,7 +72,7 @@ describe('empresa e convites', () => {
     expect(invite.statusCode).toBe(201)
     expect(invite.json()).toEqual({ inviteId: expect.any(String) })
     expect(mail.to).toBe('bia@exemplo.com')
-    expect(mail.text).toContain('http://localhost:5174/l/invite?token=')
+    expect(mail.text).toContain('http://localhost:3000/l/invite?token=')
   })
 
   it('POST /companies exige nome', async () => {

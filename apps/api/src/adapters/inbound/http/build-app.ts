@@ -24,6 +24,10 @@ import { inviteRoutes } from './routes/invite.routes.js'
 import { messageRoutes } from './routes/message.routes.js'
 import { taskRoutes } from './routes/task.routes.js'
 
+// Mensagens padrão do Zod (campos sem texto próprio) em pt-BR nos 422. A configuração é global
+// do Zod: roda uma vez, ao carregar o módulo, e não a cada `buildApp`.
+z.config(z.locales.ptBR())
+
 export interface BuildAppOptions {
   readonly config: AppConfig
   readonly container: Container
@@ -41,8 +45,6 @@ export async function buildApp({
         : config.trustProxy,
   })
 
-  // Mensagens padrão do Zod (campos sem texto próprio) em pt-BR nos 422. Configuração global do Zod.
-  z.config(z.locales.ptBR())
   app.setValidatorCompiler(validatorCompiler)
   app.setSerializerCompiler(serializerCompiler)
 

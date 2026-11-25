@@ -10,7 +10,13 @@ const app = await buildApp({ config, container })
 // Encerramento limpo: `app.close()` dispara o onClose, que desconecta o Prisma.
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
-    void app.close().then(() => process.exit(0))
+    app
+      .close()
+      .then(() => process.exit(0))
+      .catch((error: unknown) => {
+        app.log.error(error, 'falha ao encerrar a API')
+        process.exit(1)
+      })
   })
 }
 
