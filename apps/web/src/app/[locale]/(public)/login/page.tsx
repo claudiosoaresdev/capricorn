@@ -1,7 +1,6 @@
 import { getTranslations } from 'next-intl/server'
 
-import { LocaleSwitcher } from '@/components/locale-switcher'
-import { ThemeToggle } from '@/components/theme-toggle'
+import { AuthHeader } from '@/components/auth/auth-header'
 import { pageLocale } from '@/i18n/page-locale'
 
 export async function generateMetadata({
@@ -19,15 +18,5 @@ export default async function LoginPage({
   await pageLocale(params)
   const t = await getTranslations('login')
 
-  return (
-    <main className="flex min-h-svh flex-col items-center justify-center gap-6 p-12">
-      <h1 className="font-display text-2xl font-bold tracking-tight">
-        {t('title')}
-      </h1>
-      <div className="flex gap-2">
-        <ThemeToggle />
-        <LocaleSwitcher />
-      </div>
-    </main>
-  )
+  return <AuthHeader title={t('title')} />
 }

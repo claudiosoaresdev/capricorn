@@ -47,5 +47,106 @@
     "title": "Página no encontrada",
     "description": "La dirección puede haber cambiado o el enlace estar incompleto.",
     "back": "Volver al inicio"
+  },
+  "auth": {
+    "brand": {
+      "titleLine1": "Muchas mentes.",
+      "titleLine2": "Una empresa.",
+      "description": "Tus agentes trabajan en las carpetas de esta computadora. Las claves de los modelos nunca salen de aquí.",
+      "hud": "CAPRICORN · v1 · WEB"
+    },
+    "fields": {
+      "name": "Tu nombre",
+      "namePlaceholder": "Claudio Soares",
+      "email": "Correo",
+      "emailPlaceholder": "tu@empresa.com",
+      "password": "Contraseña",
+      "newPassword": "Nueva contraseña"
+    },
+    "password": {
+      "show": "Mostrar",
+      "hide": "Ocultar",
+      "showLabel": "Mostrar la contraseña",
+      "hideLabel": "Ocultar la contraseña",
+      "counter": "{count} de 12 caracteres como mínimo",
+      "ready": "{count} caracteres · lista"
+    },
+    "validation": {
+      "nameRequired": "Escribe tu nombre.",
+      "nameTooLong": "Usa hasta 100 caracteres.",
+      "emailRequired": "Escribe el correo.",
+      "emailInvalid": "Correo no válido.",
+      "passwordRequired": "Escribe una contraseña.",
+      "passwordTooShort": "Usa al menos 12 caracteres.",
+      "passwordTooLong": "Contraseña demasiado larga. Usa hasta 72 bytes."
+    }
+  },
+  "signUp": {
+    "title": "Crear cuenta",
+    "eyebrow": "Paso 1 de 2",
+    "description": "Serás Dueño de la empresa que crees a continuación.",
+    "submit": "Crear cuenta",
+    "submitting": "Creando cuenta…",
+    "haveAccount": "¿Ya tienes cuenta?",
+    "signIn": "Entrar",
+    "sent": {
+      "title": "Revisa tu correo",
+      "description": "Enviamos un correo a {email}. Sigue su enlace para continuar; el enlace vale 24 horas.",
+      "signIn": "Entrar",
+      "changeEmail": "Corregir correo"
+    }
+  },
+  "verifyEmail": {
+    "title": "Confirmar correo",
+    "verifying": {
+      "title": "Confirmando tu correo…",
+      "description": "Un momento."
+    },
+    "success": {
+      "title": "Correo confirmado",
+      "description": "Tu correo ahora es tuyo de verdad. Ya puedes invitar personas.",
+      "signIn": "Entrar"
+    },
+    "invalid": {
+      "title": "Enlace vencido",
+      "description": "Los enlaces de confirmación valen 24 horas o un uso. Entra en tu cuenta para pedir otro y usa el más reciente.",
+      "signIn": "Entrar para pedir otro"
+    },
+    "failed": {
+      "title": "No se pudo confirmar",
+      "retry": "Intentar de nuevo"
+    }
+  },
+  "forgotPassword": {
+    "title": "Olvidé la contraseña",
+    "description": "Te enviamos un enlace para crear una contraseña nueva. Vale 1 hora.",
+    "submit": "Enviar enlace",
+    "submitting": "Enviando…",
+    "remembered": "¿La recordaste?",
+    "signIn": "Entrar",
+    "sent": {
+      "title": "Revisa tu correo",
+      "description": "Si existe una cuenta para {email}, el enlace llega en unos minutos. Vale 1 hora y un uso.",
+      "backToSignIn": "Volver a entrar",
+      "resend": "Reenviar",
+      "resent": "Pedimos otro enlace. Usa siempre el más reciente."
+    }
+  },
+  "resetPassword": {
+    "title": "Nueva contraseña",
+    "eyebrow": "Enlace válido por 1 h",
+    "description": "Al guardar, todos los dispositivos salen, incluido el celular.",
+    "submit": "Guardar nueva contraseña",
+    "submitting": "Guardando…",
+    "success": {
+      "title": "Contraseña cambiada",
+      "description": "Todos los dispositivos salieron, incluido el celular. Entra de nuevo aquí y luego vincula el celular con el QR.",
+      "signIn": "Entrar"
+    },
+    "invalid": {
+      "title": "Enlace vencido",
+      "description": "Los enlaces para crear contraseña valen 1 hora o un uso. Pide otro y usa el más reciente.",
+      "requestNew": "Pedir otro enlace"
+    }
   }
 }

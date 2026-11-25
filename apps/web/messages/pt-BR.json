@@ -47,5 +47,106 @@
     "title": "Página não encontrada",
     "description": "O endereço pode ter mudado ou o link estar incompleto.",
     "back": "Voltar ao início"
+  },
+  "auth": {
+    "brand": {
+      "titleLine1": "Muitas mentes.",
+      "titleLine2": "Uma empresa.",
+      "description": "Seus agentes trabalham nas pastas deste computador. As chaves dos modelos nunca saem daqui.",
+      "hud": "CAPRICORN · v1 · WEB"
+    },
+    "fields": {
+      "name": "Seu nome",
+      "namePlaceholder": "Claudio Soares",
+      "email": "E-mail",
+      "emailPlaceholder": "voce@empresa.com",
+      "password": "Senha",
+      "newPassword": "Nova senha"
+    },
+    "password": {
+      "show": "Mostrar",
+      "hide": "Ocultar",
+      "showLabel": "Mostrar a senha",
+      "hideLabel": "Ocultar a senha",
+      "counter": "{count} de 12 caracteres no mínimo",
+      "ready": "{count} caracteres · pronta"
+    },
+    "validation": {
+      "nameRequired": "Informe seu nome.",
+      "nameTooLong": "Use até 100 caracteres.",
+      "emailRequired": "Informe o e-mail.",
+      "emailInvalid": "E-mail inválido.",
+      "passwordRequired": "Informe a senha.",
+      "passwordTooShort": "Use pelo menos 12 caracteres.",
+      "passwordTooLong": "Senha longa demais. Use até 72 bytes."
+    }
+  },
+  "signUp": {
+    "title": "Criar conta",
+    "eyebrow": "Passo 1 de 2",
+    "description": "Você vira Dono da empresa que criar em seguida.",
+    "submit": "Criar conta",
+    "submitting": "Criando conta…",
+    "haveAccount": "Já tem conta?",
+    "signIn": "Entrar",
+    "sent": {
+      "title": "Confira seu e-mail",
+      "description": "Mandamos um e-mail para {email}. Siga o link dele para continuar; o link vale por 24 horas.",
+      "signIn": "Entrar",
+      "changeEmail": "Corrigir e-mail"
+    }
+  },
+  "verifyEmail": {
+    "title": "Confirmar e-mail",
+    "verifying": {
+      "title": "Confirmando seu e-mail…",
+      "description": "Só um instante."
+    },
+    "success": {
+      "title": "E-mail confirmado",
+      "description": "Seu e-mail agora é seu de verdade. Você já pode convidar pessoas.",
+      "signIn": "Entrar"
+    },
+    "invalid": {
+      "title": "Link expirado",
+      "description": "Links de confirmação valem 24 horas ou um uso. Entre na sua conta para pedir outro e use o mais recente.",
+      "signIn": "Entrar para pedir outro"
+    },
+    "failed": {
+      "title": "Não deu para confirmar",
+      "retry": "Tentar de novo"
+    }
+  },
+  "forgotPassword": {
+    "title": "Esqueci a senha",
+    "description": "Mandamos um link para criar uma senha nova. Ele vale por 1 hora.",
+    "submit": "Enviar link",
+    "submitting": "Enviando…",
+    "remembered": "Lembrou?",
+    "signIn": "Entrar",
+    "sent": {
+      "title": "Confira seu e-mail",
+      "description": "Se existir uma conta para {email}, o link chega em alguns minutos. Ele vale por 1 hora e um uso.",
+      "backToSignIn": "Voltar para entrar",
+      "resend": "Reenviar",
+      "resent": "Pedimos outro link. Use sempre o mais recente."
+    }
+  },
+  "resetPassword": {
+    "title": "Nova senha",
+    "eyebrow": "Link válido por 1 h",
+    "description": "Ao salvar, todos os aparelhos saem, inclusive o celular.",
+    "submit": "Salvar nova senha",
+    "submitting": "Salvando…",
+    "success": {
+      "title": "Senha alterada",
+      "description": "Todos os aparelhos saíram, inclusive o celular. Entre de novo aqui e depois pareie o celular pelo QR.",
+      "signIn": "Entrar"
+    },
+    "invalid": {
+      "title": "Link expirado",
+      "description": "Links para criar senha nova valem 1 hora ou um uso. Peça outro e use o mais recente.",
+      "requestNew": "Pedir outro link"
+    }
   }
 }

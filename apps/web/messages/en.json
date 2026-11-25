@@ -47,5 +47,106 @@
     "title": "Page not found",
     "description": "The address may have changed or the link may be incomplete.",
     "back": "Back to home"
+  },
+  "auth": {
+    "brand": {
+      "titleLine1": "Many minds.",
+      "titleLine2": "One company.",
+      "description": "Your agents work in the folders on this computer. Model keys never leave it.",
+      "hud": "CAPRICORN · v1 · WEB"
+    },
+    "fields": {
+      "name": "Your name",
+      "namePlaceholder": "Claudio Soares",
+      "email": "Email",
+      "emailPlaceholder": "you@company.com",
+      "password": "Password",
+      "newPassword": "New password"
+    },
+    "password": {
+      "show": "Show",
+      "hide": "Hide",
+      "showLabel": "Show password",
+      "hideLabel": "Hide password",
+      "counter": "{count} of 12 characters minimum",
+      "ready": "{count} characters · ready"
+    },
+    "validation": {
+      "nameRequired": "Enter your name.",
+      "nameTooLong": "Use up to 100 characters.",
+      "emailRequired": "Enter your email.",
+      "emailInvalid": "Invalid email.",
+      "passwordRequired": "Enter a password.",
+      "passwordTooShort": "Use at least 12 characters.",
+      "passwordTooLong": "Password too long. Use up to 72 bytes."
+    }
+  },
+  "signUp": {
+    "title": "Create account",
+    "eyebrow": "Step 1 of 2",
+    "description": "You become the Owner of the company you create next.",
+    "submit": "Create account",
+    "submitting": "Creating account…",
+    "haveAccount": "Already have an account?",
+    "signIn": "Sign in",
+    "sent": {
+      "title": "Check your email",
+      "description": "We sent an email to {email}. Follow its link to continue; the link is valid for 24 hours.",
+      "signIn": "Sign in",
+      "changeEmail": "Fix email"
+    }
+  },
+  "verifyEmail": {
+    "title": "Confirm email",
+    "verifying": {
+      "title": "Confirming your email…",
+      "description": "Just a moment."
+    },
+    "success": {
+      "title": "Email confirmed",
+      "description": "Your email is now truly yours. You can invite people.",
+      "signIn": "Sign in"
+    },
+    "invalid": {
+      "title": "Link expired",
+      "description": "Confirmation links are valid for 24 hours or one use. Sign in to request another and use the latest one.",
+      "signIn": "Sign in to request another"
+    },
+    "failed": {
+      "title": "Could not confirm",
+      "retry": "Try again"
+    }
+  },
+  "forgotPassword": {
+    "title": "Forgot password",
+    "description": "We will send you a link to create a new password. It is valid for 1 hour.",
+    "submit": "Send link",
+    "submitting": "Sending…",
+    "remembered": "Remembered it?",
+    "signIn": "Sign in",
+    "sent": {
+      "title": "Check your email",
+      "description": "If there is an account for {email}, the link will arrive in a few minutes. It is valid for 1 hour and one use.",
+      "backToSignIn": "Back to sign in",
+      "resend": "Resend",
+      "resent": "We requested another link. Always use the latest one."
+    }
+  },
+  "resetPassword": {
+    "title": "New password",
+    "eyebrow": "Link valid for 1 h",
+    "description": "When you save, every device signs out, including your phone.",
+    "submit": "Save new password",
+    "submitting": "Saving…",
+    "success": {
+      "title": "Password changed",
+      "description": "Every device signed out, including your phone. Sign in again here, then pair your phone with the QR code.",
+      "signIn": "Sign in"
+    },
+    "invalid": {
+      "title": "Link expired",
+      "description": "New password links are valid for 1 hour or one use. Request another and use the latest one.",
+      "requestNew": "Request another link"
+    }
   }
 }
