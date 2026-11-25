@@ -31,12 +31,10 @@ export function rateLimited(app: FastifyInstance, ...rules: RateRule[]) {
   return async (request: FastifyRequest): Promise<void> => {
     let retryAfterSeconds = 0
     for (const limiter of limiters) {
-      const result = (await limiter(request)) as {
-        isExceeded?: boolean
-        ttlInSeconds?: number
-      }
-      if (result.isExceeded) {
-        retryAfterSeconds = Math.max(retryAfterSeconds, result.ttlInSeconds!)
+      const result = await limiter(request)
+      // `isAllowed` só é true para chaves na allowList (não usamos); aí não há contagem.
+      if (!result.isAllowed && result.isExceeded) {
+        retryAfterSeconds = Math.max(retryAfterSeconds, result.ttlInSeconds)
       }
     }
     if (retryAfterSeconds > 0) throw new TooManyRequestsError(retryAfterSeconds)
@@ -67,6 +65,9 @@ export const RATE_RULES = {
   loginCodeVerifyPerIp: { max: 20, timeWindow: 15 * MINUTE_MS, key: byIp },
   forgotPasswordPerEmail: { max: 3, timeWindow: HOUR_MS, key: byEmail },
   changePasswordPerUser: { max: 5, timeWindow: 15 * MINUTE_MS, key: byUser },
+  /** Mesma regra da troca de senha: as duas pedem a senha atual. */
+  twoFactorSetupPerUser: { max: 5, timeWindow: 15 * MINUTE_MS, key: byUser },
+  twoFactorDisablePerUser: { max: 5, timeWindow: 15 * MINUTE_MS, key: byUser },
   redeemPairingPerIp: { max: 10, timeWindow: MINUTE_MS, key: byIp },
   verifyTwoFactorPerIp: { max: 20, timeWindow: 15 * MINUTE_MS, key: byIp },
 } satisfies Record<string, RateRule>

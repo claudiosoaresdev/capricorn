@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import type { TransportConfig } from '@capricorn/mailer'
+
 type NodeEnv = 'development' | 'test' | 'production'
 export type MailTransportKind = 'resend' | 'ethereal' | 'memory'
 
@@ -81,8 +83,31 @@ const envSchema = z
     if (env.NODE_ENV === 'production') {
       required('APP_URL', env.APP_URL, 'em produção')
     }
-    return { ...env, mailTransport }
+    const mail = mailConfigOf(mailTransport, env)
+    // Sem `mail`, a falta já virou issue acima e o parse falha.
+    if (mail === undefined) return z.NEVER
+    return { ...env, mail }
   })
+
+function mailConfigOf(
+  kind: MailTransportKind,
+  env: {
+    readonly RESEND_API_KEY?: string | undefined
+    readonly ETHEREAL_USER?: string | undefined
+    readonly ETHEREAL_PASS?: string | undefined
+  },
+): TransportConfig | undefined {
+  switch (kind) {
+    case 'resend':
+      return env.RESEND_API_KEY === undefined
+        ? undefined
+        : { kind, apiKey: env.RESEND_API_KEY }
+    case 'ethereal':
+      return { kind, user: env.ETHEREAL_USER, pass: env.ETHEREAL_PASS }
+    case 'memory':
+      return { kind }
+  }
+}
 
 export interface AppConfig {
   readonly nodeEnv: NodeEnv
@@ -95,14 +120,11 @@ export interface AppConfig {
   readonly databaseUrl: string
   /** HS256, ao menos 32 bytes. */
   readonly jwtAccessSecret: string
-  /** Base dos links dos e-mails (`/l/verify`, `/l/reset`, `/l/invite`). */
+  /** Base dos links dos e-mails (`/l/verify`, `/l/reset`, `/l/invite`, `/l/login`, `/l/forgot-password`). */
   readonly appUrl: string
   readonly emailFrom: string
-  readonly mailTransport: MailTransportKind
-  /** Obrigatório quando `mailTransport` é `resend`. */
-  readonly resendApiKey: string | undefined
-  readonly etherealUser: string | undefined
-  readonly etherealPass: string | undefined
+  /** Transporte de e-mail já resolvido (`MAIL_TRANSPORT` ou o padrão do `NODE_ENV`). */
+  readonly mail: TransportConfig
   /** Lê o IP real de `X-Forwarded-For` (API atrás de proxy). */
   readonly trustProxy: boolean
   /** Pepper do HMAC dos códigos curtos, ao menos 32 bytes. */
@@ -125,10 +147,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     jwtAccessSecret: parsed.JWT_ACCESS_SECRET,
     appUrl: parsed.APP_URL ?? DEFAULT_APP_URL,
     emailFrom: parsed.EMAIL_FROM ?? DEFAULT_EMAIL_FROM,
-    mailTransport: parsed.mailTransport,
-    resendApiKey: parsed.RESEND_API_KEY,
-    etherealUser: parsed.ETHEREAL_USER,
-    etherealPass: parsed.ETHEREAL_PASS,
+    mail: parsed.mail,
     trustProxy: parsed.TRUST_PROXY,
     codePepper: parsed.CODE_PEPPER,
     totpEncryptionKey: parsed.TOTP_ENCRYPTION_KEY,

@@ -7,6 +7,13 @@ const config = loadConfig(process.env)
 const container = await createContainer(config)
 const app = await buildApp({ config, container })
 
+// Encerramento limpo: `app.close()` dispara o onClose, que desconecta o Prisma.
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => {
+    void app.close().then(() => process.exit(0))
+  })
+}
+
 try {
   await app.listen({ host: config.host, port: config.port })
 } catch (error) {

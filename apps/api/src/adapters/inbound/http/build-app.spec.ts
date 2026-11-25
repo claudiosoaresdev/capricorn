@@ -1,8 +1,14 @@
 import type { FastifyInstance } from 'fastify'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { createInMemoryAuthDeps } from '@capricorn/auth/testing'
+
+import { createContainer } from '../../../config/container.js'
+import { loadConfig } from '../../../config/env.js'
 import { buildTestApp } from '../../../testing/app.js'
 import { bearer, seedSession } from '../../../testing/auth.js'
+import { testEnv } from '../../../testing/env.js'
+import { buildApp } from './build-app.js'
 
 let app: FastifyInstance
 let headers: { authorization: string }
@@ -44,6 +50,18 @@ describe('API HTTP', () => {
     const response = await app.inject({ method, url, payload: {} })
     expect(response.statusCode).toBe(401)
     expect(response.json().code).toBe('invalid_token')
+  })
+
+  it('fechar o app fecha o container (conexões do banco)', async () => {
+    const config = loadConfig(
+      testEnv({ NODE_ENV: 'test', LOG_LEVEL: 'silent' }),
+    )
+    const authDeps = createInMemoryAuthDeps()
+    const container = await createContainer(config, { authDeps })
+    const close = vi.fn(async () => {})
+    app = await buildApp({ config, container: { ...container, close } })
+    await app.close()
+    expect(close).toHaveBeenCalledOnce()
   })
 
   it('rota inexistente continua 404', async () => {
@@ -121,6 +139,23 @@ describe('API HTTP', () => {
       payload: { text: '' },
     })
     expect(response.statusCode).toBe(422)
+  })
+
+  it('mensagens de validação sem texto próprio saem em pt-BR', async () => {
+    await setup()
+    const response = await app.inject({
+      method: 'POST',
+      url: '/messages',
+      headers,
+      payload: { text: 42 },
+    })
+    expect(response.statusCode).toBe(422)
+    expect(response.json().issues).toEqual([
+      {
+        path: 'text',
+        message: 'Entrada inválida: esperava um texto, recebeu um número',
+      },
+    ])
   })
 
   it('POST /messages devolve 500 quando o cérebro quebra', async () => {

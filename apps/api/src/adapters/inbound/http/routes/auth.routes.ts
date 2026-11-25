@@ -414,6 +414,7 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
           200: z.object({ otpauthUri: z.string(), secret: z.string() }),
         },
       },
+      preHandler: rateLimited(app, RATE_RULES.twoFactorSetupPerUser),
     },
     async (request) =>
       auth.setupTwoFactor.execute({
@@ -511,6 +512,7 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
           code: sixDigitCodeField,
         }),
       },
+      preHandler: rateLimited(app, RATE_RULES.twoFactorDisablePerUser),
     },
     async (request, reply) => {
       await auth.disableTwoFactor.execute({

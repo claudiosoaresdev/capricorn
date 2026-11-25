@@ -54,7 +54,6 @@ import {
   createMailer,
   createTransport,
   type MailTransport,
-  type TransportConfig,
 } from '@capricorn/mailer'
 
 import { LogNotifier } from '../adapters/outbound/chat/log-notifier.adapter.js'
@@ -122,6 +121,8 @@ export interface Container {
   readonly auth: AuthUseCases
   /** Lido pelo plugin `authorize` a cada requisição de `/companies/:companyId/*`. */
   readonly memberships: Pick<MembershipRepository, 'findByUserAndCompany'>
+  /** Libera o que o container abriu (conexões do Prisma). Chamado no `onClose` do app. */
+  close(): Promise<void>
 }
 
 /** Substituições pontuais (testes, ou trocar um adapter por outro). */
@@ -135,22 +136,6 @@ export interface ContainerOverrides {
   readonly mailTransport?: MailTransport
 }
 
-export function transportConfigOf(config: AppConfig): TransportConfig {
-  switch (config.mailTransport) {
-    case 'resend':
-      // `loadConfig` garante a chave quando o transporte é resend.
-      return { kind: 'resend', apiKey: config.resendApiKey! }
-    case 'ethereal':
-      return {
-        kind: 'ethereal',
-        user: config.etherealUser,
-        pass: config.etherealPass,
-      }
-    case 'memory':
-      return { kind: 'memory' }
-  }
-}
-
 /** No Ethereal, mostra no log o link para ver o e-mail (sem o destinatário). */
 export function logEmailPreview(
   write: (line: string) => void,
@@ -160,15 +145,20 @@ export function logEmailPreview(
   }
 }
 
+interface OwnedAuthDeps {
+  readonly deps: AuthDeps
+  readonly close: () => Promise<void>
+}
+
 async function createAuthDeps(
   config: AppConfig,
   overrides: ContainerOverrides,
-): Promise<AuthDeps> {
+): Promise<OwnedAuthDeps> {
   const transport =
-    overrides.mailTransport ??
-    (await createTransport(transportConfigOf(config)))
-  return {
-    ...createPrismaAuthRepositories(createPrismaClient(config.databaseUrl)),
+    overrides.mailTransport ?? (await createTransport(config.mail))
+  const prisma = createPrismaClient(config.databaseUrl)
+  const deps: AuthDeps = {
+    ...createPrismaAuthRepositories(prisma),
     passwords: new BcryptPasswordHasher(),
     accessTokens: new JwtAccessTokenSigner(config.jwtAccessSecret),
     secureTokens: new NodeSecureTokenGenerator(),
@@ -186,6 +176,7 @@ async function createAuthDeps(
     clock: new SystemClock(),
     ids: new UuidIdGenerator(),
   }
+  return { deps, close: () => prisma.$disconnect() }
 }
 
 function createAuthUseCases(deps: AuthDeps): AuthUseCases {
@@ -245,8 +236,10 @@ export async function createContainer(
     new LogNotifier((line) => process.stdout.write(`${line}\n`))
   const brain = overrides.brain ?? new EchoAgentBrain()
   const tasks = new InMemoryTaskRepository()
-  const authDeps =
-    overrides.authDeps ?? (await createAuthDeps(config, overrides))
+  // authDeps dados (testes) pertencem a quem os passou: o container não fecha nada.
+  const { deps: authDeps, close } = overrides.authDeps
+    ? { deps: overrides.authDeps, close: async () => {} }
+    : await createAuthDeps(config, overrides)
 
   const runDeps = { executor, tasks, notifier }
 
@@ -260,5 +253,6 @@ export async function createContainer(
     approveAction: new ApproveAction(runDeps),
     auth: createAuthUseCases(authDeps),
     memberships: authDeps.memberships,
+    close,
   }
 }

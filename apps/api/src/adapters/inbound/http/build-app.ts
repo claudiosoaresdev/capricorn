@@ -10,6 +10,7 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from 'fastify-type-provider-zod'
+import { z } from 'zod'
 
 import type { Container } from '../../../config/container.js'
 import type { AppConfig } from '../../../config/env.js'
@@ -37,10 +38,13 @@ export async function buildApp({
     trustProxy: config.trustProxy,
   })
 
+  // Mensagens padrão do Zod (campos sem texto próprio) em pt-BR nos 422. Configuração global do Zod.
+  z.config(z.locales.ptBR())
   app.setValidatorCompiler(validatorCompiler)
   app.setSerializerCompiler(serializerCompiler)
 
   app.setErrorHandler(errorHandler)
+  app.addHook('onClose', () => container.close())
 
   await app.register(helmet)
   await app.register(cors, { origin: [...config.corsOrigins] })

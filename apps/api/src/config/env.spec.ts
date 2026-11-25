@@ -17,10 +17,7 @@ describe('loadConfig', () => {
       jwtAccessSecret: REQUIRED_TEST_ENV.JWT_ACCESS_SECRET,
       appUrl: 'http://localhost:5174',
       emailFrom: 'Capricorn <no-reply@capricorn.local>',
-      mailTransport: 'ethereal',
-      resendApiKey: undefined,
-      etherealUser: undefined,
-      etherealPass: undefined,
+      mail: { kind: 'ethereal', user: undefined, pass: undefined },
       trustProxy: false,
       codePepper: REQUIRED_TEST_ENV.CODE_PEPPER,
       totpEncryptionKey: REQUIRED_TEST_ENV.TOTP_ENCRYPTION_KEY,
@@ -49,9 +46,7 @@ describe('loadConfig', () => {
     expect(config.claudeWorkdir).toBe('/sandbox')
     expect(config.appUrl).toBe('https://capricorn.app')
     expect(config.emailFrom).toBe('Capricorn <oi@capricorn.app>')
-    expect(config.resendApiKey).toBe('re_123')
-    expect(config.etherealUser).toBe('u')
-    expect(config.etherealPass).toBe('p')
+    expect(config.mail).toEqual({ kind: 'resend', apiKey: 're_123' })
     expect(config.trustProxy).toBe(true)
   })
 
@@ -95,12 +90,12 @@ describe('loadConfig', () => {
   })
 
   it('padrão do transporte de e-mail por NODE_ENV', () => {
-    expect(loadConfig(testEnv({ NODE_ENV: 'development' })).mailTransport).toBe(
+    expect(loadConfig(testEnv({ NODE_ENV: 'development' })).mail.kind).toBe(
       'ethereal',
     )
-    expect(loadConfig(testEnv({ NODE_ENV: 'test' })).mailTransport).toBe(
-      'memory',
-    )
+    expect(loadConfig(testEnv({ NODE_ENV: 'test' })).mail).toEqual({
+      kind: 'memory',
+    })
     expect(
       loadConfig(
         testEnv({
@@ -109,7 +104,7 @@ describe('loadConfig', () => {
           EMAIL_FROM: 'Capricorn <oi@capricorn.app>',
           APP_URL: 'https://capricorn.app',
         }),
-      ).mailTransport,
+      ).mail.kind,
     ).toBe('resend')
   })
 
@@ -121,8 +116,20 @@ describe('loadConfig', () => {
           MAIL_TRANSPORT: 'memory',
           APP_URL: 'https://capricorn.app',
         }),
-      ).mailTransport,
+      ).mail.kind,
     ).toBe('memory')
+  })
+
+  it('ethereal leva as credenciais opcionais', () => {
+    expect(
+      loadConfig(
+        testEnv({
+          MAIL_TRANSPORT: 'ethereal',
+          ETHEREAL_USER: 'u',
+          ETHEREAL_PASS: 'p',
+        }),
+      ).mail,
+    ).toEqual({ kind: 'ethereal', user: 'u', pass: 'p' })
   })
 
   it('resend sem RESEND_API_KEY falha', () => {

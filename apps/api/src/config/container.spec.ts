@@ -1,15 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { createInMemoryAuthDeps } from '@capricorn/auth/testing'
+import { PrismaClient } from '@capricorn/database'
 import { InMemoryTransport } from '@capricorn/mailer'
 
 import { testEnv } from '../testing/env.js'
 import { FakeCodeExecutor } from '../testing/fakes.js'
-import {
-  createContainer,
-  logEmailPreview,
-  transportConfigOf,
-} from './container.js'
+import { createContainer, logEmailPreview } from './container.js'
 import { loadConfig } from './env.js'
 
 /** Variável à parte: inline, o tipo esperado (`AuthDeps`) bagunça a inferência dos overrides. */
@@ -73,45 +70,31 @@ describe('createContainer', () => {
     write.mockRestore()
   })
 
+  it('close desconecta o Prisma que o container criou', async () => {
+    const disconnect = vi.spyOn(PrismaClient.prototype, '$disconnect')
+    const container = await createContainer(
+      loadConfig(testEnv({ NODE_ENV: 'test' })),
+    )
+    await container.close()
+    expect(disconnect).toHaveBeenCalledOnce()
+    disconnect.mockRestore()
+  })
+
+  it('close com authDeps dados não mexe no Prisma', async () => {
+    const disconnect = vi.spyOn(PrismaClient.prototype, '$disconnect')
+    const container = await createContainer(loadConfig(testEnv()), {
+      authDeps: inMemoryAuthDeps(),
+    })
+    await container.close()
+    expect(disconnect).not.toHaveBeenCalled()
+    disconnect.mockRestore()
+  })
+
   it('sem transporte dado cria o do ambiente (memória em teste)', async () => {
     const container = await createContainer(
       loadConfig(testEnv({ NODE_ENV: 'test' })),
     )
     expect(container.auth.authenticateAccessToken).toBeDefined()
-  })
-})
-
-describe('transportConfigOf', () => {
-  const base = testEnv({ NODE_ENV: 'test' })
-
-  it('resend leva a chave', () => {
-    const config = loadConfig({
-      ...base,
-      MAIL_TRANSPORT: 'resend',
-      RESEND_API_KEY: 're_123',
-      EMAIL_FROM: 'Capricorn <a@b.c>',
-    })
-    expect(transportConfigOf(config)).toEqual({
-      kind: 'resend',
-      apiKey: 're_123',
-    })
-  })
-
-  it('ethereal leva as credenciais opcionais', () => {
-    expect(
-      transportConfigOf(
-        loadConfig({
-          ...base,
-          MAIL_TRANSPORT: 'ethereal',
-          ETHEREAL_USER: 'u',
-          ETHEREAL_PASS: 'p',
-        }),
-      ),
-    ).toEqual({ kind: 'ethereal', user: 'u', pass: 'p' })
-  })
-
-  it('memory não leva nada', () => {
-    expect(transportConfigOf(loadConfig(base))).toEqual({ kind: 'memory' })
   })
 })
 
