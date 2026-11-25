@@ -1,0 +1,105 @@
+import Fastify, { type FastifyInstance } from 'fastify'
+import {
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from 'fastify-type-provider-zod'
+import { afterEach, describe, expect, it } from 'vitest'
+import { z } from 'zod'
+
+import { AuthError, type AuthErrorCode } from '@capricorn/auth'
+
+import {
+  DomainError,
+  TaskNotFoundError,
+} from '../../../domain/errors/domain-error.js'
+import { errorHandler, mapAuthErrorToStatus } from './error-handler.js'
+
+const STATUS_BY_CODE: Record<AuthErrorCode, number> = {
+  invalid_credentials: 401,
+  invalid_token: 401,
+  invalid_code: 401,
+  session_expired: 401,
+  session_revoked: 401,
+  refresh_reuse: 401,
+  forbidden: 403,
+  not_found: 404,
+  last_owner: 409,
+  already_member: 409,
+  weak_password: 422,
+  password_too_long: 422,
+  email_not_verified: 422,
+  invite_email_mismatch: 422,
+}
+
+let app: FastifyInstance
+
+function setup(thrown: () => unknown): FastifyInstance {
+  app = Fastify({ logger: false })
+  app.setValidatorCompiler(validatorCompiler)
+  app.setSerializerCompiler(serializerCompiler)
+  app.setErrorHandler(errorHandler)
+  app.get('/boom', async () => {
+    throw thrown()
+  })
+  app
+    .withTypeProvider<ZodTypeProvider>()
+    .post(
+      '/validated',
+      { schema: { body: z.object({ text: z.string().min(1) }) } },
+      async () => ({ ok: true }),
+    )
+  return app
+}
+
+describe('mapAuthErrorToStatus', () => {
+  it.each(Object.entries(STATUS_BY_CODE))('%s → %i', (code, status) => {
+    expect(mapAuthErrorToStatus(code as AuthErrorCode)).toBe(status)
+  })
+})
+
+describe('errorHandler', () => {
+  afterEach(async () => {
+    await app.close()
+  })
+
+  it.each(Object.entries(STATUS_BY_CODE))(
+    'AuthError %s vira %i com { code, message }',
+    async (code, status) => {
+      setup(() => new AuthError(code as AuthErrorCode, 'Mensagem.'))
+      const response = await app.inject({ method: 'GET', url: '/boom' })
+      expect(response.statusCode).toBe(status)
+      expect(response.json()).toEqual({ code, message: 'Mensagem.' })
+    },
+  )
+
+  it('tarefa inexistente → 404', async () => {
+    setup(() => new TaskNotFoundError('t1'))
+    const response = await app.inject({ method: 'GET', url: '/boom' })
+    expect(response.statusCode).toBe(404)
+    expect(response.json()).toEqual({ message: 'Tarefa não encontrada: t1' })
+  })
+
+  it('erro de domínio → 422', async () => {
+    setup(() => new DomainError('regra quebrada'))
+    const response = await app.inject({ method: 'GET', url: '/boom' })
+    expect(response.statusCode).toBe(422)
+    expect(response.json()).toEqual({ message: 'regra quebrada' })
+  })
+
+  it('corpo inválido continua 400', async () => {
+    setup(() => new Error('não usado'))
+    const response = await app.inject({
+      method: 'POST',
+      url: '/validated',
+      payload: { text: '' },
+    })
+    expect(response.statusCode).toBe(400)
+  })
+
+  it('erro desconhecido → 500', async () => {
+    setup(() => new Error('quebrou'))
+    const response = await app.inject({ method: 'GET', url: '/boom' })
+    expect(response.statusCode).toBe(500)
+  })
+})

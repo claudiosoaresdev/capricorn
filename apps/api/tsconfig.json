@@ -2,7 +2,12 @@
   "extends": "@capricorn/typescript-config/node.json",
   "compilerOptions": {
     "rootDir": "src",
-    "types": ["node"]
+    // `outDir` herdado de node.json resolve relativo a config/typescript.
+    "outDir": "dist",
+    "types": ["node"],
+    // Os pacotes do workspace exportam `.ts` com imports `.ts` entre si.
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true
   },
   "include": ["src"]
 }

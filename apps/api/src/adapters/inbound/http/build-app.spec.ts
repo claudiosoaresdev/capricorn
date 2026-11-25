@@ -1,8 +1,13 @@
 import type { FastifyInstance } from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { AuthenticateAccessToken } from '@capricorn/auth'
+import { createInMemoryAuthDeps } from '@capricorn/auth/testing'
+
 import { createContainer } from '../../../config/container.js'
 import { loadConfig } from '../../../config/env.js'
+import { bearer, seedSession } from '../../../testing/auth.js'
+import { testEnv } from '../../../testing/env.js'
 import {
   FakeAgentBrain,
   FakeCodeExecutor,
@@ -11,9 +16,12 @@ import {
 import { buildApp } from './build-app.js'
 
 let app: FastifyInstance
+let headers: { authorization: string }
 
-async function setup() {
-  const config = loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent' })
+async function setup(env: Record<string, string> = {}) {
+  const config = loadConfig(
+    testEnv({ NODE_ENV: 'test', LOG_LEVEL: 'silent', ...env }),
+  )
   const executor = new FakeCodeExecutor()
   const brain = new FakeAgentBrain()
   const container = createContainer(config, {
@@ -21,7 +29,17 @@ async function setup() {
     brain,
     notifier: new RecordingNotifier(),
   })
-  app = await buildApp({ config, container })
+  const authDeps = createInMemoryAuthDeps()
+  app = await buildApp({
+    config,
+    container,
+    auth: {
+      authenticateAccessToken: new AuthenticateAccessToken(authDeps),
+      memberships: authDeps.memberships,
+    },
+  })
+  const { accessToken } = await seedSession(authDeps, { userId: 'user-1' })
+  headers = bearer(accessToken)
   return { executor, brain }
 }
 
@@ -35,6 +53,45 @@ describe('API HTTP', () => {
     const response = await app.inject({ method: 'GET', url: '/health' })
     expect(response.statusCode).toBe(200)
     expect(response.json()).toEqual({ status: 'ok' })
+  })
+
+  it('GET /health e a documentação não exigem token', async () => {
+    await setup()
+    const health = await app.inject({ method: 'GET', url: '/health' })
+    const docs = await app.inject({ method: 'GET', url: '/docs/json' })
+    expect(health.statusCode).toBe(200)
+    expect(docs.statusCode).toBe(200)
+  })
+
+  it.each([
+    ['POST', '/messages'],
+    ['POST', '/tasks'],
+    ['POST', '/tasks/t1/approval'],
+  ] as const)('%s %s sem token → 401', async (method, url) => {
+    await setup()
+    const response = await app.inject({ method, url, payload: {} })
+    expect(response.statusCode).toBe(401)
+    expect(response.json().code).toBe('invalid_token')
+  })
+
+  it('rota inexistente continua 404', async () => {
+    await setup()
+    const response = await app.inject({ method: 'GET', url: '/nada' })
+    expect(response.statusCode).toBe(404)
+  })
+
+  it.each([
+    ['false', '127.0.0.1'],
+    ['true', '203.0.113.9'],
+  ])('TRUST_PROXY=%s → request.ip %s', async (trustProxy, ip) => {
+    await setup({ TRUST_PROXY: trustProxy })
+    app.get('/ip', async (request) => ({ ip: request.ip }))
+    const response = await app.inject({
+      method: 'GET',
+      url: '/ip',
+      headers: { 'x-forwarded-for': '203.0.113.9' },
+    })
+    expect(response.json()).toEqual({ ip })
   })
 
   it('expõe a documentação OpenAPI', async () => {
@@ -55,6 +112,7 @@ describe('API HTTP', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/messages',
+      headers,
       payload: { text: 'oi' },
     })
     expect(response.json()).toEqual({ reply: 'eco: oi' })
@@ -65,6 +123,7 @@ describe('API HTTP', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/messages',
+      headers,
       payload: { text: '' },
     })
     expect(response.statusCode).toBe(400)
@@ -76,6 +135,7 @@ describe('API HTTP', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/messages',
+      headers,
       payload: { text: 'oi' },
     })
     expect(response.statusCode).toBe(500)
@@ -86,6 +146,7 @@ describe('API HTTP', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/tasks',
+      headers,
       payload: { prompt: 'resuma', allowedTools: ['Read'] },
     })
     expect(response.statusCode).toBe(202)
@@ -100,6 +161,7 @@ describe('API HTTP', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/tasks',
+      headers,
       payload: { prompt: 'só conversa' },
     })
     expect(response.json().status).toBe('completed')
@@ -110,6 +172,7 @@ describe('API HTTP', () => {
     const created = await app.inject({
       method: 'POST',
       url: '/tasks',
+      headers,
       payload: { prompt: 'altere', allowedTools: ['Edit'] },
     })
     expect(created.json().status).toBe('pending_approval')
@@ -118,6 +181,7 @@ describe('API HTTP', () => {
     const approved = await app.inject({
       method: 'POST',
       url: `/tasks/${created.json().id}/approval`,
+      headers,
       payload: { approved: true },
     })
     expect(approved.statusCode).toBe(200)
@@ -129,14 +193,21 @@ describe('API HTTP', () => {
     const created = await app.inject({
       method: 'POST',
       url: '/tasks',
+      headers,
       payload: { prompt: 'altere', allowedTools: ['Edit'] },
     })
     const url = `/tasks/${created.json().id}/approval`
-    await app.inject({ method: 'POST', url, payload: { approved: true } })
+    await app.inject({
+      method: 'POST',
+      url,
+      headers,
+      payload: { approved: true },
+    })
 
     const again = await app.inject({
       method: 'POST',
       url,
+      headers,
       payload: { approved: true },
     })
     expect(again.statusCode).toBe(422)
@@ -147,6 +218,7 @@ describe('API HTTP', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/tasks/nada/approval',
+      headers,
       payload: { approved: true },
     })
     expect(response.statusCode).toBe(404)

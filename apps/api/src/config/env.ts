@@ -1,27 +1,114 @@
 import { z } from 'zod'
 
-const envSchema = z.object({
-  NODE_ENV: z
-    .enum(['development', 'test', 'production'])
-    .default('development'),
-  HOST: z.string().default('0.0.0.0'),
-  PORT: z.coerce.number().int().positive().default(3333),
-  LOG_LEVEL: z
-    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
-    .default('info'),
-  CORS_ORIGIN: z.string().default('http://localhost:5174'),
-  CLAUDE_BIN: z.string().default('claude'),
-  CLAUDE_WORKDIR: z.string().optional(),
-})
+type NodeEnv = 'development' | 'test' | 'production'
+export type MailTransportKind = 'resend' | 'ethereal' | 'memory'
+
+const MIN_SECRET_BYTES = 32
+const TOTP_KEY_BYTES = 32
+const BASE64 =
+  /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
+
+const DEFAULT_APP_URL = 'http://localhost:5174'
+const DEFAULT_EMAIL_FROM = 'Capricorn <no-reply@capricorn.local>'
+
+const DEFAULT_MAIL_TRANSPORT: Record<NodeEnv, MailTransportKind> = {
+  production: 'resend',
+  development: 'ethereal',
+  test: 'memory',
+}
+
+const secret = (name: string) =>
+  z
+    .string()
+    .refine((value) => Buffer.byteLength(value, 'utf8') >= MIN_SECRET_BYTES, {
+      message: `${name} precisa ter ao menos ${MIN_SECRET_BYTES} bytes.`,
+    })
+
+const envSchema = z
+  .object({
+    NODE_ENV: z
+      .enum(['development', 'test', 'production'])
+      .default('development'),
+    HOST: z.string().default('0.0.0.0'),
+    PORT: z.coerce.number().int().positive().default(3333),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+    CORS_ORIGIN: z.string().default(DEFAULT_APP_URL),
+    CLAUDE_BIN: z.string().default('claude'),
+    CLAUDE_WORKDIR: z.string().optional(),
+    DATABASE_URL: z.string().min(1),
+    JWT_ACCESS_SECRET: secret('JWT_ACCESS_SECRET'),
+    APP_URL: z.url().optional(),
+    EMAIL_FROM: z.string().min(1).optional(),
+    MAIL_TRANSPORT: z.enum(['resend', 'ethereal', 'memory']).optional(),
+    RESEND_API_KEY: z.string().min(1).optional(),
+    ETHEREAL_USER: z.string().min(1).optional(),
+    ETHEREAL_PASS: z.string().min(1).optional(),
+    TRUST_PROXY: z.stringbool().default(false),
+    CODE_PEPPER: secret('CODE_PEPPER'),
+    TOTP_ENCRYPTION_KEY: z
+      .string()
+      .refine(
+        (value) =>
+          BASE64.test(value) &&
+          Buffer.from(value, 'base64').length === TOTP_KEY_BYTES,
+        {
+          message: `TOTP_ENCRYPTION_KEY precisa ser ${TOTP_KEY_BYTES} bytes em base64.`,
+        },
+      ),
+  })
+  .transform((env, ctx) => {
+    const mailTransport =
+      env.MAIL_TRANSPORT ?? DEFAULT_MAIL_TRANSPORT[env.NODE_ENV]
+    const required = (name: string, value: unknown, reason: string) => {
+      if (value === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [name],
+          message: `${name} é obrigatório ${reason}.`,
+        })
+      }
+    }
+    if (mailTransport === 'resend') {
+      required(
+        'RESEND_API_KEY',
+        env.RESEND_API_KEY,
+        'com MAIL_TRANSPORT=resend',
+      )
+      required('EMAIL_FROM', env.EMAIL_FROM, 'com MAIL_TRANSPORT=resend')
+    }
+    if (env.NODE_ENV === 'production') {
+      required('APP_URL', env.APP_URL, 'em produção')
+    }
+    return { ...env, mailTransport }
+  })
 
 export interface AppConfig {
-  readonly nodeEnv: 'development' | 'test' | 'production'
+  readonly nodeEnv: NodeEnv
   readonly host: string
   readonly port: number
   readonly logLevel: string
   readonly corsOrigins: readonly string[]
   readonly claudeBin: string
   readonly claudeWorkdir: string | undefined
+  readonly databaseUrl: string
+  /** HS256, ao menos 32 bytes. */
+  readonly jwtAccessSecret: string
+  /** Base dos links dos e-mails (`/l/verify`, `/l/reset`, `/l/invite`). */
+  readonly appUrl: string
+  readonly emailFrom: string
+  readonly mailTransport: MailTransportKind
+  /** Obrigatório quando `mailTransport` é `resend`. */
+  readonly resendApiKey: string | undefined
+  readonly etherealUser: string | undefined
+  readonly etherealPass: string | undefined
+  /** Lê o IP real de `X-Forwarded-For` (API atrás de proxy). */
+  readonly trustProxy: boolean
+  /** Pepper do HMAC dos códigos curtos, ao menos 32 bytes. */
+  readonly codePepper: string
+  /** Chave AES-256-GCM dos segredos TOTP: 32 bytes em base64. */
+  readonly totpEncryptionKey: string
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
@@ -34,5 +121,16 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     corsOrigins: parsed.CORS_ORIGIN.split(',').map((origin) => origin.trim()),
     claudeBin: parsed.CLAUDE_BIN,
     claudeWorkdir: parsed.CLAUDE_WORKDIR,
+    databaseUrl: parsed.DATABASE_URL,
+    jwtAccessSecret: parsed.JWT_ACCESS_SECRET,
+    appUrl: parsed.APP_URL ?? DEFAULT_APP_URL,
+    emailFrom: parsed.EMAIL_FROM ?? DEFAULT_EMAIL_FROM,
+    mailTransport: parsed.mailTransport,
+    resendApiKey: parsed.RESEND_API_KEY,
+    etherealUser: parsed.ETHEREAL_USER,
+    etherealPass: parsed.ETHEREAL_PASS,
+    trustProxy: parsed.TRUST_PROXY,
+    codePepper: parsed.CODE_PEPPER,
+    totpEncryptionKey: parsed.TOTP_ENCRYPTION_KEY,
   }
 }

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
+import { REQUIRED_TEST_ENV, testEnv } from '../testing/env.js'
 import { loadConfig } from './env.js'
 
 describe('loadConfig', () => {
   it('aplica os padrões', () => {
-    expect(loadConfig({})).toEqual({
+    expect(loadConfig(testEnv())).toEqual({
       nodeEnv: 'development',
       host: '0.0.0.0',
       port: 3333,
@@ -12,24 +13,143 @@ describe('loadConfig', () => {
       corsOrigins: ['http://localhost:5174'],
       claudeBin: 'claude',
       claudeWorkdir: undefined,
+      databaseUrl: REQUIRED_TEST_ENV.DATABASE_URL,
+      jwtAccessSecret: REQUIRED_TEST_ENV.JWT_ACCESS_SECRET,
+      appUrl: 'http://localhost:5174',
+      emailFrom: 'Capricorn <no-reply@capricorn.local>',
+      mailTransport: 'ethereal',
+      resendApiKey: undefined,
+      etherealUser: undefined,
+      etherealPass: undefined,
+      trustProxy: false,
+      codePepper: REQUIRED_TEST_ENV.CODE_PEPPER,
+      totpEncryptionKey: REQUIRED_TEST_ENV.TOTP_ENCRYPTION_KEY,
     })
   })
 
   it('lê valores do ambiente e separa as origens do CORS', () => {
-    const config = loadConfig({
-      NODE_ENV: 'production',
-      PORT: '8080',
-      CORS_ORIGIN: 'https://a.com, https://b.com',
-      CLAUDE_WORKDIR: '/sandbox',
-    })
+    const config = loadConfig(
+      testEnv({
+        NODE_ENV: 'production',
+        PORT: '8080',
+        CORS_ORIGIN: 'https://a.com, https://b.com',
+        CLAUDE_WORKDIR: '/sandbox',
+        APP_URL: 'https://capricorn.app',
+        EMAIL_FROM: 'Capricorn <oi@capricorn.app>',
+        RESEND_API_KEY: 're_123',
+        ETHEREAL_USER: 'u',
+        ETHEREAL_PASS: 'p',
+        TRUST_PROXY: 'true',
+      }),
+    )
 
     expect(config.port).toBe(8080)
     expect(config.nodeEnv).toBe('production')
     expect(config.corsOrigins).toEqual(['https://a.com', 'https://b.com'])
     expect(config.claudeWorkdir).toBe('/sandbox')
+    expect(config.appUrl).toBe('https://capricorn.app')
+    expect(config.emailFrom).toBe('Capricorn <oi@capricorn.app>')
+    expect(config.resendApiKey).toBe('re_123')
+    expect(config.etherealUser).toBe('u')
+    expect(config.etherealPass).toBe('p')
+    expect(config.trustProxy).toBe(true)
   })
 
   it('rejeita valores inválidos', () => {
-    expect(() => loadConfig({ PORT: 'abc' })).toThrow()
+    expect(() => loadConfig(testEnv({ PORT: 'abc' }))).toThrow()
+    expect(() => loadConfig(testEnv({ TRUST_PROXY: 'talvez' }))).toThrow()
+  })
+
+  it.each(Object.keys(REQUIRED_TEST_ENV))('exige %s', (name) => {
+    expect(() => loadConfig(testEnv({ [name]: undefined }))).toThrow(name)
+  })
+
+  it('JWT_ACCESS_SECRET curto falha', () => {
+    expect(() =>
+      loadConfig(testEnv({ JWT_ACCESS_SECRET: 'j'.repeat(31) })),
+    ).toThrow('JWT_ACCESS_SECRET')
+  })
+
+  it('JWT_ACCESS_SECRET conta bytes, não caracteres', () => {
+    // 16 × "ç" = 32 bytes em UTF-8
+    expect(
+      loadConfig(testEnv({ JWT_ACCESS_SECRET: 'ç'.repeat(16) }))
+        .jwtAccessSecret,
+    ).toBe('ç'.repeat(16))
+  })
+
+  it('CODE_PEPPER curto falha', () => {
+    expect(() => loadConfig(testEnv({ CODE_PEPPER: 'p'.repeat(31) }))).toThrow(
+      'CODE_PEPPER',
+    )
+  })
+
+  it.each([
+    ['16 bytes', Buffer.alloc(16, 1).toString('base64')],
+    ['33 bytes', Buffer.alloc(33, 1).toString('base64')],
+    ['fora de base64', '!'.repeat(44)],
+  ])('TOTP_ENCRYPTION_KEY com %s falha', (_label, key) => {
+    expect(() => loadConfig(testEnv({ TOTP_ENCRYPTION_KEY: key }))).toThrow(
+      'TOTP_ENCRYPTION_KEY',
+    )
+  })
+
+  it('padrão do transporte de e-mail por NODE_ENV', () => {
+    expect(loadConfig(testEnv({ NODE_ENV: 'development' })).mailTransport).toBe(
+      'ethereal',
+    )
+    expect(loadConfig(testEnv({ NODE_ENV: 'test' })).mailTransport).toBe(
+      'memory',
+    )
+    expect(
+      loadConfig(
+        testEnv({
+          NODE_ENV: 'production',
+          RESEND_API_KEY: 're_123',
+          EMAIL_FROM: 'Capricorn <oi@capricorn.app>',
+          APP_URL: 'https://capricorn.app',
+        }),
+      ).mailTransport,
+    ).toBe('resend')
+  })
+
+  it('MAIL_TRANSPORT explícito vence o padrão', () => {
+    expect(
+      loadConfig(
+        testEnv({
+          NODE_ENV: 'production',
+          MAIL_TRANSPORT: 'memory',
+          APP_URL: 'https://capricorn.app',
+        }),
+      ).mailTransport,
+    ).toBe('memory')
+  })
+
+  it('resend sem RESEND_API_KEY falha', () => {
+    expect(() =>
+      loadConfig(
+        testEnv({
+          MAIL_TRANSPORT: 'resend',
+          EMAIL_FROM: 'Capricorn <oi@capricorn.app>',
+        }),
+      ),
+    ).toThrow('RESEND_API_KEY')
+  })
+
+  it('resend sem EMAIL_FROM falha', () => {
+    expect(() =>
+      loadConfig(testEnv({ MAIL_TRANSPORT: 'resend', RESEND_API_KEY: 're_1' })),
+    ).toThrow('EMAIL_FROM')
+  })
+
+  it('produção sem APP_URL falha', () => {
+    expect(() =>
+      loadConfig(
+        testEnv({
+          NODE_ENV: 'production',
+          MAIL_TRANSPORT: 'memory',
+        }),
+      ),
+    ).toThrow('APP_URL')
   })
 })
