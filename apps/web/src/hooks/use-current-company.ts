@@ -10,8 +10,8 @@ import { useSession } from './use-session'
 
 /**
  * Empresa em uso: a da URL (`/configuracoes/empresas/[companyId]/…`), senão a
- * última escolhida no seletor, senão a primeira do `/me`. Abrir uma empresa
- * pela URL também a guarda como a última escolhida.
+ * última escolhida no seletor, senão a primeira do `/me`. Abrir pela URL uma
+ * empresa da pessoa também a guarda como a última escolhida.
  */
 export function useCurrentCompany(): {
   company: CompanyMembership | null
@@ -27,11 +27,17 @@ export function useCurrentCompany(): {
   const fromUrl = params?.companyId
   const byId = (id: string | null | undefined) =>
     id ? companies.find((company) => company.companyId === id) : undefined
-  const company = byId(fromUrl) ?? byId(lastCompanyId) ?? companies[0] ?? null
+  const urlCompany = byId(fromUrl)
+  const company = urlCompany ?? byId(lastCompanyId) ?? companies[0] ?? null
+  // só guarda a empresa da URL quando ela é da pessoa (uma URL alheia ou
+  // digitada errado não apaga a última escolha boa)
+  const urlCompanyId = urlCompany?.companyId
 
   useEffect(() => {
-    if (fromUrl && fromUrl !== lastCompanyId) setLastCompanyId(fromUrl)
-  }, [fromUrl, lastCompanyId, setLastCompanyId])
+    if (urlCompanyId && urlCompanyId !== lastCompanyId) {
+      setLastCompanyId(urlCompanyId)
+    }
+  }, [urlCompanyId, lastCompanyId, setLastCompanyId])
 
   return { company, companies, isLoading: session.isPending }
 }

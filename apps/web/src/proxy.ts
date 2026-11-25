@@ -27,7 +27,8 @@ const intlProxy = createMiddleware(routing)
  * 1. sem o cookie do access e com o refresh → renova aqui (o único lugar de
  *    uma navegação que pode gravar cookies) e passa o par novo à renderização;
  *    renovação recusada → limpa os cookies;
- * 2. página protegida sem sessão → `/login?next=…` no idioma do prefixo;
+ * 2. página protegida sem sessão (nem access nem refresh) → `/login?next=…`
+ *    no idioma do prefixo;
  * 3. o resto vai para o next-intl (locale).
  * O layout de (protected) ainda confere a sessão na API (GET /me).
  */
@@ -52,8 +53,13 @@ export default async function proxy(request: NextRequest) {
     }
   }
 
+  // com sessão = access OU refresh, a mesma regra do layout (que confere o
+  // access na API): exigir o refresh aqui fazia laço com o login quando só o
+  // access estava vivo (login → início → login…)
+  const signedIn =
+    request.cookies.has(ACCESS_COOKIE) || request.cookies.has(REFRESH_COOKIE)
   const response =
-    !isPublicPath(path) && !request.cookies.has(REFRESH_COOKIE)
+    !isPublicPath(path) && !signedIn
       ? NextResponse.redirect(
           new URL(
             loginPath(locale, {

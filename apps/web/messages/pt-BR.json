@@ -39,7 +39,11 @@
       "title": "Muitas tentativas",
       "description": "Tente de novo em {minutes} min."
     },
-    "copyFailed": "Não deu para copiar. Selecione e copie à mão."
+    "copyFailed": "Não deu para copiar. Selecione e copie à mão.",
+    "session": {
+      "loadError": "Não deu para carregar sua conta.",
+      "retry": "Tentar de novo"
+    }
   },
   "login": {
     "title": "Entrar",
@@ -128,6 +132,13 @@
     "eyebrow": "Erro 404",
     "title": "Página não encontrada",
     "description": "O endereço pode ter mudado ou o link estar incompleto.",
+    "back": "Voltar ao início"
+  },
+  "error": {
+    "eyebrow": "Erro",
+    "title": "Algo deu errado",
+    "description": "Não deu para falar com o servidor agora. Tente de novo em instantes.",
+    "retry": "Tentar de novo",
     "back": "Voltar ao início"
   },
   "auth": {
@@ -344,8 +355,7 @@
         "owner": "Dono",
         "admin": "Admin",
         "member": "Membro"
-      },
-      "loadError": "Não deu para carregar sua conta."
+      }
     },
     "devices": {
       "title": "Aparelhos",
@@ -550,8 +560,7 @@
       },
       "columns": {
         "person": "Pessoa",
-        "role": "Papel",
-        "actions": "Ações"
+        "role": "Papel"
       },
       "you": "você",
       "allProjects": "todos os projetos",
@@ -614,6 +623,7 @@
       "revoke": "Revogar",
       "revokeLabel": "Revogar convite para {email}",
       "revoked": "Convite para {email} revogado.",
+      "loading": "Carregando convites…",
       "loadError": "Não deu para carregar os convites."
     },
     "permissions": {

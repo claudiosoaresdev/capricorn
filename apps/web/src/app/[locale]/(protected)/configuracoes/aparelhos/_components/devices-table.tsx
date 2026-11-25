@@ -94,6 +94,8 @@ export function DevicesTable({
     features,
     columns,
     data: sessions,
+    // a linha segue a sessão, não a posição (chave estável no React)
+    getRowId: (session) => session.id,
     state: { sorting },
     enableSortingRemoval: false,
     onSortingChange: (updater: Updater<SortingState>) => {

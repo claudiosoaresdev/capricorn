@@ -13,6 +13,20 @@ vi.mock('@/lib/api/client', () => ({
 }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
+// o ConfirmDialog de verdade, guardando o título de cada render (inclusive o
+// do fechamento, quando a animação ainda mostra o texto)
+const confirmRenders = vi.hoisted(
+  () => [] as { open: boolean; title: string }[],
+)
+vi.mock('@/components/confirm-dialog', async (original) => {
+  const actual = await original<typeof import('@/components/confirm-dialog')>()
+  return {
+    ConfirmDialog: (props: Parameters<typeof actual.ConfirmDialog>[0]) => {
+      confirmRenders.push({ open: props.open, title: props.title })
+      return <actual.ConfirmDialog {...props} />
+    },
+  }
+})
 
 const get = vi.mocked(api.get)
 const post = vi.mocked(api.post)
@@ -260,6 +274,24 @@ describe('PeopleView', () => {
     )
   })
 
+  it('remover: ao fechar, o diálogo mantém o nome (sem "Remover  da …?")', async () => {
+    renderView()
+    await screen.findByText('Carla Dias')
+    fireEvent.click(
+      rowOf('Carla Dias').getByRole('button', { name: 'Remover Carla Dias' }),
+    )
+    const dialog = await screen.findByRole('alertdialog')
+    confirmRenders.length = 0
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    const closing = confirmRenders.filter((render) => !render.open)
+    expect(closing.length).toBeGreaterThan(0)
+    for (const render of closing) {
+      expect(render.title).toBe('Remover Carla Dias da Capricorn Labs?')
+    }
+  })
+
   it('remover com 409 last_owner mostra o erro no diálogo', async () => {
     del.mockRejectedValueOnce(apiError(409, 'last_owner'))
     renderView()
@@ -347,6 +379,21 @@ describe('PeopleView', () => {
     )
   })
 
+  it('e-mail não confirmado: "Reenviar" convite desligado (a API recusaria)', async () => {
+    renderView({ emailVerified: false })
+    const resend = await screen.findByRole('button', {
+      name: 'Reenviar convite para diego@x.dev',
+    })
+    expect((resend as HTMLButtonElement).disabled).toBe(true)
+    expect(
+      (
+        screen.getByRole('button', {
+          name: 'Revogar convite para diego@x.dev',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false)
+  })
+
   it('convite pendente: reenviar cria outro igual; revogar apaga', async () => {
     post.mockResolvedValueOnce({ data: { inviteId: 'i2' } })
     del.mockResolvedValueOnce({ status: 204 })
@@ -380,6 +427,52 @@ describe('PeopleView', () => {
         'Convite para diego@x.dev revogado.',
       ),
     )
+  })
+
+  it('falha ao carregar a sessão: erro com "Tentar de novo", não "não faz parte"', async () => {
+    getSession.mockRejectedValueOnce(apiError(502, 'unavailable'))
+    renderWithProviders(<PeopleView companyId="c1" />)
+    expect(
+      await screen.findByText('Não deu para carregar sua conta.'),
+    ).toBeDefined()
+    expect(screen.queryByText('Você não faz parte desta empresa.')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeDefined()
+  })
+
+  it('empresa fora do /me: "Você não faz parte desta empresa."', async () => {
+    getSession.mockResolvedValue({
+      data: {
+        user: { id: 'u1', name: 'Eu', email: 'eu@x.dev', emailVerified: true },
+        companies: [],
+        twoFactor: { enabled: false, recoveryCodesLeft: 0 },
+      },
+    })
+    renderWithProviders(<PeopleView companyId="c1" />)
+    expect(
+      await screen.findByText('Você não faz parte desta empresa.'),
+    ).toBeDefined()
+  })
+
+  it('convites: esqueleto enquanto carregam e erro quando falham', async () => {
+    let failInvites: (error: unknown) => void = () => undefined
+    renderView()
+    get.mockImplementation((url: string) =>
+      url.endsWith('/invites')
+        ? new Promise((_, reject) => {
+            failInvites = reject
+          })
+        : Promise.resolve({ data: { members: membersAs('m1') } }),
+    )
+    await screen.findByText('Carla Dias')
+    const section = within(
+      screen.getByRole('region', { name: 'Convites pendentes · 0' }),
+    )
+    expect(section.getByText('Carregando convites…')).toBeDefined()
+
+    failInvites(apiError(500, 'unknown'))
+    expect(
+      await section.findByText('Não deu para carregar os convites.'),
+    ).toBeDefined()
   })
 
   it('"Convidar pessoa" abre a janela', async () => {

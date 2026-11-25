@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api/client'
-import { QueryWrapper } from '@/testing/providers'
+import { createHookWrapper, QueryWrapper } from '@/testing/providers'
 
 import { useVerifyEmail } from './use-verify-email'
 
@@ -36,5 +36,22 @@ describe('useVerifyEmail', () => {
     act(() => result.current.mutate('tok'))
 
     await waitFor(() => expect(result.current.error).toBe(error))
+  })
+  it('não guarda o token no cache de mutações', async () => {
+    post.mockResolvedValueOnce({ status: 204, data: '' })
+    const { wrapper, queryClient } = createHookWrapper()
+    const { result, unmount } = renderHook(() => useVerifyEmail(), { wrapper })
+
+    await act(() => result.current.mutateAsync('tok-secreto'))
+    unmount()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+    const variables = JSON.stringify(
+      queryClient
+        .getMutationCache()
+        .getAll()
+        .map((mutation) => mutation.state.variables),
+    )
+    expect(variables).not.toContain('tok-secreto')
   })
 })

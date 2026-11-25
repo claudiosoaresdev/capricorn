@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl'
 
 import { cn } from 'cn'
 
+import { SessionLoadError } from '@/components/session-load-error'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSession } from '@/hooks/use-session'
@@ -22,7 +23,8 @@ type OpenDialog = 'enable' | 'regenerate' | 'disable' | null
  */
 export function TwoFactorSection() {
   const t = useTranslations('settings.twoFactor')
-  const twoFactor = useSession().data?.twoFactor
+  const session = useSession()
+  const twoFactor = session.data?.twoFactor
   const [dialog, setDialog] = useState<OpenDialog>(null)
   const close = () => setDialog(null)
 
@@ -52,7 +54,9 @@ export function TwoFactorSection() {
           ) : null}
         </div>
         <p className="text-base text-text-muted">{t('appHint')}</p>
-        {!twoFactor ? (
+        {session.isError ? (
+          <SessionLoadError onRetry={() => void session.refetch()} />
+        ) : !twoFactor ? (
           <div aria-busy="true">
             <span className="sr-only">{t('loading')}</span>
             <Skeleton className="h-9 w-40" />

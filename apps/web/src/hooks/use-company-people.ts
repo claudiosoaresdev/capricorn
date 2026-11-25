@@ -32,12 +32,9 @@ export function useMembers(companyId: string) {
 
 /**
  * Convites pendentes (`GET /companies/:companyId/invites`). Só Dono/Admin
- * podem ver: quem não pode passa `enabled: false` e nada é pedido.
+ * podem ver: a tela só monta quem usa este hook quando o papel permite.
  */
-export function useInvites(
-  companyId: string,
-  { enabled }: { enabled: boolean },
-) {
+export function useInvites(companyId: string) {
   return useQuery({
     queryKey: invitesQueryKey(companyId),
     queryFn: async () =>
@@ -46,7 +43,6 @@ export function useInvites(
           companyPath(companyId, 'invites'),
         )
       ).data.invites,
-    enabled,
   })
 }
 

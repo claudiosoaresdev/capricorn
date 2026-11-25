@@ -28,3 +28,22 @@ export function noReferrerHeaders(): HeaderRule[] {
     { source: '/l/:target', headers },
   ]
 }
+
+/**
+ * Todas as rotas: a página não abre dentro de iframe de ninguém
+ * (clickjacking; `X-Frame-Options` para navegadores antigos, CSP
+ * `frame-ancestors` para os atuais) e o navegador não adivinha o tipo do
+ * conteúdo. Usado em `next.config.ts`.
+ */
+export function securityHeaders(): HeaderRule[] {
+  return [
+    {
+      source: '/:path*',
+      headers: [
+        { key: 'X-Frame-Options', value: 'DENY' },
+        { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+      ],
+    },
+  ]
+}

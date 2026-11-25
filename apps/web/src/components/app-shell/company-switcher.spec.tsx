@@ -83,13 +83,20 @@ describe('CompanySwitcher', () => {
     renderWithProviders(<CompanySwitcher />)
     await screen.findByText('Capricorn Labs')
 
+    const stored: (string | null)[] = []
+    const unsubscribe = useCompanyStore.subscribe((state) =>
+      stored.push(state.lastCompanyId),
+    )
     openMenu()
     fireEvent.click(await screen.findByRole('menuitemradio', { name: /Acme/ }))
+    unsubscribe()
 
-    // a URL nova (c2) é que passa a valer como a última escolhida
     expect(nav.push).toHaveBeenCalledWith(
       '/configuracoes/empresas/c2/permissoes',
     )
+    // a URL nova (c2) é que passa a valer como a última escolhida: o clique
+    // não grava antes (gravar e a URL ainda em c1 desfazer era um vaivém)
+    expect(stored).not.toContain('c2')
   })
 
   it('fora das telas de empresa só guarda a escolha', async () => {

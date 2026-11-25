@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 
 import { ApiErrorBanner } from '@/components/api-error-banner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { SessionLoadError } from '@/components/session-load-error'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -52,10 +53,16 @@ export function PeopleView({ companyId }: { companyId: string }) {
 
   const [{ busca, papel, ordem }, setFilters] = useQueryStates(filters)
   const [inviting, setInviting] = useState(false)
+  // quem remover fica guardado depois de fechar: o diálogo ainda mostra o
+  // nome durante a animação de saída
   const [removing, setRemoving] = useState<Member | null>(null)
+  const [removeOpen, setRemoveOpen] = useState(false)
 
   if (session.isPending) {
     return <Skeleton className="h-40 w-full" />
+  }
+  if (session.isError) {
+    return <SessionLoadError onRetry={() => void session.refetch()} />
   }
   if (!me || !company || !can) {
     return (
@@ -105,7 +112,7 @@ export function PeopleView({ companyId }: { companyId: string }) {
         toast.success(
           t('people.removeDialog.success', { name, company: company.name }),
         )
-        setRemoving(null)
+        setRemoveOpen(false)
       },
     })
   }
@@ -221,6 +228,7 @@ export function PeopleView({ companyId }: { companyId: string }) {
           onRemove={(member) => {
             remove.reset()
             setRemoving(member)
+            setRemoveOpen(true)
           }}
           pendingId={
             changeRole.isPending
@@ -230,7 +238,9 @@ export function PeopleView({ companyId }: { companyId: string }) {
         />
       )}
 
-      {can.seeInvites ? <PendingInvites companyId={companyId} /> : null}
+      {can.seeInvites ? (
+        <PendingInvites companyId={companyId} emailVerified={emailVerified} />
+      ) : null}
 
       {can.invite ? (
         <InviteDialog
@@ -244,8 +254,8 @@ export function PeopleView({ companyId }: { companyId: string }) {
       ) : null}
 
       <ConfirmDialog
-        open={removing !== null}
-        onOpenChange={(open) => !open && setRemoving(null)}
+        open={removeOpen}
+        onOpenChange={setRemoveOpen}
         title={t('people.removeDialog.title', {
           name: removing?.name ?? '',
           company: company.name,

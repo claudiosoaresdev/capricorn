@@ -122,6 +122,8 @@ export function PeopleTable({
     features,
     columns,
     data: members,
+    // a linha segue o vínculo, não a posição (chave estável no React)
+    getRowId: (member) => member.membershipId,
     state: { sorting, columnFilters, globalFilter: search.trim() },
     globalFilterFn: 'includesString',
   })

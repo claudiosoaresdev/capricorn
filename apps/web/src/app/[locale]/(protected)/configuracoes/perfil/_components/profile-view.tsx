@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl'
 
+import { SessionLoadError } from '@/components/session-load-error'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSession } from '@/hooks/use-session'
 
@@ -18,9 +19,7 @@ export function ProfileView() {
       <SettingsHeader title={t('title')} description={t('description')} />
 
       {session.isError ? (
-        <p role="alert" className="text-base text-danger-text">
-          {t('loadError')}
-        </p>
+        <SessionLoadError onRetry={() => void session.refetch()} />
       ) : !me ? (
         <div className="flex flex-col gap-3" aria-busy="true">
           <Skeleton className="h-12 w-full max-w-md" />

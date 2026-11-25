@@ -64,6 +64,20 @@ describe('TwoFactorSection', () => {
     toast.success.mockReset()
   })
 
+  it('falha ao carregar a sessão: erro com "Tentar de novo", sem esqueleto eterno', async () => {
+    get.mockRejectedValueOnce(apiError(502, 'unavailable'))
+    renderWithProviders(<TwoFactorSection />)
+    expect(
+      await screen.findByText('Não deu para carregar sua conta.'),
+    ).toBeDefined()
+    expect(screen.queryByText('Carregando…')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Ligar' })).toBeNull()
+
+    get.mockResolvedValueOnce(me(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    expect(await screen.findByText('Desligada')).toBeDefined()
+  })
+
   it('desligada (do /me): só "Ligar"', async () => {
     twoFactor(false)
     renderWithProviders(<TwoFactorSection />)

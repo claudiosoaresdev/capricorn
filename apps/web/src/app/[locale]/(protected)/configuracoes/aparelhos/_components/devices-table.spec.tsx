@@ -1,4 +1,6 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { useState } from 'react'
+
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { DeviceSession } from '@/lib/api/types'
@@ -103,5 +105,29 @@ describe('DevicesTable', () => {
     expect(
       screen.queryByRole('button', { name: 'Desconectar MacBook do Claudio' }),
     ).toBeNull()
+  })
+
+  it('cada linha segue a sessão (id), não a posição: sair uma sessão não troca as outras de linha', () => {
+    let setList: (list: DeviceSession[]) => void = () => undefined
+    function Harness() {
+      const [list, set] = useState(sessions)
+      setList = set
+      return (
+        <DevicesTable
+          sessions={list}
+          sort="recentes"
+          onSortChange={vi.fn()}
+          onRename={vi.fn()}
+          onRevoke={vi.fn()}
+          onSignOut={vi.fn()}
+        />
+      )
+    }
+    renderWithProviders(<Harness />)
+    const before = screen.getByText('iPhone de Claudio').closest('tr')
+
+    act(() => setList(sessions.filter((session) => session.id !== 'old')))
+
+    expect(screen.getByText('iPhone de Claudio').closest('tr')).toBe(before)
   })
 })

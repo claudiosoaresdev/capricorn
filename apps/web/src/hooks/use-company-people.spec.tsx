@@ -61,18 +61,12 @@ describe('pessoas e convites da empresa', () => {
     expect(get).toHaveBeenCalledWith('/companies/c%201/memberships')
   })
 
-  it('useInvites: GET dos pendentes; desligado não chama', async () => {
+  it('useInvites: GET dos pendentes', async () => {
     get.mockResolvedValueOnce({ data: { invites } })
     const { wrapper } = createHookWrapper()
-    const { result } = renderHook(() => useInvites('c1', { enabled: true }), {
-      wrapper,
-    })
+    const { result } = renderHook(() => useInvites('c1'), { wrapper })
     await waitFor(() => expect(result.current.data).toEqual(invites))
     expect(get).toHaveBeenCalledWith('/companies/c1/invites')
-
-    get.mockReset()
-    renderHook(() => useInvites('c2', { enabled: false }), { wrapper })
-    expect(get).not.toHaveBeenCalled()
   })
 
   it('trocar papel: PATCH {role} e recarrega pessoas e a sessão', async () => {

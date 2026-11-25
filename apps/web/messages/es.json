@@ -39,7 +39,11 @@
       "title": "Demasiados intentos",
       "description": "Inténtalo de nuevo en {minutes} min."
     },
-    "copyFailed": "No se pudo copiar. Selecciónalo y cópialo a mano."
+    "copyFailed": "No se pudo copiar. Selecciónalo y cópialo a mano.",
+    "session": {
+      "loadError": "No se pudo cargar tu cuenta.",
+      "retry": "Intentar de nuevo"
+    }
   },
   "login": {
     "title": "Entrar",
@@ -128,6 +132,13 @@
     "eyebrow": "Error 404",
     "title": "Página no encontrada",
     "description": "La dirección puede haber cambiado o el enlace estar incompleto.",
+    "back": "Volver al inicio"
+  },
+  "error": {
+    "eyebrow": "Error",
+    "title": "Algo salió mal",
+    "description": "No pudimos comunicarnos con el servidor. Inténtalo de nuevo en un momento.",
+    "retry": "Intentar de nuevo",
     "back": "Volver al inicio"
   },
   "auth": {
@@ -344,8 +355,7 @@
         "owner": "Dueño",
         "admin": "Admin",
         "member": "Miembro"
-      },
-      "loadError": "No se pudo cargar tu cuenta."
+      }
     },
     "devices": {
       "title": "Dispositivos",
@@ -550,8 +560,7 @@
       },
       "columns": {
         "person": "Persona",
-        "role": "Rol",
-        "actions": "Acciones"
+        "role": "Rol"
       },
       "you": "tú",
       "allProjects": "todos los proyectos",
@@ -614,6 +623,7 @@
       "revoke": "Revocar",
       "revokeLabel": "Revocar invitación a {email}",
       "revoked": "Invitación a {email} revocada.",
+      "loading": "Cargando invitaciones…",
       "loadError": "No se pudieron cargar las invitaciones."
     },
     "permissions": {

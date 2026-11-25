@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api/client'
-import { QueryWrapper } from '@/testing/providers'
+import { createHookWrapper, QueryWrapper } from '@/testing/providers'
 
 import { useResetPassword } from './use-reset-password'
 
@@ -42,5 +42,30 @@ describe('useResetPassword', () => {
     act(() => result.current.mutate({ token: 't', newPassword: 'x' }))
 
     await waitFor(() => expect(result.current.error).toBe(error))
+  })
+  it('não guarda o token nem a senha no cache de mutações', async () => {
+    post.mockResolvedValueOnce({ status: 204, data: '' })
+    const { wrapper, queryClient } = createHookWrapper()
+    const { result, unmount } = renderHook(() => useResetPassword(), {
+      wrapper,
+    })
+
+    await act(() =>
+      result.current.mutateAsync({
+        token: 'tok-secreto',
+        newPassword: 'senha-secreta-longa',
+      }),
+    )
+    unmount()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+    const variables = JSON.stringify(
+      queryClient
+        .getMutationCache()
+        .getAll()
+        .map((mutation) => mutation.state.variables),
+    )
+    expect(variables).not.toContain('tok-secreto')
+    expect(variables).not.toContain('senha-secreta-longa')
   })
 })

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { parseServerEnv, serverEnv } from './env'
+import { parseServerEnv, serverEnv, warnIfNoClientIpSource } from './env'
 
 describe('parseServerEnv', () => {
   it('usa a API local por padrão', () => {
@@ -98,5 +98,37 @@ describe('parseServerEnv · PUBLIC_API_URL', () => {
         PUBLIC_API_URL: 'https://api.capricorn.app/',
       }).PUBLIC_API_URL,
     ).toBe('https://api.capricorn.app')
+  })
+})
+
+describe('warnIfNoClientIpSource', () => {
+  const base = { API_URL: 'http://localhost:3333' }
+
+  it('produção sem TRUSTED_IP_HEADER nem TRUSTED_PROXY_HOPS → avisa', () => {
+    const warn = vi.fn()
+    warnIfNoClientIpSource({ ...base, NODE_ENV: 'production' }, warn)
+    expect(warn).toHaveBeenCalledOnce()
+    expect(warn.mock.calls[0]?.[0]).toMatch(
+      /TRUSTED_IP_HEADER.*TRUSTED_PROXY_HOPS/,
+    )
+  })
+
+  it('produção com uma das duas → quieto', () => {
+    const warn = vi.fn()
+    warnIfNoClientIpSource(
+      { ...base, NODE_ENV: 'production', TRUSTED_IP_HEADER: 'x-real-ip' },
+      warn,
+    )
+    warnIfNoClientIpSource(
+      { ...base, NODE_ENV: 'production', TRUSTED_PROXY_HOPS: '1' },
+      warn,
+    )
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('fora de produção → quieto', () => {
+    const warn = vi.fn()
+    warnIfNoClientIpSource({ ...base, NODE_ENV: 'development' }, warn)
+    expect(warn).not.toHaveBeenCalled()
   })
 })

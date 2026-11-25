@@ -88,3 +88,21 @@ export function serverEnv(): ServerEnv {
   }
   return cached.env
 }
+
+/**
+ * Aviso na subida em produção sem fonte confiável do IP do cliente: a API
+ * passa a ver só o IP do servidor web e os limites por IP (login, código por
+ * e-mail…) valem para todos os usuários juntos. Chamado na subida do servidor
+ * (`src/instrumentation.ts`).
+ */
+export function warnIfNoClientIpSource(
+  source: Record<string, string | undefined>,
+  warn: (message: string) => void = console.warn,
+): void {
+  if (source.NODE_ENV !== 'production') return
+  const env = parseServerEnv(source)
+  if (env.TRUSTED_IP_HEADER || env.TRUSTED_PROXY_HOPS) return
+  warn(
+    '[capricorn/web] Nem TRUSTED_IP_HEADER nem TRUSTED_PROXY_HOPS definidos: o IP do cliente não é repassado à API e os limites por IP valem para todos juntos. Veja apps/web/README.md.',
+  )
+}

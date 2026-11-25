@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { noReferrerHeaders, tokenPagePaths } from './security-headers'
+import {
+  noReferrerHeaders,
+  securityHeaders,
+  tokenPagePaths,
+} from './security-headers'
 
 describe('noReferrerHeaders', () => {
   const rules = noReferrerHeaders()
@@ -30,5 +34,21 @@ describe('noReferrerHeaders', () => {
         { key: 'Referrer-Policy', value: 'no-referrer' },
       ])
     }
+  })
+})
+
+describe('securityHeaders', () => {
+  it('todas as rotas: sem iframe de outra origem e sem sniffing de tipo', () => {
+    const rules = securityHeaders()
+    expect(rules).toEqual([
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+        ],
+      },
+    ])
   })
 })

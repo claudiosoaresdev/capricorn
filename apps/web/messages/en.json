@@ -39,7 +39,11 @@
       "title": "Too many attempts",
       "description": "Try again in {minutes} min."
     },
-    "copyFailed": "Could not copy. Select and copy it by hand."
+    "copyFailed": "Could not copy. Select and copy it by hand.",
+    "session": {
+      "loadError": "Could not load your account.",
+      "retry": "Try again"
+    }
   },
   "login": {
     "title": "Sign in",
@@ -128,6 +132,13 @@
     "eyebrow": "Error 404",
     "title": "Page not found",
     "description": "The address may have changed or the link may be incomplete.",
+    "back": "Back to home"
+  },
+  "error": {
+    "eyebrow": "Error",
+    "title": "Something went wrong",
+    "description": "We couldn't reach the server right now. Try again in a moment.",
+    "retry": "Try again",
     "back": "Back to home"
   },
   "auth": {
@@ -344,8 +355,7 @@
         "owner": "Owner",
         "admin": "Admin",
         "member": "Member"
-      },
-      "loadError": "Could not load your account."
+      }
     },
     "devices": {
       "title": "Devices",
@@ -550,8 +560,7 @@
       },
       "columns": {
         "person": "Person",
-        "role": "Role",
-        "actions": "Actions"
+        "role": "Role"
       },
       "you": "you",
       "allProjects": "all projects",
@@ -614,6 +623,7 @@
       "revoke": "Revoke",
       "revokeLabel": "Revoke invite to {email}",
       "revoked": "Invite to {email} revoked.",
+      "loading": "Loading invites…",
       "loadError": "Couldn't load the invites."
     },
     "permissions": {

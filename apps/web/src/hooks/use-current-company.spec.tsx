@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { sessionApi } from '@/lib/api/client'
@@ -60,6 +60,17 @@ describe('useCurrentCompany', () => {
     )
   })
 
+  it('URL com empresa que não é da pessoa não vira a última escolhida', async () => {
+    params.value = { companyId: 'alheia' }
+    useCompanyStore.setState({ lastCompanyId: 'c2' })
+    get.mockResolvedValueOnce({ data: me(two) })
+    const { wrapper } = createHookWrapper()
+    const { result } = renderHook(() => useCurrentCompany(), { wrapper })
+
+    await waitFor(() => expect(result.current.company?.companyId).toBe('c2'))
+    expect(useCompanyStore.getState().lastCompanyId).toBe('c2')
+  })
+
   it('id guardado que não é mais da pessoa cai na primeira', async () => {
     useCompanyStore.setState({ lastCompanyId: 'removida' })
     get.mockResolvedValueOnce({ data: me(two) })
@@ -76,6 +87,5 @@ describe('useCurrentCompany', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false))
     expect(result.current.company).toBeNull()
-    act(() => undefined)
   })
 })

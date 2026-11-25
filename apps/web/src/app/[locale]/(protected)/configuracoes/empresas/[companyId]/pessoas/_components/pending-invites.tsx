@@ -20,11 +20,18 @@ const DAY_MS = 24 * 60 * 60_000
  * "CONVITES PENDENTES · {n}" (Paper AUTH-10): e-mail, papel e validade, com
  * "Reenviar" (convite novo; o anterior deixa de valer) e "Revogar".
  */
-export function PendingInvites({ companyId }: { companyId: string }) {
+export function PendingInvites({
+  companyId,
+  emailVerified,
+}: {
+  companyId: string
+  /** Reenviar cria um convite novo: sem e-mail confirmado a API recusa. */
+  emailVerified: boolean
+}) {
   const t = useTranslations('company')
   const tCommon = useTranslations('common')
   const now = useNow({ updateInterval: 60_000 })
-  const invites = useInvites(companyId, { enabled: true })
+  const invites = useInvites(companyId)
   const resend = useCreateInvite(companyId)
   const revoke = useRevokeInvite(companyId)
   const list = invites.data ?? []
@@ -56,7 +63,10 @@ export function PendingInvites({ companyId }: { companyId: string }) {
         {t('invites.title', { count: list.length })}
       </h2>
       {invites.isPending ? (
-        <Skeleton className="h-14 w-full" />
+        <div aria-busy="true">
+          <span className="sr-only">{t('invites.loading')}</span>
+          <Skeleton className="h-14 w-full" />
+        </div>
       ) : invites.isError ? (
         <p role="alert" className="text-sm text-danger-text">
           {t('invites.loadError')}
@@ -91,7 +101,7 @@ export function PendingInvites({ companyId }: { companyId: string }) {
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={pending}
+                    disabled={pending || !emailVerified}
                     aria-label={t('invites.resendLabel', {
                       email: invite.email,
                     })}

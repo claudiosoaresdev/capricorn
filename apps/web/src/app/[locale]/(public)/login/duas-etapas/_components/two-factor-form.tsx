@@ -21,6 +21,7 @@ import {
 } from '@/hooks/use-verify-two-factor'
 import { Link, useRouter } from '@/i18n/navigation'
 import { errorCodeOf, errorMessageKey } from '@/lib/api/errors'
+import { withNext } from '@/lib/session/paths'
 import {
   type RecoveryCodeInput,
   recoveryCodeSchema,
@@ -57,7 +58,6 @@ export function TwoFactorForm({ next }: TwoFactorFormProps) {
 
   const code = verify.error ? errorCodeOf(verify.error) : null
   if (code === 'invalid_token') {
-    const query = next ? `?${new URLSearchParams({ next })}` : ''
     return (
       <AuthResult
         icon="expired"
@@ -65,7 +65,7 @@ export function TwoFactorForm({ next }: TwoFactorFormProps) {
         description={t('expired.description')}
       >
         <AuthButton asChild>
-          <Link href={`/login${query}`}>{t('expired.action')}</Link>
+          <Link href={withNext('/login', next)}>{t('expired.action')}</Link>
         </AuthButton>
       </AuthResult>
     )

@@ -66,8 +66,11 @@ describe('DevicesView', () => {
   it('renomear: valida, manda o nome aparado e fecha', async () => {
     patch.mockResolvedValueOnce({ status: 204 })
     renderView()
+    // espera a lista pelo texto (barato) e só então procura o botão pelo
+    // papel: findByRole na tabela inteira passava de 1 s com a máquina ocupada
+    await screen.findByText('iPhone de Claudio')
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Renomear iPhone de Claudio' }),
+      screen.getByRole('button', { name: 'Renomear iPhone de Claudio' }),
     )
     const dialog = await screen.findByRole('dialog')
     const input = within(dialog).getByLabelText('Nome do aparelho')
@@ -88,8 +91,11 @@ describe('DevicesView', () => {
         deviceName: 'iPhone da Ana',
       }),
     )
+    // o toast sai antes de fechar (onSuccess): espera um, depois o outro
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Aparelho renomeado.'),
+    )
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(toast.success).toHaveBeenCalledWith('Aparelho renomeado.')
   })
 
   it('renomear: 422 da API vira erro no campo', async () => {

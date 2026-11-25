@@ -44,11 +44,17 @@ export function CompanySwitcher({ onNavigate }: { onNavigate?: () => void }) {
   }, [])
 
   const choose = (companyId: string) => {
-    setLastCompanyId(companyId)
-    const next = samePageInCompany(pathname, companyId)
-    if (next && companyId !== company?.companyId) {
+    const next =
+      companyId !== company?.companyId
+        ? samePageInCompany(pathname, companyId)
+        : null
+    if (next) {
+      // a URL nova é que grava a escolha (useCurrentCompany); gravar aqui com
+      // a URL ainda na empresa antiga fazia um vaivém no store
       router.push(next)
       onNavigate?.()
+    } else {
+      setLastCompanyId(companyId)
     }
   }
 

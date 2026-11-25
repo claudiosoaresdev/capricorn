@@ -65,6 +65,13 @@ describe('proxy · páginas protegidas', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('só o access (sem refresh) também segue: o layout confere na API, sem laço com o login', async () => {
+    const proxy = await loadProxy()
+    const response = await proxy(page('/configuracoes', { cap_at: 'at-1' }))
+    expect(response.headers.get('location')).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('passa à renderização o caminho atual (next do layout), sem o idioma', async () => {
     const proxy = await loadProxy()
     const request = page('/en/configuracoes?aba=1', {
