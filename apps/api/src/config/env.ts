@@ -39,7 +39,7 @@ const envSchema = z
     CLAUDE_WORKDIR: z.string().optional(),
     DATABASE_URL: z.string().min(1),
     JWT_ACCESS_SECRET: secret('JWT_ACCESS_SECRET'),
-    APP_URL: z.url().optional(),
+    APP_URL: z.url({ protocol: /^https?$/ }).optional(),
     EMAIL_FROM: z.string().min(1).optional(),
     MAIL_TRANSPORT: z.enum(['resend', 'ethereal', 'memory']).optional(),
     RESEND_API_KEY: z.string().min(1).optional(),

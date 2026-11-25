@@ -163,6 +163,19 @@ describe('plugin authorize', () => {
     expect(response.json()).toEqual({ person: null })
   })
 
+  it('recusa rota de empresa com outro nome de parâmetro', async () => {
+    const other = Fastify({ logger: false })
+    await other.register(authenticate, {
+      authenticateAccessToken: new AuthenticateAccessToken(deps),
+    })
+    await other.register(authorize, { memberships: deps.memberships })
+    expect(() =>
+      other.get('/companies/:id/memberships', async () => ({})),
+    ).toThrow(/:companyId/)
+    expect(() => other.get('/companies', async () => ({}))).not.toThrow()
+    await other.close()
+  })
+
   it('rota inexistente continua 404', async () => {
     const { headers } = await login('owner')
     const response = await app.inject({ method: 'GET', url: '/nada', headers })

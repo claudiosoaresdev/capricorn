@@ -55,7 +55,10 @@ describe('plugin authenticate', () => {
       headers: bearer('lixo'),
     })
     expect(response.statusCode).toBe(401)
-    expect(response.json().code).toBe('invalid_token')
+    expect(response.json()).toEqual({
+      code: 'invalid_token',
+      message: expect.not.stringMatching(/^invalid_token$/),
+    })
   })
 
   it('sessão revogada → 401 session_revoked', async () => {

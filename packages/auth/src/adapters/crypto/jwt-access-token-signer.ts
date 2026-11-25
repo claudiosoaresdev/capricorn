@@ -12,6 +12,7 @@ import {
 } from '../../domain/policies.ts'
 
 const MIN_SECRET_BYTES = 32
+const INVALID_TOKEN_MESSAGE = 'Sessão inválida ou expirada. Entre de novo.'
 
 export class JwtAccessTokenSigner implements AccessTokenSigner {
   private readonly secret: string
@@ -44,14 +45,14 @@ export class JwtAccessTokenSigner implements AccessTokenSigner {
         audience: JWT_AUDIENCE,
       })
     } catch {
-      throw new AuthError('invalid_token')
+      throw new AuthError('invalid_token', INVALID_TOKEN_MESSAGE)
     }
     if (
       typeof payload === 'string' ||
       typeof payload.sub !== 'string' ||
       typeof payload.sid !== 'string'
     ) {
-      throw new AuthError('invalid_token')
+      throw new AuthError('invalid_token', INVALID_TOKEN_MESSAGE)
     }
     return { userId: payload.sub, sessionId: payload.sid }
   }

@@ -142,6 +142,13 @@ describe('loadConfig', () => {
     ).toThrow('EMAIL_FROM')
   })
 
+  it.each(['ftp://capricorn.app', 'javascript:alert(1)'])(
+    'APP_URL fora de http/https falha (%s)',
+    (url) => {
+      expect(() => loadConfig(testEnv({ APP_URL: url }))).toThrow('APP_URL')
+    },
+  )
+
   it('produção sem APP_URL falha', () => {
     expect(() =>
       loadConfig(

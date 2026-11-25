@@ -73,6 +73,36 @@ describe('errorHandler', () => {
     },
   )
 
+  it.each([
+    ['sem mensagem', ''],
+    ['com o próprio código', 'invalid_token'],
+  ])(
+    'AuthError %s usa a mensagem pt-BR padrão do código',
+    async (_label, message) => {
+      setup(() => {
+        const error = new AuthError('invalid_token', 'x')
+        error.message = message
+        return error
+      })
+      const response = await app.inject({ method: 'GET', url: '/boom' })
+      expect(response.json()).toEqual({
+        code: 'invalid_token',
+        message: 'Sessão inválida ou expirada. Entre de novo.',
+      })
+    },
+  )
+
+  it.each(Object.keys(STATUS_BY_CODE))(
+    '%s tem mensagem padrão em pt-BR',
+    async (code) => {
+      setup(() => new AuthError(code as AuthErrorCode))
+      const response = await app.inject({ method: 'GET', url: '/boom' })
+      const { message } = response.json()
+      expect(message).not.toBe(code)
+      expect(message.length).toBeGreaterThan(0)
+    },
+  )
+
   it('tarefa inexistente → 404', async () => {
     setup(() => new TaskNotFoundError('t1'))
     const response = await app.inject({ method: 'GET', url: '/boom' })

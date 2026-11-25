@@ -24,6 +24,7 @@ export interface AuthorizeOptions {
 }
 
 const COMPANY_ROUTE = '/companies/:companyId'
+const COMPANY_PREFIX = '/companies/'
 
 function companyIdOf(request: FastifyRequest): string | null {
   const url = request.routeOptions.url ?? ''
@@ -37,6 +38,9 @@ function companyIdOf(request: FastifyRequest): string | null {
  * Em rotas `/companies/:companyId/*`, carrega o vínculo da pessoa com a empresa direto do banco
  * (sem cache) e põe `request.person` e `request.ability`. Sem vínculo → 404, para não revelar
  * que a empresa existe. Depende do plugin `authenticate`.
+ *
+ * Toda rota abaixo de `/companies/` precisa usar o parâmetro `:companyId` (o plugin recusa
+ * o registro de `/companies/:id/...`, que escaparia da checagem de vínculo).
  */
 const authorizePlugin: FastifyPluginAsync<AuthorizeOptions> = async (
   app,
@@ -44,6 +48,18 @@ const authorizePlugin: FastifyPluginAsync<AuthorizeOptions> = async (
 ) => {
   app.decorateRequest('person', null as unknown as PersonContext)
   app.decorateRequest('ability', null as unknown as PersonAbility)
+
+  app.addHook('onRoute', ({ url }) => {
+    if (
+      url.startsWith(COMPANY_PREFIX) &&
+      url !== COMPANY_ROUTE &&
+      !url.startsWith(`${COMPANY_ROUTE}/`)
+    ) {
+      throw new Error(
+        `Rota ${url}: abaixo de /companies/ o parâmetro precisa ser :companyId.`,
+      )
+    }
+  })
 
   app.addHook('onRequest', async (request) => {
     const companyId = companyIdOf(request)

@@ -14,6 +14,9 @@ function invalid(token: string): void {
   } catch (error) {
     expect(error).toBeInstanceOf(AuthError)
     expect((error as AuthError).code).toBe('invalid_token')
+    expect((error as AuthError).message).toBe(
+      'Sessão inválida ou expirada. Entre de novo.',
+    )
     return
   }
   throw new Error('deveria ter lançado')
