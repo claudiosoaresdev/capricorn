@@ -124,7 +124,14 @@ describe('RefreshSession', () => {
 
   it('markUsed false (corrida) cai na janela de graça', async () => {
     const { deps, pair, useCase } = await setup()
-    deps.refreshTokens.markUsed = () => Promise.resolve(false)
+    const repo = deps.refreshTokens
+    const realMarkUsed = repo.markUsed.bind(repo)
+    // Outra requisição vence a corrida entre o findByHash e o markUsed.
+    repo.markUsed = async (id, at) => {
+      await realMarkUsed(id, at, 'rt-winner')
+      return false
+    }
+    const oldId = [...repo.items.keys()][0]
 
     const next = await useCase.execute({ refreshToken: pair.refreshToken })
 
@@ -138,6 +145,14 @@ describe('RefreshSession', () => {
     })
     expect((await deps.sessions.findById(pair.sessionId))?.revokedAt).toBeNull()
     expect(deps.audit.events).toEqual([])
+    expect(repo.items.size).toBe(2)
+    const graceToken = await repo.findByHash(`digest:${next.refreshToken}`)
+    expect(graceToken?.id).not.toBe(oldId)
+    expect(graceToken?.id).not.toBe('rt-winner')
+    expect(await repo.findByHash(`digest:${pair.refreshToken}`)).toMatchObject({
+      id: oldId,
+      replacedById: 'rt-winner',
+    })
   })
 
   it('refresh inativo 30 d → session_expired', async () => {

@@ -55,6 +55,20 @@ describe('Login', () => {
     })
   })
 
+  it('apara espaços do deviceName antes de gravar', async () => {
+    const { deps, useCase } = await setup()
+
+    const pair = await useCase.execute({
+      email: 'ana@x.com',
+      password: PASSWORD,
+      deviceName: '  Mac da Ana  ',
+    })
+
+    expect((await deps.sessions.findById(pair.sessionId))?.deviceName).toBe(
+      'Mac da Ana',
+    )
+  })
+
   it('login com senha errada e com e-mail inexistente dão o mesmo invalid_credentials', async () => {
     const { deps, useCase } = await setup()
 

@@ -64,6 +64,18 @@ describe('RevokeSession', () => {
     expect(deps.audit.events).toEqual([])
   })
 
+  it('sessão já revogada não muda nem audita de novo', async () => {
+    const { deps, ana, useCase } = await setup()
+    await deps.sessions.revoke(ana.sessionId, 'logout', deps.clock.now())
+    const before = await deps.sessions.findById(ana.sessionId)
+    deps.clock.advance(1_000)
+
+    await useCase.execute({ userId: 'id-1', sessionId: ana.sessionId })
+
+    expect(await deps.sessions.findById(ana.sessionId)).toEqual(before)
+    expect(deps.audit.events).toEqual([])
+  })
+
   it('sessão inexistente → not_found', async () => {
     const { useCase } = await setup()
 

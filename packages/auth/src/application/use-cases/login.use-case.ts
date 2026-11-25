@@ -52,7 +52,7 @@ export class Login {
     const session: Session = {
       id: this.deps.ids.next(),
       userId: user.id,
-      deviceName: input.deviceName,
+      deviceName: input.deviceName.trim(),
       deviceKind: 'desktop',
       createdAt: now,
       lastUsedAt: now,

@@ -13,6 +13,7 @@ export class RevokeSession {
     if (!session || session.userId !== input.userId) {
       throw new AuthError('not_found', 'Aparelho não encontrado.')
     }
+    if (session.revokedAt !== null) return
 
     await this.deps.sessions.revoke(
       session.id,
