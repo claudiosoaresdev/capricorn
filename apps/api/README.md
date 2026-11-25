@@ -7,15 +7,73 @@ conversacional é um stub (`EchoAgentBrain`) até o Mastra entrar.
 ## Rodando
 
 ```bash
-cp apps/api/.env.example apps/api/.env
+docker compose up -d                       # Postgres local (porta 5433), na raiz do repo
+npm run db:deploy -w @capricorn/database   # aplica as migrações
+cp apps/api/.env.example apps/api/.env     # preencha os segredos (openssl rand -base64 32)
 npm run dev -w @capricorn/api
 ```
 
-- `GET /health`
-- `POST /messages` `{ "text": "..." }`
-- `POST /tasks` `{ "prompt": "...", "allowedTools": ["Read"] }`
-- `POST /tasks/:id/approval` `{ "approved": true }`
-- `GET /docs` (Swagger UI)
+Em desenvolvimento os e-mails saem pelo Ethereal: cada envio escreve no log
+`[mail] <modelo>: https://ethereal.email/message/...` com o link para ver o e-mail.
+
+### Variáveis
+
+| Variável                                             | Para quê                                                                                            |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                       | Postgres (obrigatória)                                                                              |
+| `JWT_ACCESS_SECRET`                                  | HS256 do token de acesso, ≥ 32 bytes (obrigatória)                                                  |
+| `CODE_PEPPER`                                        | HMAC dos códigos por e-mail, ≥ 32 bytes (obrigatória)                                               |
+| `TOTP_ENCRYPTION_KEY`                                | AES-256-GCM dos segredos TOTP, 32 bytes em base64 (obrigatória)                                     |
+| `APP_URL`                                            | Base dos links dos e-mails (`/l/verify`, `/l/reset`, `/l/invite`, `/l/login`, `/l/forgot-password`) |
+| `EMAIL_FROM`                                         | Remetente                                                                                           |
+| `MAIL_TRANSPORT`                                     | `resend`, `ethereal` ou `memory` (padrão por `NODE_ENV`)                                            |
+| `RESEND_API_KEY` · `ETHEREAL_USER` · `ETHEREAL_PASS` | Credenciais do transporte                                                                           |
+| `TRUST_PROXY`                                        | `true` atrás de proxy: o IP vem de `X-Forwarded-For` (ver abaixo)                                   |
+| `HOST` · `PORT` · `LOG_LEVEL` · `CORS_ORIGIN`        | Servidor                                                                                            |
+| `CLAUDE_BIN` · `CLAUDE_WORKDIR`                      | Executor do Claude Code                                                                             |
+
+### Rotas
+
+Toda rota exige `Authorization: Bearer <accessToken>`, salvo as marcadas como públicas.
+Erros vêm como `{ code, message }` (pt-BR); corpo inválido → 422 `invalid_request` com
+`issues`; limite estourado → 429 `rate_limited` com `Retry-After`.
+
+| Rota                                                                                              | Pública                | Limite                                |
+| ------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------------------- |
+| `POST /auth/signup` → 202                                                                         | sim                    | 10/h por IP                           |
+| `POST /auth/verify-email` → 204                                                                   | sim                    |                                       |
+| `POST /auth/verify-email/resend` → 202                                                            |                        | 3/h por pessoa                        |
+| `POST /auth/login` → 200 (tokens ou `mfaRequired`)                                                | sim                    | 5/15 min e-mail+IP e 20/15 min por IP |
+| `POST /auth/login/code/request` → 202                                                             | sim                    | 3/15 min por e-mail e 20/h por IP     |
+| `POST /auth/login/code/verify` → 200                                                              | sim                    | 20/15 min por IP                      |
+| `POST /auth/refresh` → 200                                                                        | sim                    |                                       |
+| `POST /auth/logout` → 204                                                                         |                        |                                       |
+| `GET /auth/sessions` · `PATCH`/`DELETE /auth/sessions/:id` · `DELETE /auth/sessions?scope=others` |                        |                                       |
+| `POST /auth/password/forgot` → 202                                                                | sim                    | 3/h por e-mail                        |
+| `POST /auth/password/reset` → 204                                                                 | sim                    |                                       |
+| `POST /auth/password/change` → 204                                                                |                        | 5/15 min por pessoa                   |
+| `POST /auth/pairing` → 201 · `GET /auth/pairing/:id`                                              |                        |                                       |
+| `POST /auth/pairing/redeem` → 200                                                                 | sim                    | 10/min por IP                         |
+| `POST /auth/2fa/setup` · `enable` · `recovery-codes` · `disable`                                  |                        |                                       |
+| `POST /auth/2fa/verify` → 200                                                                     | sim                    | 20/15 min por IP                      |
+| `GET /me`                                                                                         |                        |                                       |
+| `POST /companies` → 201                                                                           |                        |                                       |
+| `POST`/`GET /companies/:companyId/invites` · `DELETE …/invites/:inviteId`                         |                        |                                       |
+| `GET /companies/:companyId/memberships` · `PATCH`/`DELETE …/memberships/:membershipId`            |                        |                                       |
+| `POST /invites/accept` → 200                                                                      | sim (com ou sem token) |                                       |
+| `GET /health`                                                                                     | sim                    |                                       |
+| `POST /messages` · `POST /tasks` · `POST /tasks/:id/approval`                                     |                        |                                       |
+| `GET /docs` (Swagger UI, com o esquema `bearerAuth`)                                              | sim                    |                                       |
+
+Todas também passam pelo limite global de 100/min por IP. Os contadores ficam em memória
+(uma instância); ao escalar, trocar o store do `@fastify/rate-limit` por Redis.
+
+### Atrás de proxy
+
+Os limites contam por `request.ip`. Se a API estiver atrás de um proxy (o app web em Next.js
+chama a API pelo servidor e por um proxy), o proxy **precisa** repassar o IP do cliente em
+`X-Forwarded-For` e a API precisa de `TRUST_PROXY=true`; sem isso todo mundo compartilha o
+IP do proxy e um só cliente esgota o limite de todos.
 
 Tarefas só com ferramentas de leitura (`Read`, `Grep`, `Glob`) executam na hora.
 Qualquer outra (`Edit`, `Bash`...) fica `pending_approval` até o `POST
@@ -31,7 +89,7 @@ src/
 │   ├── inbound/   http (Fastify)
 │   └── outbound/  claude-code, mastra, chat, persistence, system
 ├── config/        env.ts e container.ts (composition root)
-├── testing/       fakes usados pelos specs
+├── testing/       fakes e o app de teste (auth em memória, e-mail em memória)
 └── main.ts
 ```
 
@@ -51,7 +109,7 @@ Specs ficam ao lado do código (`*.spec.ts`). Portas (só tipos), `main.ts` e
 ## Próximos passos
 
 - `MastraAgentBrain` em `adapters/outbound/mastra/` e troca no container.
-- Repositório persistente (Prisma) no lugar do `InMemoryTaskRepository`.
+- Repositório persistente (Prisma) no lugar do `InMemoryTaskRepository` (auth já usa Prisma).
 - Notificador real (Telegram/Slack) no lugar do `LogNotifier`.
 - Adapter inbound de cron (`adapters/inbound/cron/`) para a proatividade.
 - Rodar o Claude Code dentro do container de `sandbox/`.

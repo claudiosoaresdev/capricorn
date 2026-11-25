@@ -1,46 +1,18 @@
 import type { FastifyInstance } from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { AuthenticateAccessToken } from '@capricorn/auth'
-import { createInMemoryAuthDeps } from '@capricorn/auth/testing'
-
-import { createContainer } from '../../../config/container.js'
-import { loadConfig } from '../../../config/env.js'
+import { buildTestApp } from '../../../testing/app.js'
 import { bearer, seedSession } from '../../../testing/auth.js'
-import { testEnv } from '../../../testing/env.js'
-import {
-  FakeAgentBrain,
-  FakeCodeExecutor,
-  RecordingNotifier,
-} from '../../../testing/fakes.js'
-import { buildApp } from './build-app.js'
 
 let app: FastifyInstance
 let headers: { authorization: string }
 
 async function setup(env: Record<string, string> = {}) {
-  const config = loadConfig(
-    testEnv({ NODE_ENV: 'test', LOG_LEVEL: 'silent', ...env }),
-  )
-  const executor = new FakeCodeExecutor()
-  const brain = new FakeAgentBrain()
-  const container = createContainer(config, {
-    executor,
-    brain,
-    notifier: new RecordingNotifier(),
-  })
-  const authDeps = createInMemoryAuthDeps()
-  app = await buildApp({
-    config,
-    container,
-    auth: {
-      authenticateAccessToken: new AuthenticateAccessToken(authDeps),
-      memberships: authDeps.memberships,
-    },
-  })
-  const { accessToken } = await seedSession(authDeps, { userId: 'user-1' })
+  const t = await buildTestApp(env)
+  app = t.app
+  const { accessToken } = await seedSession(t.deps, { userId: 'user-1' })
   headers = bearer(accessToken)
-  return { executor, brain }
+  return { executor: t.executor, brain: t.brain }
 }
 
 afterEach(async () => {
@@ -99,6 +71,28 @@ describe('API HTTP', () => {
     const response = await app.inject({ method: 'GET', url: '/docs/json' })
     expect(response.statusCode).toBe(200)
     expect(response.json().paths).toHaveProperty('/messages')
+    expect(response.json().paths).toHaveProperty('/auth/login')
+    expect(response.json().paths).toHaveProperty(
+      '/companies/{companyId}/invites',
+    )
+    expect(response.json().paths).toHaveProperty('/invites/accept')
+    expect(response.json().components.securitySchemes).toHaveProperty(
+      'bearerAuth',
+    )
+  })
+
+  it('limite global devolve 429 em pt-BR com Retry-After', async () => {
+    await setup()
+    let last = await app.inject({ method: 'GET', url: '/health' })
+    for (let index = 0; index < 100; index += 1) {
+      last = await app.inject({ method: 'GET', url: '/health' })
+    }
+    expect(last.statusCode).toBe(429)
+    expect(last.headers['retry-after']).toBeDefined()
+    expect(last.json()).toEqual({
+      code: 'rate_limited',
+      message: 'Muitas tentativas. Espere um pouco e tente de novo.',
+    })
   })
 
   it('envia headers de segurança (helmet)', async () => {
@@ -126,7 +120,7 @@ describe('API HTTP', () => {
       headers,
       payload: { text: '' },
     })
-    expect(response.statusCode).toBe(400)
+    expect(response.statusCode).toBe(422)
   })
 
   it('POST /messages devolve 500 quando o cérebro quebra', async () => {

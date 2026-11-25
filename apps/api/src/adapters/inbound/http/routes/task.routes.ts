@@ -2,6 +2,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 
 import type { Container } from '../../../../config/container.js'
+import { bearerSecurity } from './schemas.js'
 
 const taskResponse = z.object({
   id: z.string(),
@@ -23,6 +24,7 @@ export const taskRoutes: FastifyPluginAsyncZod<{
     {
       schema: {
         tags: ['tasks'],
+        security: bearerSecurity,
         body: z.object({
           prompt: z.string().min(1),
           allowedTools: z.array(z.string()).default([]),
@@ -41,6 +43,7 @@ export const taskRoutes: FastifyPluginAsyncZod<{
     {
       schema: {
         tags: ['tasks'],
+        security: bearerSecurity,
         params: z.object({ id: z.string().min(1) }),
         body: z.object({ approved: z.boolean() }),
         response: { 200: taskResponse },

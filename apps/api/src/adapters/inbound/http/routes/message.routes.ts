@@ -2,6 +2,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 
 import type { Container } from '../../../../config/container.js'
+import { bearerSecurity } from './schemas.js'
 
 export const messageRoutes: FastifyPluginAsyncZod<{
   container: Container
@@ -11,6 +12,7 @@ export const messageRoutes: FastifyPluginAsyncZod<{
     {
       schema: {
         tags: ['messages'],
+        security: bearerSecurity,
         body: z.object({ text: z.string().min(1) }),
         response: { 200: z.object({ reply: z.string() }) },
       },

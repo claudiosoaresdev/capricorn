@@ -1,4 +1,5 @@
 import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify'
+import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod'
 
 import { AuthError, type AuthErrorCode } from '@capricorn/auth'
 
@@ -42,6 +43,29 @@ const AUTH_ERROR_DEFAULT_MESSAGE: Record<AuthErrorCode, string> = {
   invite_email_mismatch: 'Este convite é para outro e-mail.',
 }
 
+const INVALID_REQUEST_MESSAGE = 'Confira os dados enviados.'
+const RATE_LIMITED_MESSAGE =
+  'Muitas tentativas. Espere um pouco e tente de novo.'
+
+/** Pedido que passou pelo schema mas não fecha (ex.: aceitar convite sem conta e sem nome/senha). */
+export class InvalidRequestError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'InvalidRequestError'
+  }
+}
+
+/** Limite de tentativas estourado; `retryAfterSeconds` vai no header `Retry-After`. */
+export class TooManyRequestsError extends Error {
+  readonly retryAfterSeconds: number
+
+  constructor(retryAfterSeconds: number) {
+    super(RATE_LIMITED_MESSAGE)
+    this.name = 'TooManyRequestsError'
+    this.retryAfterSeconds = retryAfterSeconds
+  }
+}
+
 function messageOf(error: AuthError): string {
   return error.message === '' || error.message === error.code
     ? AUTH_ERROR_DEFAULT_MESSAGE[error.code]
@@ -52,12 +76,37 @@ export function mapAuthErrorToStatus(code: AuthErrorCode): number {
   return AUTH_ERROR_STATUS[code]
 }
 
-/** Traduz erros de domínio em respostas HTTP; o resto (validação, 500) segue o padrão do Fastify. */
+/**
+ * Traduz erros em respostas HTTP `{ code, message }`: auth (tabela acima), validação do schema
+ * (422 `invalid_request`, com os campos), limite de tentativas (429 `rate_limited`) e domínio de
+ * tarefas. O resto (corpo malformado, 500) segue o padrão do Fastify.
+ */
 export function errorHandler(
   error: FastifyError,
   _request: FastifyRequest,
   reply: FastifyReply,
 ): FastifyReply {
+  if (hasZodFastifySchemaValidationErrors(error)) {
+    return reply.code(422).send({
+      code: 'invalid_request',
+      message: INVALID_REQUEST_MESSAGE,
+      issues: error.validation.map((issue) => ({
+        path: issue.instancePath.slice(1).replaceAll('/', '.'),
+        message: issue.message,
+      })),
+    })
+  }
+  if (error instanceof InvalidRequestError) {
+    return reply
+      .code(422)
+      .send({ code: 'invalid_request', message: error.message })
+  }
+  if (error instanceof TooManyRequestsError) {
+    return reply
+      .code(429)
+      .header('retry-after', error.retryAfterSeconds)
+      .send({ code: 'rate_limited', message: error.message })
+  }
   if (error instanceof AuthError) {
     return reply
       .code(mapAuthErrorToStatus(error.code))

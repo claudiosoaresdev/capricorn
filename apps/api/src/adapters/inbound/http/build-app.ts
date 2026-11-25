@@ -13,27 +13,24 @@ import {
 
 import type { Container } from '../../../config/container.js'
 import type { AppConfig } from '../../../config/env.js'
-import { errorHandler } from './error-handler.js'
-import {
-  authenticate,
-  type AuthenticateOptions,
-} from './plugins/authenticate.js'
-import { authorize, type AuthorizeOptions } from './plugins/authorize.js'
+import { errorHandler, TooManyRequestsError } from './error-handler.js'
+import { authenticate } from './plugins/authenticate.js'
+import { authorize } from './plugins/authorize.js'
+import { authRoutes } from './routes/auth.routes.js'
+import { companyRoutes } from './routes/company.routes.js'
 import { healthRoutes } from './routes/health.routes.js'
+import { inviteRoutes } from './routes/invite.routes.js'
 import { messageRoutes } from './routes/message.routes.js'
 import { taskRoutes } from './routes/task.routes.js'
 
 export interface BuildAppOptions {
   readonly config: AppConfig
   readonly container: Container
-  /** O que os plugins `authenticate` e `authorize` consultam a cada requisição. */
-  readonly auth: AuthenticateOptions & AuthorizeOptions
 }
 
 export async function buildApp({
   config,
   container,
-  auth,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: { level: config.logLevel },
@@ -47,10 +44,23 @@ export async function buildApp({
 
   await app.register(helmet)
   await app.register(cors, { origin: [...config.corsOrigins] })
-  await app.register(rateLimit, { max: 100, timeWindow: '1 minute' })
+  // Limite global por IP; as rotas de auth somam os próprios (ver rate-limit.ts).
+  await app.register(rateLimit, {
+    max: 100,
+    timeWindow: '1 minute',
+    errorResponseBuilder: (_request, context) =>
+      new TooManyRequestsError(Math.ceil(context.ttl / 1000)),
+  })
   await app.register(sensible)
   await app.register(swagger, {
-    openapi: { info: { title: 'Capricorn Agent API', version: '0.0.0' } },
+    openapi: {
+      info: { title: 'Capricorn Agent API', version: '0.0.0' },
+      components: {
+        securitySchemes: {
+          bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+        },
+      },
+    },
     transform: jsonSchemaTransform,
   })
   await app.register(swaggerUi, { routePrefix: '/docs' })
@@ -58,9 +68,14 @@ export async function buildApp({
   // Rotas da API num escopo próprio: todas exigem token, salvo `config: { public: true }`.
   // A documentação (/docs) e o 404 ficam fora dele.
   await app.register(async (api) => {
-    await api.register(authenticate, auth)
-    await api.register(authorize, auth)
+    await api.register(authenticate, {
+      authenticateAccessToken: container.auth.authenticateAccessToken,
+    })
+    await api.register(authorize, { memberships: container.memberships })
     await api.register(healthRoutes)
+    await api.register(authRoutes, { auth: container.auth })
+    await api.register(companyRoutes, { auth: container.auth })
+    await api.register(inviteRoutes, { auth: container.auth })
     await api.register(messageRoutes, { container })
     await api.register(taskRoutes, { container })
   })

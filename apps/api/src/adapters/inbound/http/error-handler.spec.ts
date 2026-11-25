@@ -13,7 +13,12 @@ import {
   DomainError,
   TaskNotFoundError,
 } from '../../../domain/errors/domain-error.js'
-import { errorHandler, mapAuthErrorToStatus } from './error-handler.js'
+import {
+  errorHandler,
+  InvalidRequestError,
+  mapAuthErrorToStatus,
+  TooManyRequestsError,
+} from './error-handler.js'
 
 const STATUS_BY_CODE: Record<AuthErrorCode, number> = {
   invalid_credentials: 401,
@@ -117,12 +122,49 @@ describe('errorHandler', () => {
     expect(response.json()).toEqual({ message: 'regra quebrada' })
   })
 
-  it('corpo inválido continua 400', async () => {
+  it('corpo inválido → 422 invalid_request com os campos', async () => {
     setup(() => new Error('não usado'))
     const response = await app.inject({
       method: 'POST',
       url: '/validated',
       payload: { text: '' },
+    })
+    expect(response.statusCode).toBe(422)
+    expect(response.json()).toEqual({
+      code: 'invalid_request',
+      message: 'Confira os dados enviados.',
+      issues: [{ path: 'text', message: expect.any(String) }],
+    })
+  })
+
+  it('InvalidRequestError → 422 invalid_request com a mensagem', async () => {
+    setup(() => new InvalidRequestError('Falta o nome.'))
+    const response = await app.inject({ method: 'GET', url: '/boom' })
+    expect(response.statusCode).toBe(422)
+    expect(response.json()).toEqual({
+      code: 'invalid_request',
+      message: 'Falta o nome.',
+    })
+  })
+
+  it('TooManyRequestsError → 429 rate_limited com Retry-After', async () => {
+    setup(() => new TooManyRequestsError(90))
+    const response = await app.inject({ method: 'GET', url: '/boom' })
+    expect(response.statusCode).toBe(429)
+    expect(response.headers['retry-after']).toBe('90')
+    expect(response.json()).toEqual({
+      code: 'rate_limited',
+      message: 'Muitas tentativas. Espere um pouco e tente de novo.',
+    })
+  })
+
+  it('erro com statusCode próprio (ex.: corpo malformado) segue o padrão do Fastify', async () => {
+    setup(() => new Error('não usado'))
+    const response = await app.inject({
+      method: 'POST',
+      url: '/validated',
+      headers: { 'content-type': 'application/json' },
+      payload: '{',
     })
     expect(response.statusCode).toBe(400)
   })

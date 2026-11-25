@@ -26,12 +26,17 @@ export interface AuthenticateOptions {
 
 const BEARER = /^Bearer\s+(\S+)$/i
 
+/** Token de `Authorization: Bearer <token>`, ou `null` sem o header (ou em outro esquema). */
+export function bearerTokenOf(request: FastifyRequest): string | null {
+  return BEARER.exec(request.headers.authorization ?? '')?.[1] ?? null
+}
+
 function readBearer(request: FastifyRequest): string {
-  const match = BEARER.exec(request.headers.authorization ?? '')
-  if (!match) {
+  const token = bearerTokenOf(request)
+  if (token === null) {
     throw new AuthError('invalid_token', 'Entre na sua conta para continuar.')
   }
-  return match[1]!
+  return token
 }
 
 export function isPublicRoute(request: FastifyRequest): boolean {
