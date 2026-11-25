@@ -5,6 +5,7 @@ import type { SecretCipher } from '../../application/ports/secret-cipher.port.ts
 const ALGORITHM = 'aes-256-gcm'
 const KEY_BYTES = 32
 const IV_BYTES = 12
+const TAG_BYTES = 16
 
 /** AES-256-GCM; a cifra sai como `iv.tag.cipher`, cada parte em base64url. */
 export class AesGcmSecretCipher implements SecretCipher {
@@ -33,7 +34,12 @@ export class AesGcmSecretCipher implements SecretCipher {
     const parts = encrypted.split('.')
     if (parts.length !== 3) throw new Error('Cifra em formato inválido.')
     const [iv, tag, body] = parts.map((part) => Buffer.from(part, 'base64url'))
-    const decipher = createDecipheriv(ALGORITHM, this.key, iv!)
+    if (iv!.length !== IV_BYTES || tag!.length !== TAG_BYTES) {
+      throw new Error('Cifra em formato inválido.')
+    }
+    const decipher = createDecipheriv(ALGORITHM, this.key, iv!, {
+      authTagLength: TAG_BYTES,
+    })
     decipher.setAuthTag(tag!)
     return Buffer.concat([decipher.update(body!), decipher.final()]).toString(
       'utf8',

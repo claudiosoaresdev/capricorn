@@ -30,6 +30,20 @@ describe('AesGcmSecretCipher', () => {
     ).toThrow()
   })
 
+  it('tag truncado → lança', () => {
+    const [iv, tag, body] = cipher.encrypt('JBSWY3DPEHPK3PXP').split('.')
+    const short = Buffer.from(tag!, 'base64url').subarray(0, 4)
+    expect(() =>
+      cipher.decrypt(`${iv}.${short.toString('base64url')}.${body}`),
+    ).toThrow()
+  })
+
+  it('iv com tamanho errado → lança', () => {
+    const [, tag, body] = cipher.encrypt('JBSWY3DPEHPK3PXP').split('.')
+    const iv = Buffer.alloc(16).toString('base64url')
+    expect(() => cipher.decrypt(`${iv}.${tag}.${body}`)).toThrow()
+  })
+
   it('cifra sem as três partes → lança', () => {
     expect(() => cipher.decrypt('abc.def')).toThrow()
   })
