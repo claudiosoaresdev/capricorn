@@ -191,6 +191,7 @@ describe('login e sessões', () => {
         emailVerified: false,
       },
       companies: [],
+      twoFactor: { enabled: false, recoveryCodesLeft: 0 },
     })
   })
 
@@ -877,6 +878,31 @@ describe('duas etapas', () => {
     })
     expect(response.statusCode).toBe(200)
     expect(response.json().recoveryCodes).toHaveLength(10)
+  })
+
+  it('GET /me informa duas etapas ligadas e os códigos de recuperação que restam', async () => {
+    t = await buildTestApp()
+    const { accessToken } = await signUpAndLogin(t, {
+      email: 'ana@exemplo.com',
+    })
+    await enableTwoFactor(accessToken)
+    const me = () => t.call({ method: 'GET', url: '/me', token: accessToken })
+    const ligado = await me()
+    await t.call({
+      method: 'POST',
+      url: '/auth/2fa/disable',
+      token: accessToken,
+      payload: { currentPassword: PASSWORD, code: '654321' },
+    })
+    const desligado = await me()
+    expect(ligado.json().twoFactor).toEqual({
+      enabled: true,
+      recoveryCodesLeft: 10,
+    })
+    expect(desligado.json().twoFactor).toEqual({
+      enabled: false,
+      recoveryCodesLeft: 0,
+    })
   })
 
   it('disable desliga as duas etapas e o login volta a dar tokens', async () => {

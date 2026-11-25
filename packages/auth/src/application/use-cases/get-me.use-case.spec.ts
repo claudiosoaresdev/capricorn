@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import { createInMemoryAuthDeps } from '../../testing.ts'
 import { CreateCompany } from './create-company.use-case.ts'
+import { EnableTwoFactor } from './enable-two-factor.use-case.ts'
 import { GetMe } from './get-me.use-case.ts'
+import { SetupTwoFactor } from './setup-two-factor.use-case.ts'
 import { SignUp } from './sign-up.use-case.ts'
 import { VerifyEmail } from './verify-email.use-case.ts'
 
@@ -32,6 +34,36 @@ describe('GetMe', () => {
         emailVerified: false,
       },
       companies: [{ companyId, name: 'Acme', role: 'owner', projectIds: [] }],
+      twoFactor: { enabled: false, recoveryCodesLeft: 0 },
+    })
+  })
+
+  it('duas etapas ligadas: enabled e quantos códigos de recuperação restam', async () => {
+    const { deps, useCase } = await setup()
+    await new SetupTwoFactor(deps).execute({
+      userId: 'id-1',
+      currentPassword: 'senha-muito-longa',
+    })
+    await new EnableTwoFactor(deps).execute({ userId: 'id-1', code: '123456' })
+    const [used] = [...deps.recoveryCodes.items.values()]
+    await deps.recoveryCodes.markUsed(used!.id, deps.clock.now())
+
+    expect((await useCase.execute({ userId: 'id-1' })).twoFactor).toEqual({
+      enabled: true,
+      recoveryCodesLeft: 9,
+    })
+  })
+
+  it('duas etapas só configuradas (segredo pendente): desligadas, 0 códigos', async () => {
+    const { deps, useCase } = await setup()
+    await new SetupTwoFactor(deps).execute({
+      userId: 'id-1',
+      currentPassword: 'senha-muito-longa',
+    })
+
+    expect((await useCase.execute({ userId: 'id-1' })).twoFactor).toEqual({
+      enabled: false,
+      recoveryCodesLeft: 0,
     })
   })
 

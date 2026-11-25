@@ -451,7 +451,9 @@ O token não carrega empresa. Rotas da empresa ficam em `/companies/:companyId/.
 3. monta `defineAbilityForPerson` e anexa em `request.ability`;
 4. sem `Membership` → 404 (não revela que a empresa existe).
 
-`GET /me` devolve a pessoa, as empresas com papel e os `projectIds`, para os clientes montarem a ability local.
+`GET /me` devolve a pessoa, as empresas com papel e os `projectIds`, para os clientes montarem a ability local, e
+`twoFactor: { enabled, recoveryCodesLeft }` para a tela de Configurações › Conta (`enabled` = duas etapas
+confirmadas; `recoveryCodesLeft` = códigos de recuperação ainda não usados, `0` com as duas etapas desligadas).
 
 ### 7.6 Verificação em duas etapas
 
@@ -796,6 +798,7 @@ Ambiente local: Postgres em `docker compose` na raiz; `DATABASE_URL` no `.env`.
 - Rotas novas: `POST /auth/login/code/request`, `POST /auth/login/code/verify`, `POST /auth/2fa/setup`,
   `POST /auth/2fa/enable`, `POST /auth/2fa/verify`, `POST /auth/2fa/recovery-codes`, `POST /auth/2fa/disable`,
   `PATCH /auth/sessions/:id`, `DELETE /auth/sessions?scope=others`.
+- `GET /me` também devolve `twoFactor: { enabled, recoveryCodesLeft }` (ver 7.5).
 - `/messages` e `/tasks` passam a exigir login; a regra de aprovação delas não muda (ver não objetivos).
 
 ## 10. Histórico

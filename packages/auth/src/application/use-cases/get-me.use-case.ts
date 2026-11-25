@@ -13,6 +13,7 @@ export interface MeCompany {
 export interface Me {
   user: { id: string; name: string; email: string; emailVerified: boolean }
   companies: MeCompany[]
+  twoFactor: { enabled: boolean; recoveryCodesLeft: number }
 }
 
 export class GetMe {
@@ -37,6 +38,8 @@ export class GetMe {
         projectIds: membership.projectIds,
       })
     }
+    const twoFactor = await this.deps.twoFactors.findByUser(user.id)
+    const enabled = (twoFactor?.enabledAt ?? null) !== null
     return {
       user: {
         id: user.id,
@@ -45,6 +48,12 @@ export class GetMe {
         emailVerified: user.emailVerifiedAt !== null,
       },
       companies,
+      twoFactor: {
+        enabled,
+        recoveryCodesLeft: enabled
+          ? await this.deps.recoveryCodes.countUnused(user.id)
+          : 0,
+      },
     }
   }
 }

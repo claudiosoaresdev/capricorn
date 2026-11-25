@@ -537,7 +537,8 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
       schema: {
         tags,
         security: bearerSecurity,
-        summary: 'A pessoa e as empresas dela (papel e projetos)',
+        summary:
+          'A pessoa, as empresas dela (papel e projetos) e o estado das duas etapas',
         response: {
           200: z.object({
             user: z.object({
@@ -554,6 +555,10 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
                 projectIds: z.array(z.string()),
               }),
             ),
+            twoFactor: z.object({
+              enabled: z.boolean(),
+              recoveryCodesLeft: z.number().int().nonnegative(),
+            }),
           }),
         },
       },
