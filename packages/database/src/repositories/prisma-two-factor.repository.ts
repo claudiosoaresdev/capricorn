@@ -41,11 +41,13 @@ export class PrismaTwoFactorRepository implements TwoFactorRepository {
     })
   }
 
-  async enable(userId: string, at: Date, step: number): Promise<void> {
-    await this.prisma.twoFactor.updateMany({
-      where: { userId },
+  /** UPDATE condicionado a `enabledAt` nulo: o envio duplo não liga (nem gera códigos) duas vezes. */
+  async enable(userId: string, at: Date, step: number): Promise<boolean> {
+    const { count } = await this.prisma.twoFactor.updateMany({
+      where: { userId, enabledAt: null },
       data: { enabledAt: at, lastUsedStep: step },
     })
+    return count === 1
   }
 
   /** UPDATE condicionado a `lastUsedStep` menor: o mesmo código TOTP não passa duas vezes. */

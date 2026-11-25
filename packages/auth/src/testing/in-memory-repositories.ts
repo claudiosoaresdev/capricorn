@@ -514,16 +514,13 @@ export class InMemoryTwoFactorRepository implements TwoFactorRepository {
     return Promise.resolve()
   }
 
-  enable(userId: string, at: Date, step: number): Promise<void> {
+  enable(userId: string, at: Date, step: number): Promise<boolean> {
     const twoFactor = this.items.get(userId)
-    if (twoFactor) {
-      this.items.set(userId, {
-        ...twoFactor,
-        enabledAt: at,
-        lastUsedStep: step,
-      })
+    if (!twoFactor || twoFactor.enabledAt !== null) {
+      return Promise.resolve(false)
     }
-    return Promise.resolve()
+    this.items.set(userId, { ...twoFactor, enabledAt: at, lastUsedStep: step })
+    return Promise.resolve(true)
   }
 
   setLastUsedStep(userId: string, step: number): Promise<boolean> {

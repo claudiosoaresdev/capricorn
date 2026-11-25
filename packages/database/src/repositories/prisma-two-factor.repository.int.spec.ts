@@ -43,13 +43,25 @@ describe('PrismaTwoFactorRepository', () => {
   it('enable grava enabledAt e o passo usado; ignora pessoa sem registro', async () => {
     await twoFactors.upsertPending('user-ana', 'cifrado-1')
 
-    await twoFactors.enable('user-ana', NOW, 100)
-    await twoFactors.enable('nao-existe', NOW, 100)
+    expect(await twoFactors.enable('user-ana', NOW, 100)).toBe(true)
+    expect(await twoFactors.enable('nao-existe', NOW, 100)).toBe(false)
 
     expect(await twoFactors.findByUser('user-ana')).toMatchObject({
       enabledAt: NOW,
       lastUsedStep: 100,
     })
+  })
+
+  it('enable só liga o que está pendente: duas chamadas simultâneas, exatamente um true', async () => {
+    await twoFactors.upsertPending('user-ana', 'cifrado-1')
+
+    const results = await Promise.all([
+      twoFactors.enable('user-ana', NOW, 100),
+      twoFactors.enable('user-ana', new Date(NOW.getTime() + 1000), 101),
+    ])
+
+    expect(results.sort()).toEqual([false, true])
+    expect(await twoFactors.enable('user-ana', NOW, 102)).toBe(false)
   })
 
   it('setLastUsedStep só avança: duas chamadas simultâneas com o mesmo passo, exatamente um true', async () => {

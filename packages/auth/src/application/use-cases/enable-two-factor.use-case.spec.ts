@@ -132,4 +132,22 @@ describe('EnableTwoFactor', () => {
     expect(after?.enabledAt).not.toBeNull()
     expect(await deps.recoveryCodes.countUnused('id-1')).toBe(10)
   })
+
+  it('corrida: dois envios ao mesmo tempo → o segundo perde o enable atômico (forbidden) e não gera códigos', async () => {
+    const { deps, useCase } = await setup()
+
+    const results = await Promise.allSettled([
+      useCase.execute({ userId: 'id-1', code: '123456' }),
+      useCase.execute({ userId: 'id-1', code: '123456' }),
+    ])
+
+    expect(results.map((r) => r.status).sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ])
+    const rejected = results.find((r) => r.status === 'rejected')
+    expect(rejected?.reason).toMatchObject({ code: 'forbidden' })
+    expect(deps.recoveryCodes.items.size).toBe(10)
+    expect(deps.email.sent).toHaveLength(1)
+  })
 })

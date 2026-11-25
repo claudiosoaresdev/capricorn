@@ -2,6 +2,13 @@ import { AuthError } from '../../domain/errors.ts'
 import type { AuthDeps } from '../ports/auth-deps.port.ts'
 import { issueRecoveryCodes } from '../two-factor-codes.ts'
 
+function restartSetup(): AuthError {
+  return new AuthError(
+    'forbidden',
+    'Comece a configuração da verificação em duas etapas de novo.',
+  )
+}
+
 export interface EnableTwoFactorInput {
   userId: string
   code: string
@@ -21,12 +28,7 @@ export class EnableTwoFactor {
     const user = await users.findById(input.userId)
     if (!user) throw new AuthError('not_found', 'Usuário não encontrado.')
     const twoFactor = await twoFactors.findByUser(user.id)
-    if (!twoFactor || twoFactor.enabledAt) {
-      throw new AuthError(
-        'forbidden',
-        'Comece a configuração da verificação em duas etapas de novo.',
-      )
-    }
+    if (!twoFactor || twoFactor.enabledAt) throw restartSetup()
 
     const now = this.deps.clock.now()
     const step = totp.verify(
@@ -45,7 +47,8 @@ export class EnableTwoFactor {
       throw new AuthError('invalid_code', 'Código inválido.')
     }
 
-    await twoFactors.enable(user.id, now, step)
+    // Atômico: no envio duplo só um liga; o outro não gera um segundo jogo de códigos.
+    if (!(await twoFactors.enable(user.id, now, step))) throw restartSetup()
     const recoveryCodes = await issueRecoveryCodes(this.deps, user.id)
     await this.deps.email.sendTwoFactorEnabled(user.email, { name: user.name })
     await audit.record({
