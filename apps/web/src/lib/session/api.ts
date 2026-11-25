@@ -1,5 +1,5 @@
 import { trustedClientIp } from '../client-ip'
-import { parseServerEnv } from '../env'
+import { serverEnv } from '../env'
 
 /** Resposta da API como chegou (o BFF repassa o texto sem mexer). */
 export type ApiResult = { status: number; headers: Headers; text: string }
@@ -39,7 +39,7 @@ export async function callApi(
     contentType,
   }: CallApiOptions,
 ): Promise<ApiResult> {
-  const env = parseServerEnv(process.env)
+  const env = serverEnv()
   const headers = new Headers({ accept: 'application/json' })
   for (const name of FORWARDED_HEADERS) {
     const value = incoming.get(name)

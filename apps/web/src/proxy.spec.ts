@@ -65,6 +65,19 @@ describe('proxy · páginas protegidas', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('passa à renderização o caminho atual (next do layout), sem o idioma', async () => {
+    const proxy = await loadProxy()
+    const request = page('/en/configuracoes?aba=1', {
+      cap_at: 'at-1',
+      cap_rt: 'rt-1',
+    })
+    request.headers.set('x-capricorn-path', '//evil.test')
+    const response = await proxy(request)
+    expect(response.headers.get('x-middleware-request-x-capricorn-path')).toBe(
+      '/configuracoes?aba=1',
+    )
+  })
+
   it('access vencido: renova, grava os cookies e passa o token novo à renderização', async () => {
     fetchMock.mockResolvedValueOnce(Response.json(pair))
     const proxy = await loadProxy()

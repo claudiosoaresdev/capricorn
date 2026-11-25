@@ -55,7 +55,20 @@ export function deviceNameFrom(
   const { browser, os } = describeUserAgent(userAgent)
   const name =
     browser && os ? format({ browser, os }) : (browser ?? os ?? fallback)
-  return [...name.trim()].slice(0, DEVICE_NAME_MAX_CHARS).join('').trim()
+  return capDeviceName(name)
+}
+
+/**
+ * Sem espaços nas pontas e com até 40 unidades UTF-16 (`.length`, como o
+ * Zod da API conta), sem partir um par substituto (emoji).
+ */
+export function capDeviceName(name: string): string {
+  let result = ''
+  for (const char of name.trim()) {
+    if (result.length + char.length > DEVICE_NAME_MAX_CHARS) break
+    result += char
+  }
+  return result.trim()
 }
 
 /** Nome padrão no servidor (sem idioma do usuário): pt-BR. */

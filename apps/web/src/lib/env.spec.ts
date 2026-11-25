@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { parseServerEnv } from './env'
+import { parseServerEnv, serverEnv } from './env'
 
 describe('parseServerEnv', () => {
   it('usa a API local por padrão', () => {
@@ -67,5 +67,19 @@ describe('parseServerEnv · IP do cliente', () => {
         TRUSTED_PROXY_HOPS: '1',
       }),
     ).toThrow('TRUSTED_IP_HEADER')
+  })
+})
+
+describe('serverEnv', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('valida uma vez e reaproveita enquanto o ambiente não muda', () => {
+    vi.stubEnv('API_URL', 'http://api.test:1')
+    const first = serverEnv()
+    expect(first.API_URL).toBe('http://api.test:1')
+    expect(serverEnv()).toBe(first)
+
+    vi.stubEnv('API_URL', 'http://api.test:2')
+    expect(serverEnv().API_URL).toBe('http://api.test:2')
   })
 })

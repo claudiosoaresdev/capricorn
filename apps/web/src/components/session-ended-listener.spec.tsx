@@ -50,6 +50,17 @@ describe('SessionEndedListener', () => {
     })
   })
 
+  it('next leva também a query da página', () => {
+    window.history.replaceState(null, '', '/configuracoes?aba=2')
+    const { handler } = mount()
+    act(() => handler('session_expired'))
+    expect(replace).toHaveBeenCalledWith({
+      pathname: '/login',
+      query: { next: '/configuracoes?aba=2', reason: 'session_expired' },
+    })
+    window.history.replaceState(null, '', '/')
+  })
+
   it('já numa tela de entrada: não navega', () => {
     pathname = '/login/duas-etapas'
     const { handler } = mount()

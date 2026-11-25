@@ -1,11 +1,11 @@
 import type { NextRequest } from 'next/server'
 
-import { parseServerEnv } from '../env'
+import { serverEnv } from '../env'
 import { crossSiteRejection } from './csrf'
 
 /** 403 se o método muda estado e a requisição vem de outra origem. */
 export function rejectCrossSite(request: NextRequest) {
-  return crossSiteRejection(request, parseServerEnv(process.env).APP_URL)
+  return crossSiteRejection(request, serverEnv().APP_URL)
 }
 
 /** Corpo JSON como objeto, ou `null` se não for um objeto JSON. */

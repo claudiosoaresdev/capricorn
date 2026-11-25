@@ -1,12 +1,18 @@
+import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 
 import { pageLocale } from '@/i18n/page-locale'
-import { loginPath } from '@/lib/session/paths'
+import {
+  CURRENT_PATH_HEADER,
+  loginPath,
+  safeNextPath,
+} from '@/lib/session/paths'
 import { getServerSession } from '@/lib/session/server-session'
 
 /**
  * Área logada: além do proxy (que só olha o cookie), confere a sessão na API
- * (`GET /me`). Sem sessão válida → login com o motivo da API.
+ * (`GET /me`). Sem sessão válida → login com o motivo da API e `next` (o
+ * caminho atual que o proxy.ts grava em `x-capricorn-path`).
  */
 export default async function ProtectedLayout({
   children,
@@ -16,7 +22,8 @@ export default async function ProtectedLayout({
   const session = await getServerSession()
 
   if (session.status === 'unauthenticated') {
-    redirect(loginPath(locale, { reason: session.reason }))
+    const next = safeNextPath((await headers()).get(CURRENT_PATH_HEADER))
+    redirect(loginPath(locale, { next, reason: session.reason }))
   }
   if (session.status === 'unavailable') {
     throw new Error('API indisponível ao conferir a sessão')

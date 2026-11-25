@@ -249,6 +249,105 @@ describe('BFF /api/backend/[...path]', () => {
     for (const response of responses) expect(response.status).toBe(200)
   })
 
+  it.each([
+    ['auth', 'login'],
+    ['auth', 'login', 'code', 'verify'],
+    ['auth', '2fa', 'verify'],
+    ['auth', 'refresh'],
+    ['auth', 'pairing', 'redeem'],
+    ['auth', 'logout'],
+    ['invites', 'accept'],
+    ['Auth', 'Login'],
+    ['auth', 'login', ''],
+  ])(
+    'rota que emite/encerra tokens %j → 404 sem chamar a API',
+    async (...path) => {
+      const response = await POST(
+        appRequest(`/api/backend/${path.join('/')}`, {
+          method: 'POST',
+          json: { email: 'a@x.dev', password: 'x' },
+          cookies: session,
+        }),
+        context(...path),
+      )
+      expect(response.status).toBe(404)
+      expect(fetchMock).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    ['auth', 'signup'],
+    ['auth', 'verify-email'],
+    ['auth', 'password', 'forgot'],
+    ['auth', 'password', 'reset'],
+    ['auth', 'login', 'code', 'request'],
+  ])(
+    'rota pública %j: sem bearer e sem renovar, mesmo com sessão',
+    async (...path) => {
+      fetchMock.mockResolvedValueOnce(
+        Response.json({ code: 'invalid_token' }, { status: 401 }),
+      )
+      const response = await POST(
+        appRequest(`/api/backend/${path.join('/')}`, {
+          method: 'POST',
+          json: { token: 'x' },
+          cookies: session,
+        }),
+        context(...path),
+      )
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(sentToApi(fetchMock).headers.has('authorization')).toBe(false)
+      expect(response.status).toBe(401)
+      expect(response.headers.has('x-session-ended')).toBe(false)
+      expect(response.headers.getSetCookie()).toEqual([])
+    },
+  )
+
+  it('verify-email/resend continua com bearer', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 202 }))
+    await POST(
+      appRequest('/api/backend/auth/verify-email/resend', {
+        method: 'POST',
+        cookies: session,
+      }),
+      context('auth', 'verify-email', 'resend'),
+    )
+    expect(sentToApi(fetchMock).headers.get('authorization')).toBe(
+      'Bearer at-1',
+    )
+  })
+
+  it('corpo acima de 1 MB → 413 sem chamar a API', async () => {
+    const response = await POST(
+      appRequest('/api/backend/companies', {
+        method: 'POST',
+        body: 'x'.repeat(1024 * 1024 + 1),
+        headers: { 'content-type': 'application/json' },
+        cookies: session,
+      }),
+      context('companies'),
+    )
+    expect(response.status).toBe(413)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('Content-Length acima de 1 MB → 413 antes de ler o corpo', async () => {
+    const response = await POST(
+      appRequest('/api/backend/companies', {
+        method: 'POST',
+        body: '{}',
+        headers: {
+          'content-type': 'application/json',
+          'content-length': String(5 * 1024 * 1024),
+        },
+        cookies: session,
+      }),
+      context('companies'),
+    )
+    expect(response.status).toBe(413)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('CSRF: POST de outra origem → 403 sem chamar a API', async () => {
     const response = await POST(
       appRequest('/api/backend/companies', {

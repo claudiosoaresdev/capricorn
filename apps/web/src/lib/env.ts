@@ -55,3 +55,23 @@ export function parseServerEnv(
   }
   return result.data
 }
+
+const ENV_NAMES = [
+  'API_URL',
+  'APP_URL',
+  'TRUSTED_IP_HEADER',
+  'TRUSTED_PROXY_HOPS',
+] as const
+let cached: { key: string; env: ServerEnv } | undefined
+
+/**
+ * `parseServerEnv(process.env)` validado uma vez por processo; só valida de
+ * novo se alguma das variáveis mudar (testes trocam o ambiente).
+ */
+export function serverEnv(): ServerEnv {
+  const key = JSON.stringify(ENV_NAMES.map((name) => process.env[name]))
+  if (cached?.key !== key) {
+    cached = { key, env: parseServerEnv(process.env) }
+  }
+  return cached.env
+}

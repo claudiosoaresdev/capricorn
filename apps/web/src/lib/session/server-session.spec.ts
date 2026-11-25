@@ -30,10 +30,17 @@ afterEach(() => {
 })
 
 describe('getServerSession', () => {
-  it('sem access token: sem sessão, sem chamar a API', async () => {
-    cookieValues.set('cap_rt', 'rt-1')
+  it('sem cookies: sem sessão, sem chamar a API', async () => {
     await expect(getServerSession()).resolves.toEqual({
       status: 'unauthenticated',
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('só o refresh (o proxy não conseguiu renovar: API fora) → indisponível', async () => {
+    cookieValues.set('cap_rt', 'rt-1')
+    await expect(getServerSession()).resolves.toEqual({
+      status: 'unavailable',
     })
     expect(fetchMock).not.toHaveBeenCalled()
   })

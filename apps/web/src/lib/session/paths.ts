@@ -1,5 +1,11 @@
 import { defaultLocale, isLocale, type Locale } from '@/i18n/routing'
 
+/**
+ * Cabeçalho que o proxy.ts grava na requisição com o caminho atual (sem o
+ * idioma, com a query): o layout protegido o usa como `next` do login.
+ */
+export const CURRENT_PATH_HEADER = 'x-capricorn-path'
+
 /** Telas de entrada (grupo `(public)`), sem o prefixo de idioma. */
 const PUBLIC_PATHS = [
   '/login',
@@ -28,16 +34,32 @@ export function isPublicPath(path: string): boolean {
   )
 }
 
+const NEXT_BASE = new URL('http://app.invalid')
+
+/** Caracteres de controle ASCII (o parser de URL descarta tab/CR/LF). */
+
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/
+
 /**
- * `next` vindo da URL: só caminho interno (`/x`), nunca `//host`, `/\host`
- * ou URL absoluta (open redirect), nem uma tela de entrada.
+ * `next` vindo da URL: só caminho interno, nunca outra origem (`//host`,
+ * `/\\host`, `/\t/host`, URL absoluta → open redirect) nem tela de entrada.
+ * Devolve o caminho normalizado (pathname + search + hash), não a entrada.
  */
 export function safeNextPath(value: string | null | undefined): string | null {
-  if (!value || !value.startsWith('/')) return null
+  if (!value || !value.startsWith('/') || CONTROL_CHARS.test(value)) {
+    return null
+  }
   if (value.startsWith('//') || value.startsWith('/\\')) return null
-  const { pathname } = new URL(value, 'http://app.invalid')
-  if (isPublicPath(pathname)) return null
-  return value
+
+  let url: URL
+  try {
+    url = new URL(value, NEXT_BASE)
+  } catch {
+    return null
+  }
+  if (url.origin !== NEXT_BASE.origin) return null
+  if (isPublicPath(splitLocale(url.pathname).path)) return null
+  return `${url.pathname}${url.search}${url.hash}`
 }
 
 /** Início (dashboard) no idioma (pt-BR sem prefixo). */

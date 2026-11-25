@@ -17,8 +17,14 @@ export type ServerSession =
  * navegação é o proxy.ts, antes da renderização. Uma chamada por requisição.
  */
 export const getServerSession = cache(async (): Promise<ServerSession> => {
-  const { accessToken } = readSessionCookies(await cookies())
-  if (!accessToken) return { status: 'unauthenticated' }
+  const { accessToken, refreshToken } = readSessionCookies(await cookies())
+  // só o refresh: o proxy renova antes da renderização; se ainda falta o
+  // access é porque a API não respondeu (recusa limparia os cookies)
+  if (!accessToken) {
+    return refreshToken
+      ? { status: 'unavailable' }
+      : { status: 'unauthenticated' }
+  }
 
   try {
     const result = await callApi('/me', {

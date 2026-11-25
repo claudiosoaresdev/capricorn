@@ -64,9 +64,31 @@ describe('safeNextPath', () => {
     }
   })
 
-  it('não volta para as telas de entrada', () => {
+  it('não volta para as telas de entrada (com ou sem idioma)', () => {
     expect(safeNextPath('/login')).toBeNull()
     expect(safeNextPath('/login/duas-etapas')).toBeNull()
+    expect(safeNextPath('/en/login')).toBeNull()
+    expect(safeNextPath('/es/cadastro?x=1')).toBeNull()
+  })
+
+  it.each([
+    '/\t/evil.com',
+    '/\n/evil.com',
+    '/\r//evil.com',
+    '//evil.com',
+    '/\\evil.com',
+    'https://evil.com',
+    '/\u0000/evil.com',
+    '/\u007f/evil.com',
+  ])('recusa %j (controle, outra origem)', (value) => {
+    expect(safeNextPath(value)).toBeNull()
+  })
+
+  it('devolve o caminho normalizado (não a entrada crua)', () => {
+    expect(safeNextPath('/a/../configuracoes?x=1#y')).toBe(
+      '/configuracoes?x=1#y',
+    )
+    expect(safeNextPath('/en/configuracoes')).toBe('/en/configuracoes')
   })
 })
 

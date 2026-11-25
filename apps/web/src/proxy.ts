@@ -11,7 +11,12 @@ import {
   type TokenPair,
   writeSessionCookies,
 } from './lib/session/cookies'
-import { isPublicPath, loginPath, splitLocale } from './lib/session/paths'
+import {
+  CURRENT_PATH_HEADER,
+  isPublicPath,
+  loginPath,
+  splitLocale,
+} from './lib/session/paths'
 import { refreshSession } from './lib/session/refresh'
 
 const intlProxy = createMiddleware(routing)
@@ -29,6 +34,8 @@ const intlProxy = createMiddleware(routing)
 export default async function proxy(request: NextRequest) {
   const { locale, path } = splitLocale(request.nextUrl.pathname)
   const session = readSessionCookies(request.cookies)
+  // sempre sobrescrito: o valor do navegador não vale
+  request.headers.set(CURRENT_PATH_HEADER, `${path}${request.nextUrl.search}`)
 
   let rotated: TokenPair | undefined
   let endedCode: string | undefined
