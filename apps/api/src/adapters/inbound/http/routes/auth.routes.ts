@@ -1,8 +1,21 @@
+import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 
+import {
+  AuthError,
+  type MfaChallengeResult,
+  type TokenPair,
+} from '@capricorn/auth'
+
 import type { AuthUseCases } from '../../../../config/container.js'
 import { RATE_RULES, rateLimited } from '../rate-limit.js'
+import {
+  clearRefreshCookie,
+  deliverTokens,
+  refreshTokenOf,
+  type SessionCookieOptions,
+} from '../session-cookie.js'
 import {
   bearerSecurity,
   deviceNameField,
@@ -26,10 +39,20 @@ const PUBLIC = { public: true } as const
  * Respostas 202/204 não têm corpo: pedidos que não podem revelar se o e-mail existe
  * (cadastro, esqueci a senha, código por e-mail) respondem sempre igual.
  */
-export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
-  app,
-  { auth },
-) => {
+export const authRoutes: FastifyPluginAsyncZod<{
+  auth: AuthUseCases
+  cookies: SessionCookieOptions
+}> = async (app, { auth, cookies }) => {
+  /** Login concluído: tokens (refresh no cookie para o web) ou o desafio das duas etapas. */
+  const loginReply = (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    result: TokenPair | MfaChallengeResult,
+  ) =>
+    'mfaRequired' in result
+      ? result
+      : deliverTokens(request, reply, result, cookies)
+
   app.post(
     '/auth/signup',
     {
@@ -110,13 +133,17 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
         response: { 200: loginResponse },
       },
     },
-    async (request) =>
-      auth.login.execute({
-        email: request.body.email,
-        password: request.body.password,
-        deviceName: request.body.deviceName,
-        ip: request.ip,
-      }),
+    async (request, reply) =>
+      loginReply(
+        request,
+        reply,
+        await auth.login.execute({
+          email: request.body.email,
+          password: request.body.password,
+          deviceName: request.body.deviceName,
+          ip: request.ip,
+        }),
+      ),
   )
 
   app.post(
@@ -157,8 +184,12 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
         response: { 200: loginResponse },
       },
     },
-    async (request) =>
-      auth.verifyLoginCode.execute({ ...request.body, ip: request.ip }),
+    async (request, reply) =>
+      loginReply(
+        request,
+        reply,
+        await auth.verifyLoginCode.execute({ ...request.body, ip: request.ip }),
+      ),
   )
 
   app.post(
@@ -167,12 +198,33 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
       config: PUBLIC,
       schema: {
         tags,
-        summary: 'Troca o refresh token por um par novo',
-        body: z.object({ refreshToken: tokenField }),
+        summary:
+          'Troca o refresh token por um par novo (apps: no corpo; web: cookie cap_rt, só da origem liberada)',
+        body: z.object({ refreshToken: tokenField.optional() }).nullish(),
         response: { 200: tokenPairResponse },
       },
     },
-    async (request) => auth.refreshSession.execute(request.body),
+    async (request, reply) => {
+      const refreshToken = refreshTokenOf(
+        request,
+        request.body?.refreshToken,
+        cookies,
+      )
+      if (refreshToken === undefined) {
+        throw new AuthError(
+          'invalid_token',
+          'Entre na sua conta para continuar.',
+        )
+      }
+      try {
+        const pair = await auth.refreshSession.execute({ refreshToken })
+        return deliverTokens(request, reply, pair, cookies)
+      } catch (error) {
+        // sessão que acabou: o cookie não serve mais
+        if (error instanceof AuthError) clearRefreshCookie(reply, cookies)
+        throw error
+      }
+    },
   )
 
   app.post(
@@ -182,11 +234,12 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
         response: { 204: noContent },
         tags,
         security: bearerSecurity,
-        summary: 'Encerra a sessão atual',
+        summary: 'Encerra a sessão atual (e apaga o cookie do refresh do web)',
       },
     },
     async (request, reply) => {
       await auth.logout.execute({ sessionId: request.auth.sessionId })
+      clearRefreshCookie(reply, cookies)
       return reply.code(204).send()
     },
   )
@@ -488,14 +541,15 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
         response: { 200: tokenPairResponse },
       },
     },
-    async (request) => {
+    async (request, reply) => {
       const { challengeToken, code, recoveryCode, deviceName } = request.body
       const base = { challengeToken, deviceName, ip: request.ip }
-      return auth.verifyTwoFactor.execute(
+      const pair = await auth.verifyTwoFactor.execute(
         code === undefined
           ? { ...base, recoveryCode: recoveryCode! }
           : { ...base, code },
       )
+      return deliverTokens(request, reply, pair, cookies)
     },
   )
 

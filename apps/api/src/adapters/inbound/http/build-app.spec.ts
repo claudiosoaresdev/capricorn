@@ -73,9 +73,7 @@ describe('API HTTP', () => {
     expect(preflight.headers['access-control-allow-headers']).toContain(
       'Authorization',
     )
-    expect(
-      preflight.headers['access-control-allow-credentials'],
-    ).toBeUndefined()
+    expect(preflight.headers['access-control-allow-credentials']).toBe('true')
 
     const response = await app.inject({
       method: 'GET',

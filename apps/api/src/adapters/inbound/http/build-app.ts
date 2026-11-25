@@ -1,3 +1,4 @@
+import cookie from '@fastify/cookie'
 import cors from '@fastify/cors'
 import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
@@ -57,10 +58,13 @@ export async function buildApp({
   app.addHook('onClose', () => container.close())
 
   await app.register(helmet)
-  // O navegador (apps/web) chama a API direto, com o access token no `Authorization`: sem cookies,
-  // então sem CSRF. O CORS só libera as origens do web (CORS_ORIGIN) e o que o axios usa.
+  // O navegador (apps/web) chama a API direto: o access token vai no `Authorization` e o refresh
+  // fica no cookie httpOnly `cap_rt` (Path=/auth), que só as rotas de auth leem e só aceitam da
+  // origem do web (ver session-cookie.ts). O CORS só libera CORS_ORIGIN, com credenciais.
+  await app.register(cookie)
   await app.register(cors, {
     origin: [...config.corsOrigins],
+    credentials: true,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: [
       'Authorization',
@@ -96,9 +100,13 @@ export async function buildApp({
       allowedEmails: config.agentAllowedEmails,
     })
     await api.register(healthRoutes)
-    await api.register(authRoutes, { auth: container.auth })
+    const cookies = {
+      origins: config.corsOrigins,
+      secure: config.nodeEnv === 'production',
+    }
+    await api.register(authRoutes, { auth: container.auth, cookies })
     await api.register(companyRoutes, { auth: container.auth })
-    await api.register(inviteRoutes, { auth: container.auth })
+    await api.register(inviteRoutes, { auth: container.auth, cookies })
     await api.register(messageRoutes, { container })
     await api.register(taskRoutes, { container })
   })

@@ -5,6 +5,7 @@ import type { AuthUseCases } from '../../../../config/container.js'
 import { InvalidRequestError } from '../error-handler.js'
 import { bearerTokenOf } from '../plugins/authenticate.js'
 import { RATE_RULES, rateLimited } from '../rate-limit.js'
+import { deliverTokens, type SessionCookieOptions } from '../session-cookie.js'
 import {
   deviceNameField,
   nameField,
@@ -20,7 +21,8 @@ import {
  */
 export const inviteRoutes: FastifyPluginAsyncZod<{
   auth: AuthUseCases
-}> = async (app, { auth }) => {
+  cookies: SessionCookieOptions
+}> = async (app, { auth, cookies }) => {
   app.post(
     '/invites/preview',
     {
@@ -67,7 +69,7 @@ export const inviteRoutes: FastifyPluginAsyncZod<{
         },
       },
     },
-    async (request) => {
+    async (request, reply) => {
       const { token, name, password, deviceName } = request.body
       const accessToken = bearerTokenOf(request)
       if (accessToken !== null) {
@@ -85,11 +87,18 @@ export const inviteRoutes: FastifyPluginAsyncZod<{
           'Entre na sua conta para aceitar o convite, ou informe nome, senha e aparelho para criar uma.',
         )
       }
-      return auth.acceptInvite.execute({
+      const accepted = await auth.acceptInvite.execute({
         token,
         newUser: { name, password },
         deviceName,
       })
+      // conta nova: a sessão vem junto (o refresh no cookie para o web)
+      return accepted.tokens
+        ? {
+            ...accepted,
+            tokens: deliverTokens(request, reply, accepted.tokens, cookies),
+          }
+        : accepted
     },
   )
 }
