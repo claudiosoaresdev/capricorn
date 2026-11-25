@@ -1,6 +1,8 @@
 import { getTranslations } from 'next-intl/server'
 
+import { redirect } from '@/i18n/navigation'
 import { pageLocale } from '@/i18n/page-locale'
+import { getServerSession } from '@/lib/session/server-session'
 
 import { AccountSummary } from './_components/account-summary'
 
@@ -11,10 +13,15 @@ export async function generateMetadata({ params }: PageProps<'/[locale]'>) {
 }
 
 // Placeholder do início; a sessão é exigida pelo proxy e pelo layout do grupo.
+// Sem empresa ainda → "Criar a empresa" (passo 2 de 2 do cadastro).
 export default async function DashboardPage({
   params,
 }: PageProps<'/[locale]'>) {
-  await pageLocale(params)
+  const locale = await pageLocale(params)
+  const session = await getServerSession()
+  if (session.status === 'authenticated' && session.me.companies.length === 0) {
+    redirect({ href: '/empresas/nova', locale })
+  }
   const t = await getTranslations('dashboard')
 
   return (

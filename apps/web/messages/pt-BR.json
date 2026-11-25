@@ -166,7 +166,8 @@
       "recoveryCodeInvalid": "Use o formato xxxx-xxxx.",
       "currentPasswordRequired": "Informe a senha atual.",
       "deviceNameRequired": "Dê um nome ao aparelho.",
-      "deviceNameTooLong": "Use até 40 caracteres."
+      "deviceNameTooLong": "Use até 40 caracteres.",
+      "companyNameRequired": "Dê um nome à empresa."
     },
     "device": {
       "name": "{browser} no {os}",
@@ -303,9 +304,13 @@
       "settings": "Configurações"
     },
     "company": {
-      "label": "Empresa",
-      "personal": "Conta pessoal",
-      "count": "{count, plural, =0 {Nenhuma empresa} one {# empresa} other {# empresas}}"
+      "switch": "Trocar de empresa",
+      "companies": "Empresas",
+      "none": "Nenhuma empresa",
+      "create": "Criar empresa",
+      "createFirst": "Criar sua primeira empresa",
+      "people": "Pessoas",
+      "permissions": "Permissões dos agentes"
     },
     "user": {
       "menu": "Menu da conta",
@@ -322,7 +327,9 @@
     "nav": {
       "profile": "Perfil",
       "devices": "Aparelhos",
-      "security": "Segurança"
+      "security": "Segurança",
+      "people": "Pessoas",
+      "permissions": "Permissões dos agentes"
     },
     "profile": {
       "title": "Perfil",
@@ -500,5 +507,143 @@
       "codesLeft": "{count, plural, =0 {Nenhum código de recuperação restante. Gere novos.} one {Resta # de 10 códigos de recuperação.} other {Restam # de 10 códigos de recuperação.}}",
       "loading": "Carregando…"
     }
+  },
+  "company": {
+    "roles": {
+      "owner": "Dono",
+      "admin": "Admin",
+      "member": "Membro"
+    },
+    "create": {
+      "eyebrow": "Passo 2 de 2",
+      "title": "Criar a empresa",
+      "description": "É o nome que seus agentes e convidados vão ver.",
+      "nameLabel": "Nome da empresa",
+      "namePlaceholder": "Capricorn Labs",
+      "submit": "Criar empresa",
+      "submitting": "Criando…",
+      "verifyTitle": "Confirme seu e-mail",
+      "verifyDescription": "Mandamos um link para {email}. Dá para seguir agora; só convidar pessoas espera a confirmação.",
+      "capriName": "Capri",
+      "capriRank": "Lenda",
+      "capriDescription": "Já vem contratada como Diretoria.",
+      "success": {
+        "eyebrow": "{company} · Dono",
+        "title": "A Capri chegou",
+        "description": "Ela é a Diretoria da empresa. No app do computador, abra a primeira pasta: ela lê o projeto e propõe o primeiro squad.",
+        "people": "Convidar pessoas",
+        "home": "Ir para o início"
+      }
+    },
+    "people": {
+      "title": "Pessoas",
+      "description": "Dono e Admin veem todos os projetos. Membro só vê e aprova nos projetos dele.",
+      "invite": "Convidar pessoa",
+      "memberNotice": "Você é Membro. Só Dono e Admin mudam papéis e convidam pessoas.",
+      "search": "Buscar por nome ou e-mail",
+      "roleFilter": "Filtrar por papel",
+      "allRoles": "Todos os papéis",
+      "sortLabel": "Ordenar por",
+      "sort": {
+        "name": "Nome",
+        "role": "Papel"
+      },
+      "columns": {
+        "person": "Pessoa",
+        "role": "Papel",
+        "actions": "Ações"
+      },
+      "you": "você",
+      "allProjects": "todos os projetos",
+      "noProjects": "nenhum projeto",
+      "projects": "{count, plural, one {# projeto} other {# projetos}}",
+      "roleLabel": "Papel de {name}",
+      "ownerLocked": "Só o Dono muda o papel de outro Dono.",
+      "roleChanged": "{name} agora é {role}.",
+      "lastOwner": {
+        "title": "A empresa precisa de um Dono",
+        "description": "Promova outra pessoa a Dono antes de mudar o seu papel."
+      },
+      "remove": "Remover",
+      "removeLabel": "Remover {name}",
+      "removeDialog": {
+        "title": "Remover {name} da {company}?",
+        "description": "A pessoa perde o acesso aos projetos na hora e para de receber pedidos. A conta continua existindo; para voltar, precisa de um convite novo.",
+        "cancel": "Cancelar",
+        "confirm": "Remover",
+        "confirming": "Removendo…",
+        "success": "{name} saiu da {company}."
+      },
+      "count": "{count, plural, one {# pessoa} other {# pessoas}}",
+      "loading": "Carregando pessoas…",
+      "loadError": "Não deu para carregar as pessoas.",
+      "retry": "Tentar de novo",
+      "empty": "Ninguém com esse filtro.",
+      "verify": {
+        "title": "Confirme seu e-mail para convidar",
+        "description": "Mandamos o link para {email}.",
+        "resend": "Reenviar",
+        "resending": "Reenviando…",
+        "sent": "Link reenviado para {email}."
+      }
+    },
+    "invite": {
+      "title": "Convidar pessoa",
+      "description": "A pessoa recebe por e-mail um link para entrar na {company}.",
+      "email": "E-mail",
+      "emailPlaceholder": "nome@empresa.com",
+      "role": "Papel",
+      "roleHint": {
+        "admin": "Vê todos os projetos, convida pessoas e muda papéis.",
+        "member": "Só vê e aprova nos projetos dele."
+      },
+      "expires": "O link vale por 7 dias.",
+      "cancel": "Cancelar",
+      "submit": "Enviar convite",
+      "submitting": "Enviando…",
+      "sent": "Convite enviado para {email}.",
+      "alreadyMember": "Esta pessoa já faz parte da empresa."
+    },
+    "invites": {
+      "title": "Convites pendentes · {count}",
+      "empty": "Nenhum convite pendente.",
+      "expiresIn": "expira em {days, plural, =0 {menos de 1 dia} one {# dia} other {# dias}}",
+      "resend": "Reenviar",
+      "resendLabel": "Reenviar convite para {email}",
+      "resent": "Convite reenviado para {email}.",
+      "revoke": "Revogar",
+      "revokeLabel": "Revogar convite para {email}",
+      "revoked": "Convite para {email} revogado.",
+      "loadError": "Não deu para carregar os convites."
+    },
+    "permissions": {
+      "title": "Permissões dos agentes",
+      "description": "O padrão vem do rank. O que o agente não pode vira pedido na Sua vez.",
+      "readOnly": "Por enquanto é só leitura: restrições por projeto e exceções ainda não se editam por aqui.",
+      "caption": "Permissões padrão por rank",
+      "rank": "Rank",
+      "ranks": {
+        "recruit": "Recruta",
+        "operator": "Operador",
+        "specialist": "Especialista",
+        "elite": "Elite",
+        "legend": "Lenda"
+      },
+      "actions": {
+        "read": "Lê",
+        "edit": "Edita",
+        "run_command": "Comandos",
+        "push": "Push",
+        "merge": "Merge",
+        "plan": "Planos",
+        "hire": "Contratar"
+      },
+      "cell": {
+        "allow": "Pode",
+        "none": "Não tem",
+        "ask": "Pede"
+      }
+    },
+    "notMember": "Você não faz parte desta empresa."
   }
 }

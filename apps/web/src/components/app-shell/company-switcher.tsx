@@ -1,41 +1,140 @@
 'use client'
 
+import { useEffect } from 'react'
 import { useTranslations } from 'next-intl'
 
-import { useSession } from '@/hooks/use-session'
+import {
+  ChevronsUpDownIcon,
+  PlusIcon,
+  ShieldCheckIcon,
+  UsersIcon,
+} from 'lucide-react'
+
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { useCurrentCompany } from '@/hooks/use-current-company'
+import { Link, usePathname, useRouter } from '@/i18n/navigation'
+import { companyHref, samePageInCompany } from '@/lib/company/paths'
+import { useCompanyStore } from '@/stores/company-store'
 
 /**
- * Empresa atual (Paper: "Capricorn Labs · 29 agentes"). Por enquanto só
- * mostra a primeira empresa ou "Conta pessoal"; trocar de empresa vem na W4b.
+ * Seletor de empresa (Paper: cartão da empresa na barra lateral). Lista as
+ * empresas do `/me`; escolher numa tela de empresa abre a mesma tela da
+ * outra. A escolha fica guardada (zustand + localStorage) para a próxima vez.
  */
-export function CompanySwitcher() {
+export function CompanySwitcher({ onNavigate }: { onNavigate?: () => void }) {
   const t = useTranslations('shell.company')
-  const me = useSession().data
-  const companies = me?.companies ?? []
-  const current = companies[0]
-  const initial = (current?.name ?? me?.user.name ?? '').charAt(0).toUpperCase()
+  const tRoles = useTranslations('company.roles')
+  const { company, companies } = useCurrentCompany()
+  const setLastCompanyId = useCompanyStore((state) => state.setLastCompanyId)
+  const pathname = usePathname()
+  const router = useRouter()
+
+  useEffect(() => {
+    void useCompanyStore.persist.rehydrate()
+  }, [])
+
+  const choose = (companyId: string) => {
+    setLastCompanyId(companyId)
+    const next = samePageInCompany(pathname, companyId)
+    if (next && companyId !== company?.companyId) {
+      router.push(next)
+      onNavigate?.()
+    }
+  }
+
+  const initial = (company?.name ?? '').charAt(0).toUpperCase()
 
   return (
-    <div
-      data-slot="company-switcher"
-      aria-label={t('label')}
-      role="group"
-      className="flex items-center gap-3 rounded-md border border-border bg-surface px-3 py-2.5"
-    >
-      <span
-        aria-hidden="true"
-        className="flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary font-display text-sm font-bold text-on-primary"
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        data-slot="company-switcher"
+        aria-label={t('switch')}
+        className="flex w-full items-center gap-3 rounded-md border border-border bg-surface px-3 py-2.5 text-left outline-none hover:border-border-hover focus-visible:ring-2 focus-visible:ring-focus"
       >
-        {initial}
-      </span>
-      <span className="flex min-w-0 flex-col">
-        <span className="truncate text-base font-semibold text-text">
-          {current?.name ?? t('personal')}
+        <span
+          aria-hidden="true"
+          className="flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary font-display text-sm font-bold text-on-primary"
+        >
+          {initial || <PlusIcon className="size-4" />}
         </span>
-        <span className="text-xs text-text-muted">
-          {t('count', { count: companies.length })}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-base font-semibold text-text">
+            {company?.name ?? t('none')}
+          </span>
+          <span className="truncate text-xs text-text-muted">
+            {company ? tRoles(company.role) : t('createFirst')}
+          </span>
         </span>
-      </span>
-    </div>
+        <ChevronsUpDownIcon
+          aria-hidden="true"
+          className="size-4 shrink-0 text-text-muted"
+        />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64">
+        {company ? (
+          <>
+            <DropdownMenuLabel className="text-xs text-text-muted">
+              {t('companies')}
+            </DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={company.companyId}
+              onValueChange={choose}
+            >
+              {companies.map((item) => (
+                <DropdownMenuRadioItem
+                  key={item.companyId}
+                  value={item.companyId}
+                >
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate">{item.name}</span>
+                    <span className="text-xs text-text-muted">
+                      {tRoles(item.role)}
+                    </span>
+                  </span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem asChild>
+                <Link
+                  href={companyHref(company.companyId, 'pessoas')}
+                  onClick={onNavigate}
+                >
+                  <UsersIcon />
+                  {t('people')}
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link
+                  href={companyHref(company.companyId, 'permissoes')}
+                  onClick={onNavigate}
+                >
+                  <ShieldCheckIcon />
+                  {t('permissions')}
+                </Link>
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
+        <DropdownMenuItem asChild>
+          <Link href="/empresas/nova" onClick={onNavigate}>
+            <PlusIcon />
+            {company ? t('create') : t('createFirst')}
+          </Link>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

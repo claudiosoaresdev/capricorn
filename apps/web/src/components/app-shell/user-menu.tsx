@@ -16,12 +16,7 @@ import {
 import { useLogout } from '@/hooks/use-logout'
 import { useSession } from '@/hooks/use-session'
 import { Link, useRouter } from '@/i18n/navigation'
-
-function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  const letters = parts.length > 1 ? [parts[0], parts.at(-1)] : parts
-  return letters.map((part) => part?.charAt(0).toUpperCase() ?? '').join('')
-}
+import { initialsOf } from '@/lib/initials'
 
 /** Rodapé da barra lateral: nome e e-mail (`/me`), Configurações e Sair. */
 export function UserMenu({ onNavigate }: { onNavigate?: () => void }) {

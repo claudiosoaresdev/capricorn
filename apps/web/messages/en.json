@@ -166,7 +166,8 @@
       "recoveryCodeInvalid": "Use the format xxxx-xxxx.",
       "currentPasswordRequired": "Enter your current password.",
       "deviceNameRequired": "Give the device a name.",
-      "deviceNameTooLong": "Use up to 40 characters."
+      "deviceNameTooLong": "Use up to 40 characters.",
+      "companyNameRequired": "Give the company a name."
     },
     "device": {
       "name": "{browser} on {os}",
@@ -303,9 +304,13 @@
       "settings": "Settings"
     },
     "company": {
-      "label": "Company",
-      "personal": "Personal account",
-      "count": "{count, plural, =0 {No companies} one {# company} other {# companies}}"
+      "switch": "Switch company",
+      "companies": "Companies",
+      "none": "No company",
+      "create": "Create company",
+      "createFirst": "Create your first company",
+      "people": "People",
+      "permissions": "Agent permissions"
     },
     "user": {
       "menu": "Account menu",
@@ -322,7 +327,9 @@
     "nav": {
       "profile": "Profile",
       "devices": "Devices",
-      "security": "Security"
+      "security": "Security",
+      "people": "People",
+      "permissions": "Agent permissions"
     },
     "profile": {
       "title": "Profile",
@@ -500,5 +507,143 @@
       "codesLeft": "{count, plural, =0 {No recovery codes left. Generate new ones.} one {# of 10 recovery codes left.} other {# of 10 recovery codes left.}}",
       "loading": "Loading…"
     }
+  },
+  "company": {
+    "roles": {
+      "owner": "Owner",
+      "admin": "Admin",
+      "member": "Member"
+    },
+    "create": {
+      "eyebrow": "Step 2 of 2",
+      "title": "Create the company",
+      "description": "It's the name your agents and guests will see.",
+      "nameLabel": "Company name",
+      "namePlaceholder": "Capricorn Labs",
+      "submit": "Create company",
+      "submitting": "Creating…",
+      "verifyTitle": "Confirm your e-mail",
+      "verifyDescription": "We sent a link to {email}. You can go on now; only inviting people waits for the confirmation.",
+      "capriName": "Capri",
+      "capriRank": "Legend",
+      "capriDescription": "Already hired as the Board.",
+      "success": {
+        "eyebrow": "{company} · Owner",
+        "title": "Capri is here",
+        "description": "She is the company's Board. In the desktop app, open the first folder: she reads the project and proposes the first squad.",
+        "people": "Invite people",
+        "home": "Go to home"
+      }
+    },
+    "people": {
+      "title": "People",
+      "description": "Owner and Admin see every project. A Member only sees and approves in their own projects.",
+      "invite": "Invite person",
+      "memberNotice": "You are a Member. Only the Owner and Admins change roles and invite people.",
+      "search": "Search by name or e-mail",
+      "roleFilter": "Filter by role",
+      "allRoles": "All roles",
+      "sortLabel": "Sort by",
+      "sort": {
+        "name": "Name",
+        "role": "Role"
+      },
+      "columns": {
+        "person": "Person",
+        "role": "Role",
+        "actions": "Actions"
+      },
+      "you": "you",
+      "allProjects": "all projects",
+      "noProjects": "no projects",
+      "projects": "{count, plural, one {# project} other {# projects}}",
+      "roleLabel": "Role of {name}",
+      "ownerLocked": "Only an Owner changes another Owner's role.",
+      "roleChanged": "{name} is now {role}.",
+      "lastOwner": {
+        "title": "The company needs an Owner",
+        "description": "Promote someone else to Owner before changing your role."
+      },
+      "remove": "Remove",
+      "removeLabel": "Remove {name}",
+      "removeDialog": {
+        "title": "Remove {name} from {company}?",
+        "description": "They lose access to the projects right away and stop receiving requests. The account still exists; to come back, they need a new invite.",
+        "cancel": "Cancel",
+        "confirm": "Remove",
+        "confirming": "Removing…",
+        "success": "{name} left {company}."
+      },
+      "count": "{count, plural, one {# person} other {# people}}",
+      "loading": "Loading people…",
+      "loadError": "Couldn't load the people.",
+      "retry": "Try again",
+      "empty": "No one matches this filter.",
+      "verify": {
+        "title": "Confirm your e-mail to invite",
+        "description": "We sent the link to {email}.",
+        "resend": "Resend",
+        "resending": "Resending…",
+        "sent": "Link sent again to {email}."
+      }
+    },
+    "invite": {
+      "title": "Invite person",
+      "description": "They get an e-mail with a link to join {company}.",
+      "email": "E-mail",
+      "emailPlaceholder": "name@company.com",
+      "role": "Role",
+      "roleHint": {
+        "admin": "Sees every project, invites people and changes roles.",
+        "member": "Only sees and approves in their own projects."
+      },
+      "expires": "The link is valid for 7 days.",
+      "cancel": "Cancel",
+      "submit": "Send invite",
+      "submitting": "Sending…",
+      "sent": "Invite sent to {email}.",
+      "alreadyMember": "This person is already in the company."
+    },
+    "invites": {
+      "title": "Pending invites · {count}",
+      "empty": "No pending invites.",
+      "expiresIn": "expires in {days, plural, =0 {less than 1 day} one {# day} other {# days}}",
+      "resend": "Resend",
+      "resendLabel": "Resend invite to {email}",
+      "resent": "Invite sent again to {email}.",
+      "revoke": "Revoke",
+      "revokeLabel": "Revoke invite to {email}",
+      "revoked": "Invite to {email} revoked.",
+      "loadError": "Couldn't load the invites."
+    },
+    "permissions": {
+      "title": "Agent permissions",
+      "description": "The default comes from the rank. What the agent can't do becomes a request in Your turn.",
+      "readOnly": "Read-only for now: per-project restrictions and exceptions can't be edited here yet.",
+      "caption": "Default permissions by rank",
+      "rank": "Rank",
+      "ranks": {
+        "recruit": "Recruit",
+        "operator": "Operator",
+        "specialist": "Specialist",
+        "elite": "Elite",
+        "legend": "Legend"
+      },
+      "actions": {
+        "read": "Reads",
+        "edit": "Edits",
+        "run_command": "Commands",
+        "push": "Push",
+        "merge": "Merge",
+        "plan": "Plans",
+        "hire": "Hire"
+      },
+      "cell": {
+        "allow": "Can",
+        "none": "Doesn't have",
+        "ask": "Asks"
+      }
+    },
+    "notMember": "You are not part of this company."
   }
 }

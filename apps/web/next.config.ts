@@ -9,7 +9,7 @@ parseServerEnv(process.env)
 
 const nextConfig: NextConfig = {
   // monorepo: o Next compila os pacotes do workspace que exportam .ts
-  transpilePackages: ['@capricorn/design-tokens'],
+  transpilePackages: ['@capricorn/design-tokens', '@capricorn/authz'],
   async headers() {
     return noReferrerHeaders()
   },

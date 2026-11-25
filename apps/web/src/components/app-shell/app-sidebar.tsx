@@ -40,7 +40,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
         </span>
       </div>
 
-      <CompanySwitcher />
+      <CompanySwitcher onNavigate={onNavigate} />
 
       <nav aria-label={t('nav.label')} className="flex-1">
         <ul className="flex flex-col gap-0.5">

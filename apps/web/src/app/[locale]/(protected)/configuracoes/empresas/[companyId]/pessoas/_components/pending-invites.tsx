@@ -1,0 +1,123 @@
+'use client'
+
+import { useNow, useTranslations } from 'next-intl'
+
+import { toast } from 'sonner'
+
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  useCreateInvite,
+  useInvites,
+  useRevokeInvite,
+} from '@/hooks/use-company-people'
+import { errorMessageKey } from '@/lib/api/errors'
+import type { PendingInvite } from '@/lib/api/types'
+
+const DAY_MS = 24 * 60 * 60_000
+
+/**
+ * "CONVITES PENDENTES · {n}" (Paper AUTH-10): e-mail, papel e validade, com
+ * "Reenviar" (convite novo; o anterior deixa de valer) e "Revogar".
+ */
+export function PendingInvites({ companyId }: { companyId: string }) {
+  const t = useTranslations('company')
+  const tCommon = useTranslations('common')
+  const now = useNow({ updateInterval: 60_000 })
+  const invites = useInvites(companyId, { enabled: true })
+  const resend = useCreateInvite(companyId)
+  const revoke = useRevokeInvite(companyId)
+  const list = invites.data ?? []
+
+  const onResend = ({ email, role, projectIds }: PendingInvite) =>
+    resend.mutate(
+      { email, role, projectIds },
+      {
+        onSuccess: () => toast.success(t('invites.resent', { email })),
+        onError: (error) => toast.error(tCommon(errorMessageKey(error))),
+      },
+    )
+  const onRevoke = ({ inviteId, email }: PendingInvite) =>
+    revoke.mutate(inviteId, {
+      onSuccess: () => toast.success(t('invites.revoked', { email })),
+      onError: (error) => toast.error(tCommon(errorMessageKey(error))),
+    })
+
+  const busy = (email: string, inviteId: string) =>
+    (resend.isPending && resend.variables?.email === email) ||
+    (revoke.isPending && revoke.variables === inviteId)
+
+  return (
+    <section aria-labelledby="pending-invites" className="flex flex-col gap-3">
+      <h2
+        id="pending-invites"
+        className="font-mono text-2xs tracking-[0.12em] text-text-muted uppercase"
+      >
+        {t('invites.title', { count: list.length })}
+      </h2>
+      {invites.isPending ? (
+        <Skeleton className="h-14 w-full" />
+      ) : invites.isError ? (
+        <p role="alert" className="text-sm text-danger-text">
+          {t('invites.loadError')}
+        </p>
+      ) : list.length === 0 ? (
+        <p className="text-sm text-text-muted">{t('invites.empty')}</p>
+      ) : (
+        <ul className="divide-y divide-border rounded-md border border-border">
+          {list.map((invite) => {
+            const days = Math.max(
+              0,
+              Math.floor(
+                (Date.parse(invite.expiresAt) - now.getTime()) / DAY_MS,
+              ),
+            )
+            const pending = busy(invite.email, invite.inviteId)
+            return (
+              <li
+                key={invite.inviteId}
+                className="flex flex-col gap-2 px-4 py-3 @xl:flex-row @xl:items-center @xl:justify-between"
+              >
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-base font-semibold break-all text-text">
+                    {invite.email}
+                  </span>
+                  <span className="text-sm text-text-muted">
+                    {t(`roles.${invite.role}`)} ·{' '}
+                    {t('invites.expiresIn', { days })}
+                  </span>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={pending}
+                    aria-label={t('invites.resendLabel', {
+                      email: invite.email,
+                    })}
+                    onClick={() => onResend(invite)}
+                    className="font-semibold"
+                  >
+                    {t('invites.resend')}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={pending}
+                    aria-label={t('invites.revokeLabel', {
+                      email: invite.email,
+                    })}
+                    onClick={() => onRevoke(invite)}
+                    className="font-semibold text-danger-text hover:bg-danger-bg hover:text-danger-text"
+                  >
+                    {t('invites.revoke')}
+                  </Button>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
+}

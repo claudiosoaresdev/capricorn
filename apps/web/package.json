@@ -15,7 +15,9 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@capricorn/authz": "*",
     "@capricorn/design-tokens": "*",
+    "@casl/ability": "^6",
     "@hookform/resolvers": "^7.0.9",
     "@shadcn/react": "^0.3.1",
     "@tanstack/react-query": "^5.108.4",

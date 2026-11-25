@@ -166,7 +166,8 @@
       "recoveryCodeInvalid": "Usa el formato xxxx-xxxx.",
       "currentPasswordRequired": "Escribe tu contraseña actual.",
       "deviceNameRequired": "Ponle un nombre al dispositivo.",
-      "deviceNameTooLong": "Usa hasta 40 caracteres."
+      "deviceNameTooLong": "Usa hasta 40 caracteres.",
+      "companyNameRequired": "Ponle un nombre a la empresa."
     },
     "device": {
       "name": "{browser} en {os}",
@@ -303,9 +304,13 @@
       "settings": "Configuración"
     },
     "company": {
-      "label": "Empresa",
-      "personal": "Cuenta personal",
-      "count": "{count, plural, =0 {Ninguna empresa} one {# empresa} other {# empresas}}"
+      "switch": "Cambiar de empresa",
+      "companies": "Empresas",
+      "none": "Ninguna empresa",
+      "create": "Crear empresa",
+      "createFirst": "Crear tu primera empresa",
+      "people": "Personas",
+      "permissions": "Permisos de los agentes"
     },
     "user": {
       "menu": "Menú de la cuenta",
@@ -322,7 +327,9 @@
     "nav": {
       "profile": "Perfil",
       "devices": "Dispositivos",
-      "security": "Seguridad"
+      "security": "Seguridad",
+      "people": "Personas",
+      "permissions": "Permisos de los agentes"
     },
     "profile": {
       "title": "Perfil",
@@ -500,5 +507,143 @@
       "codesLeft": "{count, plural, =0 {No quedan códigos de recuperación. Genera nuevos.} one {Queda # de 10 códigos de recuperación.} other {Quedan # de 10 códigos de recuperación.}}",
       "loading": "Cargando…"
     }
+  },
+  "company": {
+    "roles": {
+      "owner": "Dueño",
+      "admin": "Admin",
+      "member": "Miembro"
+    },
+    "create": {
+      "eyebrow": "Paso 2 de 2",
+      "title": "Crear la empresa",
+      "description": "Es el nombre que verán tus agentes e invitados.",
+      "nameLabel": "Nombre de la empresa",
+      "namePlaceholder": "Capricorn Labs",
+      "submit": "Crear empresa",
+      "submitting": "Creando…",
+      "verifyTitle": "Confirma tu e-mail",
+      "verifyDescription": "Enviamos un enlace a {email}. Puedes seguir ahora; solo invitar personas espera la confirmación.",
+      "capriName": "Capri",
+      "capriRank": "Leyenda",
+      "capriDescription": "Ya viene contratada como Dirección.",
+      "success": {
+        "eyebrow": "{company} · Dueño",
+        "title": "Llegó Capri",
+        "description": "Es la Dirección de la empresa. En la app de escritorio, abre la primera carpeta: ella lee el proyecto y propone el primer squad.",
+        "people": "Invitar personas",
+        "home": "Ir al inicio"
+      }
+    },
+    "people": {
+      "title": "Personas",
+      "description": "Dueño y Admin ven todos los proyectos. Un Miembro solo ve y aprueba en sus proyectos.",
+      "invite": "Invitar persona",
+      "memberNotice": "Eres Miembro. Solo el Dueño y los Admin cambian roles e invitan personas.",
+      "search": "Buscar por nombre o e-mail",
+      "roleFilter": "Filtrar por rol",
+      "allRoles": "Todos los roles",
+      "sortLabel": "Ordenar por",
+      "sort": {
+        "name": "Nombre",
+        "role": "Rol"
+      },
+      "columns": {
+        "person": "Persona",
+        "role": "Rol",
+        "actions": "Acciones"
+      },
+      "you": "tú",
+      "allProjects": "todos los proyectos",
+      "noProjects": "ningún proyecto",
+      "projects": "{count, plural, one {# proyecto} other {# proyectos}}",
+      "roleLabel": "Rol de {name}",
+      "ownerLocked": "Solo un Dueño cambia el rol de otro Dueño.",
+      "roleChanged": "{name} ahora es {role}.",
+      "lastOwner": {
+        "title": "La empresa necesita un Dueño",
+        "description": "Asciende a otra persona a Dueño antes de cambiar tu rol."
+      },
+      "remove": "Quitar",
+      "removeLabel": "Quitar a {name}",
+      "removeDialog": {
+        "title": "¿Quitar a {name} de {company}?",
+        "description": "La persona pierde el acceso a los proyectos al instante y deja de recibir pedidos. La cuenta sigue existiendo; para volver, necesita una invitación nueva.",
+        "cancel": "Cancelar",
+        "confirm": "Quitar",
+        "confirming": "Quitando…",
+        "success": "{name} salió de {company}."
+      },
+      "count": "{count, plural, one {# persona} other {# personas}}",
+      "loading": "Cargando personas…",
+      "loadError": "No se pudieron cargar las personas.",
+      "retry": "Reintentar",
+      "empty": "Nadie coincide con este filtro.",
+      "verify": {
+        "title": "Confirma tu e-mail para invitar",
+        "description": "Enviamos el enlace a {email}.",
+        "resend": "Reenviar",
+        "resending": "Reenviando…",
+        "sent": "Enlace reenviado a {email}."
+      }
+    },
+    "invite": {
+      "title": "Invitar persona",
+      "description": "La persona recibe por e-mail un enlace para entrar en {company}.",
+      "email": "E-mail",
+      "emailPlaceholder": "nombre@empresa.com",
+      "role": "Rol",
+      "roleHint": {
+        "admin": "Ve todos los proyectos, invita personas y cambia roles.",
+        "member": "Solo ve y aprueba en sus proyectos."
+      },
+      "expires": "El enlace vale 7 días.",
+      "cancel": "Cancelar",
+      "submit": "Enviar invitación",
+      "submitting": "Enviando…",
+      "sent": "Invitación enviada a {email}.",
+      "alreadyMember": "Esta persona ya forma parte de la empresa."
+    },
+    "invites": {
+      "title": "Invitaciones pendientes · {count}",
+      "empty": "No hay invitaciones pendientes.",
+      "expiresIn": "vence en {days, plural, =0 {menos de 1 día} one {# día} other {# días}}",
+      "resend": "Reenviar",
+      "resendLabel": "Reenviar invitación a {email}",
+      "resent": "Invitación reenviada a {email}.",
+      "revoke": "Revocar",
+      "revokeLabel": "Revocar invitación a {email}",
+      "revoked": "Invitación a {email} revocada.",
+      "loadError": "No se pudieron cargar las invitaciones."
+    },
+    "permissions": {
+      "title": "Permisos de los agentes",
+      "description": "El estándar viene del rango. Lo que el agente no puede hacer se vuelve un pedido en Tu turno.",
+      "readOnly": "Por ahora es solo lectura: las restricciones por proyecto y las excepciones aún no se editan aquí.",
+      "caption": "Permisos estándar por rango",
+      "rank": "Rango",
+      "ranks": {
+        "recruit": "Recluta",
+        "operator": "Operador",
+        "specialist": "Especialista",
+        "elite": "Élite",
+        "legend": "Leyenda"
+      },
+      "actions": {
+        "read": "Lee",
+        "edit": "Edita",
+        "run_command": "Comandos",
+        "push": "Push",
+        "merge": "Merge",
+        "plan": "Planes",
+        "hire": "Contratar"
+      },
+      "cell": {
+        "allow": "Puede",
+        "none": "No tiene",
+        "ask": "Pide"
+      }
+    },
+    "notMember": "No formas parte de esta empresa."
   }
 }

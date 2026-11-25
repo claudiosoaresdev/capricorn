@@ -1,12 +1,17 @@
+export type CompanyRole = 'owner' | 'admin' | 'member'
+
+/** Uma empresa de `/me`: o vínculo de quem está logado. */
+export type CompanyMembership = {
+  companyId: string
+  name: string
+  role: CompanyRole
+  projectIds: string[]
+}
+
 /** `GET /me` (apps/api). */
 export type Me = {
   user: { id: string; name: string; email: string; emailVerified: boolean }
-  companies: {
-    companyId: string
-    name: string
-    role: 'owner' | 'admin' | 'member'
-    projectIds: string[]
-  }[]
+  companies: CompanyMembership[]
   /** Duas etapas: ligadas e quantos códigos de recuperação restam. */
   twoFactor: { enabled: boolean; recoveryCodesLeft: number }
 }
@@ -45,4 +50,26 @@ export type InvitePreview = {
   inviterName: string
   role: 'admin' | 'member'
   email: string
+}
+
+/** `POST /companies` (201). */
+export type CreatedCompany = { companyId: string; membershipId: string }
+
+/** Uma linha de `GET /companies/:companyId/memberships`. */
+export type Member = {
+  membershipId: string
+  name: string
+  email: string
+  role: CompanyRole
+  projectIds: string[]
+  isYou: boolean
+}
+
+/** Uma linha de `GET /companies/:companyId/invites` (só os pendentes). */
+export type PendingInvite = {
+  inviteId: string
+  email: string
+  role: 'admin' | 'member'
+  projectIds: string[]
+  expiresAt: string
 }

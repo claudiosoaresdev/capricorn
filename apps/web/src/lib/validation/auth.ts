@@ -34,6 +34,7 @@ export type ValidationMessage =
   | 'currentPasswordRequired'
   | 'deviceNameRequired'
   | 'deviceNameTooLong'
+  | 'companyNameRequired'
 
 export const msg = (error: ValidationMessage) => ({ error })
 
@@ -43,7 +44,7 @@ const nameField = z
   .min(1, { ...msg('nameRequired'), abort: true })
   .max(100, msg('nameTooLong'))
 
-const emailField = z
+export const emailField = z
   .string()
   .trim()
   .min(1, { ...msg('emailRequired'), abort: true })
