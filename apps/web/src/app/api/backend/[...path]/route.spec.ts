@@ -303,19 +303,22 @@ describe('BFF /api/backend/[...path]', () => {
     },
   )
 
-  it('prévia do convite (GET público): sem bearer, sem renovar, com a query', async () => {
+  it('prévia do convite (POST público): sem bearer, sem renovar, com o corpo', async () => {
     fetchMock.mockResolvedValueOnce(
       Response.json({ code: 'invalid_token' }, { status: 401 }),
     )
-    const response = await GET(
-      appRequest('/api/backend/invites/preview?token=abc', {
+    const response = await POST(
+      appRequest('/api/backend/invites/preview', {
+        method: 'POST',
+        body: JSON.stringify({ token: 'abc' }),
         cookies: session,
       }),
       context('invites', 'preview'),
     )
     const sent = sentToApi(fetchMock)
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(sent.url).toContain('/invites/preview?token=abc')
+    expect(sent.url).toContain('/invites/preview')
+    expect(sent.url).not.toContain('token')
     expect(sent.headers.has('authorization')).toBe(false)
     expect(response.status).toBe(401)
     expect(response.headers.has('x-session-ended')).toBe(false)

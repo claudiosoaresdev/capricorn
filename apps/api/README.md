@@ -60,7 +60,7 @@ Erros vêm como `{ code, message }` (pt-BR); corpo inválido → 422 `invalid_re
 | `POST /companies` → 201                                                                           |                        |                                       |
 | `POST`/`GET /companies/:companyId/invites` · `DELETE …/invites/:inviteId`                         |                        |                                       |
 | `GET /companies/:companyId/memberships` · `PATCH`/`DELETE …/memberships/:membershipId`            |                        |                                       |
-| `GET /invites/preview?token=` → 200 `{ companyName, inviterName, role, email }`                   | sim                    | 20/15 min por IP                      |
+| `POST /invites/preview` body `{ token }` → 200 `{ companyName, inviterName, role, email }`        | sim                    | 20/15 min por IP                      |
 | `POST /invites/accept` → 200                                                                      | sim (com ou sem token) |                                       |
 | `GET /health`                                                                                     | sim                    |                                       |
 | `POST /messages` · `POST /tasks` · `POST /tasks/:id/approval`                                     |                        |                                       |

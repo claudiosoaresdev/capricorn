@@ -14,14 +14,15 @@ afterEach(async () => {
   await t.app.close()
 })
 
-describe('GET /invites/preview', () => {
+describe('POST /invites/preview', () => {
   it('convite pendente: empresa, quem convidou, papel e e-mail; sem token de acesso', async () => {
     t = await buildTestApp()
     const { ana, companyId } = await ownerWithCompany(t)
     const { token } = await invite(t, ana.accessToken, companyId, 'admin')
     const response = await t.call({
-      method: 'GET',
-      url: `/invites/preview?token=${encodeURIComponent(token)}`,
+      method: 'POST',
+      url: '/invites/preview',
+      payload: { token },
     })
     expect(response.statusCode).toBe(200)
     expect(response.json()).toEqual({
@@ -38,7 +39,11 @@ describe('GET /invites/preview', () => {
     t = await buildTestApp()
     const { ana, companyId } = await ownerWithCompany(t)
     const { token } = await invite(t, ana.accessToken, companyId)
-    await t.call({ method: 'GET', url: `/invites/preview?token=${token}` })
+    await t.call({
+      method: 'POST',
+      url: '/invites/preview',
+      payload: { token },
+    })
     const accepted = await t.call({
       method: 'POST',
       url: '/invites/accept',
@@ -82,8 +87,9 @@ describe('GET /invites/preview', () => {
       expired.token,
     ]) {
       const response = await t.call({
-        method: 'GET',
-        url: `/invites/preview?token=${token}`,
+        method: 'POST',
+        url: '/invites/preview',
+        payload: { token },
       })
       expect(response.statusCode).toBe(401)
       bodies.add(response.body)
@@ -96,12 +102,26 @@ describe('GET /invites/preview', () => {
     ])
   })
 
+  it('GET deixou de existir: o token não trafega na URL', async () => {
+    t = await buildTestApp()
+    const response = await t.call({
+      method: 'GET',
+      url: '/invites/preview?token=abc',
+    })
+    expect(response.statusCode).toBe(404)
+  })
+
   it('sem token ou token vazio → 422 invalid_request', async () => {
     t = await buildTestApp()
-    const missing = await t.call({ method: 'GET', url: '/invites/preview' })
+    const missing = await t.call({
+      method: 'POST',
+      url: '/invites/preview',
+      payload: {},
+    })
     const empty = await t.call({
-      method: 'GET',
-      url: '/invites/preview?token=',
+      method: 'POST',
+      url: '/invites/preview',
+      payload: { token: '' },
     })
     expect(missing.statusCode).toBe(422)
     expect(missing.json().code).toBe('invalid_request')
@@ -113,7 +133,11 @@ describe('GET /invites/preview', () => {
     const statuses: number[] = []
     let last
     for (let index = 0; index < 21; index += 1) {
-      last = await t.call({ method: 'GET', url: '/invites/preview?token=nada' })
+      last = await t.call({
+        method: 'POST',
+        url: '/invites/preview',
+        payload: { token: 'nada' },
+      })
       statuses.push(last.statusCode)
     }
     expect(statuses.slice(0, 20).every((status) => status === 401)).toBe(true)

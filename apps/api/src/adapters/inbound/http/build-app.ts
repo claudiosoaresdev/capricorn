@@ -15,6 +15,7 @@ import { z } from 'zod'
 import type { Container } from '../../../config/container.js'
 import type { AppConfig } from '../../../config/env.js'
 import { errorHandler, TooManyRequestsError } from './error-handler.js'
+import { requestLogSerializer } from './log-serializers.js'
 import { authenticate } from './plugins/authenticate.js'
 import { authorize } from './plugins/authorize.js'
 import { authRoutes } from './routes/auth.routes.js'
@@ -38,7 +39,11 @@ export async function buildApp({
   container,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
-    logger: { level: config.logLevel },
+    logger: {
+      level: config.logLevel,
+      // `token` e `code` na query nunca vão para o log.
+      serializers: { req: requestLogSerializer },
+    },
     trustProxy:
       typeof config.trustProxy === 'object'
         ? [...config.trustProxy]

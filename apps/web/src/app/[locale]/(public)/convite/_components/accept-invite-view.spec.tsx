@@ -10,7 +10,7 @@ import { renderWithProviders } from '@/testing/providers'
 import { AcceptInviteView } from './accept-invite-view'
 
 vi.mock('@/lib/api/client', () => ({
-  api: { get: vi.fn() },
+  api: { post: vi.fn() },
   sessionApi: { get: vi.fn(), post: vi.fn() },
 }))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
@@ -20,7 +20,7 @@ vi.mock('@/i18n/navigation', () => ({
 }))
 const get = vi.mocked(sessionApi.get)
 const post = vi.mocked(sessionApi.post)
-const previewGet = vi.mocked(api.get)
+const previewGet = vi.mocked(api.post)
 
 const preview = {
   companyName: 'Capricorn Labs',
@@ -76,7 +76,7 @@ describe('AcceptInviteView', () => {
     renderView()
     await screen.findByRole('heading', { name: 'Entrar na Capricorn Labs' })
     expect(previewGet).toHaveBeenCalledWith('/invites/preview', {
-      params: { token: 'convite-1' },
+      token: 'convite-1',
     })
   })
 

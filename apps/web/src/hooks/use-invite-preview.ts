@@ -17,7 +17,7 @@ function opaqueId(token: string): string {
 }
 
 /**
- * Prévia do convite (`GET /invites/preview?token=`, rota pública do BFF):
+ * Prévia do convite (`POST /invites/preview` com o token no corpo, rota pública do BFF):
  * empresa, quem convidou, papel e e-mail, antes de aceitar. Não consome o
  * convite. Some do cache assim que a tela sai (gcTime 0).
  */
@@ -25,11 +25,7 @@ export function useInvitePreview(token: string | null) {
   return useQuery({
     queryKey: ['invite-preview', token ? opaqueId(token) : null],
     queryFn: async () =>
-      (
-        await api.get<InvitePreview>('/invites/preview', {
-          params: { token },
-        })
-      ).data,
+      (await api.post<InvitePreview>('/invites/preview', { token })).data,
     enabled: token !== null,
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,

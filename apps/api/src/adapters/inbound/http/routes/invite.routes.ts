@@ -14,14 +14,14 @@ import {
 } from './schemas.js'
 
 /**
- * Prévia (`GET /invites/preview`) e aceite de convite, com ou sem conta. Rota pública: com `Authorization: Bearer` válido a pessoa
+ * Prévia (`POST /invites/preview`, token no corpo para não ir à URL dos logs) e aceite de convite, com ou sem conta. Rota pública: com `Authorization: Bearer` válido a pessoa
  * logada entra na empresa (o e-mail precisa bater); sem ele, `name`, `password` e `deviceName`
  * criam a conta (já confirmada) e a sessão. Bearer inválido → 401, nunca vira cadastro.
  */
 export const inviteRoutes: FastifyPluginAsyncZod<{
   auth: AuthUseCases
 }> = async (app, { auth }) => {
-  app.get(
+  app.post(
     '/invites/preview',
     {
       config: { public: true },
@@ -30,7 +30,7 @@ export const inviteRoutes: FastifyPluginAsyncZod<{
         tags: ['invites'],
         summary:
           'Prévia do convite pelo token (empresa, quem convidou, papel e e-mail do convidado)',
-        querystring: z.object({ token: tokenField }),
+        body: z.object({ token: tokenField }),
         response: {
           200: z.object({
             companyName: z.string(),
@@ -41,7 +41,7 @@ export const inviteRoutes: FastifyPluginAsyncZod<{
         },
       },
     },
-    async (request) => auth.previewInvite.execute(request.query),
+    async (request) => auth.previewInvite.execute(request.body),
   )
 
   app.post(

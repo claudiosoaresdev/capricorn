@@ -39,7 +39,7 @@ export type TwoFactorSetup = { otpauthUri: string; secret: string }
 /** `POST /auth/2fa/enable` e `/auth/2fa/recovery-codes`. */
 export type RecoveryCodes = { recoveryCodes: string[] }
 
-/** `GET /invites/preview?token=` (público): o convite antes de aceitar. */
+/** `POST /invites/preview` com `{ token }` (público): o convite antes de aceitar. */
 export type InvitePreview = {
   companyName: string
   inviterName: string

@@ -551,10 +551,10 @@ sem ação: confirmação de e-mail não atômica, redefinir senha sem invalidar
 etapas, corpo dos 4xx do próprio Fastify fora do padrão, N+1 em `GetMe`/`ListMembers`, download preguiçoso do
 engine no CI e FKs `Restrict`.
 
-Prévia do convite (`GET /invites/preview`): revela nome da empresa, nome de quem convidou, papel e o e-mail do
+Prévia do convite (`POST /invites/preview`, token no corpo): revela nome da empresa, nome de quem convidou, papel e o e-mail do
 convidado só para quem tem o token do link (que chegou à caixa de entrada do convidado). Convite desconhecido,
 expirado, revogado ou já aceito recebe a mesma resposta 401, a rota não consome o convite e tem limite de 20/15
-min por IP.
+min por IP. O log de requisições (pino) redige `token` e `code` de qualquer query string, para qualquer rota.
 
 Ficam como risco aceito, com o motivo:
 
@@ -761,7 +761,7 @@ Ambiente local: Postgres em `docker compose` na raiz; `DATABASE_URL` no `.env`.
 - `adapters/inbound/http/plugins/authenticate.ts`: lê `Authorization: Bearer`, valida JWT e sessão, põe
   `request.auth` (`{ userId, sessionId }`). Toda rota do escopo da API exige token, salvo as marcadas com
   `config: { public: true }` (`/health`, cadastro, confirmar e-mail, login com senha ou código, refresh,
-  esqueci/redefinir, redeem, `2fa/verify`, `GET /invites/preview` e `/invites/accept`, que lê o token por conta própria quando vem). `/docs` fica fora do escopo.
+  esqueci/redefinir, redeem, `2fa/verify`, `POST /invites/preview` e `/invites/accept`, que lê o token por conta própria quando vem). `/docs` fica fora do escopo.
 - `adapters/inbound/http/plugins/authorize.ts`: para rotas `/companies/:companyId/*`, põe `request.person` e
   `request.ability`. O plugin recusa registrar rota abaixo de `/companies/` com outro nome de parâmetro (ela
   escaparia da checagem de vínculo).
@@ -790,7 +790,7 @@ Ambiente local: Postgres em `docker compose` na raiz; `DATABASE_URL` no `.env`.
   | `POST /auth/2fa/enable`, `/auth/2fa/recovery-codes` | 5/15 min por pessoa cada (pedem um código TOTP) |
   | `POST /auth/pairing/redeem`                         | 10/min por IP                                   |
   | `POST /auth/2fa/verify`                             | 20/15 min por IP (mais 5 erros por desafio)     |
-  | `GET /invites/preview`                              | 20/15 min por IP                                |
+  | `POST /invites/preview`                             | 20/15 min por IP                                |
 
 - O transporte de e-mail vem resolvido no `AppConfig` como união discriminada (`mail: TransportConfig`):
   `MAIL_TRANSPORT` explícito ou o padrão do `NODE_ENV` (`production` → resend, `development` → ethereal,
@@ -804,7 +804,7 @@ Ambiente local: Postgres em `docker compose` na raiz; `DATABASE_URL` no `.env`.
 - Rotas novas: `POST /auth/login/code/request`, `POST /auth/login/code/verify`, `POST /auth/2fa/setup`,
   `POST /auth/2fa/enable`, `POST /auth/2fa/verify`, `POST /auth/2fa/recovery-codes`, `POST /auth/2fa/disable`,
   `PATCH /auth/sessions/:id`, `DELETE /auth/sessions?scope=others`.
-- `GET /invites/preview?token=` (público, use case `PreviewInvite`) → `{ companyName, inviterName, role, email }` de um convite pendente, não expirado, não revogado e não aceito; qualquer outro caso → 401 `invalid_token`, igual para todos. Não devolve o `tokenHash`.
+- `POST /invites/preview` com `{ token }` (público, use case `PreviewInvite`; POST para o token não ir à URL dos logs) → `{ companyName, inviterName, role, email }` de um convite pendente, não expirado, não revogado e não aceito; qualquer outro caso → 401 `invalid_token`, igual para todos. Não devolve o `tokenHash`.
 - `GET /me` também devolve `twoFactor: { enabled, recoveryCodesLeft }` (ver 7.5).
 - `/messages` e `/tasks` passam a exigir login; a regra de aprovação delas não muda (ver não objetivos).
 

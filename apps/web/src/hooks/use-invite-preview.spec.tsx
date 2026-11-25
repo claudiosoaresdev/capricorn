@@ -7,8 +7,8 @@ import { createHookWrapper } from '@/testing/providers'
 
 import { useInvitePreview } from './use-invite-preview'
 
-vi.mock('@/lib/api/client', () => ({ api: { get: vi.fn() } }))
-const get = vi.mocked(api.get)
+vi.mock('@/lib/api/client', () => ({ api: { post: vi.fn() } }))
+const get = vi.mocked(api.post)
 
 const preview = {
   companyName: 'Capricorn Labs',
@@ -20,7 +20,7 @@ const preview = {
 describe('useInvitePreview', () => {
   beforeEach(() => get.mockReset())
 
-  it('GET /invites/preview com o token na query', async () => {
+  it('POST /invites/preview com o token no corpo', async () => {
     get.mockResolvedValueOnce({ data: preview })
     const { wrapper } = createHookWrapper()
     const { result } = renderHook(() => useInvitePreview('tok-1'), {
@@ -28,9 +28,7 @@ describe('useInvitePreview', () => {
     })
 
     await waitFor(() => expect(result.current.data).toEqual(preview))
-    expect(get).toHaveBeenCalledWith('/invites/preview', {
-      params: { token: 'tok-1' },
-    })
+    expect(get).toHaveBeenCalledWith('/invites/preview', { token: 'tok-1' })
   })
 
   it('o token não aparece na chave do cache', async () => {
