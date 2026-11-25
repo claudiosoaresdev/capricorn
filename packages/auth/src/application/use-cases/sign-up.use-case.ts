@@ -27,6 +27,8 @@ export class SignUp {
 
     const existing = await users.findByEmail(email)
     if (existing) {
+      // Gasta o mesmo hash do cadastro novo: o tempo de resposta não revela a conta.
+      await passwords.hash(input.password)
       await this.notifyAccountExists(email, existing.name)
       return
     }

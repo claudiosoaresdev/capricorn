@@ -290,6 +290,10 @@ esconder ou travar ações na tela. **A API sempre decide de novo**; o cliente n
   passar.
 - bcryptjs com custo **12**.
 - Login com e-mail inexistente compara contra um hash fictício para o tempo de resposta não revelar a conta.
+- Cadastro com e-mail que já tem conta gasta um hash da senha, como o cadastro novo. Os e-mails de cadastro,
+  esqueci a senha e código por e-mail saem em segundo plano (`BackgroundAuthEmailSender` no `apps/api`): a
+  resposta não espera o provedor, e uma falha dele vira log (`[mail] falha em …`) em vez de 500 só para quem tem
+  conta.
 - E-mail normalizado: `trim` + minúsculas; único no banco.
 
 ### 7.3 Tokens

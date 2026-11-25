@@ -6,7 +6,11 @@ import { InMemoryTransport } from '@capricorn/mailer'
 
 import { testEnv } from '../testing/env.js'
 import { FakeCodeExecutor } from '../testing/fakes.js'
-import { createContainer, logEmailPreview } from './container.js'
+import {
+  createContainer,
+  logEmailFailure,
+  logEmailPreview,
+} from './container.js'
 import { loadConfig } from './env.js'
 
 /** Variável à parte: inline, o tipo esperado (`AuthDeps`) bagunça a inferência dos overrides. */
@@ -109,5 +113,17 @@ describe('logEmailPreview', () => {
     })
     log({ template: 'invite', id: '2' })
     expect(lines).toEqual(['[mail] invite: https://ethereal.email/m/1\n'])
+  })
+})
+
+describe('logEmailFailure', () => {
+  it('escreve o método e a mensagem do erro, sem o destinatário', () => {
+    const write = vi.fn()
+    logEmailFailure(write)('sendLoginCode', new Error('provedor fora do ar'))
+    logEmailFailure(write)('sendPasswordReset', 'sem Error')
+    expect(write.mock.calls).toEqual([
+      ['[mail] falha em sendLoginCode: provedor fora do ar\n'],
+      ['[mail] falha em sendPasswordReset: sem Error\n'],
+    ])
   })
 })

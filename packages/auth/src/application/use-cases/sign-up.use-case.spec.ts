@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { createInMemoryAuthDeps } from '../../testing.ts'
 import { SignUp } from './sign-up.use-case.ts'
@@ -119,5 +119,15 @@ describe('SignUp', () => {
 
     await expect(useCase.execute(input)).rejects.toThrow('banco fora')
     expect(deps.email.sent).toHaveLength(0)
+  })
+
+  it('e-mail existente gasta um hash da senha, como o cadastro novo (tempo não revela a conta)', async () => {
+    const { deps, useCase } = setup()
+    await useCase.execute(input)
+    const hash = vi.spyOn(deps.passwords, 'hash')
+
+    await useCase.execute({ ...input, password: 'outra-senha-longa' })
+
+    expect(hash).toHaveBeenCalledExactlyOnceWith('outra-senha-longa')
   })
 })

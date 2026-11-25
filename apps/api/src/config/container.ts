@@ -58,6 +58,7 @@ import {
 
 import { LogNotifier } from '../adapters/outbound/chat/log-notifier.adapter.js'
 import { ClaudeCodeExecutor } from '../adapters/outbound/claude-code/claude-code-executor.adapter.js'
+import { BackgroundAuthEmailSender } from '../adapters/outbound/email/background-auth-email-sender.adapter.js'
 import {
   MailerAuthEmailSender,
   type SentEmailEvent,
@@ -145,6 +146,16 @@ export function logEmailPreview(
   }
 }
 
+/** E-mail em segundo plano que falhou: método e mensagem, sem o destinatário. */
+export function logEmailFailure(
+  write: (line: string) => void,
+): (method: string, error: unknown) => void {
+  return (method, error) => {
+    const message = error instanceof Error ? error.message : String(error)
+    write(`[mail] falha em ${method}: ${message}\n`)
+  }
+}
+
 interface OwnedAuthDeps {
   readonly deps: AuthDeps
   readonly close: () => Promise<void>
@@ -168,10 +179,13 @@ async function createAuthDeps(
     totp: new OtpauthTotpVerifier(),
     secretCipher: new AesGcmSecretCipher(config.totpEncryptionKey),
     recoveryCodeGenerator: new NodeRecoveryCodeGenerator(),
-    email: new MailerAuthEmailSender(
-      createMailer({ transport, from: config.emailFrom }),
-      config.appUrl,
-      { onSent: logEmailPreview(process.stdout.write.bind(process.stdout)) },
+    email: new BackgroundAuthEmailSender(
+      new MailerAuthEmailSender(
+        createMailer({ transport, from: config.emailFrom }),
+        config.appUrl,
+        { onSent: logEmailPreview(process.stdout.write.bind(process.stdout)) },
+      ),
+      { onError: logEmailFailure(process.stderr.write.bind(process.stderr)) },
     ),
     clock: new SystemClock(),
     ids: new UuidIdGenerator(),
