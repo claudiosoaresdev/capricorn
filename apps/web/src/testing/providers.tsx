@@ -22,6 +22,21 @@ export function QueryWrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>
 }
 
+/** Wrapper de hooks com TanStack Query e as mensagens em pt-BR. */
+export function createHookWrapper() {
+  const queryClient = testQueryClient()
+  function Wrapper({ children }: { children: ReactNode }) {
+    return (
+      <NextIntlClientProvider locale="pt-BR" messages={messages} timeZone="UTC">
+        <QueryClientProvider client={queryClient}>
+          {children}
+        </QueryClientProvider>
+      </NextIntlClientProvider>
+    )
+  }
+  return { wrapper: Wrapper, queryClient }
+}
+
 type ProviderOptions = {
   /** Query da URL (nuqs), ex.: `?token=abc`. */
   searchParams?: string

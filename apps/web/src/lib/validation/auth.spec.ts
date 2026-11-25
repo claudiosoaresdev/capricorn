@@ -5,12 +5,15 @@ import { apiError } from '@/testing/api-error'
 import {
   apiPasswordError,
   forgotPasswordSchema,
+  loginSchema,
   PASSWORD_MAX_BYTES,
   PASSWORD_MIN_CHARS,
   passwordBytes,
   passwordChars,
+  recoveryCodeSchema,
   resetPasswordSchema,
   signUpSchema,
+  twoFactorCodeSchema,
 } from './auth'
 
 /** Mensagens (chaves de tradução) dos erros de um resultado. */
@@ -156,5 +159,49 @@ describe('apiPasswordError', () => {
   it('outros erros não são do campo de senha', () => {
     expect(apiPasswordError(apiError(422, 'invalid_request'))).toBeNull()
     expect(apiPasswordError(new Error('x'))).toBeNull()
+  })
+})
+
+describe('loginSchema', () => {
+  it('e-mail aparado e senha como veio (sem regra de tamanho)', () => {
+    expect(
+      loginSchema.parse({ email: ' ana@capricornlabs.dev ', password: ' x ' }),
+    ).toEqual({ email: 'ana@capricornlabs.dev', password: ' x ' })
+  })
+
+  it('campos obrigatórios', () => {
+    const result = loginSchema.safeParse({ email: '', password: '' })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues.map((issue) => issue.message)).toEqual([
+      'emailRequired',
+      'passwordRequired',
+    ])
+  })
+})
+
+describe('twoFactorCodeSchema', () => {
+  it('6 dígitos', () => {
+    expect(twoFactorCodeSchema.parse({ code: '123456' })).toEqual({
+      code: '123456',
+    })
+    for (const code of ['', '12345', '1234567', '12a456']) {
+      const result = twoFactorCodeSchema.safeParse({ code })
+      expect(result.error?.issues[0]?.message).toBe('codeInvalid')
+    }
+  })
+})
+
+describe('recoveryCodeSchema', () => {
+  it('xxxx-xxxx, aparado, maiúsculas aceitas', () => {
+    expect(recoveryCodeSchema.parse({ recoveryCode: ' K7QM-2x9d ' })).toEqual({
+      recoveryCode: 'K7QM-2x9d',
+    })
+  })
+
+  it('formato errado', () => {
+    for (const recoveryCode of ['', 'k7qm2x9d', 'k7qm-2x9', 'k7q!-2x9d']) {
+      const result = recoveryCodeSchema.safeParse({ recoveryCode })
+      expect(result.error?.issues[0]?.message).toBe('recoveryCodeInvalid')
+    }
   })
 })

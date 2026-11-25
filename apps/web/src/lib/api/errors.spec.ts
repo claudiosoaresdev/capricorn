@@ -1,14 +1,23 @@
 import { AxiosError, AxiosHeaders } from 'axios'
 import { describe, expect, it } from 'vitest'
 
-import { apiErrorCodes, errorCodeOf, errorMessageKey } from './errors'
+import {
+  apiErrorCodes,
+  errorCodeOf,
+  errorMessageKey,
+  retryAfterSeconds,
+} from './errors'
 
-function responseError(status: number, data: unknown): AxiosError {
+function responseError(
+  status: number,
+  data: unknown,
+  headers: Record<string, string> = {},
+): AxiosError {
   const config = { headers: new AxiosHeaders() }
   return new AxiosError('falhou', undefined, config, undefined, {
     status,
     statusText: '',
-    headers: {},
+    headers,
     config,
     data,
   })
@@ -31,6 +40,13 @@ describe('errorCodeOf', () => {
     )
   })
 
+  it('502/503/504 (API fora do ar atrás do BFF) é falha de rede', () => {
+    expect(errorCodeOf(responseError(502, { code: 'unavailable' }))).toBe(
+      'network',
+    )
+    expect(errorCodeOf(responseError(504, null))).toBe('network')
+  })
+
   it('código desconhecido, corpo vazio ou erro comum viram unknown', () => {
     expect(errorCodeOf(responseError(500, { code: 'nada' }))).toBe('unknown')
     expect(errorCodeOf(responseError(500, null))).toBe('unknown')
@@ -43,5 +59,23 @@ describe('errorMessageKey', () => {
     expect(
       errorMessageKey(responseError(401, { code: 'invalid_credentials' })),
     ).toBe('errors.invalid_credentials')
+  })
+})
+
+describe('retryAfterSeconds', () => {
+  it('lê o Retry-After em segundos', () => {
+    expect(
+      retryAfterSeconds(
+        responseError(429, { code: 'rate_limited' }, { 'retry-after': '720' }),
+      ),
+    ).toBe(720)
+  })
+
+  it('sem cabeçalho, inválido ou outro erro: null', () => {
+    expect(retryAfterSeconds(responseError(429, {}))).toBeNull()
+    expect(
+      retryAfterSeconds(responseError(429, {}, { 'retry-after': 'logo' })),
+    ).toBeNull()
+    expect(retryAfterSeconds(new Error('x'))).toBeNull()
   })
 })

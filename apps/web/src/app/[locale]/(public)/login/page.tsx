@@ -1,7 +1,10 @@
 import { getTranslations } from 'next-intl/server'
 
-import { AuthHeader } from '@/components/auth/auth-header'
 import { pageLocale } from '@/i18n/page-locale'
+import { safeNextPath } from '@/lib/session/paths'
+import { firstParam } from '@/lib/session/search-param'
+
+import { LoginForm } from './_components/login-form'
 
 export async function generateMetadata({
   params,
@@ -11,12 +14,17 @@ export async function generateMetadata({
   return { title: t('title') }
 }
 
-// TODO(W3): formulário de login (shell de entrada do Paper).
 export default async function LoginPage({
   params,
+  searchParams,
 }: PageProps<'/[locale]/login'>) {
   await pageLocale(params)
-  const t = await getTranslations('login')
+  const query = await searchParams
 
-  return <AuthHeader title={t('title')} />
+  return (
+    <LoginForm
+      next={safeNextPath(firstParam(query.next))}
+      reason={firstParam(query.reason)}
+    />
+  )
 }

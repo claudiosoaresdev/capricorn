@@ -37,10 +37,61 @@
     }
   },
   "login": {
-    "title": "Sign in"
+    "title": "Sign in",
+    "description": "This computer becomes a device on your account.",
+    "forgotPassword": "Forgot password",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "newHere": "New here?",
+    "signUp": "Create account",
+    "withCode": "Sign in with an e-mail code",
+    "rateLimited": {
+      "title": "Too many attempts",
+      "description": "Try again in {minutes} min or reset your password."
+    },
+    "reason": {
+      "expired": {
+        "title": "Your session expired",
+        "description": "This computer went 30 days without use. Sign in again; your agents and projects are still here."
+      },
+      "ended": {
+        "title": "Your session was ended",
+        "description": "For your security, sign in again."
+      }
+    }
+  },
+  "twoFactor": {
+    "title": "Two-step verification",
+    "description": "Open your authenticator app and enter the 6-digit Capricorn code.",
+    "codeLabel": "6-digit code",
+    "submit": "Verify",
+    "submitting": "Verifying…",
+    "invalidCode": "Invalid code.",
+    "noApp": "No access to the app?",
+    "useRecovery": "Use a recovery code",
+    "recovery": {
+      "title": "Recovery code",
+      "description": "Enter one of the 10 codes you saved when you turned on two-step verification. Each works once.",
+      "label": "Recovery code",
+      "placeholder": "k7qm-2x9d",
+      "submit": "Sign in",
+      "useApp": "Use the authenticator app",
+      "lostAll": "Lost everything?",
+      "askOwner": "Talk to the company owner."
+    },
+    "expired": {
+      "title": "Time is up",
+      "description": "For your security, verification lasts 5 minutes or 5 attempts. Sign in again with your password or a code.",
+      "action": "Sign in again"
+    }
   },
   "dashboard": {
-    "title": "Home"
+    "title": "Home",
+    "greeting": "Hi, {name}",
+    "loading": "Loading your account…",
+    "loadError": "We could not load your account.",
+    "logout": "Sign out",
+    "loggingOut": "Signing out…"
   },
   "notFound": {
     "eyebrow": "Error 404",
@@ -79,7 +130,13 @@
       "emailInvalid": "Invalid email.",
       "passwordRequired": "Enter a password.",
       "passwordTooShort": "Use at least 12 characters.",
-      "passwordTooLong": "Password too long. Use up to 72 bytes."
+      "passwordTooLong": "Password too long. Use up to 72 bytes.",
+      "codeInvalid": "The code has 6 digits.",
+      "recoveryCodeInvalid": "Use the format xxxx-xxxx."
+    },
+    "device": {
+      "name": "{browser} on {os}",
+      "fallback": "Browser"
     }
   },
   "signUp": {

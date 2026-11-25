@@ -37,10 +37,61 @@
     }
   },
   "login": {
-    "title": "Entrar"
+    "title": "Entrar",
+    "description": "Esta computadora pasa a ser un dispositivo de tu cuenta.",
+    "forgotPassword": "Olvidé la contraseña",
+    "submit": "Entrar",
+    "submitting": "Entrando…",
+    "newHere": "¿Eres nuevo?",
+    "signUp": "Crear cuenta",
+    "withCode": "Entrar con un código por correo",
+    "rateLimited": {
+      "title": "Demasiados intentos",
+      "description": "Vuelve a intentarlo en {minutes} min o restablece la contraseña."
+    },
+    "reason": {
+      "expired": {
+        "title": "Tu sesión expiró",
+        "description": "Esta computadora pasó 30 días sin uso. Vuelve a entrar; tus agentes y proyectos siguen aquí."
+      },
+      "ended": {
+        "title": "Tu sesión se cerró",
+        "description": "Por seguridad, vuelve a entrar."
+      }
+    }
+  },
+  "twoFactor": {
+    "title": "Verificación en dos pasos",
+    "description": "Abre la app de autenticación y escribe el código de 6 dígitos de Capricorn.",
+    "codeLabel": "Código de 6 dígitos",
+    "submit": "Verificar",
+    "submitting": "Verificando…",
+    "invalidCode": "Código no válido.",
+    "noApp": "¿Sin acceso a la app?",
+    "useRecovery": "Usar un código de recuperación",
+    "recovery": {
+      "title": "Código de recuperación",
+      "description": "Escribe uno de los 10 códigos que guardaste al activar la verificación en dos pasos. Cada uno sirve una vez.",
+      "label": "Código de recuperación",
+      "placeholder": "k7qm-2x9d",
+      "submit": "Entrar",
+      "useApp": "Usar la app de autenticación",
+      "lostAll": "¿Lo perdiste todo?",
+      "askOwner": "Habla con el dueño de la empresa."
+    },
+    "expired": {
+      "title": "Se acabó el tiempo",
+      "description": "Por seguridad, la verificación dura 5 minutos o 5 intentos. Vuelve a entrar con la contraseña o un código.",
+      "action": "Volver a entrar"
+    }
   },
   "dashboard": {
-    "title": "Inicio"
+    "title": "Inicio",
+    "greeting": "Hola, {name}",
+    "loading": "Cargando tu cuenta…",
+    "loadError": "No pudimos cargar tu cuenta.",
+    "logout": "Salir",
+    "loggingOut": "Saliendo…"
   },
   "notFound": {
     "eyebrow": "Error 404",
@@ -79,7 +130,13 @@
       "emailInvalid": "Correo no válido.",
       "passwordRequired": "Escribe una contraseña.",
       "passwordTooShort": "Usa al menos 12 caracteres.",
-      "passwordTooLong": "Contraseña demasiado larga. Usa hasta 72 bytes."
+      "passwordTooLong": "Contraseña demasiado larga. Usa hasta 72 bytes.",
+      "codeInvalid": "El código tiene 6 dígitos.",
+      "recoveryCodeInvalid": "Usa el formato xxxx-xxxx."
+    },
+    "device": {
+      "name": "{browser} en {os}",
+      "fallback": "Navegador"
     }
   },
   "signUp": {

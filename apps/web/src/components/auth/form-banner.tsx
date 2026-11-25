@@ -2,8 +2,14 @@ import type { ReactNode } from 'react'
 
 import { CircleAlert } from 'lucide-react'
 
+type FormBannerProps = {
+  /** Linha de título opcional (ex.: "Muitas tentativas"). */
+  title?: string
+  children: ReactNode
+}
+
 /** Aviso de erro acima dos campos (Paper: fundo danger-bg, texto 13/600). */
-export function FormBanner({ children }: { children: ReactNode }) {
+export function FormBanner({ title, children }: FormBannerProps) {
   return (
     <div
       role="alert"
@@ -14,7 +20,14 @@ export function FormBanner({ children }: { children: ReactNode }) {
         strokeWidth={1.4}
         className="mt-px size-4 shrink-0 text-danger"
       />
-      <p className="text-sm font-semibold text-danger-text">{children}</p>
+      {title ? (
+        <div className="flex flex-col gap-0.5 text-sm text-danger-text">
+          <p className="font-semibold">{title}</p>
+          <p>{children}</p>
+        </div>
+      ) : (
+        <p className="text-sm font-semibold text-danger-text">{children}</p>
+      )}
     </div>
   )
 }

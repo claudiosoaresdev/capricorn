@@ -29,6 +29,8 @@ export type ValidationMessage =
   | 'passwordRequired'
   | 'passwordTooShort'
   | 'passwordTooLong'
+  | 'codeInvalid'
+  | 'recoveryCodeInvalid'
 
 const msg = (error: ValidationMessage) => ({ error })
 
@@ -69,6 +71,28 @@ export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>
 
 export const resetPasswordSchema = z.object({ newPassword: passwordField })
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>
+
+/** Login: a senha só precisa existir (regras de tamanho são do cadastro). */
+export const loginSchema = z.object({
+  email: emailField,
+  password: z.string().min(1, msg('passwordRequired')),
+})
+export type LoginInput = z.infer<typeof loginSchema>
+
+/** Código do app autenticador: 6 dígitos (como a API). */
+export const twoFactorCodeSchema = z.object({
+  code: z.string().regex(/^\d{6}$/, msg('codeInvalid')),
+})
+export type TwoFactorCodeInput = z.infer<typeof twoFactorCodeSchema>
+
+/** Código de recuperação `xxxx-xxxx` (a API normaliza a caixa). */
+export const recoveryCodeSchema = z.object({
+  recoveryCode: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9]{4}-[a-z0-9]{4}$/i, msg('recoveryCodeInvalid')),
+})
+export type RecoveryCodeInput = z.infer<typeof recoveryCodeSchema>
 
 /**
  * 422 `weak_password` / `password_too_long` da API viram erro no campo de

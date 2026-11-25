@@ -48,7 +48,17 @@ export function errorCodeOf(error: unknown): ErrorCode {
   if (isApiErrorCode(code)) return code
 
   if (error.response.status === 429) return 'rate_limited'
+  // o BFF responde 502 quando a API não responde
+  if ([502, 503, 504].includes(error.response.status)) return 'network'
   return 'unknown'
+}
+
+/** Segundos do `Retry-After` de um 429, ou `null`. */
+export function retryAfterSeconds(error: unknown): number | null {
+  if (!isAxiosError(error) || !error.response) return null
+  const value: unknown = error.response.headers['retry-after']
+  const seconds = typeof value === 'string' ? Number(value) : Number.NaN
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : null
 }
 
 export function errorMessageKey(error: unknown): ErrorMessageKey {
