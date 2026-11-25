@@ -1,11 +1,7 @@
-import type { Session, TokenPair } from '../../domain/entities.ts'
+import type { MfaChallengeResult, TokenPair } from '../../domain/entities.ts'
 import { AuthError } from '../../domain/errors.ts'
-import {
-  addDays,
-  normalizeEmail,
-  SESSION_ABSOLUTE_TTL_DAYS,
-} from '../../domain/policies.ts'
-import { issueTokenPair } from '../issue-token-pair.ts'
+import { normalizeEmail } from '../../domain/policies.ts'
+import { completeFirstFactor } from '../complete-first-factor.ts'
 import type { AuthDeps } from '../ports/auth-deps.port.ts'
 
 /**
@@ -29,8 +25,8 @@ export class Login {
     this.deps = deps
   }
 
-  async execute(input: LoginInput): Promise<TokenPair> {
-    const { users, passwords, sessions, audit } = this.deps
+  async execute(input: LoginInput): Promise<TokenPair | MfaChallengeResult> {
+    const { users, passwords, audit } = this.deps
     const user = await users.findByEmail(normalizeEmail(input.email))
     const matches = await passwords.verify(
       input.password,
@@ -48,29 +44,33 @@ export class Login {
       throw new AuthError('invalid_credentials', 'E-mail ou senha incorretos.')
     }
 
-    const now = this.deps.clock.now()
-    const session: Session = {
-      id: this.deps.ids.next(),
-      userId: user.id,
-      deviceName: input.deviceName.trim(),
-      deviceKind: 'desktop',
-      createdAt: now,
-      lastUsedAt: now,
-      absoluteExpiresAt: addDays(now, SESSION_ABSOLUTE_TTL_DAYS),
-      revokedAt: null,
-      revokedReason: null,
+    const result = await completeFirstFactor(
+      this.deps,
+      user,
+      'password',
+      input.deviceName.trim(),
+      this.deps.clock.now(),
+    )
+    if ('mfaRequired' in result) {
+      await audit.record({
+        actorType: 'person',
+        actorId: user.id,
+        action: 'auth.login',
+        outcome: 'asked',
+        metadata: { reason: 'mfa_required' },
+        ip: input.ip,
+      })
+      return result
     }
-    await sessions.create(session)
-    const pair = await issueTokenPair(this.deps, session, now)
     await audit.record({
       actorType: 'person',
       actorId: user.id,
       action: 'auth.login',
       subjectType: 'session',
-      subjectId: session.id,
+      subjectId: result.sessionId,
       outcome: 'success',
       ip: input.ip,
     })
-    return pair
+    return result
   }
 }

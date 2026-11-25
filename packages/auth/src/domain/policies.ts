@@ -45,11 +45,16 @@ export function validatePassword(plain: string): void {
 }
 
 const MS_PER_SECOND = 1000
-const MS_PER_HOUR = 3_600 * MS_PER_SECOND
+const MS_PER_MINUTE = 60 * MS_PER_SECOND
+const MS_PER_HOUR = 60 * MS_PER_MINUTE
 const MS_PER_DAY = 24 * MS_PER_HOUR
 
 export function addSeconds(date: Date, seconds: number): Date {
   return new Date(date.getTime() + seconds * MS_PER_SECOND)
+}
+
+export function addMinutes(date: Date, minutes: number): Date {
+  return new Date(date.getTime() + minutes * MS_PER_MINUTE)
 }
 
 export function addHours(date: Date, hours: number): Date {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { addDays } from '../../domain/policies.ts'
-import { createInMemoryAuthDeps } from '../../testing.ts'
+import { createInMemoryAuthDeps, expectTokenPair } from '../../testing.ts'
 import { Login } from './login.use-case.ts'
 import { RefreshSession } from './refresh-session.use-case.ts'
 import { SignUp } from './sign-up.use-case.ts'
@@ -16,11 +16,13 @@ async function setup() {
     email: 'ana@x.com',
     password: 'senha-muito-longa',
   })
-  const pair = await new Login(deps).execute({
-    email: 'ana@x.com',
-    password: 'senha-muito-longa',
-    deviceName: 'Mac',
-  })
+  const pair = expectTokenPair(
+    await new Login(deps).execute({
+      email: 'ana@x.com',
+      password: 'senha-muito-longa',
+      deviceName: 'Mac',
+    }),
+  )
   deps.audit.events.length = 0
   return { deps, pair, useCase: new RefreshSession(deps) }
 }

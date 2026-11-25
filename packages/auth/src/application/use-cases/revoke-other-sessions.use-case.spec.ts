@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createInMemoryAuthDeps } from '../../testing.ts'
+import { createInMemoryAuthDeps, expectTokenPair } from '../../testing.ts'
 import { Login } from './login.use-case.ts'
 import { RevokeOtherSessions } from './revoke-other-sessions.use-case.ts'
 import { SignUp } from './sign-up.use-case.ts'
@@ -17,16 +17,26 @@ describe('RevokeOtherSessions', () => {
     }
     const login = new Login(deps)
     const input = { email: 'ana@x.com', password: 'senha-muito-longa' }
-    const current = await login.execute({ ...input, deviceName: 'Mac' })
-    const pc = await login.execute({ ...input, deviceName: 'PC' })
-    const tablet = await login.execute({ ...input, deviceName: 'Tablet' })
-    const old = await login.execute({ ...input, deviceName: 'Velho' })
+    const current = expectTokenPair(
+      await login.execute({ ...input, deviceName: 'Mac' }),
+    )
+    const pc = expectTokenPair(
+      await login.execute({ ...input, deviceName: 'PC' }),
+    )
+    const tablet = expectTokenPair(
+      await login.execute({ ...input, deviceName: 'Tablet' }),
+    )
+    const old = expectTokenPair(
+      await login.execute({ ...input, deviceName: 'Velho' }),
+    )
     await deps.sessions.revoke(old.sessionId, 'logout', deps.clock.now())
-    const bia = await login.execute({
-      email: 'bia@x.com',
-      password: 'senha-muito-longa',
-      deviceName: 'Da Bia',
-    })
+    const bia = expectTokenPair(
+      await login.execute({
+        email: 'bia@x.com',
+        password: 'senha-muito-longa',
+        deviceName: 'Da Bia',
+      }),
+    )
     deps.clock.advance(1_000)
     deps.audit.events.length = 0
 

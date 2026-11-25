@@ -8,6 +8,10 @@ export interface SentEmail {
     | 'account_already_exists'
     | 'invite'
     | 'device_paired'
+    | 'login_code'
+    | 'two_factor_enabled'
+    | 'two_factor_disabled'
+    | 'recovery_code_used'
   to: string
   data: Record<string, unknown>
 }
@@ -54,5 +58,24 @@ export class RecordingEmailSender implements AuthEmailSender {
 
   sendDevicePaired(to: string, data: { name: string; deviceName: string }) {
     return this.record('device_paired', to, data)
+  }
+
+  sendLoginCode(
+    to: string,
+    data: { name: string; code: string; deviceName: string },
+  ) {
+    return this.record('login_code', to, data)
+  }
+
+  sendTwoFactorEnabled(to: string, data: { name: string }) {
+    return this.record('two_factor_enabled', to, data)
+  }
+
+  sendTwoFactorDisabled(to: string, data: { name: string }) {
+    return this.record('two_factor_disabled', to, data)
+  }
+
+  sendRecoveryCodeUsed(to: string, data: { name: string; remaining: number }) {
+    return this.record('recovery_code_used', to, data)
   }
 }

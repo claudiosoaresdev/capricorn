@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { PAIRING_TTL_SECONDS } from '../../domain/policies.ts'
-import { createInMemoryAuthDeps } from '../../testing.ts'
+import { createInMemoryAuthDeps, expectTokenPair } from '../../testing.ts'
 import { Login } from './login.use-case.ts'
 import { SignUp } from './sign-up.use-case.ts'
 import { StartPairing } from './start-pairing.use-case.ts'
@@ -14,11 +14,13 @@ describe('StartPairing', () => {
       email: 'ana@x.com',
       password: 'senha-muito-longa',
     })
-    const desktop = await new Login(deps).execute({
-      email: 'ana@x.com',
-      password: 'senha-muito-longa',
-      deviceName: 'Mac',
-    })
+    const desktop = expectTokenPair(
+      await new Login(deps).execute({
+        email: 'ana@x.com',
+        password: 'senha-muito-longa',
+        deviceName: 'Mac',
+      }),
+    )
 
     const result = await new StartPairing(deps).execute({
       userId: 'id-1',

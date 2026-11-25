@@ -1,21 +1,30 @@
 import type { Role } from '@capricorn/authz'
 
+import type { Clock } from '../application/ports/clock.port.ts'
 import type { CompanyRepository } from '../application/ports/company-repository.port.ts'
 import type { InviteRepository } from '../application/ports/invite-repository.port.ts'
+import type { LoginCodeRepository } from '../application/ports/login-code-repository.port.ts'
 import type { MembershipRepository } from '../application/ports/membership-repository.port.ts'
+import type { MfaChallengeRepository } from '../application/ports/mfa-challenge-repository.port.ts'
 import type { PairingCodeRepository } from '../application/ports/pairing-code-repository.port.ts'
+import type { RecoveryCodeRepository } from '../application/ports/recovery-code-repository.port.ts'
 import type { RefreshTokenRepository } from '../application/ports/refresh-token-repository.port.ts'
 import type { SessionRepository } from '../application/ports/session-repository.port.ts'
+import type { TwoFactorRepository } from '../application/ports/two-factor-repository.port.ts'
 import type { UserRepository } from '../application/ports/user-repository.port.ts'
 import type { VerificationTokenRepository } from '../application/ports/verification-token-repository.port.ts'
 import type {
   Company,
   Invite,
+  LoginCode,
   Membership,
+  MfaChallenge,
   PairingCode,
+  RecoveryCode,
   RefreshToken,
   Session,
   SessionRevokedReason,
+  TwoFactor,
   User,
   VerificationToken,
 } from '../domain/entities.ts'
@@ -390,5 +399,183 @@ export class InMemoryCompanyRepository implements CompanyRepository {
     this.items.set(input.company.id, { ...input.company })
     this.capriAgentIds.set(input.company.id, input.capriAgentId)
     await this.memberships.create(input.ownerMembership)
+  }
+}
+
+export class InMemoryLoginCodeRepository implements LoginCodeRepository {
+  readonly items = new Map<string, LoginCode>()
+
+  create(code: LoginCode): Promise<void> {
+    this.items.set(code.id, { ...code })
+    return Promise.resolve()
+  }
+
+  findActiveForUser(userId: string, now: Date): Promise<LoginCode | null> {
+    const active = [...this.items.values()]
+      .filter(
+        (code) =>
+          code.userId === userId &&
+          code.usedAt === null &&
+          !isExpired(code.expiresAt, now),
+      )
+      .sort((a, b) => b.expiresAt.getTime() - a.expiresAt.getTime())
+    return Promise.resolve(cloneOrNull(active[0]))
+  }
+
+  incrementAttempts(id: string): Promise<number> {
+    const code = this.items.get(id)
+    if (!code) return Promise.resolve(0)
+    const attempts = code.attempts + 1
+    this.items.set(id, { ...code, attempts })
+    return Promise.resolve(attempts)
+  }
+
+  markUsed(id: string, at: Date): Promise<boolean> {
+    const code = this.items.get(id)
+    if (!code || code.usedAt !== null) return Promise.resolve(false)
+    this.items.set(id, { ...code, usedAt: at })
+    return Promise.resolve(true)
+  }
+
+  invalidateActive(userId: string, at: Date): Promise<void> {
+    for (const code of this.items.values()) {
+      if (code.userId === userId && code.usedAt === null) {
+        this.items.set(code.id, { ...code, usedAt: at })
+      }
+    }
+    return Promise.resolve()
+  }
+}
+
+export class InMemoryTwoFactorRepository implements TwoFactorRepository {
+  readonly items = new Map<string, TwoFactor>()
+
+  /** Dá o `createdAt` do registro pendente, como o `default now()` do banco. */
+  private readonly clock: Clock
+
+  constructor(clock: Clock) {
+    this.clock = clock
+  }
+
+  findByUser(userId: string): Promise<TwoFactor | null> {
+    return Promise.resolve(cloneOrNull(this.items.get(userId)))
+  }
+
+  upsertPending(userId: string, secretEncrypted: string): Promise<void> {
+    this.items.set(userId, {
+      userId,
+      secretEncrypted,
+      enabledAt: null,
+      lastUsedStep: null,
+      createdAt: this.clock.now(),
+    })
+    return Promise.resolve()
+  }
+
+  enable(userId: string, at: Date, step: number): Promise<void> {
+    const twoFactor = this.items.get(userId)
+    if (twoFactor) {
+      this.items.set(userId, {
+        ...twoFactor,
+        enabledAt: at,
+        lastUsedStep: step,
+      })
+    }
+    return Promise.resolve()
+  }
+
+  setLastUsedStep(userId: string, step: number): Promise<boolean> {
+    const twoFactor = this.items.get(userId)
+    if (
+      !twoFactor ||
+      (twoFactor.lastUsedStep !== null && step <= twoFactor.lastUsedStep)
+    ) {
+      return Promise.resolve(false)
+    }
+    this.items.set(userId, { ...twoFactor, lastUsedStep: step })
+    return Promise.resolve(true)
+  }
+
+  remove(userId: string): Promise<void> {
+    this.items.delete(userId)
+    return Promise.resolve()
+  }
+}
+
+export class InMemoryRecoveryCodeRepository implements RecoveryCodeRepository {
+  readonly items = new Map<string, RecoveryCode>()
+  private counter = 0
+
+  replaceAll(userId: string, hashes: string[]): Promise<void> {
+    for (const code of [...this.items.values()]) {
+      if (code.userId === userId) this.items.delete(code.id)
+    }
+    for (const codeHash of hashes) {
+      this.counter += 1
+      const id = `recovery-${this.counter}`
+      this.items.set(id, { id, userId, codeHash, usedAt: null })
+    }
+    return Promise.resolve()
+  }
+
+  findUnused(userId: string, codeHash: string): Promise<RecoveryCode | null> {
+    for (const code of this.items.values()) {
+      if (
+        code.userId === userId &&
+        code.codeHash === codeHash &&
+        code.usedAt === null
+      ) {
+        return Promise.resolve(clone(code))
+      }
+    }
+    return Promise.resolve(null)
+  }
+
+  markUsed(id: string, at: Date): Promise<boolean> {
+    const code = this.items.get(id)
+    if (!code || code.usedAt !== null) return Promise.resolve(false)
+    this.items.set(id, { ...code, usedAt: at })
+    return Promise.resolve(true)
+  }
+
+  countUnused(userId: string): Promise<number> {
+    return Promise.resolve(
+      [...this.items.values()].filter(
+        (code) => code.userId === userId && code.usedAt === null,
+      ).length,
+    )
+  }
+}
+
+export class InMemoryMfaChallengeRepository implements MfaChallengeRepository {
+  readonly items = new Map<string, MfaChallenge>()
+
+  create(challenge: MfaChallenge): Promise<void> {
+    this.items.set(challenge.id, { ...challenge })
+    return Promise.resolve()
+  }
+
+  findByHash(tokenHash: string): Promise<MfaChallenge | null> {
+    for (const challenge of this.items.values()) {
+      if (challenge.tokenHash === tokenHash) {
+        return Promise.resolve(clone(challenge))
+      }
+    }
+    return Promise.resolve(null)
+  }
+
+  incrementAttempts(id: string): Promise<number> {
+    const challenge = this.items.get(id)
+    if (!challenge) return Promise.resolve(0)
+    const attempts = challenge.attempts + 1
+    this.items.set(id, { ...challenge, attempts })
+    return Promise.resolve(attempts)
+  }
+
+  markUsed(id: string, at: Date): Promise<boolean> {
+    const challenge = this.items.get(id)
+    if (!challenge || challenge.usedAt !== null) return Promise.resolve(false)
+    this.items.set(id, { ...challenge, usedAt: at })
+    return Promise.resolve(true)
   }
 }

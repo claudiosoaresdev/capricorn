@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { addDays } from '../../domain/policies.ts'
-import { createInMemoryAuthDeps } from '../../testing.ts'
+import { createInMemoryAuthDeps, expectTokenPair } from '../../testing.ts'
 import { Login } from './login.use-case.ts'
 import { SignUp } from './sign-up.use-case.ts'
 
@@ -23,11 +23,13 @@ describe('Login', () => {
     const { deps, useCase } = await setup()
     const now = deps.clock.now()
 
-    const pair = await useCase.execute({
-      email: ' Ana@X.com ',
-      password: PASSWORD,
-      deviceName: 'MacBook da Ana',
-    })
+    const pair = expectTokenPair(
+      await useCase.execute({
+        email: ' Ana@X.com ',
+        password: PASSWORD,
+        deviceName: 'MacBook da Ana',
+      }),
+    )
 
     const session = await deps.sessions.findById(pair.sessionId)
     expect(session).toEqual({
@@ -58,11 +60,13 @@ describe('Login', () => {
   it('apara espaços do deviceName antes de gravar', async () => {
     const { deps, useCase } = await setup()
 
-    const pair = await useCase.execute({
-      email: 'ana@x.com',
-      password: PASSWORD,
-      deviceName: '  Mac da Ana  ',
-    })
+    const pair = expectTokenPair(
+      await useCase.execute({
+        email: 'ana@x.com',
+        password: PASSWORD,
+        deviceName: '  Mac da Ana  ',
+      }),
+    )
 
     expect((await deps.sessions.findById(pair.sessionId))?.deviceName).toBe(
       'Mac da Ana',
@@ -128,12 +132,14 @@ describe('Login', () => {
   it('audita auth.login com sucesso', async () => {
     const { deps, useCase } = await setup()
 
-    const pair = await useCase.execute({
-      email: 'ana@x.com',
-      password: PASSWORD,
-      deviceName: 'Mac',
-      ip: '10.0.0.1',
-    })
+    const pair = expectTokenPair(
+      await useCase.execute({
+        email: 'ana@x.com',
+        password: PASSWORD,
+        deviceName: 'Mac',
+        ip: '10.0.0.1',
+      }),
+    )
 
     expect(deps.audit.events).toEqual([
       {
@@ -179,6 +185,41 @@ describe('Login', () => {
         outcome: 'denied',
         metadata: { reason: 'invalid_credentials' },
         ip: undefined,
+      },
+    ])
+  })
+
+  it('login de quem tem duas etapas devolve mfaRequired, sem sessão, e audita o pedido', async () => {
+    const { deps, useCase } = await setup()
+    await deps.twoFactors.upsertPending('id-1', 'plain:SECRET')
+    await deps.twoFactors.enable('id-1', deps.clock.now(), 1)
+
+    const result = await useCase.execute({
+      email: 'ana@x.com',
+      password: PASSWORD,
+      deviceName: 'Mac',
+      ip: '10.0.0.1',
+    })
+
+    expect(result).toEqual({
+      mfaRequired: true,
+      challengeToken: expect.any(String) as string,
+      expiresIn: 300,
+    })
+    expect(deps.sessions.items.size).toBe(0)
+    expect(deps.mfaChallenges.items.size).toBe(1)
+    expect([...deps.mfaChallenges.items.values()][0]).toMatchObject({
+      userId: 'id-1',
+      method: 'password',
+    })
+    expect(deps.audit.events).toEqual([
+      {
+        actorType: 'person',
+        actorId: 'id-1',
+        action: 'auth.login',
+        outcome: 'asked',
+        metadata: { reason: 'mfa_required' },
+        ip: '10.0.0.1',
       },
     ])
   })

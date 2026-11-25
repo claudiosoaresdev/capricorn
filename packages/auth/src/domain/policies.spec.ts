@@ -4,6 +4,7 @@ import { AuthError } from './errors.ts'
 import {
   addDays,
   addHours,
+  addMinutes,
   addSeconds,
   isExpired,
   normalizeEmail,
@@ -66,8 +67,9 @@ describe('AuthError', () => {
 describe('datas', () => {
   const t = new Date('2026-01-01T00:00:00.000Z')
 
-  it('soma segundos, horas e dias', () => {
+  it('soma segundos, minutos, horas e dias', () => {
     expect(addSeconds(t, 120).toISOString()).toBe('2026-01-01T00:02:00.000Z')
+    expect(addMinutes(t, 10).toISOString()).toBe('2026-01-01T00:10:00.000Z')
     expect(addHours(t, 24).toISOString()).toBe('2026-01-02T00:00:00.000Z')
     expect(addDays(t, 7).toISOString()).toBe('2026-01-08T00:00:00.000Z')
   })

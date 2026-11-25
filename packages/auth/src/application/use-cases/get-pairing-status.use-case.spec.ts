@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createInMemoryAuthDeps } from '../../testing.ts'
+import { createInMemoryAuthDeps, expectTokenPair } from '../../testing.ts'
 import { GetPairingStatus } from './get-pairing-status.use-case.ts'
 import { Login } from './login.use-case.ts'
 import { RedeemPairing } from './redeem-pairing.use-case.ts'
@@ -16,11 +16,13 @@ async function setup() {
       password: 'senha-muito-longa',
     })
   }
-  const desktop = await new Login(deps).execute({
-    email: 'ana@x.com',
-    password: 'senha-muito-longa',
-    deviceName: 'Mac',
-  })
+  const desktop = expectTokenPair(
+    await new Login(deps).execute({
+      email: 'ana@x.com',
+      password: 'senha-muito-longa',
+      deviceName: 'Mac',
+    }),
+  )
   const started = await new StartPairing(deps).execute({
     userId: 'id-1',
     sessionId: desktop.sessionId,

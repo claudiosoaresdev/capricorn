@@ -189,4 +189,101 @@ describe('fakes em memória', () => {
     })
     expect(await memberships.countOwners('c1')).toBe(1)
   })
+
+  it('códigos por e-mail: ativo, tentativas, uso único e invalidação', async () => {
+    const deps = createInMemoryAuthDeps()
+    const code = {
+      userId: 'u1',
+      codeHash: 'h',
+      expiresAt: new Date(t0.getTime() + 1000),
+      attempts: 0,
+      usedAt: null,
+    }
+    await deps.loginCodes.create({ ...code, id: 'old' })
+    await deps.loginCodes.create({ ...code, id: 'expired', expiresAt: t0 })
+    await deps.loginCodes.create({ ...code, id: 'bia', userId: 'u2' })
+    expect((await deps.loginCodes.findActiveForUser('u1', t0))?.id).toBe('old')
+    expect(await deps.loginCodes.incrementAttempts('old')).toBe(1)
+    expect(await deps.loginCodes.incrementAttempts('old')).toBe(2)
+    await deps.loginCodes.invalidateActive('u1', t0)
+    expect(await deps.loginCodes.findActiveForUser('u1', t0)).toBeNull()
+    expect(await deps.loginCodes.markUsed('old', t0)).toBe(false)
+    expect((await deps.loginCodes.findActiveForUser('u2', t0))?.id).toBe('bia')
+    expect(await deps.loginCodes.markUsed('bia', t0)).toBe(true)
+    expect(await deps.loginCodes.markUsed('bia', t0)).toBe(false)
+  })
+
+  it('duas etapas: pendente, ligar e lastUsedStep só sobe', async () => {
+    const deps = createInMemoryAuthDeps()
+    await deps.twoFactors.upsertPending('u1', 'cifra')
+    expect(await deps.twoFactors.findByUser('u1')).toEqual({
+      userId: 'u1',
+      secretEncrypted: 'cifra',
+      enabledAt: null,
+      lastUsedStep: null,
+      createdAt: deps.clock.now(),
+    })
+    expect(await deps.twoFactors.setLastUsedStep('u1', 5)).toBe(true)
+    await deps.twoFactors.enable('u1', t0, 10)
+    expect(await deps.twoFactors.findByUser('u1')).toMatchObject({
+      enabledAt: t0,
+      lastUsedStep: 10,
+    })
+    expect(await deps.twoFactors.setLastUsedStep('u1', 10)).toBe(false)
+    expect(await deps.twoFactors.setLastUsedStep('u1', 9)).toBe(false)
+    expect(await deps.twoFactors.setLastUsedStep('u1', 11)).toBe(true)
+    expect(await deps.twoFactors.setLastUsedStep('nada', 1)).toBe(false)
+    await deps.twoFactors.remove('u1')
+    expect(await deps.twoFactors.findByUser('u1')).toBeNull()
+  })
+
+  it('códigos de recuperação: replaceAll troca o conjunto e markUsed é uso único', async () => {
+    const deps = createInMemoryAuthDeps()
+    await deps.recoveryCodes.replaceAll('u1', ['a', 'b'])
+    await deps.recoveryCodes.replaceAll('u2', ['a'])
+    const found = await deps.recoveryCodes.findUnused('u1', 'a')
+    expect(found).toMatchObject({ userId: 'u1', codeHash: 'a', usedAt: null })
+    expect(await deps.recoveryCodes.markUsed(found!.id, t0)).toBe(true)
+    expect(await deps.recoveryCodes.markUsed(found!.id, t0)).toBe(false)
+    expect(await deps.recoveryCodes.findUnused('u1', 'a')).toBeNull()
+    expect(await deps.recoveryCodes.countUnused('u1')).toBe(1)
+    await deps.recoveryCodes.replaceAll('u1', ['c', 'd', 'e'])
+    expect(await deps.recoveryCodes.findUnused('u1', 'b')).toBeNull()
+    expect(await deps.recoveryCodes.countUnused('u1')).toBe(3)
+    expect(await deps.recoveryCodes.countUnused('u2')).toBe(1)
+  })
+
+  it('desafios de duas etapas: tentativas e uso único', async () => {
+    const deps = createInMemoryAuthDeps()
+    await deps.mfaChallenges.create({
+      id: 'c1',
+      userId: 'u1',
+      tokenHash: 'h',
+      method: 'password',
+      expiresAt: t0,
+      attempts: 0,
+      usedAt: null,
+    })
+    expect(await deps.mfaChallenges.incrementAttempts('c1')).toBe(1)
+    expect(await deps.mfaChallenges.incrementAttempts('c1')).toBe(2)
+    expect(await deps.mfaChallenges.markUsed('c1', t0)).toBe(true)
+    expect(await deps.mfaChallenges.markUsed('c1', t0)).toBe(false)
+    expect(await deps.mfaChallenges.findByHash('h')).toMatchObject({
+      attempts: 2,
+      usedAt: t0,
+    })
+    expect(await deps.mfaChallenges.findByHash('outro')).toBeNull()
+  })
+
+  it('fakes de código, TOTP e cifra', () => {
+    const deps = createInMemoryAuthDeps()
+    expect(deps.oneTimeCodes.generate()).toMatch(/^\d{6}$/)
+    expect(deps.codeDigest.digest('123456')).not.toBe('123456')
+    expect(deps.totp.verify('s', '123456', t0)).toBe(1)
+    expect(deps.totp.verify('s', '654321', t0)).toBe(2)
+    expect(deps.totp.verify('s', '000000', t0)).toBeNull()
+    expect(deps.secretCipher.decrypt(deps.secretCipher.encrypt('s'))).toBe('s')
+    const codes = deps.recoveryCodeGenerator.generate(10)
+    expect(new Set(codes).size).toBe(10)
+  })
 })

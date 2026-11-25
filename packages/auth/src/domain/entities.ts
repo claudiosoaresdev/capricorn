@@ -92,3 +92,44 @@ export interface TokenPair {
   sessionId: string
   expiresIn: 900
 }
+
+export interface LoginCode {
+  id: string
+  userId: string
+  codeHash: string
+  expiresAt: Date
+  attempts: number
+  usedAt: Date | null
+}
+
+/** `enabledAt: null` = segredo criado no setup, mas ainda não confirmado com um código. */
+export interface TwoFactor {
+  userId: string
+  secretEncrypted: string
+  enabledAt: Date | null
+  lastUsedStep: number | null
+  createdAt: Date
+}
+
+export interface RecoveryCode {
+  id: string
+  userId: string
+  codeHash: string
+  usedAt: Date | null
+}
+
+export interface MfaChallenge {
+  id: string
+  userId: string
+  tokenHash: string
+  method: 'password' | 'email_code'
+  expiresAt: Date
+  attempts: number
+  usedAt: Date | null
+}
+
+export interface MfaChallengeResult {
+  mfaRequired: true
+  challengeToken: string
+  expiresIn: 300
+}

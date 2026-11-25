@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createInMemoryAuthDeps } from '../../testing.ts'
+import { createInMemoryAuthDeps, expectTokenPair } from '../../testing.ts'
 import { Login } from './login.use-case.ts'
 import { RevokeSession } from './revoke-session.use-case.ts'
 import { SignUp } from './sign-up.use-case.ts'
@@ -15,16 +15,20 @@ async function setup() {
     })
   }
   const login = new Login(deps)
-  const ana = await login.execute({
-    email: 'ana@x.com',
-    password: 'senha-muito-longa',
-    deviceName: 'Mac',
-  })
-  const bia = await login.execute({
-    email: 'bia@x.com',
-    password: 'senha-muito-longa',
-    deviceName: 'PC',
-  })
+  const ana = expectTokenPair(
+    await login.execute({
+      email: 'ana@x.com',
+      password: 'senha-muito-longa',
+      deviceName: 'Mac',
+    }),
+  )
+  const bia = expectTokenPair(
+    await login.execute({
+      email: 'bia@x.com',
+      password: 'senha-muito-longa',
+      deviceName: 'PC',
+    }),
+  )
   deps.audit.events.length = 0
   return { deps, ana, bia, useCase: new RevokeSession(deps) }
 }

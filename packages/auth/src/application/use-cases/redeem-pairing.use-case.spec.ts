@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createInMemoryAuthDeps } from '../../testing.ts'
+import { createInMemoryAuthDeps, expectTokenPair } from '../../testing.ts'
 import { Login } from './login.use-case.ts'
 import { RedeemPairing } from './redeem-pairing.use-case.ts'
 import { SignUp } from './sign-up.use-case.ts'
@@ -13,11 +13,13 @@ async function setup() {
     email: 'ana@x.com',
     password: 'senha-muito-longa',
   })
-  const desktop = await new Login(deps).execute({
-    email: 'ana@x.com',
-    password: 'senha-muito-longa',
-    deviceName: 'Mac',
-  })
+  const desktop = expectTokenPair(
+    await new Login(deps).execute({
+      email: 'ana@x.com',
+      password: 'senha-muito-longa',
+      deviceName: 'Mac',
+    }),
+  )
   const started = await new StartPairing(deps).execute({
     userId: 'id-1',
     sessionId: desktop.sessionId,
@@ -121,5 +123,26 @@ describe('RedeemPairing', () => {
     await expect(
       useCase.execute({ code: started.code, deviceName: 'iPhone' }),
     ).rejects.toMatchObject({ code: 'invalid_token' })
+  })
+
+  it('não pede duas etapas mesmo com elas ligadas: devolve TokenPair direto', async () => {
+    const { deps, started, useCase } = await setup()
+    await deps.twoFactors.upsertPending('id-1', 'plain:SECRET')
+    await deps.twoFactors.enable('id-1', deps.clock.now(), 1)
+
+    const result = await useCase.execute({
+      code: started.code,
+      deviceName: 'iPhone',
+    })
+
+    expect(result).not.toHaveProperty('mfaRequired')
+    expect(result).toMatchObject({
+      sessionId: expect.any(String) as string,
+      expiresIn: 900,
+    })
+    expect((await deps.sessions.findById(result.sessionId))?.deviceKind).toBe(
+      'mobile',
+    )
+    expect(deps.mfaChallenges.items.size).toBe(0)
   })
 })

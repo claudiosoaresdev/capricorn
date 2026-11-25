@@ -22,7 +22,8 @@
     "@capricorn/authz": "*",
     "@casl/ability": "^6",
     "bcryptjs": "^3",
-    "jsonwebtoken": "^9"
+    "jsonwebtoken": "^9",
+    "otpauth": "^9"
   },
   "devDependencies": {
     "@capricorn/eslint-config": "*",
