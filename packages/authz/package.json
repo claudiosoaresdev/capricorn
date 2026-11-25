@@ -1,0 +1,27 @@
+{
+  "name": "@capricorn/authz",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Regras de autorização (CASL) de pessoas e agentes do Capricorn. Puro: sem APIs do Node, banco ou HTTP.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "lint": "eslint .",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@casl/ability": "^6"
+  },
+  "devDependencies": {
+    "@capricorn/eslint-config": "*",
+    "@capricorn/typescript-config": "*",
+    "@capricorn/vitest-config": "*"
+  }
+}
