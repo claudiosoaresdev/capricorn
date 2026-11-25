@@ -1,6 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 
-import { aCompany, aMembership, seedUser } from '../testing/fixtures.ts'
+import {
+  aCompany,
+  aMembership,
+  seedCompany,
+  seedUser,
+} from '../testing/fixtures.ts'
 import { createTestPrisma, truncateAll } from '../testing/test-database.ts'
 import { PrismaCompanyRepository } from './prisma-company.repository.ts'
 
@@ -81,5 +86,27 @@ describe('PrismaCompanyRepository', () => {
         },
       }),
     ).rejects.toThrow()
+  })
+
+  it('findProjectIds devolve só os projetos da empresa', async () => {
+    await seedCompany(prisma)
+    await seedCompany(prisma, { id: 'company-outra', name: 'Outra' })
+    await prisma.project.createMany({
+      data: [
+        { id: 'p-1', companyId: 'company-acme', name: 'Site' },
+        { id: 'p-2', companyId: 'company-acme', name: 'App' },
+        { id: 'p-alheio', companyId: 'company-outra', name: 'Alheio' },
+      ],
+    })
+
+    const found = await companies.findProjectIds('company-acme', [
+      'p-2',
+      'p-alheio',
+      'p-nenhum',
+      'p-1',
+    ])
+
+    expect([...found].sort()).toEqual(['p-1', 'p-2'])
+    expect(await companies.findProjectIds('company-acme', [])).toEqual([])
   })
 })

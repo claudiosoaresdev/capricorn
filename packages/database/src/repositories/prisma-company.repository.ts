@@ -40,4 +40,15 @@ export class PrismaCompanyRepository implements CompanyRepository {
       })
     })
   }
+
+  async findProjectIds(
+    companyId: string,
+    projectIds: readonly string[],
+  ): Promise<string[]> {
+    const rows = await this.prisma.project.findMany({
+      where: { companyId, id: { in: [...projectIds] } },
+      select: { id: true },
+    })
+    return rows.map(({ id }) => id)
+  }
 }

@@ -44,6 +44,7 @@ const AUTH_ERROR_DEFAULT_MESSAGE: Record<AuthErrorCode, string> = {
 }
 
 const INVALID_REQUEST_MESSAGE = 'Confira os dados enviados.'
+const INTERNAL_ERROR_MESSAGE = 'Algo deu errado do nosso lado. Tente de novo.'
 const RATE_LIMITED_MESSAGE =
   'Muitas tentativas. Espere um pouco e tente de novo.'
 
@@ -79,11 +80,12 @@ export function mapAuthErrorToStatus(code: AuthErrorCode): number {
 /**
  * Traduz erros em respostas HTTP `{ code, message }`: auth (tabela acima), validação do schema
  * (422 `invalid_request`, com os campos), limite de tentativas (429 `rate_limited`) e domínio de
- * tarefas. O resto (corpo malformado, 500) segue o padrão do Fastify.
+ * tarefas. Erros 4xx do Fastify (ex.: corpo malformado) seguem o padrão dele; 5xx saem
+ * genéricos (`internal_error`), com o detalhe só no log.
  */
 export function errorHandler(
   error: FastifyError,
-  _request: FastifyRequest,
+  request: FastifyRequest,
   reply: FastifyReply,
 ): FastifyReply {
   if (hasZodFastifySchemaValidationErrors(error)) {
@@ -118,5 +120,11 @@ export function errorHandler(
   if (error instanceof DomainError) {
     return reply.code(422).send({ message: error.message })
   }
-  return reply.send(error)
+  const statusCode = error.statusCode ?? 500
+  if (statusCode < 500) return reply.send(error)
+  // A mensagem de um erro interno (Prisma, driver, adapter) pode citar tabela, host ou dado.
+  request.log.error({ err: error }, 'erro interno')
+  return reply
+    .code(statusCode)
+    .send({ code: 'internal_error', message: INTERNAL_ERROR_MESSAGE })
 }

@@ -16,6 +16,8 @@ async function setup() {
     name: 'Dono',
     role: 'owner',
   })
+  deps.companies.projects.set('p1', companyId)
+  deps.companies.projects.set('p-outra', 'company-outra')
   deps.audit.events.length = 0
   return { deps, companyId, owner, useCase: new CreateInvite(deps) }
 }
@@ -72,6 +74,41 @@ describe('CreateInvite', () => {
         metadata: { email: 'bia@exemplo.com', role: 'admin' },
       },
     ])
+  })
+
+  it.each([
+    ['de outra empresa', ['p1', 'p-outra']],
+    ['inexistente', ['p-nenhum']],
+  ])(
+    'projeto %s → not_found, nada gravado nem enviado',
+    async (_label, projectIds) => {
+      const { deps, owner, useCase } = await setup()
+
+      await expect(
+        useCase.execute({
+          actor: owner.actor,
+          email: 'bia@exemplo.com',
+          role: 'member',
+          projectIds,
+        }),
+      ).rejects.toMatchObject({ code: 'not_found' })
+
+      expect(deps.invites.items.size).toBe(0)
+      expect(deps.email.sent).toHaveLength(0)
+    },
+  )
+
+  it('projectIds repetidos são gravados uma vez', async () => {
+    const { deps, owner, useCase } = await setup()
+
+    const { inviteId } = await useCase.execute({
+      actor: owner.actor,
+      email: 'bia@exemplo.com',
+      role: 'member',
+      projectIds: ['p1', 'p1'],
+    })
+
+    expect((await deps.invites.findById(inviteId))?.projectIds).toEqual(['p1'])
   })
 
   it('membro não convida', async () => {

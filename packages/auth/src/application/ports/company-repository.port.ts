@@ -7,4 +7,9 @@ export interface CompanyRepository {
     ownerMembership: Membership
     capriAgentId: string
   }): Promise<void>
+  /** Dos `projectIds` dados, só os que são projetos desta empresa. */
+  findProjectIds(
+    companyId: string,
+    projectIds: readonly string[],
+  ): Promise<string[]>
 }

@@ -169,9 +169,25 @@ describe('errorHandler', () => {
     expect(response.statusCode).toBe(400)
   })
 
-  it('erro desconhecido → 500', async () => {
-    setup(() => new Error('quebrou'))
+  it('erro desconhecido → 500 genérico, sem vazar a mensagem interna', async () => {
+    setup(() => new Error('relation "User" violates foreign key'))
     const response = await app.inject({ method: 'GET', url: '/boom' })
     expect(response.statusCode).toBe(500)
+    expect(response.json()).toEqual({
+      code: 'internal_error',
+      message: 'Algo deu errado do nosso lado. Tente de novo.',
+    })
+    expect(response.body).not.toContain('relation')
+  })
+
+  it('erro com statusCode 5xx também sai genérico', async () => {
+    setup(() =>
+      Object.assign(new Error('pool esgotado em db.interno:5432'), {
+        statusCode: 503,
+      }),
+    )
+    const response = await app.inject({ method: 'GET', url: '/boom' })
+    expect(response.statusCode).toBe(503)
+    expect(response.body).not.toContain('db.interno')
   })
 })

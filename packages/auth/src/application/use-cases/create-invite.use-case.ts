@@ -41,6 +41,12 @@ export class CreateInvite {
     }
     const company = await companies.findById(actor.companyId)
     if (!company) throw new AuthError('not_found', 'Empresa não encontrada.')
+    // Só projetos desta empresa: o id vem do corpo e viraria vínculo com projeto alheio no aceite.
+    const projectIds = [...new Set(input.projectIds)]
+    const known = await companies.findProjectIds(company.id, projectIds)
+    if (known.length !== projectIds.length) {
+      throw new AuthError('not_found', 'Projeto não encontrado.')
+    }
 
     const email = normalizeEmail(input.email)
     if (await memberships.findByEmailAndCompany(email, company.id)) {
@@ -59,7 +65,7 @@ export class CreateInvite {
       companyId: company.id,
       email,
       role: input.role,
-      projectIds: input.projectIds,
+      projectIds,
       tokenHash: this.deps.digest.digest(token),
       invitedById: inviter.id,
       expiresAt: addDays(now, INVITE_TTL_DAYS),

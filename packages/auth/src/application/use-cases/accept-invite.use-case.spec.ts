@@ -20,6 +20,8 @@ async function setup(email = 'bia@x.com') {
     name: 'Dono',
     role: 'owner',
   })
+  deps.companies.projects.set('p1', companyId)
+  deps.companies.projects.set('p2', companyId)
   const { inviteId } = await new CreateInvite(deps).execute({
     actor: owner.actor,
     email,

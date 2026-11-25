@@ -18,6 +18,7 @@ async function setup() {
     name: 'Dono',
     role: 'owner',
   })
+  deps.companies.projects.set('p1', companyId)
   return { deps, companyId, owner, useCase: new ListInvites(deps) }
 }
 

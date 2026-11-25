@@ -380,6 +380,8 @@ export class InMemoryCompanyRepository implements CompanyRepository {
   readonly items = new Map<string, Company>()
   /** Ids dos agentes Capri criados junto com cada empresa. */
   readonly capriAgentIds = new Map<string, string>()
+  /** Projetos conhecidos: id do projeto → id da empresa. Os testes semeiam direto. */
+  readonly projects = new Map<string, string>()
 
   private readonly memberships: MembershipRepository
 
@@ -399,6 +401,15 @@ export class InMemoryCompanyRepository implements CompanyRepository {
     this.items.set(input.company.id, { ...input.company })
     this.capriAgentIds.set(input.company.id, input.capriAgentId)
     await this.memberships.create(input.ownerMembership)
+  }
+
+  findProjectIds(
+    companyId: string,
+    projectIds: readonly string[],
+  ): Promise<string[]> {
+    return Promise.resolve(
+      projectIds.filter((id) => this.projects.get(id) === companyId),
+    )
   }
 }
 
