@@ -93,6 +93,9 @@ describe('VerifyCodeForm', () => {
       deviceName: expect.any(String),
     })
     expect(useUiStore.getState().pendingEmail).toBeNull()
+    // esquecer o e-mail não pode mandar de volta para o pedido do código
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(router.replace).toHaveBeenCalledTimes(1)
   })
 
   it('duas etapas → /login/duas-etapas com o next', async () => {

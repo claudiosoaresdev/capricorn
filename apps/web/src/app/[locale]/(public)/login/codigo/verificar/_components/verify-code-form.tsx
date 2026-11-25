@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useTranslations } from 'next-intl'
 
@@ -47,7 +47,8 @@ type VerifyCodeFormProps = {
  */
 export function VerifyCodeForm({ next }: VerifyCodeFormProps) {
   const router = useRouter()
-  const email = useUiStore((state) => state.pendingEmail)
+  // o e-mail de quando a tela abriu: esquecê-lo ao entrar não volta ao pedido
+  const [email] = useState(() => useUiStore.getState().pendingEmail)
 
   useEffect(() => {
     if (!email) router.replace(withNext('/login/codigo', next))
