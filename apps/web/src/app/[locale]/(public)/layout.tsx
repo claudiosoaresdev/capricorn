@@ -1,7 +1,7 @@
 import { BrandPanel } from '@/components/auth/brand-panel'
 import { CapricornLogo } from '@/components/auth/capricorn-logo'
-import { LocaleSwitcher } from '@/components/locale-switcher'
-import { ThemeToggle } from '@/components/theme-toggle'
+import { PublicToolbar } from '@/components/auth/public-toolbar'
+import { PageTransition } from '@/components/page-transition'
 import { pageLocale } from '@/i18n/page-locale'
 
 /**
@@ -18,10 +18,7 @@ export default async function PublicLayout({
     <div className="flex min-h-svh bg-background">
       <BrandPanel />
       <main className="relative flex flex-1 flex-col items-center justify-center px-4 pt-20 pb-12 sm:px-12 md:py-12">
-        <div className="absolute top-4 right-4 flex gap-2">
-          <ThemeToggle />
-          <LocaleSwitcher />
-        </div>
+        <PublicToolbar />
         <div className="flex w-full max-w-[380px] flex-col gap-10">
           <div className="flex items-center gap-3 md:hidden">
             <CapricornLogo className="h-7 w-[34px] shrink-0" />
@@ -29,7 +26,7 @@ export default async function PublicLayout({
               CAPRICORN
             </span>
           </div>
-          {children}
+          <PageTransition>{children}</PageTransition>
         </div>
       </main>
     </div>

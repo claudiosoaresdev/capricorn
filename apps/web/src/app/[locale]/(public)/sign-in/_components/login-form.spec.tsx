@@ -57,6 +57,20 @@ describe('LoginForm', () => {
     ).toBe('/sign-up')
   })
 
+  it('"Esqueci a senha" vem depois do campo de senha, com placeholder', () => {
+    renderWithProviders(<LoginForm next={null} reason={null} />)
+    const password = screen.getByLabelText('Senha')
+    expect(password.getAttribute('placeholder')).toBe('*******')
+    expect(screen.getByLabelText('E-mail').getAttribute('placeholder')).toBe(
+      'voce@empresa.com',
+    )
+    const forgot = screen.getByRole('link', { name: 'Esqueci a senha' })
+    expect(
+      password.compareDocumentPosition(forgot) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
   it('o link de entrar com código leva o next', () => {
     renderWithProviders(<LoginForm next="/invites" reason={null} />)
     expect(

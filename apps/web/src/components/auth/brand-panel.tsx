@@ -14,7 +14,7 @@ export async function BrandPanel() {
   return (
     <aside
       data-theme="dark"
-      className="sticky top-0 hidden h-svh w-[560px] shrink-0 flex-col justify-between overflow-hidden bg-brand-ink px-16 py-14 md:flex in-data-[theme=dark]:border-r in-data-[theme=dark]:border-border"
+      className="sticky top-0 hidden h-svh w-[560px] shrink-0 flex-col overflow-hidden bg-brand-ink px-16 py-14 md:flex in-data-[theme=dark]:border-r in-data-[theme=dark]:border-border"
     >
       <div className="flex items-center gap-3.5">
         <CapricornLogo className="h-9 w-11 shrink-0" />
@@ -22,7 +22,8 @@ export async function BrandPanel() {
           CAPRICORN
         </span>
       </div>
-      <div className="flex flex-col gap-5">
+      {/* o texto fica no meio da altura que sobra abaixo do logo */}
+      <div className="my-auto flex flex-col gap-5">
         <div className="h-[3px] w-10 bg-brand-pink" />
         <p className="font-display text-3xl font-bold tracking-tight text-on-dark">
           {t('titleLine1')}
@@ -31,9 +32,6 @@ export async function BrandPanel() {
         </p>
         <p className="w-[360px] text-md text-text-muted">{t('description')}</p>
       </div>
-      <p className="font-mono text-2xs tracking-caps text-text-muted">
-        {t('hud')}
-      </p>
     </aside>
   )
 }

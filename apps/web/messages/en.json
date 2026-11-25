@@ -146,16 +146,17 @@
     "brand": {
       "titleLine1": "Many minds.",
       "titleLine2": "One company.",
-      "description": "Your agents work in the folders on this computer. Model keys never leave it.",
-      "hud": "CAPRICORN · v1 · WEB"
+      "description": "Your agents work in the folders on this computer. Model keys never leave it."
     },
     "fields": {
       "name": "Your name",
       "namePlaceholder": "Claudio Soares",
       "email": "Email",
       "emailPlaceholder": "you@company.com",
+      "confirmEmail": "Confirm email",
       "password": "Password",
-      "newPassword": "New password"
+      "newPassword": "New password",
+      "passwordPlaceholder": "*******"
     },
     "password": {
       "show": "Show",
@@ -179,7 +180,9 @@
       "currentPasswordRequired": "Enter your current password.",
       "deviceNameRequired": "Give the device a name.",
       "deviceNameTooLong": "Use up to 40 characters.",
-      "companyNameRequired": "Give the company a name."
+      "companyNameRequired": "Give the company a name.",
+      "confirmEmailRequired": "Confirm your email.",
+      "emailMismatch": "The emails don’t match."
     },
     "device": {
       "name": "{browser} on {os}",

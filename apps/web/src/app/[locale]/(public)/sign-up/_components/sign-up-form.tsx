@@ -27,13 +27,14 @@ import { Link } from '@/i18n/navigation'
 import { errorMessageKey } from '@/lib/api/errors'
 import {
   apiPasswordError,
-  type SignUpInput,
+  type SignUpFormInput,
   signUpSchema,
 } from '@/lib/validation/auth'
 
 const ids = {
   name: 'sign-up-name',
   email: 'sign-up-email',
+  confirmEmail: 'sign-up-confirm-email',
   password: 'sign-up-password',
   passwordHint: 'sign-up-password-hint',
 }
@@ -48,13 +49,14 @@ export function SignUpForm() {
   // só o e-mail segue para a tela de sucesso; a mutação (com a senha) é solta
   const [sentTo, setSentTo] = useState<string | null>(null)
 
-  const form = useForm<SignUpInput>({
+  const form = useForm<SignUpFormInput>({
     resolver: zodResolver(signUpSchema),
-    defaultValues: { name: '', email: '', password: '' },
+    defaultValues: { name: '', email: '', confirmEmail: '', password: '' },
   })
   const password = useWatch({ control: form.control, name: 'password' })
 
-  const onSubmit = form.handleSubmit((input) =>
+  // a confirmação do e-mail fica na tela: a API recebe nome, e-mail e senha
+  const onSubmit = form.handleSubmit(({ confirmEmail: _confirm, ...input }) =>
     signUp.mutate(input, {
       onSuccess: () => {
         setSentTo(input.email)
@@ -147,6 +149,35 @@ export function SignUpForm() {
                 }
               />
               <FieldError id={`${ids.email}-error`}>
+                {fieldMessage(fieldState.error)}
+              </FieldError>
+            </Field>
+          )}
+        />
+
+        <Controller
+          name="confirmEmail"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel htmlFor={ids.confirmEmail}>
+                {tAuth('fields.confirmEmail')}
+              </FieldLabel>
+              <Input
+                {...field}
+                id={ids.confirmEmail}
+                size="lg"
+                type="email"
+                autoComplete="email"
+                inputMode="email"
+                spellCheck={false}
+                placeholder={tAuth('fields.emailPlaceholder')}
+                aria-invalid={fieldState.invalid || undefined}
+                aria-describedby={
+                  fieldState.invalid ? `${ids.confirmEmail}-error` : undefined
+                }
+              />
+              <FieldError id={`${ids.confirmEmail}-error`}>
                 {fieldMessage(fieldState.error)}
               </FieldError>
             </Field>

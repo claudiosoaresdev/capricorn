@@ -15,6 +15,7 @@ import {
   recoveryCodeSchema,
   requestLoginCodeSchema,
   resetPasswordSchema,
+  sameEmail,
   signUpSchema,
   twoFactorCodeSchema,
 } from './auth'
@@ -32,6 +33,7 @@ function messagesOf(result: {
 const valid = {
   name: 'Claudio Soares',
   email: 'claudio@capricornlabs.dev',
+  confirmEmail: 'claudio@capricornlabs.dev',
   password: 'senha-bem-longa',
 }
 
@@ -59,13 +61,40 @@ describe('signUpSchema', () => {
       ...valid,
       name: '  Claudio  ',
       email: ' claudio@capricornlabs.dev ',
+      confirmEmail: ' claudio@capricornlabs.dev ',
     })
     expect(result.success).toBe(true)
     expect(result.data).toEqual({
       ...valid,
       name: 'Claudio',
       email: 'claudio@capricornlabs.dev',
+      confirmEmail: 'claudio@capricornlabs.dev',
     })
+  })
+
+  it('confirmação do e-mail: obrigatória e igual ao e-mail', () => {
+    expect(
+      messagesOf(signUpSchema.safeParse({ ...valid, confirmEmail: '  ' })),
+    ).toEqual(['confirmEmail:confirmEmailRequired'])
+    expect(
+      messagesOf(
+        signUpSchema.safeParse({
+          ...valid,
+          confirmEmail: 'claudia@capricornlabs.dev',
+        }),
+      ),
+    ).toEqual(['confirmEmail:emailMismatch'])
+  })
+
+  it('compara os e-mails sem espaços nas pontas e sem caixa', () => {
+    expect(
+      signUpSchema.safeParse({
+        ...valid,
+        confirmEmail: '  Claudio@CapricornLabs.DEV ',
+      }).success,
+    ).toBe(true)
+    expect(sameEmail(' A@b.dev', 'a@B.dev ')).toBe(true)
+    expect(sameEmail('a@b.dev', 'a@c.dev')).toBe(false)
   })
 
   it('não apara a senha', () => {
@@ -86,11 +115,19 @@ describe('signUpSchema', () => {
   })
 
   it('e-mail obrigatório e válido', () => {
-    expect(messagesOf(signUpSchema.safeParse({ ...valid, email: '' }))).toEqual(
-      ['email:emailRequired'],
-    )
     expect(
-      messagesOf(signUpSchema.safeParse({ ...valid, email: 'claudio@' })),
+      messagesOf(
+        signUpSchema.safeParse({ ...valid, email: '', confirmEmail: '' }),
+      ),
+    ).toEqual(['email:emailRequired', 'confirmEmail:confirmEmailRequired'])
+    expect(
+      messagesOf(
+        signUpSchema.safeParse({
+          ...valid,
+          email: 'claudio@',
+          confirmEmail: 'claudio@',
+        }),
+      ),
     ).toEqual(['email:emailInvalid'])
   })
 

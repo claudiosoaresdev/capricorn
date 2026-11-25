@@ -146,16 +146,17 @@
     "brand": {
       "titleLine1": "Muitas mentes.",
       "titleLine2": "Uma empresa.",
-      "description": "Seus agentes trabalham nas pastas deste computador. As chaves dos modelos nunca saem daqui.",
-      "hud": "CAPRICORN · v1 · WEB"
+      "description": "Seus agentes trabalham nas pastas deste computador. As chaves dos modelos nunca saem daqui."
     },
     "fields": {
       "name": "Seu nome",
       "namePlaceholder": "Claudio Soares",
       "email": "E-mail",
       "emailPlaceholder": "voce@empresa.com",
+      "confirmEmail": "Confirmar e-mail",
       "password": "Senha",
-      "newPassword": "Nova senha"
+      "newPassword": "Nova senha",
+      "passwordPlaceholder": "*******"
     },
     "password": {
       "show": "Mostrar",
@@ -179,7 +180,9 @@
       "currentPasswordRequired": "Informe a senha atual.",
       "deviceNameRequired": "Dê um nome ao aparelho.",
       "deviceNameTooLong": "Use até 40 caracteres.",
-      "companyNameRequired": "Dê um nome à empresa."
+      "companyNameRequired": "Dê um nome à empresa.",
+      "confirmEmailRequired": "Confirme o e-mail.",
+      "emailMismatch": "Os e-mails não são iguais."
     },
     "device": {
       "name": "{browser} no {os}",

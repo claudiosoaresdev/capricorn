@@ -20,6 +20,7 @@ function fill(label: string, value: string) {
 function fillValid() {
   fill('Seu nome', 'Claudio Soares')
   fill('E-mail', 'claudio@capricornlabs.dev')
+  fill('Confirmar e-mail', ' Claudio@CapricornLabs.dev ')
   fill('Senha', 'senha-bem-longa')
 }
 
@@ -45,10 +46,24 @@ describe('SignUpForm', () => {
 
     expect(await screen.findByText('Informe seu nome.')).toBeDefined()
     expect(screen.getByText('Informe o e-mail.')).toBeDefined()
+    expect(screen.getByText('Confirme o e-mail.')).toBeDefined()
     expect(screen.getByText('Use pelo menos 12 caracteres.')).toBeDefined()
     expect(screen.getByLabelText('Senha').getAttribute('aria-invalid')).toBe(
       'true',
     )
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('aponta no campo de confirmação quando os e-mails diferem', async () => {
+    renderWithProviders(<SignUpForm />)
+    fillValid()
+    fill('Confirmar e-mail', 'claudia@capricornlabs.dev')
+    submit()
+
+    expect(await screen.findByText('Os e-mails não são iguais.')).toBeDefined()
+    expect(
+      screen.getByLabelText('Confirmar e-mail').getAttribute('aria-invalid'),
+    ).toBe('true')
     expect(post).not.toHaveBeenCalled()
   })
 

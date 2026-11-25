@@ -7,6 +7,7 @@ import { MenuIcon } from 'lucide-react'
 
 import { CapricornLogo } from '@/components/auth/capricorn-logo'
 import { LocaleSwitcher } from '@/components/locale-switcher'
+import { PageTransition } from '@/components/page-transition'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
 import {
@@ -70,7 +71,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             <LocaleSwitcher />
           </div>
         </header>
-        <main className="flex flex-1 flex-col">{children}</main>
+        <main className="flex flex-1 flex-col">
+          <PageTransition className="flex flex-1 flex-col">
+            {children}
+          </PageTransition>
+        </main>
       </div>
     </div>
   )

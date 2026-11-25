@@ -5,6 +5,7 @@ import { Controller, useForm } from 'react-hook-form'
 import { useTranslations } from 'next-intl'
 
 import { zodResolver } from '@hookform/resolvers/zod'
+import { MailIcon } from 'lucide-react'
 
 import { AuthFooterLink } from '@/components/auth/auth-footer-link'
 import { AuthHeader } from '@/components/auth/auth-header'
@@ -22,7 +23,7 @@ import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { useFieldMessage } from '@/hooks/use-field-message'
 import { useLogin } from '@/hooks/use-login'
-import { useRouter } from '@/i18n/navigation'
+import { Link, useRouter } from '@/i18n/navigation'
 import {
   errorCodeOf,
   errorMessageKey,
@@ -156,18 +157,14 @@ export function LoginForm({ next, reason }: LoginFormProps) {
           control={form.control}
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
-              <div className="flex items-baseline justify-between gap-3">
-                <FieldLabel htmlFor={PASSWORD_ID}>
-                  {tAuth('fields.password')}
-                </FieldLabel>
-                <AuthTextLink href="/forgot-password">
-                  {t('forgotPassword')}
-                </AuthTextLink>
-              </div>
+              <FieldLabel htmlFor={PASSWORD_ID}>
+                {tAuth('fields.password')}
+              </FieldLabel>
               <PasswordInput
                 {...field}
                 id={PASSWORD_ID}
                 autoComplete="current-password"
+                placeholder={tAuth('fields.passwordPlaceholder')}
                 aria-invalid={
                   fieldState.invalid || wrongCredentials || undefined
                 }
@@ -178,6 +175,12 @@ export function LoginForm({ next, reason }: LoginFormProps) {
               <FieldError id={`${PASSWORD_ID}-error`}>
                 {fieldMessage(fieldState.error)}
               </FieldError>
+              {/* o Field estica os filhos: o div ocupa a linha e o link vai à direita */}
+              <div className="flex justify-end">
+                <AuthTextLink href="/forgot-password">
+                  {t('forgotPassword')}
+                </AuthTextLink>
+              </div>
             </Field>
           )}
         />
@@ -199,11 +202,12 @@ export function LoginForm({ next, reason }: LoginFormProps) {
             t('submit')
           )}
         </Button>
-        <p className="text-center">
-          <AuthTextLink href={withNext('/sign-in/code', next)}>
+        <Button size="xl" variant="outline" className="w-full" asChild>
+          <Link href={withNext('/sign-in/code', next)}>
+            <MailIcon aria-hidden="true" />
             {t('withCode')}
-          </AuthTextLink>
-        </p>
+          </Link>
+        </Button>
         <AuthFooterLink
           prompt={t('newHere')}
           label={t('signUp')}
