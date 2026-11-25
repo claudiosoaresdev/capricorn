@@ -25,3 +25,45 @@ export interface AgentContext {
 export type AgentAbility = MongoAbility<
   [AgentAction, 'Project' | (ForcedSubject<'Project'> & { id: string })]
 >
+
+export interface PersonContext {
+  kind: 'person'
+  userId: string
+  companyId: string
+  role: Role
+  projectIds: readonly string[]
+}
+
+export type PersonAction =
+  | 'manage'
+  | 'read'
+  | 'create'
+  | 'update'
+  | 'delete'
+  | 'approve'
+  | 'reject'
+  | 'revoke'
+  | 'hire'
+  | 'lock'
+  | 'choose'
+
+export type PersonSubject =
+  | 'Billing'
+  | 'Company'
+  | 'Project'
+  | 'ProjectMember'
+  | 'Approval'
+  | 'Invite'
+  | 'Membership'
+  | 'Agent'
+  | 'Rank'
+  | 'Legend'
+  | 'PermissionException'
+  | 'ProjectRankRestriction'
+  | 'Budget'
+  | 'AuditLog'
+  | 'ModelRankTable'
+
+export type PersonAbility = MongoAbility<
+  [PersonAction, PersonSubject | ForcedSubject<PersonSubject>]
+>
