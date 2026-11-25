@@ -15,7 +15,6 @@ import {
   recoveryCodeSchema,
   requestLoginCodeSchema,
   resetPasswordSchema,
-  sameEmail,
   signUpSchema,
   twoFactorCodeSchema,
 } from './auth'
@@ -33,8 +32,8 @@ function messagesOf(result: {
 const valid = {
   name: 'Claudio Soares',
   email: 'claudio@capricornlabs.dev',
-  confirmEmail: 'claudio@capricornlabs.dev',
   password: 'senha-bem-longa',
+  confirmPassword: 'senha-bem-longa',
 }
 
 describe('regras de senha', () => {
@@ -55,52 +54,58 @@ describe('regras de senha', () => {
   })
 })
 
+/** Senha e confirmação iguais, para testar só as regras da senha. */
+const both = (password: string) => ({
+  ...valid,
+  password,
+  confirmPassword: password,
+})
+
 describe('signUpSchema', () => {
   it('aceita dados válidos e apara nome e e-mail', () => {
     const result = signUpSchema.safeParse({
       ...valid,
       name: '  Claudio  ',
       email: ' claudio@capricornlabs.dev ',
-      confirmEmail: ' claudio@capricornlabs.dev ',
     })
     expect(result.success).toBe(true)
     expect(result.data).toEqual({
       ...valid,
       name: 'Claudio',
       email: 'claudio@capricornlabs.dev',
-      confirmEmail: 'claudio@capricornlabs.dev',
     })
   })
 
-  it('confirmação do e-mail: obrigatória e igual ao e-mail', () => {
+  it('confirmação da senha: obrigatória e idêntica à senha', () => {
     expect(
-      messagesOf(signUpSchema.safeParse({ ...valid, confirmEmail: '  ' })),
-    ).toEqual(['confirmEmail:confirmEmailRequired'])
+      messagesOf(signUpSchema.safeParse({ ...valid, confirmPassword: '' })),
+    ).toEqual(['confirmPassword:confirmPasswordRequired'])
     expect(
       messagesOf(
         signUpSchema.safeParse({
           ...valid,
-          confirmEmail: 'claudia@capricornlabs.dev',
+          confirmPassword: 'senha-bem-longA',
         }),
       ),
-    ).toEqual(['confirmEmail:emailMismatch'])
+    ).toEqual(['confirmPassword:passwordMismatch'])
   })
 
-  it('compara os e-mails sem espaços nas pontas e sem caixa', () => {
+  it('compara as senhas sem aparar espaços', () => {
     expect(
-      signUpSchema.safeParse({
-        ...valid,
-        confirmEmail: '  Claudio@CapricornLabs.DEV ',
-      }).success,
-    ).toBe(true)
-    expect(sameEmail(' A@b.dev', 'a@B.dev ')).toBe(true)
-    expect(sameEmail('a@b.dev', 'a@c.dev')).toBe(false)
+      messagesOf(
+        signUpSchema.safeParse({
+          ...valid,
+          confirmPassword: ' senha-bem-longa ',
+        }),
+      ),
+    ).toEqual(['confirmPassword:passwordMismatch'])
   })
 
   it('não apara a senha', () => {
     const result = signUpSchema.safeParse({
       ...valid,
       password: ' 12345678901 ',
+      confirmPassword: ' 12345678901 ',
     })
     expect(result.data?.password).toBe(' 12345678901 ')
   })
@@ -115,17 +120,14 @@ describe('signUpSchema', () => {
   })
 
   it('e-mail obrigatório e válido', () => {
-    expect(
-      messagesOf(
-        signUpSchema.safeParse({ ...valid, email: '', confirmEmail: '' }),
-      ),
-    ).toEqual(['email:emailRequired', 'confirmEmail:confirmEmailRequired'])
+    expect(messagesOf(signUpSchema.safeParse({ ...valid, email: '' }))).toEqual(
+      ['email:emailRequired'],
+    )
     expect(
       messagesOf(
         signUpSchema.safeParse({
           ...valid,
           email: 'claudio@',
-          confirmEmail: 'claudio@',
         }),
       ),
     ).toEqual(['email:emailInvalid'])
@@ -135,32 +137,22 @@ describe('signUpSchema', () => {
     expect(
       messagesOf(signUpSchema.safeParse({ ...valid, password: '' })),
     ).toEqual(['password:passwordRequired'])
-    expect(
-      messagesOf(signUpSchema.safeParse({ ...valid, password: '12345678901' })),
-    ).toEqual(['password:passwordTooShort'])
+    expect(messagesOf(signUpSchema.safeParse(both('12345678901')))).toEqual([
+      'password:passwordTooShort',
+    ])
     // 11 emojis = 44 bytes, mas só 11 code points
-    expect(
-      messagesOf(
-        signUpSchema.safeParse({ ...valid, password: '🔒'.repeat(11) }),
-      ),
-    ).toEqual(['password:passwordTooShort'])
-    expect(
-      signUpSchema.safeParse({ ...valid, password: '🔒'.repeat(12) }).success,
-    ).toBe(true)
-    expect(
-      signUpSchema.safeParse({ ...valid, password: 'a'.repeat(72) }).success,
-    ).toBe(true)
-    expect(
-      messagesOf(
-        signUpSchema.safeParse({ ...valid, password: 'a'.repeat(73) }),
-      ),
-    ).toEqual(['password:passwordTooLong'])
+    expect(messagesOf(signUpSchema.safeParse(both('🔒'.repeat(11))))).toEqual([
+      'password:passwordTooShort',
+    ])
+    expect(signUpSchema.safeParse(both('🔒'.repeat(12))).success).toBe(true)
+    expect(signUpSchema.safeParse(both('a'.repeat(72))).success).toBe(true)
+    expect(messagesOf(signUpSchema.safeParse(both('a'.repeat(73))))).toEqual([
+      'password:passwordTooLong',
+    ])
     // 19 emojis = 76 bytes
-    expect(
-      messagesOf(
-        signUpSchema.safeParse({ ...valid, password: '🔒'.repeat(19) }),
-      ),
-    ).toEqual(['password:passwordTooLong'])
+    expect(messagesOf(signUpSchema.safeParse(both('🔒'.repeat(19))))).toEqual([
+      'password:passwordTooLong',
+    ])
   })
 })
 

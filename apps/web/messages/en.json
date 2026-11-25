@@ -153,10 +153,10 @@
       "namePlaceholder": "Claudio Soares",
       "email": "Email",
       "emailPlaceholder": "you@company.com",
-      "confirmEmail": "Confirm email",
       "password": "Password",
       "newPassword": "New password",
-      "passwordPlaceholder": "*******"
+      "passwordPlaceholder": "*******",
+      "confirmPassword": "Confirm password"
     },
     "password": {
       "show": "Show",
@@ -181,8 +181,8 @@
       "deviceNameRequired": "Give the device a name.",
       "deviceNameTooLong": "Use up to 40 characters.",
       "companyNameRequired": "Give the company a name.",
-      "confirmEmailRequired": "Confirm your email.",
-      "emailMismatch": "The emails don’t match."
+      "confirmPasswordRequired": "Confirm your password.",
+      "passwordMismatch": "The passwords don't match."
     },
     "device": {
       "name": "{browser} on {os}",

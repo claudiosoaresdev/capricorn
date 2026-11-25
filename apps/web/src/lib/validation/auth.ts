@@ -26,11 +26,11 @@ export type ValidationMessage =
   | 'nameTooLong'
   | 'emailRequired'
   | 'emailInvalid'
-  | 'confirmEmailRequired'
-  | 'emailMismatch'
   | 'passwordRequired'
   | 'passwordTooShort'
   | 'passwordTooLong'
+  | 'confirmPasswordRequired'
+  | 'passwordMismatch'
   | 'codeInvalid'
   | 'recoveryCodeInvalid'
   | 'currentPasswordRequired'
@@ -65,33 +65,28 @@ export const passwordField = z
     msg('passwordTooLong'),
   )
 
-/** Compara e-mails como a pessoa os lê: sem espaços nas pontas e sem caixa. */
-export function sameEmail(a: string, b: string): boolean {
-  return a.trim().toLowerCase() === b.trim().toLowerCase()
-}
-
 /**
- * Formulário de cadastro: `confirmEmail` só existe na tela (não vai para a
- * API) e precisa bater com o e-mail; o erro aparece no campo de confirmação.
+ * Formulário de cadastro: `confirmPassword` só existe na tela (não vai para a
+ * API) e precisa ser idêntica à senha (sem `trim`, como a senha); o erro
+ * aparece no campo de confirmação.
  */
 export const signUpSchema = z
   .object({
     name: nameField,
     email: emailField,
-    confirmEmail: z
-      .string()
-      .trim()
-      .min(1, { ...msg('confirmEmailRequired'), abort: true }),
     password: passwordField,
+    confirmPassword: z
+      .string()
+      .min(1, { ...msg('confirmPasswordRequired'), abort: true }),
   })
-  .refine((input) => sameEmail(input.email, input.confirmEmail), {
-    ...msg('emailMismatch'),
-    path: ['confirmEmail'],
+  .refine((input) => input.password === input.confirmPassword, {
+    ...msg('passwordMismatch'),
+    path: ['confirmPassword'],
   })
 export type SignUpFormInput = z.infer<typeof signUpSchema>
 
-/** Corpo de `POST /auth/signup`: o formulário sem a confirmação do e-mail. */
-export type SignUpInput = Omit<SignUpFormInput, 'confirmEmail'>
+/** Corpo de `POST /auth/signup`: o formulário sem a confirmação da senha. */
+export type SignUpInput = Omit<SignUpFormInput, 'confirmPassword'>
 
 export const forgotPasswordSchema = z.object({ email: emailField })
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>

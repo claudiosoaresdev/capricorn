@@ -34,8 +34,8 @@ import {
 const ids = {
   name: 'sign-up-name',
   email: 'sign-up-email',
-  confirmEmail: 'sign-up-confirm-email',
   password: 'sign-up-password',
+  confirmPassword: 'sign-up-confirm-password',
   passwordHint: 'sign-up-password-hint',
 }
 
@@ -51,22 +51,23 @@ export function SignUpForm() {
 
   const form = useForm<SignUpFormInput>({
     resolver: zodResolver(signUpSchema),
-    defaultValues: { name: '', email: '', confirmEmail: '', password: '' },
+    defaultValues: { name: '', email: '', password: '', confirmPassword: '' },
   })
   const password = useWatch({ control: form.control, name: 'password' })
 
-  // a confirmação do e-mail fica na tela: a API recebe nome, e-mail e senha
-  const onSubmit = form.handleSubmit(({ confirmEmail: _confirm, ...input }) =>
-    signUp.mutate(input, {
-      onSuccess: () => {
-        setSentTo(input.email)
-        signUp.reset()
-      },
-      onError: (error) => {
-        const message = apiPasswordError(error)
-        if (message) form.setError('password', { message })
-      },
-    }),
+  // a confirmação da senha fica na tela: a API recebe nome, e-mail e senha
+  const onSubmit = form.handleSubmit(
+    ({ confirmPassword: _confirm, ...input }) =>
+      signUp.mutate(input, {
+        onSuccess: () => {
+          setSentTo(input.email)
+          signUp.reset()
+        },
+        onError: (error) => {
+          const message = apiPasswordError(error)
+          if (message) form.setError('password', { message })
+        },
+      }),
   )
 
   if (sentTo) {
@@ -156,35 +157,6 @@ export function SignUpForm() {
         />
 
         <Controller
-          name="confirmEmail"
-          control={form.control}
-          render={({ field, fieldState }) => (
-            <Field data-invalid={fieldState.invalid}>
-              <FieldLabel htmlFor={ids.confirmEmail}>
-                {tAuth('fields.confirmEmail')}
-              </FieldLabel>
-              <Input
-                {...field}
-                id={ids.confirmEmail}
-                size="lg"
-                type="email"
-                autoComplete="email"
-                inputMode="email"
-                spellCheck={false}
-                placeholder={tAuth('fields.emailPlaceholder')}
-                aria-invalid={fieldState.invalid || undefined}
-                aria-describedby={
-                  fieldState.invalid ? `${ids.confirmEmail}-error` : undefined
-                }
-              />
-              <FieldError id={`${ids.confirmEmail}-error`}>
-                {fieldMessage(fieldState.error)}
-              </FieldError>
-            </Field>
-          )}
-        />
-
-        <Controller
           name="password"
           control={form.control}
           render={({ field, fieldState }) => (
@@ -209,6 +181,31 @@ export function SignUpForm() {
               {fieldState.invalid ? null : (
                 <PasswordHint id={ids.passwordHint} password={password} />
               )}
+            </Field>
+          )}
+        />
+        <Controller
+          name="confirmPassword"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel htmlFor={ids.confirmPassword}>
+                {tAuth('fields.confirmPassword')}
+              </FieldLabel>
+              <PasswordInput
+                {...field}
+                id={ids.confirmPassword}
+                autoComplete="new-password"
+                aria-invalid={fieldState.invalid || undefined}
+                aria-describedby={
+                  fieldState.invalid
+                    ? `${ids.confirmPassword}-error`
+                    : undefined
+                }
+              />
+              <FieldError id={`${ids.confirmPassword}-error`}>
+                {fieldMessage(fieldState.error)}
+              </FieldError>
             </Field>
           )}
         />

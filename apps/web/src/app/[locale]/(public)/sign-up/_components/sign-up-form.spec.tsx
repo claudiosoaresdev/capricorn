@@ -20,8 +20,8 @@ function fill(label: string, value: string) {
 function fillValid() {
   fill('Seu nome', 'Claudio Soares')
   fill('E-mail', 'claudio@capricornlabs.dev')
-  fill('Confirmar e-mail', ' Claudio@CapricornLabs.dev ')
   fill('Senha', 'senha-bem-longa')
+  fill('Confirmar senha', 'senha-bem-longa')
 }
 
 const submit = () =>
@@ -46,7 +46,7 @@ describe('SignUpForm', () => {
 
     expect(await screen.findByText('Informe seu nome.')).toBeDefined()
     expect(screen.getByText('Informe o e-mail.')).toBeDefined()
-    expect(screen.getByText('Confirme o e-mail.')).toBeDefined()
+    expect(screen.getByText('Confirme a senha.')).toBeDefined()
     expect(screen.getByText('Use pelo menos 12 caracteres.')).toBeDefined()
     expect(screen.getByLabelText('Senha').getAttribute('aria-invalid')).toBe(
       'true',
@@ -54,15 +54,15 @@ describe('SignUpForm', () => {
     expect(post).not.toHaveBeenCalled()
   })
 
-  it('aponta no campo de confirmação quando os e-mails diferem', async () => {
+  it('aponta no campo de confirmação quando as senhas diferem', async () => {
     renderWithProviders(<SignUpForm />)
     fillValid()
-    fill('Confirmar e-mail', 'claudia@capricornlabs.dev')
+    fill('Confirmar senha', 'senha-bem-longA')
     submit()
 
-    expect(await screen.findByText('Os e-mails não são iguais.')).toBeDefined()
+    expect(await screen.findByText('As senhas não são iguais.')).toBeDefined()
     expect(
-      screen.getByLabelText('Confirmar e-mail').getAttribute('aria-invalid'),
+      screen.getByLabelText('Confirmar senha').getAttribute('aria-invalid'),
     ).toBe('true')
     expect(post).not.toHaveBeenCalled()
   })
@@ -80,8 +80,14 @@ describe('SignUpForm', () => {
     renderWithProviders(<SignUpForm />)
     const input = screen.getByLabelText('Senha')
     expect(input.getAttribute('type')).toBe('password')
-    fireEvent.click(screen.getByRole('button', { name: 'Mostrar a senha' }))
+    // o primeiro "Mostrar a senha" é o da senha; o segundo, o da confirmação
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Mostrar a senha' })[0]!,
+    )
     expect(input.getAttribute('type')).toBe('text')
+    expect(screen.getByLabelText('Confirmar senha').getAttribute('type')).toBe(
+      'password',
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Ocultar a senha' }))
     expect(input.getAttribute('type')).toBe('password')
   })

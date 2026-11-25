@@ -153,10 +153,10 @@
       "namePlaceholder": "Claudio Soares",
       "email": "E-mail",
       "emailPlaceholder": "voce@empresa.com",
-      "confirmEmail": "Confirmar e-mail",
       "password": "Senha",
       "newPassword": "Nova senha",
-      "passwordPlaceholder": "*******"
+      "passwordPlaceholder": "*******",
+      "confirmPassword": "Confirmar senha"
     },
     "password": {
       "show": "Mostrar",
@@ -181,8 +181,8 @@
       "deviceNameRequired": "Dê um nome ao aparelho.",
       "deviceNameTooLong": "Use até 40 caracteres.",
       "companyNameRequired": "Dê um nome à empresa.",
-      "confirmEmailRequired": "Confirme o e-mail.",
-      "emailMismatch": "Os e-mails não são iguais."
+      "confirmPasswordRequired": "Confirme a senha.",
+      "passwordMismatch": "As senhas não são iguais."
     },
     "device": {
       "name": "{browser} no {os}",
