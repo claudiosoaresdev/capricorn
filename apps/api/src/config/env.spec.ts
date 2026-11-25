@@ -21,6 +21,7 @@ describe('loadConfig', () => {
       trustProxy: false,
       codePepper: REQUIRED_TEST_ENV.CODE_PEPPER,
       totpEncryptionKey: REQUIRED_TEST_ENV.TOTP_ENCRYPTION_KEY,
+      agentAllowedEmails: [],
     })
   })
 
@@ -87,6 +88,44 @@ describe('loadConfig', () => {
       'TRUST_PROXY',
     )
   })
+
+  it.each([
+    ['', []],
+    ['  ', []],
+    ['ana@exemplo.com', ['ana@exemplo.com']],
+    [
+      ' Ana@Exemplo.COM , bia@exemplo.com,',
+      ['ana@exemplo.com', 'bia@exemplo.com'],
+    ],
+    ['ana@exemplo.com,ANA@exemplo.com', ['ana@exemplo.com']],
+  ] as const)('AGENT_ALLOWED_EMAILS=%j → %j', (raw, expected) => {
+    expect(
+      loadConfig(testEnv({ AGENT_ALLOWED_EMAILS: raw })).agentAllowedEmails,
+    ).toEqual(expected)
+  })
+
+  it.each(['ana', 'ana@exemplo.com, bia', 'ana@@exemplo.com'])(
+    'AGENT_ALLOWED_EMAILS=%j é recusado',
+    (raw) => {
+      expect(() => loadConfig(testEnv({ AGENT_ALLOWED_EMAILS: raw }))).toThrow(
+        'AGENT_ALLOWED_EMAILS',
+      )
+    },
+  )
+
+  it.each(['development', 'test', 'production'])(
+    'sem AGENT_ALLOWED_EMAILS ninguém usa os agentes (NODE_ENV=%s)',
+    (nodeEnv) => {
+      const config = loadConfig(
+        testEnv({
+          NODE_ENV: nodeEnv,
+          APP_URL: 'https://capricorn.app',
+          MAIL_TRANSPORT: 'memory',
+        }),
+      )
+      expect(config.agentAllowedEmails).toEqual([])
+    },
+  )
 
   it.each(Object.keys(REQUIRED_TEST_ENV))('exige %s', (name) => {
     expect(() => loadConfig(testEnv({ [name]: undefined }))).toThrow(name)

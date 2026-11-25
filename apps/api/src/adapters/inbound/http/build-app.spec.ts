@@ -6,17 +6,27 @@ import { createInMemoryAuthDeps } from '@capricorn/auth/testing'
 import { createContainer } from '../../../config/container.js'
 import { loadConfig } from '../../../config/env.js'
 import { buildTestApp } from '../../../testing/app.js'
-import { bearer, seedSession } from '../../../testing/auth.js'
+import { bearer, seedSession, seedUser } from '../../../testing/auth.js'
 import { testEnv } from '../../../testing/env.js'
 import { buildApp } from './build-app.js'
 
 let app: FastifyInstance
 let headers: { authorization: string }
 
-async function setup(env: Record<string, string> = {}) {
-  const t = await buildTestApp(env)
+const AGENT_EMAIL = 'ana@exemplo.com'
+
+/** App com Ana liberada nos agentes (e-mail na lista e confirmado) e o token dela em `headers`. */
+async function setup(
+  env: Record<string, string> = {},
+  user: { email?: string; verified?: boolean } = {},
+) {
+  const t = await buildTestApp({ AGENT_ALLOWED_EMAILS: AGENT_EMAIL, ...env })
   app = t.app
-  const { accessToken } = await seedSession(t.deps, { userId: 'user-1' })
+  const userId = await seedUser(t.deps, {
+    email: user.email ?? AGENT_EMAIL,
+    verified: user.verified ?? true,
+  })
+  const { accessToken } = await seedSession(t.deps, { userId })
   headers = bearer(accessToken)
   return { executor: t.executor, brain: t.brain }
 }
@@ -50,6 +60,75 @@ describe('API HTTP', () => {
     const response = await app.inject({ method, url, payload: {} })
     expect(response.statusCode).toBe(401)
     expect(response.json().code).toBe('invalid_token')
+  })
+
+  describe('acesso aos agentes', () => {
+    const denied = {
+      code: 'forbidden',
+      message: 'Você não tem acesso aos agentes.',
+    }
+    const routes = [
+      ['/messages', { text: 'oi' }],
+      ['/tasks', { prompt: 'altere', allowedTools: ['Bash'] }],
+      ['/tasks/t1/approval', { approved: true }],
+    ] as const
+
+    it.each(routes)(
+      'e-mail fora da lista → 403 em %s',
+      async (url, payload) => {
+        const { executor } = await setup({}, { email: 'bia@exemplo.com' })
+        const response = await app.inject({
+          method: 'POST',
+          url,
+          headers,
+          payload,
+        })
+        expect(response.statusCode).toBe(403)
+        expect(response.json()).toEqual(denied)
+        expect(executor.calls).toHaveLength(0)
+      },
+    )
+
+    it.each(routes)(
+      'e-mail liberado sem confirmação → 403 em %s',
+      async (url, payload) => {
+        await setup({}, { verified: false })
+        const response = await app.inject({
+          method: 'POST',
+          url,
+          headers,
+          payload,
+        })
+        expect(response.statusCode).toBe(403)
+        expect(response.json()).toEqual(denied)
+      },
+    )
+
+    it.each(routes)(
+      'sem AGENT_ALLOWED_EMAILS ninguém entra em %s',
+      async (url, payload) => {
+        await setup({ AGENT_ALLOWED_EMAILS: '' })
+        const response = await app.inject({
+          method: 'POST',
+          url,
+          headers,
+          payload,
+        })
+        expect(response.statusCode).toBe(403)
+        expect(response.json()).toEqual(denied)
+      },
+    )
+
+    it('a lista compara o e-mail sem diferenciar caixa nem espaços', async () => {
+      await setup({ AGENT_ALLOWED_EMAILS: ' ANA@Exemplo.com ,outra@x.com' })
+      const response = await app.inject({
+        method: 'POST',
+        url: '/messages',
+        headers,
+        payload: { text: 'oi' },
+      })
+      expect(response.statusCode).toBe(200)
+    })
   })
 
   it('fechar o app fecha o container (conexões do banco)', async () => {

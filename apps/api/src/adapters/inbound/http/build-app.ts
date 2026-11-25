@@ -16,6 +16,7 @@ import type { Container } from '../../../config/container.js'
 import type { AppConfig } from '../../../config/env.js'
 import { errorHandler, TooManyRequestsError } from './error-handler.js'
 import { requestLogSerializer } from './log-serializers.js'
+import { agentAccess } from './plugins/agent-access.js'
 import { authenticate } from './plugins/authenticate.js'
 import { authorize } from './plugins/authorize.js'
 import { authRoutes } from './routes/auth.routes.js'
@@ -86,6 +87,11 @@ export async function buildApp({
       authenticateAccessToken: container.auth.authenticateAccessToken,
     })
     await api.register(authorize, { memberships: container.memberships })
+    // `/tasks*` e `/messages*` rodam código no host: só e-mails liberados e confirmados.
+    await api.register(agentAccess, {
+      users: container.users,
+      allowedEmails: config.agentAllowedEmails,
+    })
     await api.register(healthRoutes)
     await api.register(authRoutes, { auth: container.auth })
     await api.register(companyRoutes, { auth: container.auth })

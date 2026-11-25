@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { normalizeEmail } from '@capricorn/auth'
 import type { TransportConfig } from '@capricorn/mailer'
 
 type NodeEnv = 'development' | 'test' | 'production'
@@ -44,6 +45,26 @@ const trustProxy = z.string().transform((raw, ctx): TrustProxy => {
   return z.NEVER
 })
 
+/**
+ * Lista de e-mails separados por vírgula, normalizados (trim + minúsculas) e sem repetição.
+ * Vazia (o padrão) libera ninguém.
+ */
+const emailList = z.string().transform((raw, ctx): readonly string[] => {
+  const emails = raw
+    .split(',')
+    .map(normalizeEmail)
+    .filter((email) => email !== '')
+  const invalid = emails.filter((email) => !z.email().safeParse(email).success)
+  if (invalid.length > 0) {
+    ctx.addIssue({
+      code: 'custom',
+      message: `AGENT_ALLOWED_EMAILS aceita só e-mails separados por vírgula; inválido: ${invalid.join(', ')}.`,
+    })
+    return z.NEVER
+  }
+  return [...new Set(emails)]
+})
+
 const secret = (name: string) =>
   z
     .string()
@@ -73,6 +94,7 @@ const envSchema = z
     ETHEREAL_USER: z.string().min(1).optional(),
     ETHEREAL_PASS: z.string().min(1).optional(),
     TRUST_PROXY: trustProxy.default(false),
+    AGENT_ALLOWED_EMAILS: emailList.default([]),
     CODE_PEPPER: secret('CODE_PEPPER'),
     TOTP_ENCRYPTION_KEY: z
       .string()
@@ -159,6 +181,11 @@ export interface AppConfig {
   readonly codePepper: string
   /** Chave AES-256-GCM dos segredos TOTP: 32 bytes em base64. */
   readonly totpEncryptionKey: string
+  /**
+   * E-mails (normalizados) que podem usar `/tasks*` e `/messages*`, que rodam código no host.
+   * Vazia por padrão em todo ambiente: ninguém usa os agentes até alguém ser liberado.
+   */
+  readonly agentAllowedEmails: readonly string[]
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
@@ -179,5 +206,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     trustProxy: parsed.TRUST_PROXY,
     codePepper: parsed.CODE_PEPPER,
     totpEncryptionKey: parsed.TOTP_ENCRYPTION_KEY,
+    agentAllowedEmails: parsed.AGENT_ALLOWED_EMAILS,
   }
 }

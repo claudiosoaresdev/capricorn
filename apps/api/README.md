@@ -31,6 +31,7 @@ Em desenvolvimento os e-mails saem pelo Ethereal: cada envio escreve no log
 | `TRUST_PROXY`                                        | `false` (padrão), `true` ou IPs/CIDRs dos proxies: em quem confiar no `X-Forwarded-For` (ver abaixo) |
 | `HOST` · `PORT` · `LOG_LEVEL` · `CORS_ORIGIN`        | Servidor                                                                                             |
 | `CLAUDE_BIN` · `CLAUDE_WORKDIR`                      | Executor do Claude Code                                                                              |
+| `AGENT_ALLOWED_EMAILS`                               | E-mails (separados por vírgula) que podem usar `/messages` e `/tasks`; vazio (padrão) = ninguém      |
 
 ### Rotas
 
@@ -63,7 +64,7 @@ Erros vêm como `{ code, message }` (pt-BR); corpo inválido → 422 `invalid_re
 | `POST /invites/preview` body `{ token }` → 200 `{ companyName, inviterName, role, email }`        | sim                    | 20/15 min por IP                      |
 | `POST /invites/accept` → 200                                                                      | sim (com ou sem token) |                                       |
 | `GET /health`                                                                                     | sim                    |                                       |
-| `POST /messages` · `POST /tasks` · `POST /tasks/:id/approval`                                     |                        |                                       |
+| `POST /messages` · `POST /tasks` · `POST /tasks/:id/approval` (ver "Agentes")                     |                        |                                       |
 | `GET /docs` (Swagger UI, com o esquema `bearerAuth`)                                              | sim                    |                                       |
 
 Todas também passam pelo limite global de 100/min por IP. Os contadores ficam em memória
@@ -87,6 +88,14 @@ um só cliente esgota o limite de todos.
   com cliente direto, qualquer um escolhe o próprio IP e escapa dos limites.
 
 Número de saltos não é aceito: o Fastify o trata como "não confia em ninguém".
+
+### Agentes
+
+`/messages` e `/tasks*` rodam o Claude Code no host. Além do token, exigem e-mail confirmado e
+presente em `AGENT_ALLOWED_EMAILS` (comparado sem diferenciar caixa nem espaços). Fora disso → 403
+`{ code: 'forbidden', message: 'Você não tem acesso aos agentes.' }`, a mesma resposta para não
+confirmado e fora da lista. A lista vem vazia por padrão em todo ambiente: ninguém usa os agentes
+até alguém ser liberado (mudar a lista pede restart).
 
 Tarefas só com ferramentas de leitura (`Read`, `Grep`, `Glob`) executam na hora.
 Qualquer outra (`Edit`, `Bash`...) fica `pending_approval` até o `POST

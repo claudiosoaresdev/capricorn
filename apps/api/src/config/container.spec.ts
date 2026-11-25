@@ -59,6 +59,7 @@ describe('createContainer', () => {
     })
     expect(await authDeps.users.findByEmail('ana@exemplo.com')).toBeTruthy()
     expect(container.memberships).toBe(authDeps.memberships)
+    expect(container.users).toBe(authDeps.users)
   })
 
   it('sem authDeps monta Prisma, cripto real e o mailer com o transporte dado', async () => {
@@ -71,6 +72,7 @@ describe('createContainer', () => {
     const tokens = container.auth
     expect(tokens.login).toBeDefined()
     expect(container.memberships).toBeDefined()
+    expect(container.users).toBeDefined()
     write.mockRestore()
   })
 

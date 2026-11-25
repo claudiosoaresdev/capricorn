@@ -29,3 +29,22 @@ export async function seedSession(
 export function bearer(accessToken: string): { authorization: string } {
   return { authorization: `Bearer ${accessToken}` }
 }
+
+/** Cria um usuário (e-mail confirmado por padrão) direto no repositório e devolve o id. */
+export async function seedUser(
+  deps: AuthDeps,
+  input: { email: string; verified?: boolean },
+): Promise<string> {
+  const now = deps.clock.now()
+  const id = deps.ids.next()
+  await deps.users.create({
+    id,
+    email: input.email,
+    name: 'Ana',
+    passwordHash: 'hashed:senha-muito-longa',
+    emailVerifiedAt: input.verified === false ? null : now,
+    passwordChangedAt: null,
+    createdAt: now,
+  })
+  return id
+}

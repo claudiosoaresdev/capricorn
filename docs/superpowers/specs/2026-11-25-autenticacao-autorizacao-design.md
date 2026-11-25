@@ -556,6 +556,13 @@ convidado só para quem tem o token do link (que chegou à caixa de entrada do c
 expirado, revogado ou já aceito recebe a mesma resposta 401, a rota não consome o convite e tem limite de 20/15
 min por IP. O log de requisições (pino) redige `token` e `code` de qualquer query string, para qualquer rota.
 
+Agentes (`/tasks*` e `/messages*`, que rodam o Claude Code no host, inclusive aprovar `Bash`/`Edit` em
+`/tasks/:id/approval`): só o token não basta, porque o cadastro é aberto e conta sem e-mail confirmado entra.
+O plugin `agent-access` exige também e-mail confirmado e presente em `AGENT_ALLOWED_EMAILS` (lista normalizada;
+vazia por padrão em todo ambiente, então ninguém usa até alguém ser liberado). Fora disso → 403 `forbidden`
+"Você não tem acesso aos agentes.", a mesma resposta para não confirmado e fora da lista (não revela a lista).
+O usuário é lido do banco a cada requisição, sem cache.
+
 Ficam como risco aceito, com o motivo:
 
 | Item                                                | Por que fica                                                                                                                                                                                                        |
@@ -566,6 +573,7 @@ Ficam como risco aceito, com o motivo:
 | `/docs` (Swagger) aberto                            | Só descreve as rotas, que já exigem token. Fechar ou esconder em produção fica com a infra da hospedagem.                                                                                                           |
 | Códigos de recuperação em SHA-256 sem sal           | Cerca de 40 bits cada, de uso único, e só servem depois da senha ou do código por e-mail, com 5 erros por desafio. Um vazamento do banco ainda exige o primeiro fator.                                              |
 | `password/forgot` sem limite próprio por IP         | Fica no limite global (100/min por IP) mais 3/h por e-mail; a resposta é sempre 202 igual e nada revela a conta.                                                                                                    |
+| Lista dos agentes por variável de ambiente          | Uma instância e poucas pessoas na v1. Mudar a lista pede restart; a liberação é global (não por empresa) e as tarefas não têm dono. Trocar por papel/permissão no banco quando os agentes forem por empresa.        |
 
 ## 8. Dados (`@capricorn/database`)
 
@@ -807,6 +815,11 @@ Ambiente local: Postgres em `docker compose` na raiz; `DATABASE_URL` no `.env`.
 - `POST /invites/preview` com `{ token }` (público, use case `PreviewInvite`; POST para o token não ir à URL dos logs) → `{ companyName, inviterName, role, email }` de um convite pendente, não expirado, não revogado e não aceito; qualquer outro caso → 401 `invalid_token`, igual para todos. Não devolve o `tokenHash`.
 - `GET /me` também devolve `twoFactor: { enabled, recoveryCodesLeft }` (ver 7.5).
 - `/messages` e `/tasks` passam a exigir login; a regra de aprovação delas não muda (ver não objetivos).
+- `adapters/inbound/http/plugins/agent-access.ts`: em `/tasks*` e `/messages*`, além do token, exige e-mail
+  confirmado e na lista `AGENT_ALLOWED_EMAILS` (e-mails separados por vírgula, normalizados com trim e
+  minúsculas e validados em `env.ts`; vazia por padrão em todo ambiente = ninguém). Senão 403 `forbidden`
+  "Você não tem acesso aos agentes.", igual para os dois casos. Lê o usuário pelo `users` do container
+  (`UserRepository.findById`) a cada requisição, sem cache. Recusa registrar rota pública nesses prefixos.
 
 ## 10. Histórico
 

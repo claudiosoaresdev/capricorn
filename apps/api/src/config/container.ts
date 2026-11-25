@@ -32,6 +32,7 @@ import {
   SetupTwoFactor,
   SignUp,
   StartPairing,
+  type UserRepository,
   VerifyEmail,
   VerifyLoginCode,
   VerifyTwoFactor,
@@ -124,6 +125,8 @@ export interface Container {
   readonly auth: AuthUseCases
   /** Lido pelo plugin `authorize` a cada requisição de `/companies/:companyId/*`. */
   readonly memberships: Pick<MembershipRepository, 'findByUserAndCompany'>
+  /** Lido pelo plugin `agentAccess` a cada requisição de `/tasks*` e `/messages*`. */
+  readonly users: Pick<UserRepository, 'findById'>
   /** Libera o que o container abriu (conexões do Prisma). Chamado no `onClose` do app. */
   close(): Promise<void>
 }
@@ -270,6 +273,7 @@ export async function createContainer(
     approveAction: new ApproveAction(runDeps),
     auth: createAuthUseCases(authDeps),
     memberships: authDeps.memberships,
+    users: authDeps.users,
     close,
   }
 }
