@@ -2,11 +2,8 @@ import cors from '@fastify/cors'
 import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
 import sensible from '@fastify/sensible'
-import swagger from '@fastify/swagger'
-import swaggerUi from '@fastify/swagger-ui'
 import Fastify, { type FastifyInstance } from 'fastify'
 import {
-  jsonSchemaTransform,
   serializerCompiler,
   validatorCompiler,
 } from 'fastify-type-provider-zod'
@@ -17,6 +14,7 @@ import type { ApiConfig as AppConfig } from '@capricorn/env/api'
 import type { Container } from '../../../config/container.js'
 import { errorHandler, TooManyRequestsError } from './error-handler.js'
 import { requestLogSerializer } from './log-serializers.js'
+import { registerDocs } from './openapi.js'
 import { agentAccess } from './plugins/agent-access.js'
 import { authenticate } from './plugins/authenticate.js'
 import { authorize } from './plugins/authorize.js'
@@ -82,18 +80,8 @@ export async function buildApp({
       new TooManyRequestsError(Math.ceil(context.ttl / 1000)),
   })
   await app.register(sensible)
-  await app.register(swagger, {
-    openapi: {
-      info: { title: 'Capricorn Agent API', version: '0.0.0' },
-      components: {
-        securitySchemes: {
-          bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
-        },
-      },
-    },
-    transform: jsonSchemaTransform,
-  })
-  await app.register(swaggerUi, { routePrefix: '/docs' })
+  // Documentação OpenAPI em /docs: ligada fora de produção; em produção só com API_DOCS=true.
+  if (config.apiDocs) await registerDocs(app)
 
   // Rotas da API num escopo próprio: todas exigem token, salvo `config: { public: true }`.
   // A documentação (/docs) e o 404 ficam fora dele.

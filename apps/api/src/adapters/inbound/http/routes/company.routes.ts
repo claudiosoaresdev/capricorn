@@ -2,7 +2,13 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 
 import type { AuthUseCases } from '../../../../config/container.js'
-import { bearerSecurity, emailField, idParam, nameField } from './schemas.js'
+import {
+  bearerSecurity,
+  emailField,
+  idParam,
+  nameField,
+  noContent,
+} from './schemas.js'
 
 const tags = ['companies']
 const companyParams = z.object({ companyId: idParam })
@@ -102,6 +108,7 @@ export const companyRoutes: FastifyPluginAsyncZod<{
     '/companies/:companyId/invites/:inviteId',
     {
       schema: {
+        response: { 204: noContent },
         tags,
         security: bearerSecurity,
         summary: 'Revoga um convite pendente',
@@ -152,6 +159,7 @@ export const companyRoutes: FastifyPluginAsyncZod<{
     '/companies/:companyId/memberships/:membershipId',
     {
       schema: {
+        response: { 204: noContent },
         tags,
         security: bearerSecurity,
         summary: 'Troca o papel de alguém',
@@ -177,6 +185,7 @@ export const companyRoutes: FastifyPluginAsyncZod<{
     '/companies/:companyId/memberships/:membershipId',
     {
       schema: {
+        response: { 204: noContent },
         tags,
         security: bearerSecurity,
         summary: 'Remove alguém da empresa',

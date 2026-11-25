@@ -67,3 +67,6 @@ export const loginResponse = z.union([tokenPairResponse, mfaChallengeResponse])
 
 /** Esquema de segurança das rotas que exigem `Authorization: Bearer`. */
 export const bearerSecurity = [{ bearerAuth: [] }]
+
+/** 202/204: a resposta não tem corpo. */
+export const noContent = z.void().describe('Sem corpo')

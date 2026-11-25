@@ -1,0 +1,104 @@
+import type { FastifyInstance } from 'fastify'
+import { afterEach, describe, expect, it } from 'vitest'
+
+import { buildTestApp } from '../../../testing/app.js'
+import { errorStatusesFor } from './openapi.js'
+
+let app: FastifyInstance
+
+afterEach(async () => {
+  await app.close()
+})
+
+type Operation = {
+  tags?: string[]
+  security?: unknown[]
+  responses: Record<string, { description?: string }>
+}
+type Document = {
+  info: { title: string }
+  tags: { name: string }[]
+  components: { securitySchemes: Record<string, { scheme: string }> }
+  paths: Record<string, Record<string, Operation>>
+}
+
+async function openapi(env: Record<string, string> = {}) {
+  app = (await buildTestApp(env)).app
+  return app.inject({ method: 'GET', url: '/docs/json' })
+}
+
+describe('OpenAPI (/docs)', () => {
+  it('documenta bearer, tags por módulo e as respostas de cada rota', async () => {
+    const response = await openapi()
+    expect(response.statusCode).toBe(200)
+    const doc = response.json<Document>()
+
+    expect(doc.info.title).toBe('Capricorn API')
+    expect(doc.components.securitySchemes.bearerAuth?.scheme).toBe('bearer')
+    expect(doc.tags.map((tag) => tag.name)).toEqual([
+      'auth',
+      'companies',
+      'invites',
+      'messages',
+      'tasks',
+      'health',
+    ])
+
+    const login = doc.paths['/auth/login']!.post!
+    expect(login.tags).toEqual(['auth'])
+    expect(login.security).toBeUndefined()
+    expect(Object.keys(login.responses).sort()).toEqual([
+      '200',
+      '422',
+      '429',
+      '500',
+    ])
+
+    const signup = doc.paths['/auth/signup']!.post!
+    expect(Object.keys(signup.responses)).toContain('202')
+
+    const removeMember =
+      doc.paths['/companies/{companyId}/memberships/{membershipId}']!.delete!
+    expect(removeMember.security).toEqual([{ bearerAuth: [] }])
+    expect(Object.keys(removeMember.responses).sort()).toEqual([
+      '204',
+      '401',
+      '403',
+      '404',
+      '422',
+      '429',
+      '500',
+    ])
+  })
+
+  it('a UI abre em /docs', async () => {
+    await openapi()
+    const ui = await app.inject({ method: 'GET', url: '/docs/' })
+    expect(ui.statusCode).toBe(200)
+    expect(ui.headers['content-type']).toContain('text/html')
+  })
+
+  it('API_DOCS=false desliga /docs e /docs/json', async () => {
+    const response = await openapi({ API_DOCS: 'false' })
+    expect(response.statusCode).toBe(404)
+    expect((await app.inject({ method: 'GET', url: '/docs' })).statusCode).toBe(
+      404,
+    )
+  })
+})
+
+describe('errorStatusesFor', () => {
+  it('sem schema: só o limite global e o 500', () => {
+    expect(errorStatusesFor('/health', undefined)).toEqual([429, 500])
+  })
+
+  it('agentes podem recusar (403)', () => {
+    expect(
+      errorStatusesFor('/tasks/:id/approval', {
+        security: [{ bearerAuth: [] }],
+        params: {},
+        body: {},
+      }),
+    ).toEqual([401, 403, 404, 422, 429, 500])
+  })
+})

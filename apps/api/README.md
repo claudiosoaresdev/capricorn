@@ -34,6 +34,7 @@ Ficam no `.env` da raiz do monorepo (modelo em `.env.example`), lido com `--env-
 | `HOST` · `PORT` · `LOG_LEVEL` · `CORS_ORIGIN`        | Servidor                                                                                                                    |
 | `CLAUDE_BIN` · `CLAUDE_WORKDIR`                      | Executor do Claude Code                                                                                                     |
 | `AGENT_ALLOWED_EMAILS`                               | E-mails (separados por vírgula) que podem usar `/messages` e `/tasks`; vazio (padrão) = ninguém                             |
+| `API_DOCS`                                           | `true`/`false`: Swagger em `/docs` e `/docs/json`. Padrão: ligado fora de produção, desligado em produção                   |
 
 ### Rotas
 
@@ -67,7 +68,7 @@ Erros vêm como `{ code, message }` (pt-BR); corpo inválido → 422 `invalid_re
 | `POST /invites/accept` → 200                                                                      | sim (com ou sem token) |                                       |
 | `GET /health`                                                                                     | sim                    |                                       |
 | `POST /messages` · `POST /tasks` · `POST /tasks/:id/approval` (ver "Agentes")                     |                        |                                       |
-| `GET /docs` (Swagger UI, com o esquema `bearerAuth`)                                              | sim                    |                                       |
+| `GET /docs` (Swagger UI: `bearerAuth`, tags por módulo e códigos de resposta; só com `API_DOCS`)  | sim                    |                                       |
 
 Todas também passam pelo limite global de 100/min por IP. Os contadores ficam em memória
 (uma instância); ao escalar, trocar o store do `@fastify/rate-limit` por Redis.

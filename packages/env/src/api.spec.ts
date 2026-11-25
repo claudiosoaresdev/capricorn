@@ -36,7 +36,33 @@ describe('loadApiConfig', () => {
       codePepper: REQUIRED_TEST_ENV.CODE_PEPPER,
       totpEncryptionKey: REQUIRED_TEST_ENV.TOTP_ENCRYPTION_KEY,
       agentAllowedEmails: [],
+      apiDocs: true,
     })
+  })
+
+  it.each([
+    ['development', undefined, true],
+    ['test', undefined, true],
+    ['production', undefined, false],
+    ['production', 'true', true],
+    ['development', 'false', false],
+  ] as const)(
+    'NODE_ENV=%s API_DOCS=%s → apiDocs %s',
+    (nodeEnv, raw, expected) => {
+      const config = loadConfig(
+        testEnv({
+          NODE_ENV: nodeEnv,
+          API_DOCS: raw,
+          APP_URL: 'https://capricorn.app',
+          MAIL_TRANSPORT: 'memory',
+        }),
+      )
+      expect(config.apiDocs).toBe(expected)
+    },
+  )
+
+  it('API_DOCS só aceita true ou false', () => {
+    expect(() => loadConfig(testEnv({ API_DOCS: 'sim' }))).toThrow('API_DOCS')
   })
 
   it('lê valores do ambiente e separa as origens do CORS', () => {

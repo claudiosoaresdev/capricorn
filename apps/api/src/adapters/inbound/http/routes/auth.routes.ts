@@ -10,6 +10,7 @@ import {
   idParam,
   loginResponse,
   nameField,
+  noContent,
   passwordField,
   recoveryCodeField,
   sixDigitCodeField,
@@ -35,6 +36,7 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
       config: PUBLIC,
       preHandler: rateLimited(app, RATE_RULES.signupPerIp),
       schema: {
+        response: { 202: noContent },
         tags,
         summary: 'Cadastro (sempre 202, exista ou não o e-mail)',
         body: z.object({
@@ -55,6 +57,7 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
     {
       config: PUBLIC,
       schema: {
+        response: { 204: noContent },
         tags,
         summary: 'Confirma o e-mail com o token do link',
         body: z.object({ token: tokenField }),
@@ -71,6 +74,7 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
     {
       preHandler: rateLimited(app, RATE_RULES.resendVerificationPerUser),
       schema: {
+        response: { 202: noContent },
         tags,
         security: bearerSecurity,
         summary: 'Reenvia a confirmação',
@@ -125,6 +129,7 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
         RATE_RULES.loginCodeRequestPerIp,
       ),
       schema: {
+        response: { 202: noContent },
         tags,
         summary: 'Pede o código de 6 dígitos por e-mail (sempre 202)',
         body: z.object({ email: emailField, deviceName: deviceNameField }),
@@ -174,6 +179,7 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
     '/auth/logout',
     {
       schema: {
+        response: { 204: noContent },
         tags,
         security: bearerSecurity,
         summary: 'Encerra a sessão atual',
@@ -225,6 +231,7 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
     '/auth/sessions/:id',
     {
       schema: {
+        response: { 204: noContent },
         tags,
         security: bearerSecurity,
         summary: 'Renomeia um aparelho próprio',
@@ -246,6 +253,7 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
     '/auth/sessions/:id',
     {
       schema: {
+        response: { 204: noContent },
         tags,
         security: bearerSecurity,
         summary: 'Desconecta um aparelho próprio (alheio → 404)',
@@ -285,6 +293,7 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
       config: PUBLIC,
       preHandler: rateLimited(app, RATE_RULES.forgotPasswordPerEmail),
       schema: {
+        response: { 202: noContent },
         tags,
         summary: 'Pede o link de redefinição (sempre 202)',
         body: z.object({ email: emailField }),
@@ -301,6 +310,7 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
     {
       config: PUBLIC,
       schema: {
+        response: { 204: noContent },
         tags,
         summary: 'Troca a senha com o token do link; derruba todas as sessões',
         body: z.object({ token: tokenField, newPassword: passwordField }),
@@ -512,6 +522,7 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
     '/auth/2fa/disable',
     {
       schema: {
+        response: { 204: noContent },
         tags,
         security: bearerSecurity,
         summary: 'Desliga as duas etapas',

@@ -101,6 +101,7 @@ const server = {
   ETHEREAL_PASS: z.string().min(1).optional(),
   TRUST_PROXY: trustProxy.default(false),
   AGENT_ALLOWED_EMAILS: emailList.default([]),
+  API_DOCS: z.enum(['true', 'false']).optional(),
   CODE_PEPPER: secret('CODE_PEPPER'),
   TOTP_ENCRYPTION_KEY: z
     .string()
@@ -195,6 +196,11 @@ export interface ApiConfig {
    * Vazia por padrão em todo ambiente: ninguém usa os agentes até alguém ser liberado.
    */
   readonly agentAllowedEmails: readonly string[]
+  /**
+   * Documentação OpenAPI (`/docs` e `/docs/json`). Padrão: ligada fora de produção e desligada em
+   * produção (`API_DOCS=true` liga lá também).
+   */
+  readonly apiDocs: boolean
 }
 
 /** Valida as variáveis da API (apps/api) e monta a configuração. */
@@ -224,5 +230,9 @@ export function loadApiConfig(env: NodeJS.ProcessEnv): ApiConfig {
     codePepper: parsed.CODE_PEPPER,
     totpEncryptionKey: parsed.TOTP_ENCRYPTION_KEY,
     agentAllowedEmails: parsed.AGENT_ALLOWED_EMAILS,
+    apiDocs:
+      parsed.API_DOCS === undefined
+        ? parsed.NODE_ENV !== 'production'
+        : parsed.API_DOCS === 'true',
   }
 }
