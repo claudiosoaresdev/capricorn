@@ -584,7 +584,9 @@ describe('senha', () => {
         newPassword: 'outra-senha-comprida',
       },
     })
-    expect(response.statusCode).toBe(204)
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ revoked: 0 })
+    expect(t.transport.sent.at(-1)?.subject).toBe('Sua senha foi alterada')
   })
 
   it('(rev.) password/change 6ª tentativa errada em 15 min → 429', async () => {

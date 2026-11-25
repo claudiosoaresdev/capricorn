@@ -16,7 +16,8 @@ export class ChangePassword {
     this.deps = deps
   }
 
-  async execute(input: ChangePasswordInput): Promise<void> {
+  /** `revoked`: quantos outros aparelhos ativos saíram (o app mostra no toast). */
+  async execute(input: ChangePasswordInput): Promise<{ revoked: number }> {
     const { users, passwords, sessions } = this.deps
     const user = await users.findById(input.userId)
     if (!user) throw new AuthError('not_found', 'Usuário não encontrado.')
@@ -26,6 +27,9 @@ export class ChangePassword {
     validatePassword(input.newPassword)
 
     const now = this.deps.clock.now()
+    const others = (await sessions.listActiveForUser(user.id, now)).filter(
+      (session) => session.id !== input.sessionId,
+    )
     await users.update(user.id, {
       passwordHash: await passwords.hash(input.newPassword),
       passwordChangedAt: now,
@@ -36,6 +40,7 @@ export class ChangePassword {
       now,
       input.sessionId,
     )
+    await this.deps.email.sendPasswordChanged(user.email, { name: user.name })
     await this.deps.audit.record({
       actorType: 'person',
       actorId: user.id,
@@ -44,5 +49,6 @@ export class ChangePassword {
       subjectId: user.id,
       outcome: 'success',
     })
+    return { revoked: others.length }
   }
 }

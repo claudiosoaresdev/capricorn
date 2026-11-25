@@ -397,17 +397,17 @@ Alternativa à senha, só no computador. A conta continua tendo senha.
 
 **Esqueci a senha**
 
-| Cenário                      | Comportamento                                                                                                     |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `POST /auth/password/forgot` | Sempre 202 com a mesma mensagem, exista ou não a conta.                                                           |
-| Link                         | Token 32 bytes, hash no banco, uso único, **1 h**; pedido novo invalida os anteriores.                            |
-| Abuso                        | 3 pedidos/h por e-mail + limite por IP.                                                                           |
-| `POST /auth/password/reset`  | Troca a senha, revoga **todas** as sessões (inclusive celular), envia "sua senha foi alterada".                   |
-| E-mail não confirmado        | Redefinir também confirma o e-mail.                                                                               |
-| Convite pendente sem conta   | Resposta genérica; o caminho é o link do convite.                                                                 |
-| `POST /auth/password/change` | Exige senha atual; revoga as outras sessões e mantém a atual. Mostra toast "Senha trocada. {n} aparelhos saíram." |
-| Senha atual errada           | **[decisão do Claude · lacuna]** 5 tentativas / 15 min por pessoa → 429.                                          |
-| Duas etapas                  | Redefinir ou trocar a senha **não** desliga as duas etapas.                                                       |
+| Cenário                      | Comportamento                                                                                                                                                                                                        |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /auth/password/forgot` | Sempre 202 com a mesma mensagem, exista ou não a conta.                                                                                                                                                              |
+| Link                         | Token 32 bytes, hash no banco, uso único, **1 h**; pedido novo invalida os anteriores.                                                                                                                               |
+| Abuso                        | 3 pedidos/h por e-mail + limite por IP.                                                                                                                                                                              |
+| `POST /auth/password/reset`  | Troca a senha, revoga **todas** as sessões (inclusive celular), envia "sua senha foi alterada".                                                                                                                      |
+| E-mail não confirmado        | Redefinir também confirma o e-mail.                                                                                                                                                                                  |
+| Convite pendente sem conta   | Resposta genérica; o caminho é o link do convite.                                                                                                                                                                    |
+| `POST /auth/password/change` | Exige senha atual; revoga as outras sessões e mantém a atual, manda o e-mail "senha alterada" e responde 200 `{ revoked }` (outros aparelhos ativos que saíram). Mostra toast "Senha trocada. {n} aparelhos saíram." |
+| Senha atual errada           | **[decisão do Claude · lacuna]** 5 tentativas / 15 min por pessoa → 429.                                                                                                                                             |
+| Duas etapas                  | Redefinir ou trocar a senha **não** desliga as duas etapas.                                                                                                                                                          |
 
 **Convite**
 
@@ -767,7 +767,7 @@ Ambiente local: Postgres em `docker compose` na raiz; `DATABASE_URL` no `.env`.
   | `POST /auth/login/code/request`                     | 3/15 min por e-mail e 20/h por IP               |
   | `POST /auth/login/code/verify`                      | 20/15 min por IP (mais 5 erros por código)      |
   | `POST /auth/password/forgot`                        | 3/h por e-mail (o IP fica no global)            |
-  | `POST /auth/password/change`                        | 5/15 min por pessoa                             |
+  | `POST /auth/password/change` (→ 200 `{ revoked }`)  | 5/15 min por pessoa                             |
   | `POST /auth/2fa/setup`, `/auth/2fa/disable`         | 5/15 min por pessoa cada (pedem a senha atual)  |
   | `POST /auth/2fa/enable`, `/auth/2fa/recovery-codes` | 5/15 min por pessoa cada (pedem um código TOTP) |
   | `POST /auth/pairing/redeem`                         | 10/min por IP                                   |

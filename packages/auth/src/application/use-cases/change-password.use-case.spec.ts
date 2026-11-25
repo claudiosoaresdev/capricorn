@@ -79,13 +79,14 @@ describe('ChangePassword', () => {
     const { deps, currentId, otherId, useCase } = await setup()
     deps.clock.advance(1000)
 
-    await useCase.execute({
+    const result = await useCase.execute({
       userId: 'id-1',
       sessionId: currentId,
       currentPassword: 'senha-muito-longa',
       newPassword: 'outra-senha-longa',
     })
 
+    expect(result).toEqual({ revoked: 1 })
     const user = await deps.users.findById('id-1')
     expect(user?.passwordHash).toBe('hashed:outra-senha-longa')
     expect(user?.passwordChangedAt).toEqual(deps.clock.now())
@@ -104,5 +105,35 @@ describe('ChangePassword', () => {
       subjectId: 'id-1',
       outcome: 'success',
     })
+  })
+
+  it('avisa por e-mail e conta só as outras sessões ativas (sem a atual, revogadas ou vencidas)', async () => {
+    const { deps, currentId, otherId, useCase } = await setup()
+    const login = new Login(deps)
+    await login.execute({
+      email: 'ana@x.com',
+      password: 'senha-muito-longa',
+      deviceName: 'Velho',
+    })
+    await deps.sessions.revoke(otherId, 'logout', deps.clock.now())
+    const [, , expired] = [...deps.sessions.items.values()]
+    if (!expired) throw new Error('sessão ausente')
+    deps.sessions.items.set(expired.id, {
+      ...expired,
+      absoluteExpiresAt: deps.clock.now(),
+    })
+    deps.email.sent.length = 0
+
+    const result = await useCase.execute({
+      userId: 'id-1',
+      sessionId: currentId,
+      currentPassword: 'senha-muito-longa',
+      newPassword: 'outra-senha-longa',
+    })
+
+    expect(result).toEqual({ revoked: 0 })
+    expect(deps.email.sent).toEqual([
+      { kind: 'password_changed', to: 'ana@x.com', data: { name: 'Ana' } },
+    ])
   })
 })

@@ -51,7 +51,7 @@ Erros vêm como `{ code, message }` (pt-BR); corpo inválido → 422 `invalid_re
 | `GET /auth/sessions` · `PATCH`/`DELETE /auth/sessions/:id` · `DELETE /auth/sessions?scope=others` |                        |                                       |
 | `POST /auth/password/forgot` → 202                                                                | sim                    | 3/h por e-mail                        |
 | `POST /auth/password/reset` → 204                                                                 | sim                    |                                       |
-| `POST /auth/password/change` → 204                                                                |                        | 5/15 min por pessoa                   |
+| `POST /auth/password/change` → 200 `{ revoked }`                                                  |                        | 5/15 min por pessoa                   |
 | `POST /auth/pairing` → 201 · `GET /auth/pairing/:id`                                              |                        |                                       |
 | `POST /auth/pairing/redeem` → 200                                                                 | sim                    | 10/min por IP                         |
 | `POST /auth/2fa/setup` · `enable` · `recovery-codes` · `disable`                                  |                        | 5/15 min por pessoa, cada uma         |

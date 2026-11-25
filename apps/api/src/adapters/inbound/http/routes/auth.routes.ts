@@ -324,16 +324,22 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
           currentPassword: passwordField,
           newPassword: passwordField,
         }),
+        response: {
+          200: z.object({
+            revoked: z
+              .number()
+              .int()
+              .describe('Quantos outros aparelhos ativos saíram'),
+          }),
+        },
       },
     },
-    async (request, reply) => {
-      await auth.changePassword.execute({
+    async (request) =>
+      auth.changePassword.execute({
         userId: request.auth.userId,
         sessionId: request.auth.sessionId,
         ...request.body,
-      })
-      return reply.code(204).send()
-    },
+      }),
   )
 
   app.post(
