@@ -1,0 +1,291 @@
+// Schema do Capricorn (spec de autenticação e autorização, seção 8).
+// O cliente é gerado em src/generated (fora do git) por `prisma generate`.
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated"
+  runtime                = "nodejs"
+  moduleFormat           = "esm"
+  importFileExtension    = "ts"
+  generatedFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum Rank {
+  RECRUIT
+  OPERATOR
+  SPECIALIST
+  ELITE
+  LEGEND
+}
+
+enum AgentAction {
+  READ
+  EDIT
+  RUN_COMMAND
+  PUSH
+  MERGE
+  PLAN
+  HIRE
+}
+
+enum DeviceKind {
+  DESKTOP
+  MOBILE
+}
+
+enum TokenPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum LoginMethod {
+  PASSWORD
+  EMAIL_CODE
+}
+
+model User {
+  id                 String              @id @default(uuid())
+  email              String              @unique // normalizado
+  name               String
+  passwordHash       String
+  emailVerifiedAt    DateTime?
+  passwordChangedAt  DateTime?
+  createdAt          DateTime            @default(now())
+  memberships        Membership[]
+  sessions           Session[]
+  invitesSent        Invite[]
+  loginCodes         LoginCode[]
+  twoFactor          TwoFactor?
+  recoveryCodes      RecoveryCode[]
+  mfaChallenges      MfaChallenge[]
+  verificationTokens VerificationToken[]
+  pairingCodes       PairingCode[]
+}
+
+model Company {
+  id          String       @id @default(uuid())
+  name        String
+  createdAt   DateTime     @default(now())
+  memberships Membership[]
+  projects    Project[]
+  invites     Invite[]
+  agents      Agent[]
+}
+
+model Membership {
+  id        String          @id @default(uuid())
+  userId    String
+  companyId String
+  role      Role
+  createdAt DateTime        @default(now())
+  user      User            @relation(fields: [userId], references: [id])
+  company   Company         @relation(fields: [companyId], references: [id])
+  projects  ProjectMember[]
+
+  @@unique([userId, companyId])
+  @@index([companyId])
+}
+
+// mínimo para autorização; o resto do projeto vem depois
+model Project {
+  id                     String                     @id @default(uuid())
+  companyId              String
+  name                   String
+  company                Company                    @relation(fields: [companyId], references: [id])
+  members                ProjectMember[]
+  rankRestrictions       ProjectRankRestriction[]
+  permissionExceptions   AgentPermissionException[]
+
+  @@index([companyId])
+}
+
+model ProjectMember {
+  projectId    String
+  membershipId String
+  project      Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  membership   Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, membershipId])
+  @@index([membershipId])
+}
+
+model Invite {
+  id          String    @id @default(uuid())
+  companyId   String
+  email       String
+  role        Role // ADMIN ou MEMBER
+  projectIds  String[]
+  tokenHash   String    @unique
+  invitedById String
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  company     Company   @relation(fields: [companyId], references: [id])
+  invitedBy   User      @relation(fields: [invitedById], references: [id])
+
+  @@index([companyId])
+}
+
+model Session {
+  id                String         @id @default(uuid())
+  userId            String
+  deviceName        String
+  deviceKind        DeviceKind
+  createdAt         DateTime       @default(now())
+  lastUsedAt        DateTime
+  absoluteExpiresAt DateTime // createdAt + 90 d
+  revokedAt         DateTime?
+  revokedReason     String? // logout | device_removed | others_removed | password_reset | password_change | refresh_reuse
+  user              User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens     RefreshToken[]
+
+  @@index([userId])
+}
+
+model LoginCode {
+  id        String    @id @default(uuid())
+  userId    String
+  codeHash  String // HMAC-SHA-256(código, CODE_PEPPER)
+  expiresAt DateTime // +10 min
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, usedAt])
+}
+
+model TwoFactor {
+  userId          String    @id
+  secretEncrypted String // AES-256-GCM
+  enabledAt       DateTime? // null = pendente (setup sem confirmar)
+  lastUsedStep    Int?
+  createdAt       DateTime  @default(now())
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model RecoveryCode {
+  id       String    @id @default(uuid())
+  userId   String
+  codeHash String    @unique
+  usedAt   DateTime?
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model MfaChallenge {
+  id        String      @id @default(uuid())
+  userId    String
+  tokenHash String      @unique
+  method    LoginMethod // como passou o 1º fator
+  expiresAt DateTime // +5 min
+  attempts  Int         @default(0)
+  usedAt    DateTime?
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model RefreshToken {
+  id           String    @id @default(uuid())
+  sessionId    String
+  tokenHash    String    @unique
+  createdAt    DateTime  @default(now())
+  expiresAt    DateTime // inatividade: +30 d
+  usedAt       DateTime?
+  replacedById String?
+  session      Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+}
+
+model VerificationToken {
+  id        String       @id @default(uuid())
+  userId    String
+  purpose   TokenPurpose
+  tokenHash String       @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+}
+
+model PairingCode {
+  id               String    @id @default(uuid())
+  userId           String
+  originSessionId  String
+  codeHash         String    @unique
+  expiresAt        DateTime
+  usedAt           DateTime?
+  createdSessionId String?
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// mínimo para autorização; o resto do agente vem depois
+// Só uma LEGEND por empresa: índice parcial "Agent_one_legend_per_company", criado à mão na migração init.
+model Agent {
+  id                   String                     @id @default(uuid())
+  companyId            String
+  name                 String
+  rank                 Rank                       @default(RECRUIT)
+  rankLocked           Boolean                    @default(false)
+  company              Company                    @relation(fields: [companyId], references: [id])
+  permissionExceptions AgentPermissionException[]
+
+  @@index([companyId])
+}
+
+model ProjectRankRestriction {
+  projectId     String
+  rank          Rank
+  deniedActions AgentAction[]
+  project       Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, rank])
+}
+
+model AgentPermissionException {
+  id            String      @id @default(uuid())
+  agentId       String
+  projectId     String
+  action        AgentAction
+  grantedById   String // userId
+  grantedAtRank Rank
+  createdAt     DateTime    @default(now())
+  revokedAt     DateTime?
+  revokedById   String?
+  revokedReason String? // manual | rank_dropped
+  agent         Agent       @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  project       Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([agentId, projectId])
+}
+
+model AuditEvent {
+  id          String   @id @default(uuid())
+  companyId   String? // null para eventos só da conta (login, reset)
+  actorType   String // person | agent | system
+  actorId     String?
+  action      String // ex.: auth.login, auth.refresh_reuse, invite.created, exception.revoked
+  subjectType String?
+  subjectId   String?
+  outcome     String // success | denied | asked
+  metadata    Json?
+  ip          String?
+  createdAt   DateTime @default(now())
+
+  @@index([companyId, createdAt])
+}

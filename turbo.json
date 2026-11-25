@@ -22,10 +22,12 @@
     },
     "test": {
       "dependsOn": ["^build", "transit"],
+      "env": ["DATABASE_URL"],
       "outputs": []
     },
     "test:cov": {
       "dependsOn": ["^build", "transit"],
+      "env": ["DATABASE_URL"],
       "outputs": ["coverage/**"]
     },
     "test:watch": {

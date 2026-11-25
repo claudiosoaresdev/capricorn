@@ -1,0 +1,37 @@
+{
+  "name": "@capricorn/database",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Banco do Capricorn: schema Prisma, migrações e cliente PostgreSQL (driver adapter pg).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src",
+    "prisma"
+  ],
+  "scripts": {
+    "postinstall": "prisma generate",
+    "build": "prisma generate",
+    "lint": "eslint .",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy"
+  },
+  "devDependencies": {
+    "@capricorn/eslint-config": "*",
+    "@capricorn/typescript-config": "*",
+    "@capricorn/vitest-config": "*",
+    "@types/node": "^24.19.4",
+    "@types/pg": "^8.23.1",
+    "prisma": "^7.10.1"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "pg": "^8.23.1"
+  }
+}
