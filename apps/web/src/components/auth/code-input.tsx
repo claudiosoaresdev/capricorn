@@ -21,6 +21,8 @@ type CodeInputProps = {
   onBlur?: () => void
   /** Mensagem de erro abaixo das caixas (também marca as caixas). */
   error?: string
+  /** Foco ao montar (padrão: sim; desligue quando há um campo antes). */
+  autoFocus?: boolean
 }
 
 /**
@@ -34,6 +36,7 @@ export function CodeInput({
   onChange,
   onBlur,
   error,
+  autoFocus = true,
 }: CodeInputProps) {
   return (
     <div className="flex flex-col gap-1.5">
@@ -46,7 +49,7 @@ export function CodeInput({
         pattern={REGEXP_ONLY_DIGITS}
         inputMode="numeric"
         autoComplete="one-time-code"
-        autoFocus
+        autoFocus={autoFocus}
         value={value}
         onChange={onChange}
         onBlur={onBlur}
