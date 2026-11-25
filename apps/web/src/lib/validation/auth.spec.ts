@@ -5,12 +5,14 @@ import { apiError } from '@/testing/api-error'
 import {
   apiPasswordError,
   forgotPasswordSchema,
+  loginCodeSchema,
   loginSchema,
   PASSWORD_MAX_BYTES,
   PASSWORD_MIN_CHARS,
   passwordBytes,
   passwordChars,
   recoveryCodeSchema,
+  requestLoginCodeSchema,
   resetPasswordSchema,
   signUpSchema,
   twoFactorCodeSchema,
@@ -202,6 +204,33 @@ describe('recoveryCodeSchema', () => {
     for (const recoveryCode of ['', 'k7qm2x9d', 'k7qm-2x9', 'k7q!-2x9d']) {
       const result = recoveryCodeSchema.safeParse({ recoveryCode })
       expect(result.error?.issues[0]?.message).toBe('recoveryCodeInvalid')
+    }
+  })
+})
+
+describe('requestLoginCodeSchema', () => {
+  it('e-mail aparado e válido', () => {
+    expect(
+      requestLoginCodeSchema.parse({ email: ' ana@capricornlabs.dev ' }),
+    ).toEqual({ email: 'ana@capricornlabs.dev' })
+    expect(
+      requestLoginCodeSchema.safeParse({ email: '' }).error?.issues[0]?.message,
+    ).toBe('emailRequired')
+    expect(
+      requestLoginCodeSchema.safeParse({ email: 'ana' }).error?.issues[0]
+        ?.message,
+    ).toBe('emailInvalid')
+  })
+})
+
+describe('loginCodeSchema', () => {
+  it('6 dígitos', () => {
+    expect(loginCodeSchema.parse({ code: '482913' })).toEqual({
+      code: '482913',
+    })
+    for (const code of ['', '48291', '4829134', '48 913']) {
+      const result = loginCodeSchema.safeParse({ code })
+      expect(result.error?.issues[0]?.message).toBe('codeInvalid')
     }
   })
 })

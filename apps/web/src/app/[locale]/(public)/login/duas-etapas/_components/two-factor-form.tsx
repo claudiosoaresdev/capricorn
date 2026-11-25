@@ -5,7 +5,6 @@ import { Controller, useForm } from 'react-hook-form'
 import { useTranslations } from 'next-intl'
 
 import { zodResolver } from '@hookform/resolvers/zod'
-import { REGEXP_ONLY_DIGITS } from 'input-otp'
 
 import { AuthButton } from '@/components/auth/auth-button'
 import { AuthField } from '@/components/auth/auth-field'
@@ -13,12 +12,8 @@ import { AuthHeader } from '@/components/auth/auth-header'
 import { AuthInput } from '@/components/auth/auth-input'
 import { AuthResult } from '@/components/auth/auth-result'
 import { authTextLinkClass } from '@/components/auth/auth-text-link'
+import { CodeInput } from '@/components/auth/code-input'
 import { FormBanner } from '@/components/auth/form-banner'
-import {
-  InputOTP,
-  InputOTPGroup,
-  InputOTPSlot,
-} from '@/components/ui/input-otp'
 import { Spinner } from '@/components/ui/spinner'
 import {
   type TwoFactorInput,
@@ -36,10 +31,6 @@ import {
 
 const CODE_ID = 'two-factor-code'
 const RECOVERY_ID = 'two-factor-recovery-code'
-
-/** Caixa do Paper: 56x56 (48 no celular), raio 6, dígito mono 22/700. */
-const slotClass =
-  'size-12 rounded-sm border border-border bg-surface font-mono text-[22px] font-bold text-text first:rounded-sm first:border-l last:rounded-r-sm sm:size-14 dark:bg-fill-1 data-[active=true]:border-focus data-[active=true]:shadow-[0_0_0_3px_var(--color-info-bg)] data-[active=true]:ring-0 aria-invalid:border-danger aria-invalid:shadow-[0_0_0_3px_var(--color-danger-bg)]'
 
 type TwoFactorFormProps = {
   /** Caminho interno para onde ir depois de entrar (já validado). */
@@ -161,47 +152,20 @@ function AppCodeStep({
       <AuthHeader title={t('title')} description={t('description')} />
       {banner}
 
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={CODE_ID} className="sr-only">
-          {t('codeLabel')}
-        </label>
-        <Controller
-          control={form.control}
-          name="code"
-          render={({ field }) => (
-            <InputOTP
-              id={CODE_ID}
-              maxLength={6}
-              pattern={REGEXP_ONLY_DIGITS}
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              autoFocus
-              value={field.value}
-              onChange={field.onChange}
-              onBlur={field.onBlur}
-              aria-invalid={error ? true : undefined}
-              aria-describedby={error ? `${CODE_ID}-error` : undefined}
-              containerClassName="justify-between"
-            >
-              <InputOTPGroup className="w-full justify-between gap-2">
-                {[0, 1, 2, 3, 4, 5].map((index) => (
-                  <InputOTPSlot
-                    key={index}
-                    index={index}
-                    aria-invalid={error ? true : undefined}
-                    className={slotClass}
-                  />
-                ))}
-              </InputOTPGroup>
-            </InputOTP>
-          )}
-        />
-        {error ? (
-          <p id={`${CODE_ID}-error`} className="text-xs text-danger-text">
-            {error}
-          </p>
-        ) : null}
-      </div>
+      <Controller
+        control={form.control}
+        name="code"
+        render={({ field }) => (
+          <CodeInput
+            id={CODE_ID}
+            label={t('codeLabel')}
+            value={field.value}
+            onChange={field.onChange}
+            onBlur={field.onBlur}
+            error={error}
+          />
+        )}
+      />
 
       <div className="flex flex-col gap-4">
         <SubmitButton

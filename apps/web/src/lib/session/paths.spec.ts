@@ -6,6 +6,7 @@ import {
   loginPath,
   safeNextPath,
   splitLocale,
+  withNext,
 } from './paths'
 
 describe('splitLocale', () => {
@@ -118,5 +119,14 @@ describe('homePath', () => {
     expect(homePath('pt-BR')).toBe('/')
     expect(homePath(undefined)).toBe('/')
     expect(homePath('es')).toBe('/es')
+  })
+})
+
+describe('withNext', () => {
+  it('leva o next na query; sem next, só o caminho', () => {
+    expect(withNext('/login/codigo', '/x?y=1')).toBe(
+      '/login/codigo?next=%2Fx%3Fy%3D1',
+    )
+    expect(withNext('/login', null)).toBe('/login')
   })
 })

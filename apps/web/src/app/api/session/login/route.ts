@@ -1,14 +1,8 @@
 import type { NextRequest } from 'next/server'
 
-import { apiData, ApiUnreachableError, callApi } from '@/lib/session/api'
-import {
-  clearChallengeCookie,
-  isTokenPair,
-  secureCookies,
-  writeChallengeCookie,
-  writeSessionCookies,
-} from '@/lib/session/cookies'
+import { ApiUnreachableError, callApi } from '@/lib/session/api'
 import { deviceNameFor } from '@/lib/session/device-name-field'
+import { loginSuccessResponse } from '@/lib/session/login-result'
 import {
   readJsonObject,
   rejectCrossSite,
@@ -17,21 +11,8 @@ import {
 import {
   apiResponse,
   invalidRequestResponse,
-  jsonResponse,
   unreachableResponse,
 } from '@/lib/session/responses'
-
-function isMfaChallenge(
-  value: unknown,
-): value is { mfaRequired: true; challengeToken: string; expiresIn: number } {
-  if (typeof value !== 'object' || value === null) return false
-  const challenge = value as Record<string, unknown>
-  return (
-    challenge.mfaRequired === true &&
-    typeof challenge.challengeToken === 'string' &&
-    typeof challenge.expiresIn === 'number'
-  )
-}
 
 /**
  * Entrar com e-mail e senha (`POST /auth/login`). Os tokens ficam em cookies
@@ -62,29 +43,7 @@ export async function POST(request: NextRequest) {
         ),
       },
     })
-    const data = apiData(result)
-    const secure = secureCookies()
-
-    if (result.status === 200 && isTokenPair(data)) {
-      const response = jsonResponse({ ok: true })
-      writeSessionCookies(response.cookies, data, { secure })
-      clearChallengeCookie(response.cookies, { secure })
-      return response
-    }
-    if (result.status === 200 && isMfaChallenge(data)) {
-      const response = jsonResponse({
-        mfaRequired: true,
-        expiresIn: data.expiresIn,
-      })
-      writeChallengeCookie(
-        response.cookies,
-        data.challengeToken,
-        data.expiresIn,
-        { secure },
-      )
-      return response
-    }
-    return apiResponse(result)
+    return loginSuccessResponse(result) ?? apiResponse(result)
   } catch (error) {
     if (error instanceof ApiUnreachableError) return unreachableResponse()
     throw error

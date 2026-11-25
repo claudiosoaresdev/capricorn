@@ -79,10 +79,18 @@ export const loginSchema = z.object({
 })
 export type LoginInput = z.infer<typeof loginSchema>
 
+/** Pedir o código de entrar por e-mail. */
+export const requestLoginCodeSchema = z.object({ email: emailField })
+export type RequestLoginCodeInput = z.infer<typeof requestLoginCodeSchema>
+
+const sixDigits = z.string().regex(/^\d{6}$/, msg('codeInvalid'))
+
+/** Código de entrar recebido por e-mail: 6 dígitos (como a API). */
+export const loginCodeSchema = z.object({ code: sixDigits })
+export type LoginCodeInput = z.infer<typeof loginCodeSchema>
+
 /** Código do app autenticador: 6 dígitos (como a API). */
-export const twoFactorCodeSchema = z.object({
-  code: z.string().regex(/^\d{6}$/, msg('codeInvalid')),
-})
+export const twoFactorCodeSchema = z.object({ code: sixDigits })
 export type TwoFactorCodeInput = z.infer<typeof twoFactorCodeSchema>
 
 /** Código de recuperação `xxxx-xxxx` (a API normaliza a caixa). */

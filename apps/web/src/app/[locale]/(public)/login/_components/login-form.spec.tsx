@@ -54,6 +54,15 @@ describe('LoginForm', () => {
     ).toBe('/cadastro')
   })
 
+  it('o link de entrar com código leva o next', () => {
+    renderWithProviders(<LoginForm next="/convite" reason={null} />)
+    expect(
+      screen
+        .getByRole('link', { name: 'Entrar com código por e-mail' })
+        .getAttribute('href'),
+    ).toBe('/login/codigo?next=%2Fconvite')
+  })
+
   it('valida sem chamar a API', async () => {
     renderWithProviders(<LoginForm next={null} reason={null} />)
     submit()

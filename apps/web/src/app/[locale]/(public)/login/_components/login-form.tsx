@@ -22,6 +22,7 @@ import {
   errorMessageKey,
   retryAfterSeconds,
 } from '@/lib/api/errors'
+import { withNext } from '@/lib/session/paths'
 import {
   type LoginInput,
   loginSchema,
@@ -78,8 +79,7 @@ export function LoginForm({ next, reason }: LoginFormProps) {
     login.mutate(input, {
       onSuccess: (result) => {
         if ('mfaRequired' in result) {
-          const query = next ? `?${new URLSearchParams({ next })}` : ''
-          router.push(`/login/duas-etapas${query}`)
+          router.push(withNext('/login/duas-etapas', next))
         } else {
           router.replace(next ?? '/')
         }
@@ -183,7 +183,9 @@ export function LoginForm({ next, reason }: LoginFormProps) {
           )}
         </AuthButton>
         <p className="text-center">
-          <AuthTextLink href="/login/codigo">{t('withCode')}</AuthTextLink>
+          <AuthTextLink href={withNext('/login/codigo', next)}>
+            {t('withCode')}
+          </AuthTextLink>
         </p>
         <AuthFooterLink
           prompt={t('newHere')}

@@ -85,6 +85,33 @@
       "action": "Sign in again"
     }
   },
+  "loginCode": {
+    "rateLimited": {
+      "title": "Too many attempts",
+      "description": "Try again in {minutes} min."
+    },
+    "request": {
+      "title": "Sign in with a code",
+      "description": "We'll email you a 6-digit code. It's valid for 10 minutes.",
+      "submit": "Send code",
+      "submitting": "Sending…",
+      "preferPassword": "Prefer your password?",
+      "withPassword": "Sign in with password"
+    },
+    "verify": {
+      "title": "Enter the code",
+      "description": "If there's an account for {email}, the code will arrive shortly. It's valid for 10 minutes.",
+      "codeLabel": "6-digit code",
+      "submit": "Sign in",
+      "submitting": "Signing in…",
+      "invalidCode": "Invalid or expired code.",
+      "notArrived": "Didn't get it?",
+      "resendIn": "Resend in {time}",
+      "resend": "Resend",
+      "resending": "Resending…",
+      "resent": "We sent another code. Use the most recent one."
+    }
+  },
   "dashboard": {
     "title": "Home",
     "greeting": "Hi, {name}",

@@ -86,3 +86,8 @@ export function loginPath(
   const search = query.size > 0 ? `?${query.toString()}` : ''
   return `${prefix}/login${search}`
 }
+
+/** Caminho de uma tela de entrada levando o `next` (já validado) adiante. */
+export function withNext(path: string, next: string | null): string {
+  return next ? `${path}?${new URLSearchParams({ next })}` : path
+}

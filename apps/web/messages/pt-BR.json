@@ -85,6 +85,33 @@
       "action": "Entrar de novo"
     }
   },
+  "loginCode": {
+    "rateLimited": {
+      "title": "Muitas tentativas",
+      "description": "Tente de novo em {minutes} min."
+    },
+    "request": {
+      "title": "Entrar com código",
+      "description": "Mandamos um código de 6 dígitos para o seu e-mail. Ele vale por 10 minutos.",
+      "submit": "Enviar código",
+      "submitting": "Enviando…",
+      "preferPassword": "Prefere a senha?",
+      "withPassword": "Entrar com senha"
+    },
+    "verify": {
+      "title": "Digite o código",
+      "description": "Se existir uma conta para {email}, o código chega em instantes. Vale por 10 minutos.",
+      "codeLabel": "Código de 6 dígitos",
+      "submit": "Entrar",
+      "submitting": "Entrando…",
+      "invalidCode": "Código inválido ou expirado.",
+      "notArrived": "Não chegou?",
+      "resendIn": "Reenviar em {time}",
+      "resend": "Reenviar",
+      "resending": "Reenviando…",
+      "resent": "Mandamos outro código. Use o mais recente."
+    }
+  },
   "dashboard": {
     "title": "Início",
     "greeting": "Olá, {name}",
