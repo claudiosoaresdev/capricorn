@@ -2,9 +2,9 @@ import type { FastifyInstance } from 'fastify'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createInMemoryAuthDeps } from '@capricorn/auth/testing'
+import { loadApiConfig as loadConfig } from '@capricorn/env/api'
 
 import { createContainer } from '../../../config/container.js'
-import { loadConfig } from '../../../config/env.js'
 import { buildTestApp } from '../../../testing/app.js'
 import { bearer, seedSession, seedUser } from '../../../testing/auth.js'
 import { testEnv } from '../../../testing/env.js'

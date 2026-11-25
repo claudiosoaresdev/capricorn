@@ -1,10 +1,17 @@
 import { z } from 'zod'
 
-import { normalizeEmail } from '@capricorn/auth'
-import type { TransportConfig } from '@capricorn/mailer'
+import { type NodeEnv, nodeEnv } from './shared.ts'
 
-type NodeEnv = 'development' | 'test' | 'production'
 export type MailTransportKind = 'resend' | 'ethereal' | 'memory'
+
+/** Transporte de e-mail resolvido; mesmo formato do `TransportConfig` de `@capricorn/mailer`. */
+export type MailConfig =
+  | { kind: 'resend'; apiKey: string }
+  | { kind: 'ethereal'; user?: string | undefined; pass?: string | undefined }
+  | { kind: 'memory' }
+
+/** Mesma regra do `normalizeEmail` de `@capricorn/auth` (trim + minúsculas). */
+const normalizeEmail = (raw: string): string => raw.trim().toLowerCase()
 
 const MIN_SECRET_BYTES = 32
 const TOTP_KEY_BYTES = 32
@@ -74,9 +81,7 @@ const secret = (name: string) =>
 
 const envSchema = z
   .object({
-    NODE_ENV: z
-      .enum(['development', 'test', 'production'])
-      .default('development'),
+    NODE_ENV: nodeEnv,
     HOST: z.string().default('0.0.0.0'),
     PORT: z.coerce.number().int().positive().default(3333),
     LOG_LEVEL: z
@@ -143,7 +148,7 @@ function mailConfigOf(
     readonly ETHEREAL_USER?: string | undefined
     readonly ETHEREAL_PASS?: string | undefined
   },
-): TransportConfig | undefined {
+): MailConfig | undefined {
   switch (kind) {
     case 'resend':
       return env.RESEND_API_KEY === undefined
@@ -156,7 +161,7 @@ function mailConfigOf(
   }
 }
 
-export interface AppConfig {
+export interface ApiConfig {
   readonly nodeEnv: NodeEnv
   readonly host: string
   readonly port: number
@@ -171,7 +176,7 @@ export interface AppConfig {
   readonly appUrl: string
   readonly emailFrom: string
   /** Transporte de e-mail já resolvido (`MAIL_TRANSPORT` ou o padrão do `NODE_ENV`). */
-  readonly mail: TransportConfig
+  readonly mail: MailConfig
   /**
    * Em quem confiar para ler o IP real de `X-Forwarded-For` (API atrás de proxy). Em produção,
    * o endereço do servidor Next; assim um cliente que chama a API direto não falsifica o IP.
@@ -188,7 +193,8 @@ export interface AppConfig {
   readonly agentAllowedEmails: readonly string[]
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
+/** Valida as variáveis da API (apps/api) e monta a configuração. */
+export function loadApiConfig(env: NodeJS.ProcessEnv): ApiConfig {
   const parsed = envSchema.parse(env)
   return {
     nodeEnv: parsed.NODE_ENV,

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { parseServerEnv, serverEnv, warnIfNoClientIpSource } from './env'
+import { parseServerEnv, serverEnv, warnIfNoClientIpSource } from './web.ts'
 
 describe('parseServerEnv', () => {
   it('usa a API local por padrão', () => {

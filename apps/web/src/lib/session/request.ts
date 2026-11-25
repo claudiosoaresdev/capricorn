@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server'
 
-import { serverEnv } from '../env'
+import { serverEnv } from '@capricorn/env/web'
+
 import { crossSiteRejection } from './csrf'
 
 /** 403 se o método muda estado e a requisição vem de outra origem. */

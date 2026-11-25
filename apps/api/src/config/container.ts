@@ -52,6 +52,7 @@ import {
   createPrismaAuthRepositories,
   createPrismaClient,
 } from '@capricorn/database'
+import type { ApiConfig as AppConfig } from '@capricorn/env/api'
 import {
   createMailer,
   createTransport,
@@ -78,7 +79,6 @@ import type { CodeExecutorPort } from '../application/ports/outbound/code-execut
 import { ApproveAction } from '../application/use-cases/approve-action.use-case.js'
 import { DelegateCodeTask } from '../application/use-cases/delegate-code-task.use-case.js'
 import { HandleMessage } from '../application/use-cases/handle-message.use-case.js'
-import type { AppConfig } from './env.js'
 
 /** Casos de uso de `@capricorn/auth` que as rotas HTTP chamam. */
 export interface AuthUseCases {

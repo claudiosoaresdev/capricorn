@@ -1,0 +1,29 @@
+{
+  "name": "@capricorn/env",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Variáveis de ambiente validadas (zod) de cada app do Capricorn: ./api e ./web.",
+  "exports": {
+    "./api": "./src/api.ts",
+    "./web": "./src/web.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "lint": "eslint .",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@capricorn/eslint-config": "*",
+    "@capricorn/typescript-config": "*",
+    "@capricorn/vitest-config": "*",
+    "@types/node": "^24.19.2"
+  }
+}

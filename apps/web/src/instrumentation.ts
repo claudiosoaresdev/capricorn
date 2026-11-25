@@ -1,4 +1,4 @@
-import { warnIfNoClientIpSource } from './lib/env'
+import { warnIfNoClientIpSource } from '@capricorn/env/web'
 
 /** Roda uma vez na subida do servidor do Next (`next start`/`next dev`). */
 export function register() {

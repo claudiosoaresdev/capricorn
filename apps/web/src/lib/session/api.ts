@@ -1,5 +1,6 @@
+import { serverEnv } from '@capricorn/env/web'
+
 import { trustedClientIp } from '../client-ip'
-import { serverEnv } from '../env'
 
 /** Resposta da API como chegou (o BFF repassa o texto sem mexer). */
 export type ApiResult = { status: number; headers: Headers; text: string }

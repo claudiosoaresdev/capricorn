@@ -1,12 +1,12 @@
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify'
 
 import { createInMemoryAuthDeps } from '@capricorn/auth/testing'
+import { loadApiConfig as loadConfig } from '@capricorn/env/api'
 import { createMailer, InMemoryTransport } from '@capricorn/mailer'
 
 import { buildApp } from '../adapters/inbound/http/build-app.js'
 import { MailerAuthEmailSender } from '../adapters/outbound/email/mailer-auth-email-sender.adapter.js'
 import { createContainer } from '../config/container.js'
-import { loadConfig } from '../config/env.js'
 import { testEnv } from './env.js'
 import { FakeAgentBrain, FakeCodeExecutor, RecordingNotifier } from './fakes.js'
 

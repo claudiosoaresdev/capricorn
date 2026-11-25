@@ -45,7 +45,7 @@ por IP (login, código por e-mail…) passam a valer para todos juntos. Em
 produção o servidor avisa isso ao subir (`src/instrumentation.ts`). Na API,
 `TRUST_PROXY` recebe o IP/CIDR deste servidor (ver o README da API).
 
-As variáveis são validadas com zod em `src/lib/env.ts`; valor inválido derruba
+As variáveis são validadas com zod no pacote `@capricorn/env` (`@capricorn/env/web`); valor inválido derruba
 o build.
 
 ## Sessão e BFF

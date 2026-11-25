@@ -1,7 +1,8 @@
 import { getTranslations } from 'next-intl/server'
 
+import { serverEnv } from '@capricorn/env/web'
+
 import { pageLocale } from '@/i18n/page-locale'
-import { serverEnv } from '@/lib/env'
 
 import { DevicesView } from './_components/devices-view'
 

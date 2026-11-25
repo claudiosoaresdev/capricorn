@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { createInMemoryAuthDeps } from '@capricorn/auth/testing'
 import { PrismaClient } from '@capricorn/database'
+import { loadApiConfig as loadConfig } from '@capricorn/env/api'
 import { InMemoryTransport } from '@capricorn/mailer'
 
 import { testEnv } from '../testing/env.js'
@@ -11,7 +12,6 @@ import {
   logEmailFailure,
   logEmailPreview,
 } from './container.js'
-import { loadConfig } from './env.js'
 
 /** Variável à parte: inline, o tipo esperado (`AuthDeps`) bagunça a inferência dos overrides. */
 function inMemoryAuthDeps() {

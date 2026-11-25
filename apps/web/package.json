@@ -17,6 +17,7 @@
     "@base-ui/react": "^1.9.0",
     "@capricorn/authz": "*",
     "@capricorn/design-tokens": "*",
+    "@capricorn/env": "*",
     "@casl/ability": "^6",
     "@hookform/resolvers": "^7.0.9",
     "@shadcn/react": "^0.3.1",

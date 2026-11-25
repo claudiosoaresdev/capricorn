@@ -12,8 +12,9 @@ import {
 } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 
+import type { ApiConfig as AppConfig } from '@capricorn/env/api'
+
 import type { Container } from '../../../config/container.js'
-import type { AppConfig } from '../../../config/env.js'
 import { errorHandler, TooManyRequestsError } from './error-handler.js'
 import { requestLogSerializer } from './log-serializers.js'
 import { agentAccess } from './plugins/agent-access.js'

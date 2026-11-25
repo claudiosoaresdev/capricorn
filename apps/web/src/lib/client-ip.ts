@@ -1,4 +1,4 @@
-import type { ServerEnv } from './env'
+import type { ServerEnv } from '@capricorn/env/web'
 
 export type ClientIpConfig = Partial<
   Pick<ServerEnv, 'TRUSTED_IP_HEADER' | 'TRUSTED_PROXY_HOPS'>

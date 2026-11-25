@@ -27,6 +27,7 @@
     "@capricorn/auth": "*",
     "@capricorn/authz": "*",
     "@capricorn/database": "*",
+    "@capricorn/env": "*",
     "@capricorn/mailer": "*",
     "@fastify/cors": "^11.4.3",
     "@fastify/helmet": "^13.2.0",

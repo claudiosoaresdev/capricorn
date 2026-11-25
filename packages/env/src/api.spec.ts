@@ -1,9 +1,23 @@
 import { describe, expect, it } from 'vitest'
 
-import { REQUIRED_TEST_ENV, testEnv } from '../testing/env.js'
-import { loadConfig } from './env.js'
+import { loadApiConfig as loadConfig } from './api.ts'
 
-describe('loadConfig', () => {
+/** Variáveis obrigatórias com valores válidos. */
+const REQUIRED_TEST_ENV = {
+  DATABASE_URL: 'postgresql://capricorn:capricorn@localhost:5433/capricorn',
+  JWT_ACCESS_SECRET: 'j'.repeat(32),
+  CODE_PEPPER: 'p'.repeat(32),
+  TOTP_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+} as const
+
+const testEnv = (
+  overrides: Record<string, string | undefined> = {},
+): Record<string, string | undefined> => ({
+  ...REQUIRED_TEST_ENV,
+  ...overrides,
+})
+
+describe('loadApiConfig', () => {
   it('aplica os padrões', () => {
     expect(loadConfig(testEnv())).toEqual({
       nodeEnv: 'development',

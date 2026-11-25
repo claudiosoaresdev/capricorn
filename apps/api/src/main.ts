@@ -1,8 +1,9 @@
+import { loadApiConfig } from '@capricorn/env/api'
+
 import { buildApp } from './adapters/inbound/http/build-app.js'
 import { createContainer } from './config/container.js'
-import { loadConfig } from './config/env.js'
 
-const config = loadConfig(process.env)
+const config = loadApiConfig(process.env)
 // Prisma, cripto real e o mailer do MAIL_TRANSPORT: tudo montado no container.
 const container = await createContainer(config)
 const app = await buildApp({ config, container })
