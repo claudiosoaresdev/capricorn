@@ -11,6 +11,7 @@ import { AuthButton } from '@/components/auth/auth-button'
 import { AuthHeader } from '@/components/auth/auth-header'
 import { authTextLinkClass } from '@/components/auth/auth-text-link'
 import { CodeInput } from '@/components/auth/code-input'
+import { LoginCodeErrorBanner } from '@/components/auth/login-code-error-banner'
 import { Spinner } from '@/components/ui/spinner'
 import { useCooldown } from '@/hooks/use-cooldown'
 import { useRequestLoginCode } from '@/hooks/use-request-login-code'
@@ -24,8 +25,6 @@ import {
   type ValidationMessage,
 } from '@/lib/validation/auth'
 import { useUiStore } from '@/stores/ui-store'
-
-import { LoginCodeErrorBanner } from '../../_components/login-code-error-banner'
 
 const CODE_ID = 'login-code'
 /** O Paper conta 60 s até liberar o "Reenviar". */

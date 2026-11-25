@@ -10,6 +10,7 @@ import { AuthField } from '@/components/auth/auth-field'
 import { AuthFooterLink } from '@/components/auth/auth-footer-link'
 import { AuthHeader } from '@/components/auth/auth-header'
 import { AuthInput } from '@/components/auth/auth-input'
+import { LoginCodeErrorBanner } from '@/components/auth/login-code-error-banner'
 import { Spinner } from '@/components/ui/spinner'
 import { useRequestLoginCode } from '@/hooks/use-request-login-code'
 import { useRouter } from '@/i18n/navigation'
@@ -20,8 +21,6 @@ import {
   type ValidationMessage,
 } from '@/lib/validation/auth'
 import { useUiStore } from '@/stores/ui-store'
-
-import { LoginCodeErrorBanner } from './login-code-error-banner'
 
 const EMAIL_ID = 'login-code-email'
 

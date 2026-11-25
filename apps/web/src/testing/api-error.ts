@@ -5,6 +5,7 @@ export function apiError(
   status: number,
   code: string,
   headers: Record<string, string> = {},
+  extra: Record<string, unknown> = {},
 ): AxiosError {
   const config = { headers: new AxiosHeaders() }
   return new AxiosError('falhou', undefined, config, undefined, {
@@ -12,6 +13,6 @@ export function apiError(
     statusText: '',
     headers,
     config,
-    data: { code, message: 'mensagem da API' },
+    data: { code, message: 'mensagem da API', ...extra },
   })
 }

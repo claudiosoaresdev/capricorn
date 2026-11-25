@@ -77,6 +77,9 @@ describe('safeNextPath', () => {
     expect(safeNextPath('/convite?token=abc#x')).toBe('/convite')
     expect(safeNextPath('/en/convite?token=abc')).toBe('/en/convite')
     expect(safeNextPath('/convite/outra')).toBeNull()
+    expect(safeNextPath('/convite//evil.com')).toBeNull()
+    expect(safeNextPath('/convite/..//evil.com')).toBeNull()
+    expect(safeNextPath('/.//convite')).toBeNull()
   })
 
   it.each([

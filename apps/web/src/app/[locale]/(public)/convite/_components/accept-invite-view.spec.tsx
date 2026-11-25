@@ -133,6 +133,59 @@ describe('AcceptInviteView', () => {
       ).toBeDefined()
     })
 
+    it('422 invalid_request no token → "Convite expirado"', async () => {
+      post.mockRejectedValueOnce(
+        apiError(
+          422,
+          'invalid_request',
+          {},
+          {
+            issues: [{ path: 'token', message: 'x' }],
+          },
+        ),
+      )
+      renderView()
+      await screen.findByLabelText('Seu nome')
+      fill()
+      expect(
+        await screen.findByRole('heading', { name: 'Convite expirado' }),
+      ).toBeDefined()
+    })
+
+    it('422 invalid_request em outro campo → aviso geral, continua no formulário', async () => {
+      post.mockRejectedValueOnce(
+        apiError(
+          422,
+          'invalid_request',
+          {},
+          {
+            issues: [{ path: 'name', message: 'x' }],
+          },
+        ),
+      )
+      renderView()
+      await screen.findByLabelText('Seu nome')
+      fill()
+      expect(
+        await screen.findByText('Confira os campos e tente de novo.'),
+      ).toBeDefined()
+      expect(screen.getByLabelText('Seu nome')).toBeDefined()
+    })
+
+    it('conta nova: depois de aceitar não pisca "Convite expirado"', async () => {
+      post.mockResolvedValueOnce({ data: { membershipId: 'm-2' } })
+      useUiStore.setState({ pendingInviteToken: 'convite-guardado' })
+      renderView('')
+      await screen.findByLabelText('Seu nome')
+      fill()
+      await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/'))
+      expect(useUiStore.getState().pendingInviteToken).toBeNull()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(
+        screen.queryByRole('heading', { name: 'Convite expirado' }),
+      ).toBeNull()
+    })
+
     it('weak_password → erro no campo de senha', async () => {
       post.mockRejectedValueOnce(apiError(422, 'weak_password'))
       renderView()
@@ -167,6 +220,43 @@ describe('AcceptInviteView', () => {
       expect(
         screen.getByRole('link', { name: 'Agora não' }).getAttribute('href'),
       ).toBe('/')
+    })
+
+    it('depois de aceitar não pisca "Convite expirado" (o store é limpo, a tela guarda o token)', async () => {
+      post.mockResolvedValueOnce({ data: { membershipId: 'm-1' } })
+      useUiStore.setState({ pendingInviteToken: 'convite-guardado' })
+      renderView('')
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Aceitar convite' }),
+      )
+      await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/'))
+      expect(useUiStore.getState().pendingInviteToken).toBeNull()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(
+        screen.queryByRole('heading', { name: 'Convite expirado' }),
+      ).toBeNull()
+    })
+
+    it.each([
+      [401, 'invalid_token'],
+      [409, 'already_member'],
+    ])('%i %s esquece o convite guardado', async (status, code) => {
+      post.mockRejectedValueOnce(apiError(status, code))
+      useUiStore.setState({ pendingInviteToken: 'convite-guardado' })
+      renderView('')
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Aceitar convite' }),
+      )
+      await waitFor(() =>
+        expect(useUiStore.getState().pendingInviteToken).toBeNull(),
+      )
+    })
+
+    it('"Agora não" esquece o convite guardado', async () => {
+      useUiStore.setState({ pendingInviteToken: 'convite-guardado' })
+      renderView('')
+      fireEvent.click(await screen.findByRole('link', { name: 'Agora não' }))
+      expect(useUiStore.getState().pendingInviteToken).toBeNull()
     })
 
     it('usa o token guardado antes do login (sem token na URL)', async () => {

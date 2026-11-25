@@ -16,6 +16,9 @@ import { useUiStore } from '@/stores/ui-store'
 import { InviteExpired } from './invite-expired'
 import { useSignInToAccept } from './use-sign-in-to-accept'
 
+/** Respostas finais: o convite guardado não serve mais. */
+const TERMINAL = new Set<string>(['invalid_token', 'already_member'])
+
 type AcceptWithAccountProps = { token: string; email: string }
 
 /**
@@ -87,6 +90,10 @@ export function AcceptWithAccount({ token, email }: AcceptWithAccountProps) {
           setPendingInviteToken(null)
           router.replace('/')
         },
+        onError: (error) => {
+          // convite gasto ou inútil: não guardar para depois
+          if (TERMINAL.has(errorCodeOf(error))) setPendingInviteToken(null)
+        },
       },
     )
   const busy = accept.isPending || accept.isSuccess
@@ -109,7 +116,9 @@ export function AcceptWithAccount({ token, email }: AcceptWithAccountProps) {
           {busy ? t('withAccount.accepting') : t('withAccount.accept')}
         </AuthButton>
         <AuthButton tone="secondary" asChild>
-          <Link href="/">{t('withAccount.notNow')}</Link>
+          <Link href="/" onClick={() => setPendingInviteToken(null)}>
+            {t('withAccount.notNow')}
+          </Link>
         </AuthButton>
       </div>
     </div>

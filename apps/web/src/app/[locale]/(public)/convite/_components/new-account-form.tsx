@@ -4,6 +4,7 @@ import { useForm, useWatch } from 'react-hook-form'
 import { useTranslations } from 'next-intl'
 
 import { zodResolver } from '@hookform/resolvers/zod'
+import { isAxiosError } from 'axios'
 
 import { AuthButton } from '@/components/auth/auth-button'
 import { AuthField } from '@/components/auth/auth-field'
@@ -28,6 +29,26 @@ import { useUiStore } from '@/stores/ui-store'
 
 import { InviteExpired } from './invite-expired'
 import { useSignInToAccept } from './use-sign-in-to-accept'
+
+/** 422 da API apontando o token (formato inválido = convite que não serve). */
+function isTokenIssue(error: unknown): boolean {
+  if (!isAxiosError(error)) return false
+  const data: unknown = error.response?.data
+  if (typeof data !== 'object' || data === null || !('issues' in data)) {
+    return false
+  }
+  const { issues } = data
+  return (
+    Array.isArray(issues) &&
+    issues.some(
+      (issue: unknown) =>
+        typeof issue === 'object' &&
+        issue !== null &&
+        'path' in issue &&
+        issue.path === 'token',
+    )
+  )
+}
 
 const ids = {
   name: 'invite-name',
@@ -61,8 +82,10 @@ export function NewAccountForm({ token }: { token: string }) {
     message ? tAuth(`validation.${message as ValidationMessage}`) : undefined
 
   const code = accept.error ? errorCodeOf(accept.error) : null
-  // invalid_request: nome e senha já validados aqui; sobra o token
-  if (code === 'invalid_token' || code === 'invalid_request') {
+  if (
+    code === 'invalid_token' ||
+    (code === 'invalid_request' && isTokenIssue(accept.error))
+  ) {
     return <InviteExpired />
   }
 
@@ -89,6 +112,13 @@ export function NewAccountForm({ token }: { token: string }) {
           router.replace('/')
         },
         onError: (error) => {
+          const code = errorCodeOf(error)
+          if (
+            code === 'invalid_token' ||
+            (code === 'invalid_request' && isTokenIssue(error))
+          ) {
+            setPendingInviteToken(null)
+          }
           const message = apiPasswordError(error)
           if (message) form.setError('password', { message })
         },

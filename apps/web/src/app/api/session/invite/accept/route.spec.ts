@@ -183,6 +183,20 @@ describe('POST /api/session/invite/accept — conta nova', () => {
     expect(cookies.cap_rt).toMatch(/^cap_rt=rt-new;.*HttpOnly/)
   })
 
+  it('conta nova com 200 sem par de tokens válido → 502, não um sucesso sem sessão', async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ membershipId: 'm-2', tokens: { accessToken: 'x' } }),
+    )
+    const response = await POST(
+      appRequest(PATH, { method: 'POST', json: newAccount }),
+    )
+    expect(response.status).toBe(502)
+    const text = await response.text()
+    expect(text).not.toContain('m-2')
+    expect(text).not.toContain('"x"')
+    expect(response.headers.getSetCookie()).toEqual([])
+  })
+
   it('sem deviceName: deriva do User-Agent', async () => {
     fetchMock.mockResolvedValueOnce(
       Response.json({ membershipId: 'm-2', tokens: pair }),

@@ -12,7 +12,7 @@ import {
 /**
  * Aviso de erro do login com código: 429 mostra "Muitas tentativas" com os
  * minutos do Retry-After; o resto, a mensagem traduzida do código.
- * Usado no pedido do código e na tela de digitar (rota filha).
+ * Usado no pedido do código e na tela de digitar.
  */
 export function LoginCodeErrorBanner({ error }: { error: unknown }) {
   const t = useTranslations('loginCode')

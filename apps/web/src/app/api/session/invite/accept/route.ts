@@ -107,17 +107,21 @@ async function acceptWithNewAccount(
     incoming: request.headers,
     json: input,
   })
-  const response = membershipResponse(result)
+  if (result.status !== 200) return apiResponse(result)
+
   const data = apiData(result)
   const tokens =
     typeof data === 'object' && data !== null
       ? (data as Record<string, unknown>).tokens
       : undefined
-  if (result.status === 200 && isTokenPair(tokens)) {
-    const secure = secureCookies()
-    writeSessionCookies(response.cookies, tokens, { secure })
-    clearChallengeCookie(response.cookies, { secure })
-  }
+  // conta nova sempre traz a sessão; sem ela o navegador ficaria "aceito"
+  // mas sem entrar
+  if (!isTokenPair(tokens)) return unreachableResponse()
+
+  const response = membershipResponse(result)
+  const secure = secureCookies()
+  writeSessionCookies(response.cookies, tokens, { secure })
+  clearChallengeCookie(response.cookies, { secure })
   return response
 }
 

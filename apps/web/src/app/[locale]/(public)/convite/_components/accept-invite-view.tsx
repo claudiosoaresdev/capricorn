@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { AuthResult } from '@/components/auth/auth-result'
@@ -20,7 +21,12 @@ export function AcceptInviteView() {
   const t = useTranslations('invite')
   const urlToken = useUrlToken()
   const storedToken = useUiStore((state) => state.pendingInviteToken)
-  const token = urlToken ?? storedToken
+  const current = urlToken ?? storedToken
+  // a tela guarda o token: limpar o store depois de aceitar não pode virar
+  // "Convite expirado" antes da navegação terminar
+  const [keptToken, setKeptToken] = useState(current)
+  if (current !== null && current !== keptToken) setKeptToken(current)
+  const token = current ?? keptToken
   const session = useSession()
 
   if (!token) return <InviteExpired />
