@@ -80,6 +80,10 @@ describe('safeNextPath', () => {
     'https://evil.com',
     '/\u0000/evil.com',
     '/\u007f/evil.com',
+    '/.//evil.com',
+    '/a/..//evil.com',
+    '/..//evil.com',
+    '/./\\evil.com',
   ])('recusa %j (controle, outra origem)', (value) => {
     expect(safeNextPath(value)).toBeNull()
   })

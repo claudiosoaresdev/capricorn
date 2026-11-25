@@ -58,6 +58,11 @@ export function safeNextPath(value: string | null | undefined): string | null {
     return null
   }
   if (url.origin !== NEXT_BASE.origin) return null
+  // a normalização pode gerar `//host` (ex.: `/.//evil.com`): protocolo
+  // relativo na hora de navegar
+  if (url.pathname.startsWith('//') || url.pathname.startsWith('/\\')) {
+    return null
+  }
   if (isPublicPath(splitLocale(url.pathname).path)) return null
   return `${url.pathname}${url.search}${url.hash}`
 }
