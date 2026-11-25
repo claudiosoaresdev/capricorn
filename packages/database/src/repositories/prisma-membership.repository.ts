@@ -42,6 +42,32 @@ export function membershipCreateData(
   }
 }
 
+/**
+ * Trava (`FOR UPDATE`, em ordem de id) os vínculos Dono da empresa do vínculo `id` e
+ * devolve os ids deles; `null` se o vínculo não existe. Quem chega depois espera o
+ * commit e relê os Donos já com a mudança do outro.
+ */
+async function lockCompanyOwners(
+  tx: Prisma.TransactionClient,
+  id: string,
+): Promise<string[] | null> {
+  const target = await tx.membership.findUnique({
+    where: { id },
+    select: { companyId: true },
+  })
+  if (!target) return null
+  const owners = await tx.$queryRaw<{ id: string }[]>`
+    SELECT "id" FROM "Membership"
+    WHERE "companyId" = ${target.companyId} AND "role" = 'OWNER'
+    ORDER BY "id"
+    FOR UPDATE`
+  return owners.map((owner) => owner.id)
+}
+
+function isOnlyOwner(ownerIds: string[], id: string): boolean {
+  return ownerIds.length === 1 && ownerIds[0] === id
+}
+
 export class PrismaMembershipRepository implements MembershipRepository {
   private readonly prisma: PrismaClient
 
@@ -113,6 +139,33 @@ export class PrismaMembershipRepository implements MembershipRepository {
   /** Os vínculos com projetos caem junto (`onDelete: Cascade`). */
   async remove(id: string): Promise<void> {
     await this.prisma.membership.deleteMany({ where: { id } })
+  }
+
+  updateRoleUnlessLastOwner(
+    id: string,
+    role: Membership['role'],
+  ): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const owners = await lockCompanyOwners(tx, id)
+      if (owners === null) return true
+      if (role !== 'owner' && isOnlyOwner(owners, id)) return false
+      // `*Many`: se o vínculo sumiu entre a leitura e a escrita, não há o que fazer.
+      await tx.membership.updateMany({
+        where: { id },
+        data: { role: toPrismaEnum(role) },
+      })
+      return true
+    })
+  }
+
+  removeUnlessLastOwner(id: string): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const owners = await lockCompanyOwners(tx, id)
+      if (owners === null) return true
+      if (isOnlyOwner(owners, id)) return false
+      await tx.membership.deleteMany({ where: { id } })
+      return true
+    })
   }
 
   countOwners(companyId: string): Promise<number> {

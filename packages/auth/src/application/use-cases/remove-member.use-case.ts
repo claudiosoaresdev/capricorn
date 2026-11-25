@@ -30,17 +30,14 @@ export class RemoveMember {
     ) {
       throw new AuthError('forbidden', 'Você não pode remover este vínculo.')
     }
-    if (
-      target.role === 'owner' &&
-      (await memberships.countOwners(target.companyId)) <= 1
-    ) {
+    // Atômico no repositório (ver ChangeMemberRole).
+    if (!(await memberships.removeUnlessLastOwner(target.id))) {
       throw new AuthError(
         'last_owner',
         'A empresa precisa ter ao menos um Dono.',
       )
     }
 
-    await memberships.remove(target.id)
     await this.deps.audit.record({
       companyId: target.companyId,
       actorType: 'person',

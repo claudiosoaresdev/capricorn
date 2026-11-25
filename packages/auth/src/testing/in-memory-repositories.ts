@@ -367,6 +367,34 @@ export class InMemoryMembershipRepository implements MembershipRepository {
     return Promise.resolve()
   }
 
+  /** Em memória não há concorrência entre a checagem e a escrita: já é atômico. */
+  updateRoleUnlessLastOwner(id: string, role: Role): Promise<boolean> {
+    const membership = this.items.get(id)
+    if (membership && role !== 'owner' && this.isLastOwner(membership)) {
+      return Promise.resolve(false)
+    }
+    if (membership) this.items.set(id, { ...membership, role })
+    return Promise.resolve(true)
+  }
+
+  removeUnlessLastOwner(id: string): Promise<boolean> {
+    const membership = this.items.get(id)
+    if (membership && this.isLastOwner(membership)) {
+      return Promise.resolve(false)
+    }
+    this.items.delete(id)
+    return Promise.resolve(true)
+  }
+
+  private isLastOwner(membership: Membership): boolean {
+    if (membership.role !== 'owner') return false
+    return (
+      [...this.items.values()].filter(
+        (m) => m.companyId === membership.companyId && m.role === 'owner',
+      ).length <= 1
+    )
+  }
+
   countOwners(companyId: string): Promise<number> {
     return Promise.resolve(
       [...this.items.values()].filter(

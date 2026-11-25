@@ -173,4 +173,24 @@ describe('ChangeMemberRole', () => {
       }),
     ).rejects.toMatchObject({ code: 'not_found' })
   })
+
+  it('corrida: o repositório recusa atomicamente (o outro Dono saiu ao mesmo tempo) → last_owner, sem auditoria', async () => {
+    const { deps, owner, member, useCase } = await setup()
+    await useCase.execute({
+      actor: owner.actor,
+      membershipId: member.membership.id,
+      role: 'owner',
+    })
+    deps.audit.events.length = 0
+    deps.memberships.updateRoleUnlessLastOwner = () => Promise.resolve(false)
+
+    await expect(
+      useCase.execute({
+        actor: owner.actor,
+        membershipId: owner.membership.id,
+        role: 'admin',
+      }),
+    ).rejects.toMatchObject({ code: 'last_owner' })
+    expect(deps.audit.events).toEqual([])
+  })
 })

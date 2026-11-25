@@ -286,4 +286,38 @@ describe('fakes em memória', () => {
     const codes = deps.recoveryCodeGenerator.generate(10)
     expect(new Set(codes).size).toBe(10)
   })
+
+  it('updateRoleUnlessLastOwner/removeUnlessLastOwner recusam deixar a empresa sem Dono', async () => {
+    const deps = createInMemoryAuthDeps()
+    const { memberships } = deps
+    const base = { companyId: 'c1', projectIds: [] }
+    await memberships.create({ ...base, id: 'o1', userId: 'u1', role: 'owner' })
+    await memberships.create({ ...base, id: 'o2', userId: 'u2', role: 'owner' })
+    await memberships.create({
+      ...base,
+      id: 'm1',
+      userId: 'u3',
+      role: 'member',
+    })
+
+    expect(await memberships.updateRoleUnlessLastOwner('o1', 'admin')).toBe(
+      true,
+    )
+    expect(await memberships.updateRoleUnlessLastOwner('o2', 'member')).toBe(
+      false,
+    )
+    expect(await memberships.removeUnlessLastOwner('o2')).toBe(false)
+    expect(await memberships.updateRoleUnlessLastOwner('o2', 'owner')).toBe(
+      true,
+    )
+    expect(await memberships.updateRoleUnlessLastOwner('m1', 'admin')).toBe(
+      true,
+    )
+    expect(await memberships.removeUnlessLastOwner('m1')).toBe(true)
+    expect(await memberships.updateRoleUnlessLastOwner('x', 'admin')).toBe(true)
+    expect(await memberships.removeUnlessLastOwner('x')).toBe(true)
+    expect((await memberships.findById('o1'))?.role).toBe('admin')
+    expect((await memberships.findById('o2'))?.role).toBe('owner')
+    expect(await memberships.findById('m1')).toBeNull()
+  })
 })

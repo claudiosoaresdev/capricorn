@@ -130,4 +130,23 @@ describe('RemoveMember', () => {
       }),
     ).rejects.toMatchObject({ code: 'not_found' })
   })
+
+  it('corrida: o repositório recusa atomicamente (o outro Dono saiu ao mesmo tempo) → last_owner, sem auditoria', async () => {
+    const { deps, owner, member, useCase } = await setup()
+    await new ChangeMemberRole(deps).execute({
+      actor: owner.actor,
+      membershipId: member.membership.id,
+      role: 'owner',
+    })
+    deps.audit.events.length = 0
+    deps.memberships.removeUnlessLastOwner = () => Promise.resolve(false)
+
+    await expect(
+      useCase.execute({
+        actor: owner.actor,
+        membershipId: owner.membership.id,
+      }),
+    ).rejects.toMatchObject({ code: 'last_owner' })
+    expect(deps.audit.events).toEqual([])
+  })
 })

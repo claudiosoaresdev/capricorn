@@ -256,7 +256,9 @@ esconder ou travar ações na tela. **A API sempre decide de novo**; o cliente n
 - `@capricorn/authz` é um pacote puro (sem `node:*`, `Buffer`, `process`), com CASL 6. Não tem camadas, então
   fica sem a regra de camadas do ESLint; arquivos só de tipos saem da cobertura.
 - Dono altera **e remove** outro Dono (o CASL não restringe); quem impede a empresa de ficar sem Dono é o caso
-  de uso (`last_owner`, 409), com a contagem de Donos feita no banco.
+  de uso (`last_owner`, 409). A checagem é atômica no banco (`updateRoleUnlessLastOwner` /
+  `removeUnlessLastOwner`: uma transação que trava com `SELECT … FOR UPDATE` os Donos da empresa); dois Donos
+  se rebaixando ao mesmo tempo → só um consegue.
 - Admin não convida Dono (a tabela 6.2 vence o esboço do plano): `cannot('create', 'Invite', { role: 'owner' })`.
 - Membro sem projetos (`projectIds: []`) não lê projeto nem aprova nada; só lê Empresa, Pessoas e as
   permissões dos agentes.

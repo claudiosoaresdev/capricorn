@@ -144,4 +144,51 @@ describe('PrismaMembershipRepository', () => {
 
     expect(await memberships.countOwners('company-acme')).toBe(2)
   })
+
+  it('updateRoleUnlessLastOwner/removeUnlessLastOwner recusam deixar a empresa sem Dono', async () => {
+    await memberships.create(aMembership({ id: 'o-ana', projectIds: ['p-1'] }))
+    await memberships.create(
+      aMembership({ id: 'o-bia', userId: 'user-bia', role: 'owner' }),
+    )
+
+    expect(await memberships.updateRoleUnlessLastOwner('o-ana', 'admin')).toBe(
+      true,
+    )
+    expect(await memberships.updateRoleUnlessLastOwner('o-bia', 'member')).toBe(
+      false,
+    )
+    expect(await memberships.removeUnlessLastOwner('o-bia')).toBe(false)
+    expect(await memberships.updateRoleUnlessLastOwner('o-bia', 'owner')).toBe(
+      true,
+    )
+    expect(await memberships.removeUnlessLastOwner('o-ana')).toBe(true)
+    expect(
+      await memberships.updateRoleUnlessLastOwner('nao-existe', 'admin'),
+    ).toBe(true)
+    expect(await memberships.removeUnlessLastOwner('nao-existe')).toBe(true)
+
+    expect(await memberships.findById('o-ana')).toBeNull()
+    expect(await prisma.projectMember.count()).toBe(0)
+    expect((await memberships.findById('o-bia'))?.role).toBe('owner')
+  })
+
+  it('corrida: dois Donos se rebaixam ao mesmo tempo → só um consegue e a empresa fica com um Dono', async () => {
+    for (let round = 0; round < 10; round += 1) {
+      await prisma.membership.deleteMany()
+      await memberships.create(aMembership({ id: 'o-ana' }))
+      await memberships.create(
+        aMembership({ id: 'o-bia', userId: 'user-bia', role: 'owner' }),
+      )
+
+      const results = await Promise.all([
+        memberships.updateRoleUnlessLastOwner('o-ana', 'admin'),
+        round % 2 === 0
+          ? memberships.updateRoleUnlessLastOwner('o-bia', 'member')
+          : memberships.removeUnlessLastOwner('o-bia'),
+      ])
+
+      expect(results.filter(Boolean)).toHaveLength(1)
+      expect(await memberships.countOwners('company-acme')).toBe(1)
+    }
+  })
 })

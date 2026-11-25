@@ -40,18 +40,15 @@ export class ChangeMemberRole {
     ) {
       throw new AuthError('forbidden', 'Você não pode alterar este vínculo.')
     }
-    if (
-      target.role === 'owner' &&
-      input.role !== 'owner' &&
-      (await memberships.countOwners(target.companyId)) <= 1
-    ) {
+    // A checagem do último Dono é atômica no repositório: duas trocas simultâneas não
+    // conseguem, cada uma, ver o outro Dono e deixar a empresa sem nenhum.
+    if (!(await memberships.updateRoleUnlessLastOwner(target.id, input.role))) {
       throw new AuthError(
         'last_owner',
         'A empresa precisa ter ao menos um Dono.',
       )
     }
 
-    await memberships.updateRole(target.id, input.role)
     await this.deps.audit.record({
       companyId: target.companyId,
       actorType: 'person',
