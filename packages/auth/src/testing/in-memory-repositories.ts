@@ -331,6 +331,14 @@ export class InMemoryMembershipRepository implements MembershipRepository {
     )
   }
 
+  listByCompany(companyId: string): Promise<Membership[]> {
+    return Promise.resolve(
+      [...this.items.values()]
+        .filter((m) => m.companyId === companyId)
+        .map((m) => clone(m)),
+    )
+  }
+
   create(membership: Membership): Promise<void> {
     this.items.set(membership.id, {
       ...membership,

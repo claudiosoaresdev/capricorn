@@ -13,6 +13,7 @@ export interface MembershipRepository {
     companyId: string,
   ): Promise<Membership | null>
   listForUser(userId: string): Promise<Membership[]>
+  listByCompany(companyId: string): Promise<Membership[]>
   create(membership: Membership): Promise<void>
   updateRole(id: string, role: Role): Promise<void>
   remove(id: string): Promise<void>

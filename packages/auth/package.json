@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@capricorn/authz": "*",
+    "@casl/ability": "^6",
     "bcryptjs": "^3",
     "jsonwebtoken": "^9"
   },
