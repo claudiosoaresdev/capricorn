@@ -1,19 +1,19 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { sessionApi } from '@/lib/api/client'
+import { signInWithCredentials } from '@/lib/auth/sign-in'
 import { apiError } from '@/testing/api-error'
 import { renderWithProviders } from '@/testing/providers'
 
 import { TwoFactorForm } from './two-factor-form'
 
-vi.mock('@/lib/api/client', () => ({ sessionApi: { post: vi.fn() } }))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
+vi.mock('@/lib/auth/sign-in', () => ({ signInWithCredentials: vi.fn() }))
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ href, ...props }: { href: string }) => <a href={href} {...props} />,
   useRouter: () => router,
 }))
-const post = vi.mocked(sessionApi.post)
+const post = vi.mocked(signInWithCredentials)
 
 function typeCode(code: string) {
   fireEvent.change(screen.getByLabelText('Código de 6 dígitos'), {
@@ -33,7 +33,7 @@ describe('TwoFactorForm', () => {
   })
 
   it('código do app → verifica e vai para o next', async () => {
-    post.mockResolvedValueOnce({ data: { ok: true } })
+    post.mockResolvedValueOnce('signed-in')
     renderWithProviders(<TwoFactorForm next="/settings" />)
     expect(
       screen.getByRole('heading', { name: 'Verificação em duas etapas' }),
@@ -45,7 +45,7 @@ describe('TwoFactorForm', () => {
     await waitFor(() =>
       expect(router.replace).toHaveBeenCalledWith('/settings'),
     )
-    expect(post).toHaveBeenCalledWith('/two-factor', {
+    expect(post).toHaveBeenCalledWith('two-factor', {
       code: '123456',
       deviceName: expect.any(String),
     })
@@ -92,7 +92,7 @@ describe('TwoFactorForm', () => {
   })
 
   it('código de recuperação', async () => {
-    post.mockResolvedValueOnce({ data: { ok: true } })
+    post.mockResolvedValueOnce('signed-in')
     renderWithProviders(<TwoFactorForm next={null} />)
 
     fireEvent.click(
@@ -107,7 +107,7 @@ describe('TwoFactorForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/'))
-    expect(post).toHaveBeenCalledWith('/two-factor', {
+    expect(post).toHaveBeenCalledWith('two-factor', {
       recoveryCode: 'K7QM-2X9D',
       deviceName: expect.any(String),
     })

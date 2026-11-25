@@ -7,8 +7,9 @@ export default mergeConfig(react, {
     setupFiles: ['./vitest.setup.ts'],
     server: {
       deps: {
-        // next-intl (ESM) importa 'next/server' sem extensão; o Vite resolve
-        inline: ['next-intl'],
+        // next-intl e next-auth (ESM) importam 'next/server' sem extensão;
+        // o Vite resolve
+        inline: ['next-intl', 'next-auth'],
       },
     },
   },

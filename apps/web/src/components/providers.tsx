@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { SessionProvider } from 'next-auth/react'
 import { type AbstractIntlMessages, NextIntlClientProvider } from 'next-intl'
 import { ThemeProvider } from 'next-themes'
 
@@ -12,10 +13,14 @@ import { SessionEndedListener } from '@/components/session-ended-listener'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Locale } from '@/i18n/routing'
+import { setApiBaseUrl } from '@/lib/api/client'
+import { AUTH_BASE_PATH } from '@/lib/auth/session-config'
 import { makeQueryClient } from '@/lib/query-client'
 
 type ProvidersProps = {
   children: React.ReactNode
+  /** URL da API que o navegador alcança (`PUBLIC_API_URL`). */
+  apiUrl: string
   locale: Locale
   messages: AbstractIntlMessages
   timeZone: string
@@ -23,12 +28,15 @@ type ProvidersProps = {
 
 export function Providers({
   children,
+  apiUrl,
   locale,
   messages,
   timeZone,
 }: ProvidersProps) {
   // um cliente por montagem: nunca compartilhado entre requisições no servidor
   const [queryClient] = useState(makeQueryClient)
+  // antes de qualquer consulta dos filhos
+  setApiBaseUrl(apiUrl)
 
   return (
     <NextIntlClientProvider
@@ -43,15 +51,18 @@ export function Providers({
         enableSystem
         disableTransitionOnChange
       >
-        <QueryClientProvider client={queryClient}>
-          <SessionEndedListener />
-          <NuqsAdapter>
-            <TooltipProvider>{children}</TooltipProvider>
-            <Toaster />
-          </NuqsAdapter>
-          {/* some sozinho no build de produção */}
-          <ReactQueryDevtools buttonPosition="bottom-left" />
-        </QueryClientProvider>
+        {/* rotas do next-auth em /auth; a sessão é lida sob demanda (axios) */}
+        <SessionProvider basePath={AUTH_BASE_PATH} refetchOnWindowFocus={false}>
+          <QueryClientProvider client={queryClient}>
+            <SessionEndedListener />
+            <NuqsAdapter>
+              <TooltipProvider>{children}</TooltipProvider>
+              <Toaster />
+            </NuqsAdapter>
+            {/* some sozinho no build de produção */}
+            <ReactQueryDevtools buttonPosition="bottom-left" />
+          </QueryClientProvider>
+        </SessionProvider>
       </ThemeProvider>
     </NextIntlClientProvider>
   )

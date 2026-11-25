@@ -18,7 +18,7 @@ import { useRequestLoginCode } from '@/hooks/use-request-login-code'
 import { useVerifyLoginCode } from '@/hooks/use-verify-login-code'
 import { useRouter } from '@/i18n/navigation'
 import { errorCodeOf } from '@/lib/api/errors'
-import { withNext } from '@/lib/session/paths'
+import { withNext } from '@/lib/auth/paths'
 import {
   type LoginCodeInput,
   loginCodeSchema,
@@ -74,9 +74,9 @@ function CodeStep({ email, next }: { email: string; next: string | null }) {
     verify.mutate(
       { email, code },
       {
-        onSuccess: (result) => {
+        onSuccess: (outcome) => {
           setPendingEmail(null)
-          if ('mfaRequired' in result) {
+          if (outcome === 'mfa-required') {
             router.push(withNext('/sign-in/two-factor', next))
           } else {
             router.replace(next ?? '/')

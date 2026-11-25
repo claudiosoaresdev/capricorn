@@ -1,15 +1,16 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { api, sessionApi } from '@/lib/api/client'
+import { api } from '@/lib/api/client'
+import { fetchMe } from '@/lib/api/me'
 import { apiError } from '@/testing/api-error'
 import { renderWithProviders } from '@/testing/providers'
 
 import { PeopleView } from './people-view'
 
+vi.mock('@/lib/api/me', () => ({ fetchMe: vi.fn() }))
 vi.mock('@/lib/api/client', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
-  sessionApi: { get: vi.fn() },
 }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
@@ -32,7 +33,7 @@ const get = vi.mocked(api.get)
 const post = vi.mocked(api.post)
 const patch = vi.mocked(api.patch)
 const del = vi.mocked(api.delete)
-const getSession = vi.mocked(sessionApi.get)
+const getSession = vi.mocked(fetchMe)
 
 type Role = 'owner' | 'admin' | 'member'
 
@@ -73,18 +74,16 @@ function renderView({
   searchParams?: string
 } = {}) {
   getSession.mockResolvedValue({
-    data: {
-      user: { id: 'u1', name: 'Eu', email: 'eu@x.dev', emailVerified },
-      companies: [
-        {
-          companyId: 'c1',
-          name: 'Capricorn Labs',
-          role,
-          projectIds: role === 'member' ? ['p1'] : [],
-        },
-      ],
-      twoFactor: { enabled: false, recoveryCodesLeft: 0 },
-    },
+    user: { id: 'u1', name: 'Eu', email: 'eu@x.dev', emailVerified },
+    companies: [
+      {
+        companyId: 'c1',
+        name: 'Capricorn Labs',
+        role,
+        projectIds: role === 'member' ? ['p1'] : [],
+      },
+    ],
+    twoFactor: { enabled: false, recoveryCodesLeft: 0 },
   })
   get.mockImplementation((url: string) =>
     Promise.resolve({
@@ -441,11 +440,9 @@ describe('PeopleView', () => {
 
   it('empresa fora do /me: "Você não faz parte desta empresa."', async () => {
     getSession.mockResolvedValue({
-      data: {
-        user: { id: 'u1', name: 'Eu', email: 'eu@x.dev', emailVerified: true },
-        companies: [],
-        twoFactor: { enabled: false, recoveryCodesLeft: 0 },
-      },
+      user: { id: 'u1', name: 'Eu', email: 'eu@x.dev', emailVerified: true },
+      companies: [],
+      twoFactor: { enabled: false, recoveryCodesLeft: 0 },
     })
     renderWithProviders(<PeopleView companyId="c1" />)
     expect(

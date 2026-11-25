@@ -1,14 +1,14 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { sessionApi } from '@/lib/api/client'
+import { signInWithCredentials } from '@/lib/auth/sign-in'
 import { createHookWrapper } from '@/testing/providers'
 
 import { sessionQueryKey } from './use-session'
 import { useVerifyTwoFactor } from './use-verify-two-factor'
+vi.mock('@/lib/auth/sign-in', () => ({ signInWithCredentials: vi.fn() }))
 
-vi.mock('@/lib/api/client', () => ({ sessionApi: { post: vi.fn() } }))
-const post = vi.mocked(sessionApi.post)
+const post = vi.mocked(signInWithCredentials)
 
 describe('useVerifyTwoFactor', () => {
   beforeEach(() => {
@@ -18,15 +18,15 @@ describe('useVerifyTwoFactor', () => {
     )
   })
 
-  it('código do app → POST /api/session/two-factor e invalida a sessão', async () => {
-    post.mockResolvedValueOnce({ data: { ok: true } })
+  it('código do app → next-auth (two-factor) e invalida a sessão', async () => {
+    post.mockResolvedValueOnce('signed-in')
     const { wrapper, queryClient } = createHookWrapper()
     queryClient.setQueryData(sessionQueryKey, null)
     const { result } = renderHook(() => useVerifyTwoFactor(), { wrapper })
 
     await act(() => result.current.mutateAsync({ code: '123456' }))
 
-    expect(post).toHaveBeenCalledWith('/two-factor', {
+    expect(post).toHaveBeenCalledWith('two-factor', {
       code: '123456',
       deviceName: 'Firefox no Linux',
     })
@@ -34,11 +34,11 @@ describe('useVerifyTwoFactor', () => {
   })
 
   it('código de recuperação', async () => {
-    post.mockResolvedValueOnce({ data: { ok: true } })
+    post.mockResolvedValueOnce('signed-in')
     const { wrapper } = createHookWrapper()
     const { result } = renderHook(() => useVerifyTwoFactor(), { wrapper })
     await act(() => result.current.mutateAsync({ recoveryCode: 'k7qm-2x9d' }))
-    expect(post).toHaveBeenCalledWith('/two-factor', {
+    expect(post).toHaveBeenCalledWith('two-factor', {
       recoveryCode: 'k7qm-2x9d',
       deviceName: 'Firefox no Linux',
     })

@@ -3,7 +3,7 @@
 import { useCallback } from 'react'
 import { useTranslations } from 'next-intl'
 
-import { deviceNameFrom } from '@/lib/session/device-name'
+import { deviceNameFrom } from '@/lib/auth/device-name'
 
 /** Nome amigável deste aparelho para a sessão ("Chrome no macOS"). */
 export function useDeviceName() {

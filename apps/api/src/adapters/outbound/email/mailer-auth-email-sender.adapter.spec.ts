@@ -29,7 +29,7 @@ function setup(options: { appUrl?: string; previewUrl?: string } = {}) {
 }
 
 describe('MailerAuthEmailSender', () => {
-  it('confirmação de e-mail aponta para /l/verify com o token', async () => {
+  it('confirmação de e-mail aponta para /confirm-email com o token', async () => {
     const { sender, sent } = setup()
     await sender.sendEmailVerification('ana@exemplo.com', {
       name: 'Ana',
@@ -39,12 +39,15 @@ describe('MailerAuthEmailSender', () => {
       {
         to: 'ana@exemplo.com',
         template: 'email-verification',
-        data: { name: 'Ana', url: 'https://capricorn.app/l/verify?token=abc' },
+        data: {
+          name: 'Ana',
+          url: 'https://capricorn.app/confirm-email?token=abc',
+        },
       },
     ])
   })
 
-  it('redefinição de senha aponta para /l/reset', async () => {
+  it('redefinição de senha aponta para /reset-password', async () => {
     const { sender, sent } = setup()
     await sender.sendPasswordReset('ana@exemplo.com', {
       name: 'Ana',
@@ -52,11 +55,14 @@ describe('MailerAuthEmailSender', () => {
     })
     expect(sent[0]).toMatchObject({
       template: 'password-reset',
-      data: { name: 'Ana', url: 'https://capricorn.app/l/reset?token=r1' },
+      data: {
+        name: 'Ana',
+        url: 'https://capricorn.app/reset-password?token=r1',
+      },
     })
   })
 
-  it('convite aponta para /l/invite com empresa, papel e quem convidou', async () => {
+  it('convite aponta para /invites com empresa, papel e quem convidou', async () => {
     const { sender, sent } = setup()
     await sender.sendInvite('bia@exemplo.com', {
       inviterName: 'Ana',
@@ -71,7 +77,7 @@ describe('MailerAuthEmailSender', () => {
         inviterName: 'Ana',
         companyName: 'Acme',
         role: 'admin',
-        url: 'https://capricorn.app/l/invite?token=i1',
+        url: 'https://capricorn.app/invites?token=i1',
       },
     })
   })
@@ -83,7 +89,7 @@ describe('MailerAuthEmailSender', () => {
       token: 'a+b/c=',
     })
     expect(sent[0]?.data).toMatchObject({
-      url: 'https://capricorn.app/l/verify?token=a%2Bb%2Fc%3D',
+      url: 'https://capricorn.app/confirm-email?token=a%2Bb%2Fc%3D',
     })
   })
 
@@ -94,8 +100,8 @@ describe('MailerAuthEmailSender', () => {
       template: 'account-already-exists',
       data: {
         name: 'Ana',
-        loginUrl: 'https://capricorn.app/l/login',
-        resetUrl: 'https://capricorn.app/l/forgot-password',
+        loginUrl: 'https://capricorn.app/sign-in',
+        resetUrl: 'https://capricorn.app/forgot-password',
       },
     })
   })

@@ -1,8 +1,8 @@
 import { getTranslations } from 'next-intl/server'
 
 import { pageLocale } from '@/i18n/page-locale'
-import { safeNextPath } from '@/lib/session/paths'
-import { firstParam } from '@/lib/session/search-param'
+import { safeNextPath } from '@/lib/auth/paths'
+import { firstParam } from '@/lib/auth/search-param'
 
 import { RequestCodeForm } from './_components/request-code-form'
 

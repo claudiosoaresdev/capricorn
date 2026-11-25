@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation'
 
 import { pageLocale } from '@/i18n/page-locale'
-import { getServerSession } from '@/lib/session/server-session'
+import { getServerMe } from '@/lib/auth/server-me'
 
 /**
  * Telas de uma empresa: a empresa vem da URL e precisa ser da pessoa (o `/me`
@@ -14,7 +14,7 @@ export default async function CompanyLayout({
 }: LayoutProps<'/[locale]/settings/companies/[companyId]'>) {
   await pageLocale(params)
   const { companyId } = await params
-  const session = await getServerSession()
+  const session = await getServerMe()
   if (
     session.status === 'authenticated' &&
     !session.me.companies.some((company) => company.companyId === companyId)

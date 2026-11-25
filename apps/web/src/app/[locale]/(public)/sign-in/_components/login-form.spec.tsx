@@ -1,19 +1,19 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { sessionApi } from '@/lib/api/client'
+import { signInWithCredentials } from '@/lib/auth/sign-in'
 import { apiError } from '@/testing/api-error'
 import { renderWithProviders } from '@/testing/providers'
 
 import { LoginForm } from './login-form'
 
-vi.mock('@/lib/api/client', () => ({ sessionApi: { post: vi.fn() } }))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
+vi.mock('@/lib/auth/sign-in', () => ({ signInWithCredentials: vi.fn() }))
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ href, ...props }: { href: string }) => <a href={href} {...props} />,
   useRouter: () => router,
 }))
-const post = vi.mocked(sessionApi.post)
+const post = vi.mocked(signInWithCredentials)
 
 function fill(email: string, password: string) {
   fireEvent.change(screen.getByLabelText('E-mail'), {
@@ -72,7 +72,7 @@ describe('LoginForm', () => {
   })
 
   it('sucesso → vai para o next', async () => {
-    post.mockResolvedValueOnce({ data: { ok: true } })
+    post.mockResolvedValueOnce('signed-in')
     renderWithProviders(<LoginForm next="/settings" reason={null} />)
     fill(' ana@capricornlabs.dev ', 'senha-forte-12')
     submit()
@@ -80,7 +80,7 @@ describe('LoginForm', () => {
     await waitFor(() =>
       expect(router.replace).toHaveBeenCalledWith('/settings'),
     )
-    expect(post).toHaveBeenCalledWith('/login', {
+    expect(post).toHaveBeenCalledWith('password', {
       email: 'ana@capricornlabs.dev',
       password: 'senha-forte-12',
       deviceName: expect.any(String),
@@ -88,7 +88,7 @@ describe('LoginForm', () => {
   })
 
   it('sucesso sem next → início', async () => {
-    post.mockResolvedValueOnce({ data: { ok: true } })
+    post.mockResolvedValueOnce('signed-in')
     renderWithProviders(<LoginForm next={null} reason={null} />)
     fill('ana@capricornlabs.dev', 'x')
     submit()
@@ -96,7 +96,7 @@ describe('LoginForm', () => {
   })
 
   it('duas etapas → /sign-in/two-factor levando o next', async () => {
-    post.mockResolvedValueOnce({ data: { mfaRequired: true, expiresIn: 300 } })
+    post.mockResolvedValueOnce('mfa-required')
     renderWithProviders(<LoginForm next="/x?y=1" reason={null} />)
     fill('ana@capricornlabs.dev', 'x')
     submit()

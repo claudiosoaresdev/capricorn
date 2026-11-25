@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import { getMessages, getTimeZone, getTranslations } from 'next-intl/server'
 
+import { serverEnv } from '@capricorn/env/web'
+
 import { Providers } from '@/components/providers'
 import { pageLocale } from '@/i18n/page-locale'
 import { routing } from '@/i18n/routing'
@@ -37,7 +39,12 @@ export default async function LocaleLayout({
       className={fontVariables}
     >
       <body>
-        <Providers locale={locale} messages={messages} timeZone={timeZone}>
+        <Providers
+          apiUrl={serverEnv().PUBLIC_API_URL}
+          locale={locale}
+          messages={messages}
+          timeZone={timeZone}
+        >
           {children}
         </Providers>
       </body>

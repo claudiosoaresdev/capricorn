@@ -21,7 +21,7 @@ import {
 } from '@/hooks/use-verify-two-factor'
 import { Link, useRouter } from '@/i18n/navigation'
 import { errorCodeOf, errorMessageKey } from '@/lib/api/errors'
-import { withNext } from '@/lib/session/paths'
+import { withNext } from '@/lib/auth/paths'
 import {
   type RecoveryCodeInput,
   recoveryCodeSchema,

@@ -51,6 +51,52 @@ describe('API HTTP', () => {
     expect(docs.statusCode).toBe(200)
   })
 
+  it('CORS: o web chama direto com Bearer (PATCH/DELETE inclusive) e lê o Retry-After', async () => {
+    await setup()
+    const preflight = await app.inject({
+      method: 'OPTIONS',
+      url: '/companies/c1/memberships/m1',
+      headers: {
+        origin: 'http://localhost:3000',
+        'access-control-request-method': 'PATCH',
+        'access-control-request-headers': 'authorization,content-type',
+      },
+    })
+    expect(preflight.statusCode).toBe(204)
+    expect(preflight.headers['access-control-allow-origin']).toBe(
+      'http://localhost:3000',
+    )
+    expect(preflight.headers['access-control-allow-methods']).toContain('PATCH')
+    expect(preflight.headers['access-control-allow-methods']).toContain(
+      'DELETE',
+    )
+    expect(preflight.headers['access-control-allow-headers']).toContain(
+      'Authorization',
+    )
+    expect(
+      preflight.headers['access-control-allow-credentials'],
+    ).toBeUndefined()
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/health',
+      headers: { origin: 'http://localhost:3000' },
+    })
+    expect(response.headers['access-control-expose-headers']).toBe(
+      'Retry-After',
+    )
+  })
+
+  it('CORS: outra origem não recebe Access-Control-Allow-Origin', async () => {
+    await setup()
+    const response = await app.inject({
+      method: 'GET',
+      url: '/health',
+      headers: { origin: 'https://evil.test' },
+    })
+    expect(response.headers['access-control-allow-origin']).toBeUndefined()
+  })
+
   it.each([
     ['POST', '/messages'],
     ['POST', '/tasks'],

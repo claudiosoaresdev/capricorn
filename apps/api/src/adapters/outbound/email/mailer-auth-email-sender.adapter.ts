@@ -21,9 +21,17 @@ const REQUESTED_AT = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo',
 })
 
+/** Páginas do web que recebem os links dos e-mails (caminhos em inglês, iguais em todo idioma). */
+const LINK_PATHS = {
+  verify: '/confirm-email',
+  reset: '/reset-password',
+  invite: '/invites',
+} as const
+
 /**
- * Porta `AuthEmailSender` sobre o `@capricorn/mailer`. Os links apontam para `APP_URL` em
- * `/l/verify`, `/l/reset` e `/l/invite` (a página tenta abrir o app; ver spec §7.3.1).
+ * Porta `AuthEmailSender` sobre o `@capricorn/mailer`. Os links apontam direto para as páginas do
+ * web em `APP_URL`: `/confirm-email`, `/reset-password` e `/invites` (com `?token=`), `/sign-in`
+ * e `/forgot-password` (ver spec §7.3.1). A página escolhe o idioma (next-intl) e chama a API.
  */
 export class MailerAuthEmailSender implements AuthEmailSender {
   private readonly mailer: Mailer
@@ -63,8 +71,8 @@ export class MailerAuthEmailSender implements AuthEmailSender {
   sendAccountAlreadyExists(to: string, data: { name: string }) {
     return this.send(to, 'account-already-exists', {
       name: data.name,
-      loginUrl: `${this.appUrl}/l/login`,
-      resetUrl: `${this.appUrl}/l/forgot-password`,
+      loginUrl: `${this.appUrl}/sign-in`,
+      resetUrl: `${this.appUrl}/forgot-password`,
     })
   }
 
@@ -119,8 +127,8 @@ export class MailerAuthEmailSender implements AuthEmailSender {
     })
   }
 
-  private link(action: 'verify' | 'reset' | 'invite', token: string): string {
-    return `${this.appUrl}/l/${action}?token=${encodeURIComponent(token)}`
+  private link(action: keyof typeof LINK_PATHS, token: string): string {
+    return `${this.appUrl}${LINK_PATHS[action]}?token=${encodeURIComponent(token)}`
   }
 
   private async send<T extends TemplateName>(

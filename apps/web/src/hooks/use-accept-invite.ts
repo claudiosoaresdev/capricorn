@@ -2,7 +2,8 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
-import { sessionApi } from '@/lib/api/client'
+import { api } from '@/lib/api/client'
+import { signInWithCredentials } from '@/lib/auth/sign-in'
 import type { AcceptInviteInput } from '@/lib/validation/auth'
 
 import { useDeviceName } from './use-device-name'
@@ -13,8 +14,9 @@ export type AcceptInviteVariables =
   { token: string } | ({ token: string } & AcceptInviteInput)
 
 /**
- * Aceitar convite (`POST /api/session/invite/accept`). Com sessão, a rota usa
- * o Bearer do cookie; sem conta, cria a conta e grava a sessão nos cookies.
+ * Aceitar convite (`POST /invites/accept`). Com sessão, o axios chama a API
+ * com o Bearer; sem conta, entra pelo next-auth, que cria a conta na API e
+ * grava a sessão.
  */
 export function useAcceptInvite() {
   const queryClient = useQueryClient()
@@ -22,15 +24,16 @@ export function useAcceptInvite() {
   return useMutation({
     // a senha (conta nova) vai nas variáveis: não guardar a mutação
     gcTime: 0,
-    mutationFn: async (variables: AcceptInviteVariables) =>
-      (
-        await sessionApi.post<{ membershipId: string }>(
-          '/invite/accept',
-          'name' in variables
-            ? { ...variables, deviceName: deviceName() }
-            : variables,
-        )
-      ).data,
+    mutationFn: async (variables: AcceptInviteVariables) => {
+      if ('name' in variables) {
+        await signInWithCredentials('invite', {
+          ...variables,
+          deviceName: deviceName(),
+        })
+        return
+      }
+      await api.post('/invites/accept', { token: variables.token })
+    },
     // marca a sessão como velha sem buscar agora: a tela do convite troca de
     // modo com uma sessão nova (e desmontaria antes de navegar); o início
     // busca de novo ao abrir

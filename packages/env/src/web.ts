@@ -7,20 +7,22 @@ import { nodeEnv } from './shared.ts'
 type Source = Record<string, string | undefined>
 
 const server = {
-  /** Base da API (apps/api). O BFF (/api/backend) e /api/session chamam aqui. */
+  /**
+   * Base da API (apps/api) para o servidor do Next: o next-auth chama aqui
+   * login, código, duas etapas, convite com conta nova e a renovação; os
+   * layouts, o `/me`.
+   */
   API_URL: z.url().default('http://localhost:3333'),
   /**
-   * Origem pública deste app (ex.: `https://capricorn.app`). Usada na
-   * checagem de mesma origem (CSRF) dos POST de /api/session e /api/backend.
-   * Sem ela vale a origem da própria requisição (Host); defina atrás de
-   * proxy que reescreve o Host. É também o APP_URL da API (links dos e-mails).
+   * Segredo do next-auth (criptografa o cookie da sessão, que guarda o
+   * refresh token). Mínimo 32 caracteres: `openssl rand -base64 32`. O
+   * next-auth recusa subir sem ele.
    */
-  APP_URL: z
-    .url()
-    .transform((url) => new URL(url).origin)
-    .optional(),
+  AUTH_SECRET: z.string().min(32).optional(),
   /**
-   * IP do cliente repassado à API (X-Forwarded-For). Use no máximo um:
+   * IP do cliente repassado à API (X-Forwarded-For) nas chamadas que o
+   * servidor do Next faz em nome do navegador (login, código, duas etapas,
+   * renovação). Use no máximo um:
    * - TRUSTED_IP_HEADER: cabeçalho que a plataforma grava e o cliente não
    *   controla (ex.: `x-real-ip` na Vercel);
    * - TRUSTED_PROXY_HOPS: n proxies confiáveis na frente do Next; o IP é a
@@ -35,7 +37,8 @@ const server = {
     .optional(),
   TRUSTED_PROXY_HOPS: z.coerce.number().int().min(1).max(10).optional(),
   /**
-   * URL da API que o celular alcança, posta no QR do pareamento
+   * URL da API que o navegador e o celular alcançam: o axios do navegador
+   * chama aqui (com o access token da sessão) e ela vai no QR do pareamento
    * (`capricorn://pair?code=…&api=…`). Sem ela vale a API_URL (serve quando
    * a API_URL já é pública).
    */

@@ -59,7 +59,21 @@ export async function buildApp({
   app.addHook('onClose', () => container.close())
 
   await app.register(helmet)
-  await app.register(cors, { origin: [...config.corsOrigins] })
+  // O navegador (apps/web) chama a API direto, com o access token no `Authorization`: sem cookies,
+  // então sem CSRF. O CORS só libera as origens do web (CORS_ORIGIN) e o que o axios usa.
+  await app.register(cors, {
+    origin: [...config.corsOrigins],
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    allowedHeaders: [
+      'Authorization',
+      'Content-Type',
+      'Accept',
+      'Accept-Language',
+    ],
+    // o web mostra quanto falta num 429
+    exposedHeaders: ['Retry-After'],
+    maxAge: 600,
+  })
   // Limite global por IP; as rotas de auth somam os próprios (ver rate-limit.ts).
   await app.register(rateLimit, {
     max: 100,

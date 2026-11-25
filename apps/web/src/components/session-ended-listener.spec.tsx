@@ -1,9 +1,11 @@
+import { signOut } from 'next-auth/react'
+
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, render } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { sessionQueryKey } from '@/hooks/use-session'
-import { setSessionEndedHandler } from '@/lib/api/client'
+import { setSessionEndedHandler } from '@/lib/api/session-ended'
 import { testQueryClient } from '@/testing/providers'
 
 import { SessionEndedListener } from './session-ended-listener'
@@ -14,7 +16,8 @@ vi.mock('@/i18n/navigation', () => ({
   useRouter: () => ({ replace }),
   usePathname: () => pathname,
 }))
-vi.mock('@/lib/api/client', () => ({ setSessionEndedHandler: vi.fn() }))
+vi.mock('@/lib/api/session-ended', () => ({ setSessionEndedHandler: vi.fn() }))
+vi.mock('next-auth/react', () => ({ signOut: vi.fn() }))
 const register = vi.mocked(setSessionEndedHandler)
 
 function mount() {
@@ -44,6 +47,7 @@ describe('SessionEndedListener', () => {
 
     expect(queryClient.getQueryData(sessionQueryKey)).toBeNull()
     expect(queryClient.getQueryData(['sessions'])).toBeUndefined()
+    expect(signOut).toHaveBeenCalledWith({ redirect: false })
     expect(replace).toHaveBeenCalledWith({
       pathname: '/sign-in',
       query: { next: '/settings', reason: 'refresh_reuse' },

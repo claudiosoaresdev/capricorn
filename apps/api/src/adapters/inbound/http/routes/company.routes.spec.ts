@@ -16,7 +16,7 @@ afterEach(async () => {
 })
 
 describe('empresa e convites', () => {
-  it('fluxo completo: signup 202 → login 200 → /me 200 → POST /companies 201 → convite → e-mail em memória com /l/invite?token=', async () => {
+  it('fluxo completo: signup 202 → login 200 → /me 200 → POST /companies 201 → convite → e-mail em memória com /invites?token=', async () => {
     t = await buildTestApp()
     const signup = await t.call({
       method: 'POST',
@@ -72,7 +72,7 @@ describe('empresa e convites', () => {
     expect(invite.statusCode).toBe(201)
     expect(invite.json()).toEqual({ inviteId: expect.any(String) })
     expect(mail.to).toBe('bia@exemplo.com')
-    expect(mail.text).toContain('http://localhost:3000/l/invite?token=')
+    expect(mail.text).toContain('http://localhost:3000/invites?token=')
   })
 
   it('POST /companies exige nome', async () => {

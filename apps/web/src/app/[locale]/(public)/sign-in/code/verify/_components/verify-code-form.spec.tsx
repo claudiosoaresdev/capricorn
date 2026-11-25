@@ -9,16 +9,17 @@ import {
   vi,
 } from 'vitest'
 
-import { api, sessionApi } from '@/lib/api/client'
+import { api } from '@/lib/api/client'
+import { signInWithCredentials } from '@/lib/auth/sign-in'
 import { useUiStore } from '@/stores/ui-store'
 import { apiError } from '@/testing/api-error'
 import { renderWithProviders } from '@/testing/providers'
 
 import { VerifyCodeForm } from './verify-code-form'
 
+vi.mock('@/lib/auth/sign-in', () => ({ signInWithCredentials: vi.fn() }))
 vi.mock('@/lib/api/client', () => ({
   api: { post: vi.fn() },
-  sessionApi: { post: vi.fn() },
 }))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 vi.mock('@/i18n/navigation', () => ({
@@ -26,7 +27,7 @@ vi.mock('@/i18n/navigation', () => ({
   useRouter: () => router,
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn() } }))
-const verifyPost = vi.mocked(sessionApi.post)
+const verifyPost = vi.mocked(signInWithCredentials)
 const requestPost = vi.mocked(api.post)
 
 const email = 'ana@capricornlabs.dev'
@@ -79,7 +80,7 @@ describe('VerifyCodeForm', () => {
   })
 
   it('código certo → entra, esquece o e-mail e vai para o next', async () => {
-    verifyPost.mockResolvedValueOnce({ data: { ok: true } })
+    verifyPost.mockResolvedValueOnce('signed-in')
     renderWithProviders(<VerifyCodeForm next="/settings" />)
     typeCode('482913')
     submit()
@@ -87,7 +88,7 @@ describe('VerifyCodeForm', () => {
     await waitFor(() =>
       expect(router.replace).toHaveBeenCalledWith('/settings'),
     )
-    expect(verifyPost).toHaveBeenCalledWith('/login-code', {
+    expect(verifyPost).toHaveBeenCalledWith('code', {
       email,
       code: '482913',
       deviceName: expect.any(String),
@@ -99,9 +100,7 @@ describe('VerifyCodeForm', () => {
   })
 
   it('duas etapas → /sign-in/two-factor com o next', async () => {
-    verifyPost.mockResolvedValueOnce({
-      data: { mfaRequired: true, expiresIn: 300 },
-    })
+    verifyPost.mockResolvedValueOnce('mfa-required')
     renderWithProviders(<VerifyCodeForm next="/settings" />)
     typeCode('482913')
     submit()

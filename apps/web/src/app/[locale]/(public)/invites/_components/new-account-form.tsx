@@ -4,7 +4,6 @@ import { useForm, useWatch } from 'react-hook-form'
 import { useTranslations } from 'next-intl'
 
 import { zodResolver } from '@hookform/resolvers/zod'
-import { isAxiosError } from 'axios'
 
 import { AuthButton } from '@/components/auth/auth-button'
 import { AuthField } from '@/components/auth/auth-field'
@@ -30,26 +29,6 @@ import { useUiStore } from '@/stores/ui-store'
 
 import { InviteExpired } from './invite-expired'
 import { useSignInToAccept } from './use-sign-in-to-accept'
-
-/** 422 da API apontando o token (formato inválido = convite que não serve). */
-function isTokenIssue(error: unknown): boolean {
-  if (!isAxiosError(error)) return false
-  const data: unknown = error.response?.data
-  if (typeof data !== 'object' || data === null || !('issues' in data)) {
-    return false
-  }
-  const { issues } = data
-  return (
-    Array.isArray(issues) &&
-    issues.some(
-      (issue: unknown) =>
-        typeof issue === 'object' &&
-        issue !== null &&
-        'path' in issue &&
-        issue.path === 'token',
-    )
-  )
-}
 
 const ids = {
   email: 'invite-email',
@@ -91,10 +70,9 @@ export function NewAccountForm({
     message ? tAuth(`validation.${message as ValidationMessage}`) : undefined
 
   const code = accept.error ? errorCodeOf(accept.error) : null
-  if (
-    code === 'invalid_token' ||
-    (code === 'invalid_request' && isTokenIssue(accept.error))
-  ) {
+  // token que não serve (o servidor do next-auth traduz o 422 do formato
+  // do token para `invalid_token`)
+  if (code === 'invalid_token') {
     return <InviteExpired />
   }
 
@@ -121,11 +99,7 @@ export function NewAccountForm({
           router.replace('/')
         },
         onError: (error) => {
-          const code = errorCodeOf(error)
-          if (
-            code === 'invalid_token' ||
-            (code === 'invalid_request' && isTokenIssue(error))
-          ) {
+          if (errorCodeOf(error) === 'invalid_token') {
             setPendingInviteToken(null)
           }
           const message = apiPasswordError(error)

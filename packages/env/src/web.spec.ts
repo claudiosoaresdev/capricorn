@@ -10,28 +10,22 @@ describe('createWebEnv', () => {
   it('aceita valores válidos', () => {
     const env = createWebEnv({
       API_URL: 'https://api.capricorn.app',
-      APP_URL: 'https://capricorn.app',
+      AUTH_SECRET: 's'.repeat(32),
     })
     expect(env.API_URL).toBe('https://api.capricorn.app')
-    expect(env.APP_URL).toBe('https://capricorn.app')
+    expect(env.AUTH_SECRET).toBe('s'.repeat(32))
   })
 
   it('lista as variáveis inválidas', () => {
     expect(() =>
-      createWebEnv({ API_URL: 'não é url', APP_URL: 'nem esta' }),
-    ).toThrow('Variáveis de ambiente inválidas: API_URL, APP_URL')
+      createWebEnv({ API_URL: 'não é url', AUTH_SECRET: 'curto' }),
+    ).toThrow('Variáveis de ambiente inválidas: API_URL, AUTH_SECRET')
   })
 })
 
-describe('createWebEnv · APP_URL', () => {
-  it('guarda só a origem (sem caminho nem barra final)', () => {
-    expect(
-      createWebEnv({ APP_URL: 'https://capricorn.app/qualquer/' }).APP_URL,
-    ).toBe('https://capricorn.app')
-  })
-
-  it('é opcional (vazio = ausente)', () => {
-    expect(createWebEnv({ APP_URL: '' }).APP_URL).toBeUndefined()
+describe('createWebEnv · AUTH_SECRET', () => {
+  it('é opcional na validação (vazio = ausente; o next-auth exige ao subir)', () => {
+    expect(createWebEnv({ AUTH_SECRET: '' }).AUTH_SECRET).toBeUndefined()
   })
 })
 

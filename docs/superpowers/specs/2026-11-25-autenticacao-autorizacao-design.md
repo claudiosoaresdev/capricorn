@@ -327,9 +327,10 @@ esconder ou travar ações na tela. **A API sempre decide de novo**; o cliente n
 
 ### 7.3.1 Links dos e-mails
 
-**[decisão do Claude]** Os links apontam para `APP_URL` (domínio próprio, HTTPS), em caminhos `/l/verify`,
-`/l/reset`, `/l/invite` (com `?token=`) e, sem token, `/l/login` (e-mail "você já tem conta") e
-`/l/forgot-password` (mesmo e-mail, para quem esqueceu a senha). Esse domínio serve:
+**[decisão do Claude, revista]** Os links apontam para `APP_URL` (domínio próprio, HTTPS), direto nas
+páginas do web: `/confirm-email`, `/reset-password` e `/invites` (com `?token=`) e, sem token, `/sign-in`
+(e-mail "você já tem conta") e `/forgot-password` (mesmo e-mail, para quem esqueceu a senha). As páginas
+escolhem o idioma (next-intl) e trocam o token chamando a API (só por `POST`). O mesmo domínio pode servir:
 
 - `apple-app-site-association` e `assetlinks.json`, para o celular abrir o app direto (universal link / app link);
 - uma página estática mínima que tenta `capricorn://<ação>?token=…` (abre o Electron ou o app) e, se nada abrir,
@@ -565,15 +566,15 @@ O usuário é lido do banco a cada requisição, sem cache.
 
 Ficam como risco aceito, com o motivo:
 
-| Item                                                | Por que fica                                                                                                                                                                                                        |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cadeia paralela na janela de graça do refresh (7.3) | Decisão do design: evita deslogar quem renova em duas abas. Some com logout, revogação do aparelho, troca de senha ou o teto de 90 dias.                                                                            |
-| Limites de tentativa em memória                     | Uma instância na v1. Com mais de uma, trocar o store do `@fastify/rate-limit` por Redis antes de escalar.                                                                                                           |
-| Token na query dos links de e-mail (`/l/*?token=`)  | É o formato de link de e-mail; o token é de uso único e curto (1 h a 7 d). A página `/l/*` não pode registrar nem repassar a URL: `Referrer-Policy: no-referrer`, sem analytics, e o token vai à API só por `POST`. |
-| `/docs` (Swagger) aberto                            | Só descreve as rotas, que já exigem token. Fechar ou esconder em produção fica com a infra da hospedagem.                                                                                                           |
-| Códigos de recuperação em SHA-256 sem sal           | Cerca de 40 bits cada, de uso único, e só servem depois da senha ou do código por e-mail, com 5 erros por desafio. Um vazamento do banco ainda exige o primeiro fator.                                              |
-| `password/forgot` sem limite próprio por IP         | Fica no limite global (100/min por IP) mais 3/h por e-mail; a resposta é sempre 202 igual e nada revela a conta.                                                                                                    |
-| Lista dos agentes por variável de ambiente          | Uma instância e poucas pessoas na v1. Mudar a lista pede restart; a liberação é global (não por empresa) e as tarefas não têm dono. Trocar por papel/permissão no banco quando os agentes forem por empresa.        |
+| Item                                                | Por que fica                                                                                                                                                                                                              |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cadeia paralela na janela de graça do refresh (7.3) | Decisão do design: evita deslogar quem renova em duas abas. Some com logout, revogação do aparelho, troca de senha ou o teto de 90 dias.                                                                                  |
+| Limites de tentativa em memória                     | Uma instância na v1. Com mais de uma, trocar o store do `@fastify/rate-limit` por Redis antes de escalar.                                                                                                                 |
+| Token na query dos links de e-mail (`?token=`)      | É o formato de link de e-mail; o token é de uso único e curto (1 h a 7 d). As páginas com token não podem registrar nem repassar a URL: `Referrer-Policy: no-referrer`, sem analytics, e o token vai à API só por `POST`. |
+| `/docs` (Swagger) aberto                            | Só descreve as rotas, que já exigem token. Fechar ou esconder em produção fica com a infra da hospedagem.                                                                                                                 |
+| Códigos de recuperação em SHA-256 sem sal           | Cerca de 40 bits cada, de uso único, e só servem depois da senha ou do código por e-mail, com 5 erros por desafio. Um vazamento do banco ainda exige o primeiro fator.                                                    |
+| `password/forgot` sem limite próprio por IP         | Fica no limite global (100/min por IP) mais 3/h por e-mail; a resposta é sempre 202 igual e nada revela a conta.                                                                                                          |
+| Lista dos agentes por variável de ambiente          | Uma instância e poucas pessoas na v1. Mudar a lista pede restart; a liberação é global (não por empresa) e as tarefas não têm dono. Trocar por papel/permissão no banco quando os agentes forem por empresa.              |
 
 ## 8. Dados (`@capricorn/database`)
 

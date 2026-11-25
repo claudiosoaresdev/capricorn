@@ -3,12 +3,8 @@ import { redirect } from 'next/navigation'
 
 import { AppShell } from '@/components/app-shell/app-shell'
 import { pageLocale } from '@/i18n/page-locale'
-import {
-  CURRENT_PATH_HEADER,
-  loginPath,
-  safeNextPath,
-} from '@/lib/session/paths'
-import { getServerSession } from '@/lib/session/server-session'
+import { CURRENT_PATH_HEADER, loginPath, safeNextPath } from '@/lib/auth/paths'
+import { getServerMe } from '@/lib/auth/server-me'
 
 /**
  * Área logada: além do proxy (que só olha o cookie), confere a sessão na API
@@ -20,7 +16,7 @@ export default async function ProtectedLayout({
   params,
 }: LayoutProps<'/[locale]'>) {
   const locale = await pageLocale(params)
-  const session = await getServerSession()
+  const session = await getServerMe()
 
   if (session.status === 'unauthenticated') {
     const next = safeNextPath((await headers()).get(CURRENT_PATH_HEADER))

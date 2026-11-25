@@ -112,17 +112,24 @@ export async function signUpAndLogin(
   return login.json()
 }
 
-/** Token do último link `/l/<kind>?token=` entregue por e-mail. */
+const LINK_PATHS = {
+  verify: '/confirm-email',
+  reset: '/reset-password',
+  invite: '/invites',
+} as const
+
+/** Token do último link de e-mail (`/confirm-email`, `/reset-password`, `/invites` com `?token=`). */
 export function lastLinkToken(
   t: TestApp,
-  kind: 'verify' | 'reset' | 'invite',
+  kind: keyof typeof LINK_PATHS,
 ): string {
-  const pattern = new RegExp(`/l/${kind}\\?token=([^\\s"&<)]+)`)
+  const path = LINK_PATHS[kind]
+  const pattern = new RegExp(`${path}\\?token=([^\\s"&<)]+)`)
   for (const mail of [...t.transport.sent].reverse()) {
     const match = pattern.exec(mail.text)
     if (match) return decodeURIComponent(match[1]!)
   }
-  throw new Error(`Nenhum e-mail com /l/${kind}`)
+  throw new Error(`Nenhum e-mail com ${path}`)
 }
 
 /** Ana (dona, e-mail confirmado) com a empresa Acme. */

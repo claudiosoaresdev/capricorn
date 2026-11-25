@@ -35,8 +35,29 @@ export function isApiErrorCode(value: unknown): value is ApiErrorCode {
   )
 }
 
+/**
+ * Falha de login pelo next-auth (`signIn('credentials')`): o código da API
+ * chega como texto, não como resposta do axios.
+ */
+export class SignInError extends Error {
+  readonly code: string
+  /** Segundos do `Retry-After` de um 429, ou `null`. */
+  readonly retryAfter: number | null
+
+  constructor(code: string, retryAfter: number | null = null) {
+    super(`Login recusado: ${code}`)
+    this.name = 'SignInError'
+    this.code = code
+    this.retryAfter = retryAfter
+  }
+}
+
 /** Extrai o código de erro de qualquer falha de requisição. */
 export function errorCodeOf(error: unknown): ErrorCode {
+  if (error instanceof SignInError) {
+    if (isApiErrorCode(error.code)) return error.code
+    return error.code === 'network' ? 'network' : 'unknown'
+  }
   if (!isAxiosError(error)) return 'unknown'
   if (!error.response) return 'network'
 
@@ -48,13 +69,14 @@ export function errorCodeOf(error: unknown): ErrorCode {
   if (isApiErrorCode(code)) return code
 
   if (error.response.status === 429) return 'rate_limited'
-  // o BFF responde 502 quando a API não responde
+  // proxy na frente da API sem resposta dela
   if ([502, 503, 504].includes(error.response.status)) return 'network'
   return 'unknown'
 }
 
 /** Segundos do `Retry-After` de um 429, ou `null`. */
 export function retryAfterSeconds(error: unknown): number | null {
+  if (error instanceof SignInError) return error.retryAfter
   if (!isAxiosError(error) || !error.response) return null
   const value: unknown = error.response.headers['retry-after']
   const seconds = typeof value === 'string' ? Number(value) : Number.NaN

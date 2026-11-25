@@ -1,14 +1,14 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { sessionApi } from '@/lib/api/client'
+import { signInWithCredentials } from '@/lib/auth/sign-in'
 import { createHookWrapper } from '@/testing/providers'
 
 import { useLogin } from './use-login'
 import { sessionQueryKey } from './use-session'
+vi.mock('@/lib/auth/sign-in', () => ({ signInWithCredentials: vi.fn() }))
 
-vi.mock('@/lib/api/client', () => ({ sessionApi: { post: vi.fn() } }))
-const post = vi.mocked(sessionApi.post)
+const post = vi.mocked(signInWithCredentials)
 
 const chromeOnMac =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
@@ -23,37 +23,37 @@ describe('useLogin', () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(chromeOnMac)
   })
 
-  it('POST /api/session/login com o nome do aparelho e invalida a sessão', async () => {
-    post.mockResolvedValueOnce({ data: { ok: true } })
+  it('next-auth (password) com o nome do aparelho e invalida a sessão', async () => {
+    post.mockResolvedValueOnce('signed-in')
     const { wrapper, queryClient } = createHookWrapper()
     queryClient.setQueryData(sessionQueryKey, null)
     const { result } = renderHook(() => useLogin(), { wrapper })
 
     await act(() => result.current.mutateAsync(credentials))
 
-    expect(post).toHaveBeenCalledWith('/login', {
+    expect(post).toHaveBeenCalledWith('password', {
       ...credentials,
       deviceName: 'Chrome no macOS',
     })
     expect(queryClient.getQueryState(sessionQueryKey)?.isInvalidated).toBe(true)
   })
 
-  it('duas etapas: devolve { mfaRequired } e não mexe na sessão', async () => {
-    post.mockResolvedValueOnce({ data: { mfaRequired: true, expiresIn: 300 } })
+  it('duas etapas: devolve mfa-required e não mexe na sessão', async () => {
+    post.mockResolvedValueOnce('mfa-required')
     const { wrapper, queryClient } = createHookWrapper()
     queryClient.setQueryData(sessionQueryKey, null)
     const { result } = renderHook(() => useLogin(), { wrapper })
 
     await expect(
       act(() => result.current.mutateAsync(credentials)),
-    ).resolves.toEqual({ mfaRequired: true, expiresIn: 300 })
+    ).resolves.toBe('mfa-required')
     expect(queryClient.getQueryState(sessionQueryKey)?.isInvalidated).toBe(
       false,
     )
   })
 
   it('a senha não fica no cache de mutações', async () => {
-    post.mockResolvedValueOnce({ data: { ok: true } })
+    post.mockResolvedValueOnce('signed-in')
     const { wrapper, queryClient } = createHookWrapper()
     const { result, unmount } = renderHook(() => useLogin(), { wrapper })
     await act(() => result.current.mutateAsync(credentials))

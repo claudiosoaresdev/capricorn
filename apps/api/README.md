@@ -20,20 +20,20 @@ Em desenvolvimento os e-mails saem pelo Ethereal: cada envio escreve no log
 
 Ficam no `.env` da raiz do monorepo (modelo em `.env.example`), lido com `--env-file`.
 
-| Variável                                             | Para quê                                                                                             |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                                       | Postgres (obrigatória)                                                                               |
-| `JWT_ACCESS_SECRET`                                  | HS256 do token de acesso, ≥ 32 bytes (obrigatória)                                                   |
-| `CODE_PEPPER`                                        | HMAC dos códigos por e-mail, ≥ 32 bytes (obrigatória)                                                |
-| `TOTP_ENCRYPTION_KEY`                                | AES-256-GCM dos segredos TOTP, 32 bytes em base64 (obrigatória)                                      |
-| `APP_URL`                                            | Base dos links dos e-mails (`/l/verify`, `/l/reset`, `/l/invite`, `/l/login`, `/l/forgot-password`)  |
-| `EMAIL_FROM`                                         | Remetente                                                                                            |
-| `MAIL_TRANSPORT`                                     | `resend`, `ethereal` ou `memory` (padrão por `NODE_ENV`)                                             |
-| `RESEND_API_KEY` · `ETHEREAL_USER` · `ETHEREAL_PASS` | Credenciais do transporte                                                                            |
-| `TRUST_PROXY`                                        | `false` (padrão), `true` ou IPs/CIDRs dos proxies: em quem confiar no `X-Forwarded-For` (ver abaixo) |
-| `HOST` · `PORT` · `LOG_LEVEL` · `CORS_ORIGIN`        | Servidor                                                                                             |
-| `CLAUDE_BIN` · `CLAUDE_WORKDIR`                      | Executor do Claude Code                                                                              |
-| `AGENT_ALLOWED_EMAILS`                               | E-mails (separados por vírgula) que podem usar `/messages` e `/tasks`; vazio (padrão) = ninguém      |
+| Variável                                             | Para quê                                                                                                                    |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                       | Postgres (obrigatória)                                                                                                      |
+| `JWT_ACCESS_SECRET`                                  | HS256 do token de acesso, ≥ 32 bytes (obrigatória)                                                                          |
+| `CODE_PEPPER`                                        | HMAC dos códigos por e-mail, ≥ 32 bytes (obrigatória)                                                                       |
+| `TOTP_ENCRYPTION_KEY`                                | AES-256-GCM dos segredos TOTP, 32 bytes em base64 (obrigatória)                                                             |
+| `APP_URL`                                            | Origem do web: base dos links dos e-mails (`/confirm-email`, `/reset-password`, `/invites`, `/sign-in`, `/forgot-password`) |
+| `EMAIL_FROM`                                         | Remetente                                                                                                                   |
+| `MAIL_TRANSPORT`                                     | `resend`, `ethereal` ou `memory` (padrão por `NODE_ENV`)                                                                    |
+| `RESEND_API_KEY` · `ETHEREAL_USER` · `ETHEREAL_PASS` | Credenciais do transporte                                                                                                   |
+| `TRUST_PROXY`                                        | `false` (padrão), `true` ou IPs/CIDRs dos proxies: em quem confiar no `X-Forwarded-For` (ver abaixo)                        |
+| `HOST` · `PORT` · `LOG_LEVEL` · `CORS_ORIGIN`        | Servidor                                                                                                                    |
+| `CLAUDE_BIN` · `CLAUDE_WORKDIR`                      | Executor do Claude Code                                                                                                     |
+| `AGENT_ALLOWED_EMAILS`                               | E-mails (separados por vírgula) que podem usar `/messages` e `/tasks`; vazio (padrão) = ninguém                             |
 
 ### Rotas
 

@@ -24,10 +24,6 @@ describe('noReferrerHeaders', () => {
     }
   })
 
-  it('links dos e-mails (/l/*)', () => {
-    expect(sources).toContain('/l/:target')
-  })
-
   it('todas com Referrer-Policy: no-referrer', () => {
     for (const rule of rules) {
       expect(rule.headers).toEqual([

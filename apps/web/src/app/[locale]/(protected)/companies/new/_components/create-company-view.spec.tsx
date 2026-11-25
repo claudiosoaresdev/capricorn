@@ -1,16 +1,17 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { api, sessionApi } from '@/lib/api/client'
+import { api } from '@/lib/api/client'
+import { fetchMe } from '@/lib/api/me'
 import { useCompanyStore } from '@/stores/company-store'
 import { apiError } from '@/testing/api-error'
 import { renderWithProviders } from '@/testing/providers'
 
 import { CreateCompanyView } from './create-company-view'
 
+vi.mock('@/lib/api/me', () => ({ fetchMe: vi.fn() }))
 vi.mock('@/lib/api/client', () => ({
   api: { post: vi.fn() },
-  sessionApi: { get: vi.fn() },
 }))
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ href, children, ...props }: { href: string; children: unknown }) => (
@@ -20,22 +21,20 @@ vi.mock('@/i18n/navigation', () => ({
   ),
 }))
 const post = vi.mocked(api.post)
-const getSession = vi.mocked(sessionApi.get)
+const getSession = vi.mocked(fetchMe)
 
 function renderView({
   emailVerified = true,
   companies = [] as { companyId: string; name: string }[],
 } = {}) {
   getSession.mockResolvedValue({
-    data: {
-      user: { id: 'u1', name: 'Ana', email: 'ana@x.dev', emailVerified },
-      companies: companies.map((c) => ({
-        ...c,
-        role: 'owner',
-        projectIds: [],
-      })),
-      twoFactor: { enabled: false, recoveryCodesLeft: 0 },
-    },
+    user: { id: 'u1', name: 'Ana', email: 'ana@x.dev', emailVerified },
+    companies: companies.map((c) => ({
+      ...c,
+      role: 'owner',
+      projectIds: [],
+    })),
+    twoFactor: { enabled: false, recoveryCodesLeft: 0 },
   })
   renderWithProviders(<CreateCompanyView />)
 }

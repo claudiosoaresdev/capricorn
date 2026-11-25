@@ -2,19 +2,19 @@
 
 import { useQuery } from '@tanstack/react-query'
 
-import { sessionApi } from '@/lib/api/client'
+import { fetchMe } from '@/lib/api/me'
 import type { Me } from '@/lib/api/types'
 
 export const sessionQueryKey = ['session'] as const
 
 /**
- * Sessão atual (`GET /api/session` → `/me` da API). `null` depois de sair.
- * Os tokens nunca chegam aqui: ficam nos cookies httpOnly.
+ * Quem está logado (`GET /me` na API). `null` sem sessão do next-auth ou
+ * depois de sair.
  */
 export function useSession() {
   return useQuery<Me | null>({
     queryKey: sessionQueryKey,
-    queryFn: async () => (await sessionApi.get<Me>('')).data,
+    queryFn: fetchMe,
     staleTime: 60_000,
   })
 }

@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
-import { sessionApi } from '@/lib/api/client'
+import { signInWithCredentials } from '@/lib/auth/sign-in'
 import type {
   RecoveryCodeInput,
   TwoFactorCodeInput,
@@ -14,8 +14,8 @@ import { sessionQueryKey } from './use-session'
 export type TwoFactorInput = TwoFactorCodeInput | RecoveryCodeInput
 
 /**
- * Segunda etapa do login (`POST /api/session/two-factor`): código do app ou
- * de recuperação. O desafio vem do cookie `cap_mfa` gravado no login.
+ * Segunda etapa do login (next-auth → `POST /auth/2fa/verify`): código do
+ * app ou de recuperação. O desafio vem do cookie `cap_mfa` gravado no login.
  */
 export function useVerifyTwoFactor() {
   const queryClient = useQueryClient()
@@ -23,7 +23,7 @@ export function useVerifyTwoFactor() {
   return useMutation({
     gcTime: 0,
     mutationFn: async (input: TwoFactorInput) => {
-      await sessionApi.post('/two-factor', {
+      await signInWithCredentials('two-factor', {
         ...input,
         deviceName: deviceName(),
       })

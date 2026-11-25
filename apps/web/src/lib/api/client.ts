@@ -1,46 +1,78 @@
-import axios, { type AxiosInstance, isAxiosError } from 'axios'
+import axios, {
+  type AxiosError,
+  type InternalAxiosRequestConfig,
+  isAxiosError,
+} from 'axios'
 
-import { SESSION_ENDED_HEADER } from './session-ended'
-
-type SessionEndedHandler = (code: string) => void
-
-let sessionEndedHandler: SessionEndedHandler | null = null
-
-/**
- * Chamado quando o BFF/rotas de sessão dizem que a sessão acabou (401 com
- * `x-session-ended`). Registrado por `SessionEndedListener` (providers).
- */
-export function setSessionEndedHandler(handler: SessionEndedHandler | null) {
-  sessionEndedHandler = handler
-}
-
-function watchSessionEnd(instance: AxiosInstance) {
-  instance.interceptors.response.use(undefined, (error: unknown) => {
-    if (isAxiosError(error) && error.response?.status === 401) {
-      const code: unknown = error.response.headers[SESSION_ENDED_HEADER]
-      if (typeof code === 'string' && code) sessionEndedHandler?.(code)
-    }
-    return Promise.reject(error)
-  })
-  return instance
-}
+import { accessToken, renewAccessToken } from './access-token'
+import { notifySessionEnded } from './session-ended'
 
 /**
- * Cliente da API para o navegador: o BFF `/api/backend/*` (route handler)
- * põe o access token do cookie httpOnly e renova a sessão quando preciso.
- * Só hooks (`src/hooks`) usam este cliente; componentes nunca o chamam.
+ * Rotas públicas da API: vão sem Bearer e um 401 delas (link inválido) nada
+ * tem a ver com a sessão — não renova nem encerra.
  */
-export const api = watchSessionEnd(
-  axios.create({
-    baseURL: '/api/backend',
-    headers: { Accept: 'application/json' },
-  }),
-)
+const PUBLIC_PATHS = new Set([
+  '/auth/signup',
+  '/auth/verify-email',
+  '/auth/password/forgot',
+  '/auth/password/reset',
+  '/auth/login/code/request',
+  '/invites/preview',
+])
 
-/** Rotas de sessão do próprio app (`/api/session/*`: login, 2FA, sair…). */
-export const sessionApi = watchSessionEnd(
-  axios.create({
-    baseURL: '/api/session',
-    headers: { Accept: 'application/json' },
-  }),
-)
+/** 401 que um access novo resolve (JWT vencido ou sessão parada). */
+const RENEWABLE = new Set(['invalid_token', 'session_expired'])
+
+type RetriableConfig = InternalAxiosRequestConfig & { _renewed?: boolean }
+
+function pathOf(url: string | undefined): string {
+  return (url ?? '').split('?')[0] ?? ''
+}
+
+/**
+ * Cliente da API para o navegador: chama a API direto (`PUBLIC_API_URL`,
+ * definido em `setApiBaseUrl` pelos providers) com o access token da sessão
+ * do next-auth no `Authorization`. 401 de token vencido → renova uma vez e
+ * repete; sessão encerrada → avisa o `SessionEndedListener`. Só hooks
+ * (`src/hooks`) usam este cliente; componentes nunca o chamam.
+ */
+export const api = axios.create({ headers: { Accept: 'application/json' } })
+
+export function setApiBaseUrl(baseURL: string) {
+  api.defaults.baseURL = baseURL
+}
+
+api.interceptors.request.use(async (config: RetriableConfig) => {
+  // a repetição já leva o access novo
+  if (config._renewed || PUBLIC_PATHS.has(pathOf(config.url))) return config
+  const token = await accessToken()
+  if (token) config.headers.set('Authorization', `Bearer ${token}`)
+  return config
+})
+
+function errorCode(error: AxiosError): unknown {
+  const data: unknown = error.response?.data
+  return typeof data === 'object' && data !== null && 'code' in data
+    ? data.code
+    : undefined
+}
+
+api.interceptors.response.use(undefined, async (error: unknown) => {
+  if (!isAxiosError(error) || error.response?.status !== 401) throw error
+  const config = error.config as RetriableConfig | undefined
+  if (!config?.headers.has('Authorization')) throw error
+
+  const code = errorCode(error)
+  if (code === 'session_revoked') {
+    notifySessionEnded(code)
+    throw error
+  }
+  if (typeof code !== 'string' || !RENEWABLE.has(code) || config._renewed) {
+    throw error
+  }
+  const token = await renewAccessToken()
+  if (!token) throw error
+  config._renewed = true
+  config.headers.set('Authorization', `Bearer ${token}`)
+  return api.request(config)
+})

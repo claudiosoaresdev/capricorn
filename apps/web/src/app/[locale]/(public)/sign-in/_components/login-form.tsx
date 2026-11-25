@@ -22,7 +22,7 @@ import {
   errorMessageKey,
   retryAfterSeconds,
 } from '@/lib/api/errors'
-import { withNext } from '@/lib/session/paths'
+import { withNext } from '@/lib/auth/paths'
 import {
   type LoginInput,
   loginSchema,
@@ -77,8 +77,8 @@ export function LoginForm({ next, reason }: LoginFormProps) {
 
   const onSubmit = form.handleSubmit((input) =>
     login.mutate(input, {
-      onSuccess: (result) => {
-        if ('mfaRequired' in result) {
+      onSuccess: (outcome) => {
+        if (outcome === 'mfa-required') {
           router.push(withNext('/sign-in/two-factor', next))
         } else {
           router.replace(next ?? '/')

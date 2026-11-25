@@ -2,7 +2,7 @@ import { getTranslations } from 'next-intl/server'
 
 import { redirect } from '@/i18n/navigation'
 import { pageLocale } from '@/i18n/page-locale'
-import { getServerSession } from '@/lib/session/server-session'
+import { getServerMe } from '@/lib/auth/server-me'
 
 import { AccountSummary } from './_components/account-summary'
 
@@ -18,7 +18,7 @@ export default async function DashboardPage({
   params,
 }: PageProps<'/[locale]'>) {
   const locale = await pageLocale(params)
-  const session = await getServerSession()
+  const session = await getServerMe()
   if (session.status === 'authenticated' && session.me.companies.length === 0) {
     redirect({ href: '/companies/new', locale })
   }

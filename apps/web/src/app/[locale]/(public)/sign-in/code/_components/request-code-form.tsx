@@ -14,7 +14,7 @@ import { LoginCodeErrorBanner } from '@/components/auth/login-code-error-banner'
 import { Spinner } from '@/components/ui/spinner'
 import { useRequestLoginCode } from '@/hooks/use-request-login-code'
 import { useRouter } from '@/i18n/navigation'
-import { withNext } from '@/lib/session/paths'
+import { withNext } from '@/lib/auth/paths'
 import {
   type RequestLoginCodeInput,
   requestLoginCodeSchema,

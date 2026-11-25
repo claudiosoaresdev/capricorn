@@ -1,15 +1,17 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { api, sessionApi } from '@/lib/api/client'
+import { api } from '@/lib/api/client'
+import { fetchMe } from '@/lib/api/me'
+import type { Me } from '@/lib/api/types'
 import { apiError } from '@/testing/api-error'
 import { renderWithProviders } from '@/testing/providers'
 
 import { TwoFactorSection } from './two-factor-section'
 
+vi.mock('@/lib/api/me', () => ({ fetchMe: vi.fn() }))
 vi.mock('@/lib/api/client', () => ({
   api: { post: vi.fn() },
-  sessionApi: { get: vi.fn() },
 }))
 vi.mock('qrcode.react', () => ({
   QRCodeSVG: ({ value }: { value: string }) => (
@@ -19,15 +21,13 @@ vi.mock('qrcode.react', () => ({
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
 const post = vi.mocked(api.post)
-const get = vi.mocked(sessionApi.get)
+const get = vi.mocked(fetchMe)
 
-function me(enabled: boolean, recoveryCodesLeft = enabled ? 10 : 0) {
+function me(enabled: boolean, recoveryCodesLeft = enabled ? 10 : 0): Me {
   return {
-    data: {
-      user: { id: 'u1', name: 'Ana', email: 'ana@x.dev', emailVerified: true },
-      companies: [],
-      twoFactor: { enabled, recoveryCodesLeft },
-    },
+    user: { id: 'u1', name: 'Ana', email: 'ana@x.dev', emailVerified: true },
+    companies: [],
+    twoFactor: { enabled, recoveryCodesLeft },
   }
 }
 /** Estado das duas etapas no `/me` (a cada consulta, o próximo valor). */

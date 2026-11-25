@@ -176,7 +176,7 @@ export interface ApiConfig {
   readonly databaseUrl: string
   /** HS256, ao menos 32 bytes. */
   readonly jwtAccessSecret: string
-  /** Base dos links dos e-mails (`/l/verify`, `/l/reset`, `/l/invite`, `/l/login`, `/l/forgot-password`). */
+  /** Origem do web: base dos links dos e-mails (`/confirm-email`, `/reset-password`, `/invites`, `/sign-in`, `/forgot-password`). */
   readonly appUrl: string
   readonly emailFrom: string
   /** Transporte de e-mail já resolvido (`MAIL_TRANSPORT` ou o padrão do `NODE_ENV`). */

@@ -1,20 +1,24 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { sessionApi } from '@/lib/api/client'
+import { fetchMe } from '@/lib/api/me'
 import { useCompanyStore } from '@/stores/company-store'
 import { createHookWrapper } from '@/testing/providers'
 
 import { useCurrentCompany } from './use-current-company'
 
-vi.mock('@/lib/api/client', () => ({ sessionApi: { get: vi.fn() } }))
 const params = vi.hoisted(() => ({ value: {} as Record<string, string> }))
+vi.mock('@/lib/api/me', () => ({ fetchMe: vi.fn() }))
 vi.mock('next/navigation', () => ({ useParams: () => params.value }))
-const get = vi.mocked(sessionApi.get)
+const get = vi.mocked(fetchMe)
 
 const me = (companies: { companyId: string; name: string }[]) => ({
   user: { id: 'u1', name: 'Ana', email: 'ana@x.dev', emailVerified: true },
-  companies: companies.map((c) => ({ ...c, role: 'owner', projectIds: [] })),
+  companies: companies.map((c) => ({
+    ...c,
+    role: 'owner' as const,
+    projectIds: [],
+  })),
   twoFactor: { enabled: false, recoveryCodesLeft: 0 },
 })
 const two = [
@@ -30,7 +34,7 @@ describe('useCurrentCompany', () => {
   })
 
   it('sem escolha: a primeira empresa do /me', async () => {
-    get.mockResolvedValueOnce({ data: me(two) })
+    get.mockResolvedValueOnce(me(two))
     const { wrapper } = createHookWrapper()
     const { result } = renderHook(() => useCurrentCompany(), { wrapper })
 
@@ -40,7 +44,7 @@ describe('useCurrentCompany', () => {
 
   it('a última escolhida (store) quando ainda é da pessoa', async () => {
     useCompanyStore.setState({ lastCompanyId: 'c2' })
-    get.mockResolvedValueOnce({ data: me(two) })
+    get.mockResolvedValueOnce(me(two))
     const { wrapper } = createHookWrapper()
     const { result } = renderHook(() => useCurrentCompany(), { wrapper })
 
@@ -50,7 +54,7 @@ describe('useCurrentCompany', () => {
   it('a da URL vence e vira a última escolhida', async () => {
     params.value = { companyId: 'c2' }
     useCompanyStore.setState({ lastCompanyId: 'c1' })
-    get.mockResolvedValueOnce({ data: me(two) })
+    get.mockResolvedValueOnce(me(two))
     const { wrapper } = createHookWrapper()
     const { result } = renderHook(() => useCurrentCompany(), { wrapper })
 
@@ -63,7 +67,7 @@ describe('useCurrentCompany', () => {
   it('URL com empresa que não é da pessoa não vira a última escolhida', async () => {
     params.value = { companyId: 'alheia' }
     useCompanyStore.setState({ lastCompanyId: 'c2' })
-    get.mockResolvedValueOnce({ data: me(two) })
+    get.mockResolvedValueOnce(me(two))
     const { wrapper } = createHookWrapper()
     const { result } = renderHook(() => useCurrentCompany(), { wrapper })
 
@@ -73,7 +77,7 @@ describe('useCurrentCompany', () => {
 
   it('id guardado que não é mais da pessoa cai na primeira', async () => {
     useCompanyStore.setState({ lastCompanyId: 'removida' })
-    get.mockResolvedValueOnce({ data: me(two) })
+    get.mockResolvedValueOnce(me(two))
     const { wrapper } = createHookWrapper()
     const { result } = renderHook(() => useCurrentCompany(), { wrapper })
 
@@ -81,7 +85,7 @@ describe('useCurrentCompany', () => {
   })
 
   it('sem empresas: company null', async () => {
-    get.mockResolvedValueOnce({ data: me([]) })
+    get.mockResolvedValueOnce(me([]))
     const { wrapper } = createHookWrapper()
     const { result } = renderHook(() => useCurrentCompany(), { wrapper })
 

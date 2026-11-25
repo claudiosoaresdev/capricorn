@@ -1,15 +1,17 @@
+import { signOut } from 'next-auth/react'
+
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { api, sessionApi } from '@/lib/api/client'
+import { api } from '@/lib/api/client'
 import { apiError } from '@/testing/api-error'
 import { renderWithProviders } from '@/testing/providers'
 
 import { DevicesView } from './devices-view'
 
+vi.mock('next-auth/react', () => ({ signOut: vi.fn() }))
 vi.mock('@/lib/api/client', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
-  sessionApi: { get: vi.fn(), post: vi.fn() },
 }))
 const router = vi.hoisted(() => ({ replace: vi.fn() }))
 vi.mock('@/i18n/navigation', () => ({ useRouter: () => router }))
@@ -21,7 +23,6 @@ const get = vi.mocked(api.get)
 const patch = vi.mocked(api.patch)
 const del = vi.mocked(api.delete)
 const post = vi.mocked(api.post)
-const logout = vi.mocked(sessionApi.post)
 
 const sessions = [
   {
@@ -52,7 +53,7 @@ function renderView(searchParams = '') {
 
 describe('DevicesView', () => {
   beforeEach(() => {
-    for (const fn of [get, patch, del, post, logout]) fn.mockReset()
+    for (const fn of [get, patch, del, post]) fn.mockReset()
     router.replace.mockReset()
     toast.success.mockReset()
   })
@@ -136,12 +137,13 @@ describe('DevicesView', () => {
   })
 
   it('"Sair" no aparelho atual encerra a sessão e vai ao login', async () => {
-    logout.mockResolvedValueOnce({ status: 204 })
+    post.mockResolvedValueOnce({ status: 204 })
     renderView()
     fireEvent.click(await screen.findByRole('button', { name: 'Sair' }))
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/sign-in'))
-    expect(logout).toHaveBeenCalledWith('/logout')
+    expect(post).toHaveBeenCalledWith('/auth/logout')
+    expect(signOut).toHaveBeenCalledWith({ redirect: false })
     expect(del).not.toHaveBeenCalled()
   })
 

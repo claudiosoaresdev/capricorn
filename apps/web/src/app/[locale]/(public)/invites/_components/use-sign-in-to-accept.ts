@@ -3,7 +3,7 @@
 import { useCallback } from 'react'
 
 import { useRouter } from '@/i18n/navigation'
-import { INVITE_PATH, withNext } from '@/lib/session/paths'
+import { INVITE_PATH, withNext } from '@/lib/auth/paths'
 import { useUiStore } from '@/stores/ui-store'
 
 /**

@@ -1,20 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import {
-  getServerSession,
-  type ServerSession,
-} from '@/lib/session/server-session'
+import { getServerMe, type ServerMe } from '@/lib/auth/server-me'
 
 import CompanyLayout from './layout'
 
-vi.mock('@/lib/session/server-session', () => ({ getServerSession: vi.fn() }))
+vi.mock('@/lib/auth/server-me', () => ({ getServerMe: vi.fn() }))
 vi.mock('next-intl/server', () => ({ setRequestLocale: vi.fn() }))
 vi.mock('next/navigation', () => ({
   notFound: () => {
     throw new Error('NEXT_NOT_FOUND')
   },
 }))
-const session = vi.mocked(getServerSession)
+const session = vi.mocked(getServerMe)
 
 const me = {
   user: { id: 'u1', name: 'Ana', email: 'ana@x.dev', emailVerified: true },
@@ -38,7 +35,7 @@ describe('CompanyLayout', () => {
     session.mockResolvedValue({
       status: 'authenticated',
       me,
-    } as unknown as ServerSession)
+    } as unknown as ServerMe)
     await expect(render('c1')).resolves.toBe('tela da empresa')
   })
 
@@ -46,7 +43,7 @@ describe('CompanyLayout', () => {
     session.mockResolvedValue({
       status: 'authenticated',
       me,
-    } as unknown as ServerSession)
+    } as unknown as ServerMe)
     await expect(render('c2')).rejects.toThrow('NEXT_NOT_FOUND')
   })
 

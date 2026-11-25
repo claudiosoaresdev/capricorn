@@ -2,8 +2,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
-import { sessionApi } from '@/lib/api/client'
-import type { LoginResult } from '@/lib/api/types'
+import { type SignInOutcome, signInWithCredentials } from '@/lib/auth/sign-in'
 
 import { useDeviceName } from './use-device-name'
 import { sessionQueryKey } from './use-session'
@@ -11,9 +10,8 @@ import { sessionQueryKey } from './use-session'
 export type VerifyLoginCodeInput = { email: string; code: string }
 
 /**
- * Entrar com o código do e-mail (`POST /api/session/login-code`). Como o
- * login com senha: `{ ok }` (cookies gravados) ou `{ mfaRequired }` (segue
- * para as duas etapas).
+ * Entrar com o código do e-mail (next-auth → `POST /auth/login/code/verify`).
+ * Como o login com senha: `signed-in` ou `mfa-required`.
  */
 export function useVerifyLoginCode() {
   const queryClient = useQueryClient()
@@ -21,15 +19,10 @@ export function useVerifyLoginCode() {
   return useMutation({
     // o código vai nas variáveis: não guardar a mutação depois de usada
     gcTime: 0,
-    mutationFn: async (input: VerifyLoginCodeInput) =>
-      (
-        await sessionApi.post<LoginResult>('/login-code', {
-          ...input,
-          deviceName: deviceName(),
-        })
-      ).data,
-    onSuccess: async (result) => {
-      if ('ok' in result) {
+    mutationFn: (input: VerifyLoginCodeInput): Promise<SignInOutcome> =>
+      signInWithCredentials('code', { ...input, deviceName: deviceName() }),
+    onSuccess: async (outcome) => {
+      if (outcome === 'signed-in') {
         await queryClient.invalidateQueries({ queryKey: sessionQueryKey })
       }
     },

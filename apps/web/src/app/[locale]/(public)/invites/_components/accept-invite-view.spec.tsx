@@ -1,26 +1,33 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { api, sessionApi } from '@/lib/api/client'
+import { api } from '@/lib/api/client'
+import { SignInError } from '@/lib/api/errors'
+import { fetchMe } from '@/lib/api/me'
 import type { Me } from '@/lib/api/types'
+import { signInWithCredentials } from '@/lib/auth/sign-in'
 import { useUiStore } from '@/stores/ui-store'
 import { apiError } from '@/testing/api-error'
 import { renderWithProviders } from '@/testing/providers'
 
 import { AcceptInviteView } from './accept-invite-view'
 
+vi.mock('@/lib/api/me', () => ({ fetchMe: vi.fn() }))
+vi.mock('@/lib/auth/sign-in', () => ({ signInWithCredentials: vi.fn() }))
+vi.mock('next-auth/react', () => ({ signOut: vi.fn() }))
 vi.mock('@/lib/api/client', () => ({
   api: { post: vi.fn() },
-  sessionApi: { get: vi.fn(), post: vi.fn() },
 }))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ href, ...props }: { href: string }) => <a href={href} {...props} />,
   useRouter: () => router,
 }))
-const get = vi.mocked(sessionApi.get)
-const post = vi.mocked(sessionApi.post)
+const get = vi.mocked(fetchMe)
+const post = vi.mocked(signInWithCredentials)
 const previewGet = vi.mocked(api.post)
+/** `api.post` fora da prévia: aceitar com sessão e sair. */
+const accept = vi.fn()
 
 const preview = {
   companyName: 'Capricorn Labs',
@@ -41,10 +48,10 @@ const me: Me = {
 }
 
 function loggedIn() {
-  get.mockResolvedValue({ data: me })
+  get.mockResolvedValue(me)
 }
 function loggedOut() {
-  get.mockRejectedValue(apiError(401, 'invalid_token'))
+  get.mockResolvedValue(null)
 }
 function renderView(searchParams = '?token=convite-1') {
   return renderWithProviders(<AcceptInviteView />, { searchParams })
@@ -55,7 +62,12 @@ describe('AcceptInviteView', () => {
     get.mockReset()
     post.mockReset()
     previewGet.mockReset()
-    previewGet.mockResolvedValue({ data: preview })
+    accept.mockReset()
+    previewGet.mockImplementation((...args: unknown[]) =>
+      args[0] === '/invites/preview'
+        ? Promise.resolve({ data: preview })
+        : (accept(...args) as Promise<never>),
+    )
     router.push.mockReset()
     router.replace.mockReset()
     useUiStore.setState({ pendingInviteToken: null })
@@ -130,7 +142,7 @@ describe('AcceptInviteView', () => {
     }
 
     it('cria a conta, aceita e vai para o início', async () => {
-      post.mockResolvedValueOnce({ data: { membershipId: 'm-2' } })
+      post.mockResolvedValueOnce('signed-in')
       renderView()
       expect(
         await screen.findByRole('heading', {
@@ -150,7 +162,7 @@ describe('AcceptInviteView', () => {
       fill()
 
       await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/'))
-      expect(post).toHaveBeenCalledWith('/invite/accept', {
+      expect(post).toHaveBeenCalledWith('invite', {
         token: 'convite-1',
         name: 'Carla Dias',
         password: 'senha-forte-12',
@@ -201,17 +213,8 @@ describe('AcceptInviteView', () => {
       ).toBeDefined()
     })
 
-    it('422 invalid_request no token → "Convite expirado"', async () => {
-      post.mockRejectedValueOnce(
-        apiError(
-          422,
-          'invalid_request',
-          {},
-          {
-            issues: [{ path: 'token', message: 'x' }],
-          },
-        ),
-      )
+    it('token com formato inválido (o next-auth traduz o 422 para invalid_token) → "Convite expirado"', async () => {
+      post.mockRejectedValueOnce(new SignInError('invalid_token'))
       renderView()
       await screen.findByLabelText('Seu nome')
       fill()
@@ -241,7 +244,7 @@ describe('AcceptInviteView', () => {
     })
 
     it('conta nova: depois de aceitar não pisca "Convite expirado"', async () => {
-      post.mockResolvedValueOnce({ data: { membershipId: 'm-2' } })
+      post.mockResolvedValueOnce('signed-in')
       useUiStore.setState({ pendingInviteToken: 'convite-guardado' })
       renderView('')
       await screen.findByLabelText('Seu nome')
@@ -269,7 +272,7 @@ describe('AcceptInviteView', () => {
     beforeEach(loggedIn)
 
     it('mostra a conta, aceita com o token e vai para o início', async () => {
-      post.mockResolvedValueOnce({ data: { membershipId: 'm-1' } })
+      accept.mockResolvedValueOnce({ data: { membershipId: 'm-1' } })
       useUiStore.setState({ pendingInviteToken: 'convite-1' })
       renderView()
 
@@ -284,7 +287,7 @@ describe('AcceptInviteView', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Aceitar convite' }))
 
       await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/'))
-      expect(post).toHaveBeenCalledWith('/invite/accept', {
+      expect(accept).toHaveBeenCalledWith('/invites/accept', {
         token: 'convite-1',
       })
       expect(useUiStore.getState().pendingInviteToken).toBeNull()
@@ -294,7 +297,7 @@ describe('AcceptInviteView', () => {
     })
 
     it('depois de aceitar não pisca "Convite expirado" (o store é limpo, a tela guarda o token)', async () => {
-      post.mockResolvedValueOnce({ data: { membershipId: 'm-1' } })
+      accept.mockResolvedValueOnce({ data: { membershipId: 'm-1' } })
       useUiStore.setState({ pendingInviteToken: 'convite-guardado' })
       renderView('')
       fireEvent.click(
@@ -312,7 +315,7 @@ describe('AcceptInviteView', () => {
       [401, 'invalid_token'],
       [409, 'already_member'],
     ])('%i %s esquece o convite guardado', async (status, code) => {
-      post.mockRejectedValueOnce(apiError(status, code))
+      accept.mockRejectedValueOnce(apiError(status, code))
       useUiStore.setState({ pendingInviteToken: 'convite-guardado' })
       renderView('')
       fireEvent.click(
@@ -331,21 +334,21 @@ describe('AcceptInviteView', () => {
     })
 
     it('usa o token guardado antes do login (sem token na URL)', async () => {
-      post.mockResolvedValueOnce({ data: { membershipId: 'm-1' } })
+      accept.mockResolvedValueOnce({ data: { membershipId: 'm-1' } })
       useUiStore.setState({ pendingInviteToken: 'convite-guardado' })
       renderView('')
       fireEvent.click(
         await screen.findByRole('button', { name: 'Aceitar convite' }),
       )
       await waitFor(() =>
-        expect(post).toHaveBeenCalledWith('/invite/accept', {
+        expect(accept).toHaveBeenCalledWith('/invites/accept', {
           token: 'convite-guardado',
         }),
       )
     })
 
     it('invite_email_mismatch → "Trocar de conta" sai, guarda o token e vai ao login', async () => {
-      post
+      accept
         .mockRejectedValueOnce(apiError(422, 'invite_email_mismatch'))
         .mockResolvedValueOnce({ status: 204, data: '' })
       renderView()
@@ -368,12 +371,12 @@ describe('AcceptInviteView', () => {
       await waitFor(() =>
         expect(router.push).toHaveBeenCalledWith('/sign-in?next=%2Finvites'),
       )
-      expect(post).toHaveBeenLastCalledWith('/logout')
+      expect(accept).toHaveBeenLastCalledWith('/auth/logout')
       expect(useUiStore.getState().pendingInviteToken).toBe('convite-1')
     })
 
     it('already_member → "Você já está na {empresa}" com link para o início', async () => {
-      post.mockRejectedValueOnce(apiError(409, 'already_member'))
+      accept.mockRejectedValueOnce(apiError(409, 'already_member'))
       renderView()
       fireEvent.click(
         await screen.findByRole('button', { name: 'Aceitar convite' }),
@@ -391,7 +394,7 @@ describe('AcceptInviteView', () => {
     })
 
     it('invalid_token → "Convite expirado"', async () => {
-      post.mockRejectedValueOnce(apiError(401, 'invalid_token'))
+      accept.mockRejectedValueOnce(apiError(401, 'invalid_token'))
       renderView()
       fireEvent.click(
         await screen.findByRole('button', { name: 'Aceitar convite' }),
@@ -402,7 +405,7 @@ describe('AcceptInviteView', () => {
     })
 
     it('outro erro → aviso, continua na tela', async () => {
-      post.mockRejectedValueOnce(new Error('rede'))
+      accept.mockRejectedValueOnce(new Error('rede'))
       renderView()
       fireEvent.click(
         await screen.findByRole('button', { name: 'Aceitar convite' }),

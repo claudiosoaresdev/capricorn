@@ -4,19 +4,22 @@ import type { TemplateData, TemplateName } from '../types.ts'
 import { renderTemplate, TEMPLATE_NAMES } from './render.ts'
 
 const SAMPLES: { [T in TemplateName]: TemplateData[T] } = {
-  'email-verification': { name: 'Ana', url: 'https://x/l/verify?token=abc' },
-  'password-reset': { name: 'Ana', url: 'https://x/l/reset?token=abc' },
+  'email-verification': {
+    name: 'Ana',
+    url: 'https://x/confirm-email?token=abc',
+  },
+  'password-reset': { name: 'Ana', url: 'https://x/reset-password?token=abc' },
   'password-changed': { name: 'Ana' },
   'account-already-exists': {
     name: 'Ana',
-    loginUrl: 'https://x/login',
-    resetUrl: 'https://x/l/reset',
+    loginUrl: 'https://x/sign-in',
+    resetUrl: 'https://x/forgot-password',
   },
   invite: {
     inviterName: 'Claudio Soares',
     companyName: 'Capricorn Labs',
     role: 'member',
-    url: 'https://x/l/invite?token=abc',
+    url: 'https://x/invites?token=abc',
   },
   'device-paired': { name: 'Ana', deviceName: 'iPhone de Ana' },
   'login-code': {
@@ -63,7 +66,7 @@ describe('renderTemplate', () => {
   })
 
   it('link aparece no html e no texto', async () => {
-    const url = 'https://x/l/reset?token=abc'
+    const url = 'https://x/reset-password?token=abc'
     const email = await renderTemplate('password-reset', { name: 'Ana', url })
     expect(email.html).toContain(url)
     expect(email.text).toContain(url)
@@ -71,8 +74,8 @@ describe('renderTemplate', () => {
 
   it('os dois links de account-already-exists aparecem', async () => {
     const email = await render('account-already-exists')
-    expect(email.text).toContain('https://x/login')
-    expect(email.text).toContain('https://x/l/reset')
+    expect(email.text).toContain('https://x/sign-in')
+    expect(email.text).toContain('https://x/forgot-password')
   })
 
   it('escapa html dos dados', async () => {
