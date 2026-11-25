@@ -1,27 +1,27 @@
 'use client'
 
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { useTranslations } from 'next-intl'
 
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 
-import { AuthButton } from '@/components/auth/auth-button'
-import { AuthField } from '@/components/auth/auth-field'
 import { AuthFooterLink } from '@/components/auth/auth-footer-link'
 import { AuthHeader } from '@/components/auth/auth-header'
-import { AuthInput } from '@/components/auth/auth-input'
 import { AuthResult } from '@/components/auth/auth-result'
-import { FormBanner } from '@/components/auth/form-banner'
+import { FormAlert } from '@/components/form-alert'
+import { Button } from '@/components/ui/button'
+import { Field, FieldError, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
+import { useFieldMessage } from '@/hooks/use-field-message'
 import { useForgotPassword } from '@/hooks/use-forgot-password'
 import { Link } from '@/i18n/navigation'
 import { errorMessageKey } from '@/lib/api/errors'
 import {
   type ForgotPasswordInput,
   forgotPasswordSchema,
-  type ValidationMessage,
 } from '@/lib/validation/auth'
 
 const EMAIL_ID = 'forgot-password-email'
@@ -31,6 +31,7 @@ export function ForgotPasswordForm() {
   const t = useTranslations('forgotPassword')
   const tAuth = useTranslations('auth')
   const tCommon = useTranslations('common')
+  const fieldMessage = useFieldMessage()
   const forgot = useForgotPassword()
   // e-mail do pedido aceito; reenviar não volta ao formulário
   const [sentTo, setSentTo] = useState<string | null>(null)
@@ -39,7 +40,6 @@ export function ForgotPasswordForm() {
     resolver: zodResolver(forgotPasswordSchema),
     defaultValues: { email: '' },
   })
-  const emailError = form.formState.errors.email?.message
 
   const onSubmit = form.handleSubmit((input) =>
     forgot.mutate(input, { onSuccess: () => setSentTo(input.email) }),
@@ -60,17 +60,18 @@ export function ForgotPasswordForm() {
   if (sentTo) {
     return (
       <div className="flex flex-col gap-7">
-        {bannerError ? <FormBanner>{bannerError}</FormBanner> : null}
+        {bannerError ? <FormAlert>{bannerError}</FormAlert> : null}
         <AuthResult
           icon="mail"
           title={t('sent.title')}
           description={t('sent.description', { email: sentTo })}
         >
-          <AuthButton asChild>
+          <Button size="xl" asChild>
             <Link href="/sign-in">{t('sent.backToSignIn')}</Link>
-          </AuthButton>
-          <AuthButton
-            tone="secondary"
+          </Button>
+          <Button
+            size="xl"
+            variant="outline"
             onClick={resend}
             disabled={forgot.isPending}
           >
@@ -78,7 +79,7 @@ export function ForgotPasswordForm() {
               <Spinner aria-hidden="true" role="presentation" />
             ) : null}
             {t('sent.resend')}
-          </AuthButton>
+          </Button>
         </AuthResult>
       </div>
     )
@@ -88,32 +89,38 @@ export function ForgotPasswordForm() {
     <form noValidate onSubmit={onSubmit} className="flex flex-col gap-7">
       <AuthHeader title={t('title')} description={t('description')} />
 
-      {bannerError ? <FormBanner>{bannerError}</FormBanner> : null}
+      {bannerError ? <FormAlert>{bannerError}</FormAlert> : null}
 
-      <AuthField
-        id={EMAIL_ID}
-        label={tAuth('fields.email')}
-        error={
-          emailError
-            ? tAuth(`validation.${emailError as ValidationMessage}`)
-            : undefined
-        }
-      >
-        <AuthInput
-          id={EMAIL_ID}
-          type="email"
-          autoComplete="email"
-          inputMode="email"
-          spellCheck={false}
-          placeholder={tAuth('fields.emailPlaceholder')}
-          aria-invalid={emailError ? true : undefined}
-          aria-describedby={emailError ? `${EMAIL_ID}-error` : undefined}
-          {...form.register('email')}
-        />
-      </AuthField>
+      <Controller
+        name="email"
+        control={form.control}
+        render={({ field, fieldState }) => (
+          <Field data-invalid={fieldState.invalid}>
+            <FieldLabel htmlFor={EMAIL_ID}>{tAuth('fields.email')}</FieldLabel>
+            <Input
+              {...field}
+              id={EMAIL_ID}
+              size="lg"
+              type="email"
+              autoComplete="email"
+              inputMode="email"
+              spellCheck={false}
+              placeholder={tAuth('fields.emailPlaceholder')}
+              aria-invalid={fieldState.invalid || undefined}
+              aria-describedby={
+                fieldState.invalid ? `${EMAIL_ID}-error` : undefined
+              }
+            />
+            <FieldError id={`${EMAIL_ID}-error`}>
+              {fieldMessage(fieldState.error)}
+            </FieldError>
+          </Field>
+        )}
+      />
 
       <div className="flex flex-col gap-4">
-        <AuthButton
+        <Button
+          size="xl"
           type="submit"
           className="w-full"
           disabled={forgot.isPending}
@@ -126,7 +133,7 @@ export function ForgotPasswordForm() {
           ) : (
             t('submit')
           )}
-        </AuthButton>
+        </Button>
         <AuthFooterLink
           prompt={t('remembered')}
           label={t('signIn')}

@@ -126,10 +126,12 @@ describe('SignUpForm', () => {
     fillValid()
     submit()
 
-    expect(
-      await screen.findByText('Senha longa demais. Use até 72 bytes.'),
-    ).toBeDefined()
-    expect(screen.queryByRole('alert')).toBeNull()
+    // o único alerta é o FieldError do campo; nenhum aviso acima dos campos
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('alert').map((alert) => alert.textContent),
+      ).toEqual(['Senha longa demais. Use até 72 bytes.']),
+    )
   })
 
   it('outros erros aparecem no aviso acima dos campos', async () => {

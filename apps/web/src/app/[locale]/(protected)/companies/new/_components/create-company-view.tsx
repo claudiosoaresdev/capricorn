@@ -1,23 +1,32 @@
 'use client'
 
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { useTranslations } from 'next-intl'
 
 import { zodResolver } from '@hookform/resolvers/zod'
 import { MailWarningIcon } from 'lucide-react'
 
 import { ApiErrorBanner } from '@/components/api-error-banner'
-import { AuthButton } from '@/components/auth/auth-button'
-import { AuthField } from '@/components/auth/auth-field'
 import { AuthHeader } from '@/components/auth/auth-header'
-import { authInputClass } from '@/components/auth/auth-input'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
+import { Field, FieldError, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from '@/components/ui/item'
 import { Spinner } from '@/components/ui/spinner'
 import { useCreateCompany } from '@/hooks/use-create-company'
+import { useFieldMessage } from '@/hooks/use-field-message'
 import { useSession } from '@/hooks/use-session'
 import { Link } from '@/i18n/navigation'
 import { companyHref } from '@/lib/company/paths'
-import type { ValidationMessage } from '@/lib/validation/auth'
 import {
   type CreateCompanyInput,
   createCompanySchema,
@@ -53,7 +62,7 @@ function CreateCompanyForm({
   onCreated: (companyId: string, name: string) => void
 }) {
   const t = useTranslations('company.create')
-  const tAuth = useTranslations('auth')
+  const fieldMessage = useFieldMessage()
   const me = useSession().data
   const create = useCreateCompany()
   const setLastCompanyId = useCompanyStore((state) => state.setLastCompanyId)
@@ -61,7 +70,6 @@ function CreateCompanyForm({
     resolver: zodResolver(createCompanySchema),
     defaultValues: { name: '' },
   })
-  const error = form.formState.errors.name?.message
   const firstCompany = me?.companies.length === 0
 
   const onSubmit = form.handleSubmit(({ name }) =>
@@ -82,45 +90,47 @@ function CreateCompanyForm({
       />
 
       {me && !me.user.emailVerified ? (
-        <div
+        // aviso, não erro: `status` no lugar do `alert` padrão do Alert
+        <Alert
           role="status"
-          className="flex items-start gap-2.5 rounded-sm bg-warn-bg px-3.5 py-3 text-sm text-warn-text"
+          className="border-transparent bg-warn-bg px-3.5 py-3 text-warn-text"
         >
-          <MailWarningIcon
-            aria-hidden="true"
-            strokeWidth={1.6}
-            className="mt-px size-4 shrink-0"
-          />
-          <div className="flex flex-col gap-0.5">
-            <p className="font-semibold">{t('verifyTitle')}</p>
-            <p>{t('verifyDescription', { email: me.user.email })}</p>
-          </div>
-        </div>
+          <MailWarningIcon aria-hidden="true" strokeWidth={1.6} />
+          <AlertTitle>{t('verifyTitle')}</AlertTitle>
+          <AlertDescription className="text-warn-text">
+            {t('verifyDescription', { email: me.user.email })}
+          </AlertDescription>
+        </Alert>
       ) : null}
 
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         {create.isError ? <ApiErrorBanner error={create.error} /> : null}
-        <AuthField
-          id={NAME_ID}
-          label={t('nameLabel')}
-          error={
-            error
-              ? tAuth(`validation.${error as ValidationMessage}`)
-              : undefined
-          }
-        >
-          <input
-            id={NAME_ID}
-            autoComplete="organization"
-            autoFocus
-            placeholder={t('namePlaceholder')}
-            className={authInputClass}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? `${NAME_ID}-error` : undefined}
-            {...form.register('name')}
-          />
-        </AuthField>
-        <AuthButton
+        <Controller
+          name="name"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel htmlFor={NAME_ID}>{t('nameLabel')}</FieldLabel>
+              <Input
+                {...field}
+                id={NAME_ID}
+                size="lg"
+                autoComplete="organization"
+                autoFocus
+                placeholder={t('namePlaceholder')}
+                aria-invalid={fieldState.invalid || undefined}
+                aria-describedby={
+                  fieldState.invalid ? `${NAME_ID}-error` : undefined
+                }
+              />
+              <FieldError id={`${NAME_ID}-error`}>
+                {fieldMessage(fieldState.error)}
+              </FieldError>
+            </Field>
+          )}
+        />
+        <Button
+          size="xl"
           type="submit"
           disabled={create.isPending}
           className="w-full"
@@ -133,27 +143,36 @@ function CreateCompanyForm({
           ) : (
             t('submit')
           )}
-        </AuthButton>
+        </Button>
       </form>
 
-      <div className="flex items-center gap-3 rounded-md border border-border bg-fill-1 px-4 py-3">
-        <span
-          aria-hidden="true"
-          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-ink font-display text-base font-bold text-brand-pink"
-        >
-          C
-        </span>
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <p className="flex flex-wrap items-baseline gap-x-2 text-base font-semibold text-text">
+      <Item
+        variant="outline"
+        className="flex-nowrap gap-3 rounded-md bg-fill-1 px-4 py-3"
+      >
+        <ItemMedia>
+          <Avatar
+            aria-hidden="true"
+            className="size-10 after:border-transparent"
+          >
+            <AvatarFallback className="bg-brand-ink font-display text-base font-bold text-brand-pink">
+              C
+            </AvatarFallback>
+          </Avatar>
+        </ItemMedia>
+        <ItemContent className="min-w-0 gap-0.5">
+          <ItemTitle className="line-clamp-none flex-wrap items-baseline gap-x-2 text-base font-semibold text-text">
             {t('capriName')}
             <span className="font-mono text-2xs font-normal text-text">
               <span aria-hidden="true">▮▮▮▮▮ </span>
               {t('capriRank')}
             </span>
-          </p>
-          <p className="text-sm text-text-muted">{t('capriDescription')}</p>
-        </div>
-      </div>
+          </ItemTitle>
+          <ItemDescription className="text-sm text-text-muted">
+            {t('capriDescription')}
+          </ItemDescription>
+        </ItemContent>
+      </Item>
     </>
   )
 }
@@ -175,12 +194,12 @@ function CapriArrived({
         description={t('description')}
       />
       <div className="flex flex-col gap-3">
-        <AuthButton asChild className="w-full">
+        <Button size="xl" asChild className="w-full">
           <Link href={companyHref(companyId, 'people')}>{t('people')}</Link>
-        </AuthButton>
-        <AuthButton asChild tone="secondary" className="w-full">
+        </Button>
+        <Button size="xl" variant="outline" asChild className="w-full">
           <Link href="/">{t('home')}</Link>
-        </AuthButton>
+        </Button>
       </div>
     </>
   )

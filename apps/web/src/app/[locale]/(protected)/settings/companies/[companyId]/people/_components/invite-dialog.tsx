@@ -1,16 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { useTranslations } from 'next-intl'
 
 import { zodResolver } from '@hookform/resolvers/zod'
-import { cn } from 'cn'
 import { toast } from 'sonner'
 
 import { ApiErrorBanner } from '@/components/api-error-banner'
-import { AuthField } from '@/components/auth/auth-field'
-import { authInputClass } from '@/components/auth/auth-input'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -19,11 +16,23 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  FieldTitle,
+} from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Spinner } from '@/components/ui/spinner'
 import { useCreateInvite } from '@/hooks/use-company-people'
+import { useFieldMessage } from '@/hooks/use-field-message'
 import { errorCodeOf } from '@/lib/api/errors'
 import type { InviteRole } from '@/lib/company/permissions'
-import type { ValidationMessage } from '@/lib/validation/auth'
 import { type InviteInput, inviteSchema } from '@/lib/validation/company'
 
 import { VerifyEmailNotice } from './verify-email-notice'
@@ -89,7 +98,7 @@ function InviteForm({
   onClose: () => void
 }) {
   const t = useTranslations('company')
-  const tAuth = useTranslations('auth')
+  const fieldMessage = useFieldMessage()
   const invite = useCreateInvite(companyId)
   const form = useForm<InviteInput>({
     resolver: zodResolver(inviteSchema),
@@ -98,7 +107,6 @@ function InviteForm({
       role: roles.includes('member') ? 'member' : roles[0],
     },
   })
-  const emailError = form.formState.errors.email?.message
   const apiError = invite.isError ? errorCodeOf(invite.error) : null
 
   const onSubmit = form.handleSubmit((input) =>
@@ -123,79 +131,89 @@ function InviteForm({
         <ApiErrorBanner error={invite.error} />
       ) : null}
 
-      <AuthField
-        id={EMAIL_ID}
-        label={t('invite.email')}
-        error={
-          emailError === 'alreadyMember'
-            ? t('invite.alreadyMember')
-            : emailError
-              ? tAuth(`validation.${emailError as ValidationMessage}`)
-              : undefined
-        }
-      >
-        <input
-          id={EMAIL_ID}
-          type="email"
-          inputMode="email"
-          autoComplete="off"
-          autoFocus
-          placeholder={t('invite.emailPlaceholder')}
-          className={authInputClass}
-          aria-invalid={emailError ? true : undefined}
-          aria-describedby={emailError ? `${EMAIL_ID}-error` : undefined}
-          {...form.register('email')}
-        />
-      </AuthField>
+      <Controller
+        name="email"
+        control={form.control}
+        render={({ field, fieldState }) => (
+          <Field data-invalid={fieldState.invalid}>
+            <FieldLabel htmlFor={EMAIL_ID}>{t('invite.email')}</FieldLabel>
+            <Input
+              {...field}
+              id={EMAIL_ID}
+              size="lg"
+              type="email"
+              inputMode="email"
+              autoComplete="off"
+              autoFocus
+              placeholder={t('invite.emailPlaceholder')}
+              aria-invalid={fieldState.invalid || undefined}
+              aria-describedby={
+                fieldState.invalid ? `${EMAIL_ID}-error` : undefined
+              }
+            />
+            <FieldError id={`${EMAIL_ID}-error`}>
+              {fieldState.error?.type === 'api'
+                ? t('invite.alreadyMember')
+                : fieldMessage(fieldState.error)}
+            </FieldError>
+          </Field>
+        )}
+      />
 
-      <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1.5 text-sm font-semibold text-text">
-          {t('invite.role')}
-        </legend>
-        <div className="flex flex-col gap-2">
-          {roles.map((role) => (
-            <label
-              key={role}
-              className={cn(
-                'flex cursor-pointer items-start gap-3 rounded-sm border border-border px-3 py-2.5 hover:border-border-hover',
-                'has-[:checked]:border-primary has-[:checked]:bg-tint-selected has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus',
-              )}
+      <Controller
+        name="role"
+        control={form.control}
+        render={({ field }) => (
+          <FieldSet className="gap-1.5">
+            <FieldLegend
+              variant="label"
+              className="mb-1.5 font-semibold text-text"
             >
-              <input
-                type="radio"
-                value={role}
-                className="mt-1 accent-[var(--color-primary)]"
-                {...form.register('role')}
-              />
-              <span className="flex flex-col gap-0.5">
-                <span className="text-base font-semibold text-text">
-                  {t(`roles.${role}`)}
-                </span>
-                <span className="text-sm text-text-muted">
-                  {t(`invite.roleHint.${role}`)}
-                </span>
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+              {t('invite.role')}
+            </FieldLegend>
+            <RadioGroup
+              name={field.name}
+              value={field.value}
+              onValueChange={field.onChange}
+              className="gap-2"
+            >
+              {roles.map((role) => {
+                const id = `invite-role-${role}`
+                return (
+                  <FieldLabel
+                    key={role}
+                    htmlFor={id}
+                    className="cursor-pointer border-border font-normal hover:border-border-hover has-data-checked:border-primary has-data-checked:bg-tint-selected"
+                  >
+                    <Field
+                      orientation="horizontal"
+                      className="items-start gap-3"
+                    >
+                      <RadioGroupItem value={role} id={id} className="mt-1" />
+                      <FieldContent>
+                        <FieldTitle className="text-base font-semibold text-text">
+                          {t(`roles.${role}`)}
+                        </FieldTitle>
+                        <FieldDescription className="text-sm text-text-muted">
+                          {t(`invite.roleHint.${role}`)}
+                        </FieldDescription>
+                      </FieldContent>
+                    </Field>
+                  </FieldLabel>
+                )
+              })}
+            </RadioGroup>
+          </FieldSet>
+        )}
+      />
 
       <p className="text-sm text-text-muted">{t('invite.expires')}</p>
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onClose}
-          className="h-10 font-semibold"
-        >
+        <Button type="button" variant="outline" size="xl" onClick={onClose}>
           {t('invite.cancel')}
         </Button>
-        <Button
-          type="submit"
-          disabled={invite.isPending}
-          className="h-10 bg-primary font-semibold text-on-primary hover:bg-primary-hover"
-        >
+        <Button type="submit" size="xl" disabled={invite.isPending}>
           {invite.isPending ? (
             <>
               <Spinner aria-hidden="true" role="presentation" />

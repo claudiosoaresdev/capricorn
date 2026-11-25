@@ -2,6 +2,7 @@
 
 import { REGEXP_ONLY_DIGITS } from 'input-otp'
 
+import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import {
   InputOTP,
   InputOTPGroup,
@@ -26,8 +27,9 @@ type CodeInputProps = {
 }
 
 /**
- * Código de 6 dígitos em caixas (Paper AUTH-12 "Digitar código" e AUTH-13
- * "Login · Desafio"). Colar o código inteiro preenche as 6 caixas.
+ * Código de 6 dígitos em caixas (`InputOTP` do shadcn dentro de um `Field`;
+ * Paper AUTH-12 "Digitar código" e AUTH-13 "Login · Desafio"). Colar o
+ * código inteiro preenche as 6 caixas.
  */
 export function CodeInput({
   id,
@@ -39,10 +41,10 @@ export function CodeInput({
   autoFocus = true,
 }: CodeInputProps) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="sr-only">
+    <Field data-invalid={error ? true : undefined}>
+      <FieldLabel htmlFor={id} className="sr-only">
         {label}
-      </label>
+      </FieldLabel>
       <InputOTP
         id={id}
         maxLength={6}
@@ -68,11 +70,7 @@ export function CodeInput({
           ))}
         </InputOTPGroup>
       </InputOTP>
-      {error ? (
-        <p id={`${id}-error`} className="text-xs text-danger-text">
-          {error}
-        </p>
-      ) : null}
-    </div>
+      <FieldError id={`${id}-error`}>{error}</FieldError>
+    </Field>
   )
 }

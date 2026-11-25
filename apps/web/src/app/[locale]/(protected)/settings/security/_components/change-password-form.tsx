@@ -1,18 +1,29 @@
 'use client'
 
-import { useForm, useWatch } from 'react-hook-form'
+import {
+  Controller,
+  type FieldError as FormFieldError,
+  useForm,
+  useWatch,
+} from 'react-hook-form'
 import { useTranslations } from 'next-intl'
 
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 
 import { ApiErrorBanner } from '@/components/api-error-banner'
-import { AuthField } from '@/components/auth/auth-field'
 import { PasswordHint } from '@/components/auth/password-hint'
 import { PasswordInput } from '@/components/auth/password-input'
 import { Button } from '@/components/ui/button'
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from '@/components/ui/field'
 import { Spinner } from '@/components/ui/spinner'
 import { useChangePassword } from '@/hooks/use-change-password'
+import { useFieldMessage } from '@/hooks/use-field-message'
 import { useSessions } from '@/hooks/use-sessions'
 import { useRouter } from '@/i18n/navigation'
 import { errorCodeOf } from '@/lib/api/errors'
@@ -20,7 +31,7 @@ import {
   type ChangePasswordInput,
   changePasswordSchema,
 } from '@/lib/validation/account'
-import { apiPasswordError, type ValidationMessage } from '@/lib/validation/auth'
+import { apiPasswordError } from '@/lib/validation/auth'
 
 import { SettingsHeader } from '../../_components/settings-header'
 
@@ -39,7 +50,7 @@ function isFieldError(error: unknown): boolean {
 /** Configurações › Senha (Paper AUTH-07). */
 export function ChangePasswordForm() {
   const t = useTranslations('settings.password')
-  const tAuth = useTranslations('auth')
+  const fieldMessage = useFieldMessage()
   const router = useRouter()
   const change = useChangePassword()
   const sessions = useSessions()
@@ -50,13 +61,9 @@ export function ChangePasswordForm() {
     defaultValues: { currentPassword: '', newPassword: '' },
   })
   const newPassword = useWatch({ control: form.control, name: 'newPassword' })
-  const { errors } = form.formState
-  const message = (key?: string) =>
-    key ? tAuth(`validation.${key as ValidationMessage}`) : undefined
-  const currentError =
-    errors.currentPassword?.type === 'server'
-      ? errors.currentPassword.message
-      : message(errors.currentPassword?.message)
+  // erro "server" já chega traduzido; o resto é chave de `auth.validation`
+  const errorText = (error: FormFieldError | undefined) =>
+    error?.type === 'server' ? error.message : fieldMessage(error)
 
   const onSubmit = form.handleSubmit((input) =>
     change.mutate(input, {
@@ -103,30 +110,55 @@ export function ChangePasswordForm() {
           <ApiErrorBanner error={change.error} />
         ) : null}
 
-        <AuthField id={CURRENT_ID} label={t('current')} error={currentError}>
-          <PasswordInput
-            id={CURRENT_ID}
-            autoComplete="current-password"
-            aria-invalid={currentError ? true : undefined}
-            aria-describedby={currentError ? `${CURRENT_ID}-error` : undefined}
-            {...form.register('currentPassword')}
+        <FieldGroup className="gap-4">
+          <Controller
+            name="currentPassword"
+            control={form.control}
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor={CURRENT_ID}>{t('current')}</FieldLabel>
+                <PasswordInput
+                  {...field}
+                  id={CURRENT_ID}
+                  autoComplete="current-password"
+                  aria-invalid={fieldState.invalid || undefined}
+                  aria-describedby={
+                    fieldState.invalid ? `${CURRENT_ID}-error` : undefined
+                  }
+                />
+                <FieldError id={`${CURRENT_ID}-error`}>
+                  {errorText(fieldState.error)}
+                </FieldError>
+              </Field>
+            )}
           />
-        </AuthField>
 
-        <AuthField
-          id={NEW_ID}
-          label={t('new')}
-          error={message(errors.newPassword?.message)}
-          hint={<PasswordHint id={HINT_ID} password={newPassword} />}
-        >
-          <PasswordInput
-            id={NEW_ID}
-            autoComplete="new-password"
-            aria-invalid={errors.newPassword ? true : undefined}
-            aria-describedby={errors.newPassword ? `${NEW_ID}-error` : HINT_ID}
-            {...form.register('newPassword')}
+          <Controller
+            name="newPassword"
+            control={form.control}
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor={NEW_ID}>{t('new')}</FieldLabel>
+                <PasswordInput
+                  {...field}
+                  id={NEW_ID}
+                  autoComplete="new-password"
+                  aria-invalid={fieldState.invalid || undefined}
+                  aria-describedby={
+                    fieldState.invalid ? `${NEW_ID}-error` : HINT_ID
+                  }
+                />
+                {fieldState.invalid ? (
+                  <FieldError id={`${NEW_ID}-error`}>
+                    {errorText(fieldState.error)}
+                  </FieldError>
+                ) : (
+                  <PasswordHint id={HINT_ID} password={newPassword} />
+                )}
+              </Field>
+            )}
           />
-        </AuthField>
+        </FieldGroup>
 
         {others !== undefined ? (
           <p className="text-sm text-text-muted">
@@ -135,9 +167,10 @@ export function ChangePasswordForm() {
         ) : null}
 
         <Button
+          size="xl"
           type="submit"
           disabled={change.isPending}
-          className="h-10 self-start bg-primary px-4 font-semibold text-on-primary hover:bg-primary-hover"
+          className="self-start"
         >
           {change.isPending ? (
             <>

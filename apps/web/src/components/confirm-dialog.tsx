@@ -58,13 +58,16 @@ export function ConfirmDialog({
         </AlertDialogHeader>
         {error}
         <AlertDialogFooter className="-mx-6 -mb-6 px-6 py-4">
-          <AlertDialogCancel disabled={pending} className="h-10 font-semibold">
+          <AlertDialogCancel size="xl" disabled={pending}>
             {cancelLabel}
           </AlertDialogCancel>
           <Button
+            size="xl"
+            variant="destructive"
             onClick={onConfirm}
             disabled={pending}
-            className="h-10 bg-danger font-semibold text-white hover:bg-danger/90"
+            // destrutivo do design é sólido (danger), não o tom claro do shadcn
+            className="bg-danger text-white hover:bg-danger/90"
           >
             {pending ? (
               <>

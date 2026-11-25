@@ -6,17 +6,17 @@ import { useTranslations } from 'next-intl'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 
-import { AuthField } from '@/components/auth/auth-field'
 import { CodeInput } from '@/components/auth/code-input'
 import { PasswordInput } from '@/components/auth/password-input'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { Field, FieldError, FieldLabel } from '@/components/ui/field'
+import { useFieldMessage } from '@/hooks/use-field-message'
 import { useDisableTwoFactor } from '@/hooks/use-two-factor'
 import { errorCodeOf } from '@/lib/api/errors'
 import {
   type DisableTwoFactorInput,
   disableTwoFactorSchema,
 } from '@/lib/validation/account'
-import type { ValidationMessage } from '@/lib/validation/auth'
 
 import {
   StepActions,
@@ -46,24 +46,17 @@ export function DisableTwoFactorDialog({
 
 function DisableForm({ onClose }: { onClose: () => void }) {
   const t = useTranslations('settings.twoFactor')
-  const tAuth = useTranslations('auth')
+  const fieldMessage = useFieldMessage()
   const disable = useDisableTwoFactor()
   const form = useForm<DisableTwoFactorInput>({
     resolver: zodResolver(disableTwoFactorSchema),
     defaultValues: { currentPassword: '', code: '' },
   })
-  const { errors } = form.formState
   const apiCode = errorCodeOf(disable.error)
-  const message = (key?: string) =>
-    key ? tAuth(`validation.${key as ValidationMessage}`) : undefined
-  const passwordError =
-    apiCode === 'invalid_credentials'
-      ? t('invalidPassword')
-      : message(errors.currentPassword?.message)
   const codeError =
     apiCode === 'invalid_code'
       ? t('invalidCode')
-      : message(errors.code?.message)
+      : fieldMessage(form.formState.errors.code)
 
   const onSubmit = form.handleSubmit((input) =>
     disable.mutate(input, {
@@ -84,20 +77,32 @@ function DisableForm({ onClose }: { onClose: () => void }) {
         error={disable.error}
         forbiddenMessage={t('notOn')}
       />
-      <AuthField
-        id={PASSWORD_ID}
-        label={t('disableDialog.passwordLabel')}
-        error={passwordError}
-      >
-        <PasswordInput
-          id={PASSWORD_ID}
-          autoComplete="current-password"
-          autoFocus
-          aria-invalid={passwordError ? true : undefined}
-          aria-describedby={passwordError ? `${PASSWORD_ID}-error` : undefined}
-          {...form.register('currentPassword')}
-        />
-      </AuthField>
+      <Controller
+        name="currentPassword"
+        control={form.control}
+        render={({ field, fieldState }) => {
+          const error =
+            apiCode === 'invalid_credentials'
+              ? t('invalidPassword')
+              : fieldMessage(fieldState.error)
+          return (
+            <Field data-invalid={Boolean(error)}>
+              <FieldLabel htmlFor={PASSWORD_ID}>
+                {t('disableDialog.passwordLabel')}
+              </FieldLabel>
+              <PasswordInput
+                {...field}
+                id={PASSWORD_ID}
+                autoComplete="current-password"
+                autoFocus
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? `${PASSWORD_ID}-error` : undefined}
+              />
+              <FieldError id={`${PASSWORD_ID}-error`}>{error}</FieldError>
+            </Field>
+          )
+        }}
+      />
       <div className="flex flex-col gap-1.5">
         <p aria-hidden="true" className="text-sm font-semibold text-text">
           {t('codeLabel')}

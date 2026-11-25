@@ -1,14 +1,12 @@
 'use client'
 
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { useTranslations } from 'next-intl'
 
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 
 import { ApiErrorBanner } from '@/components/api-error-banner'
-import { AuthField } from '@/components/auth/auth-field'
-import { authInputClass } from '@/components/auth/auth-input'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -17,7 +15,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Field, FieldError, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
+import { useFieldMessage } from '@/hooks/use-field-message'
 import { useRenameSession } from '@/hooks/use-sessions'
 import type { DeviceSession } from '@/lib/api/types'
 import {
@@ -25,7 +26,6 @@ import {
   type RenameSessionInput,
   renameSessionSchema,
 } from '@/lib/validation/account'
-import type { ValidationMessage } from '@/lib/validation/auth'
 
 const FIELD_ID = 'rename-device-name'
 
@@ -66,13 +66,12 @@ function RenameForm({
   onClose: () => void
 }) {
   const t = useTranslations('settings.devices.renameDialog')
-  const tAuth = useTranslations('auth')
+  const fieldMessage = useFieldMessage()
   const rename = useRenameSession()
   const form = useForm<RenameSessionInput>({
     resolver: zodResolver(renameSessionSchema),
     defaultValues: { deviceName: session.deviceName },
   })
-  const error = form.formState.errors.deviceName?.message
 
   const onSubmit = form.handleSubmit(({ deviceName }) =>
     rename.mutate(
@@ -89,38 +88,35 @@ function RenameForm({
   return (
     <form noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
       {rename.isError ? <ApiErrorBanner error={rename.error} /> : null}
-      <AuthField
-        id={FIELD_ID}
-        label={t('label')}
-        error={
-          error ? tAuth(`validation.${error as ValidationMessage}`) : undefined
-        }
-      >
-        <input
-          id={FIELD_ID}
-          className={authInputClass}
-          maxLength={DEVICE_NAME_MAX_CHARS * 2}
-          autoComplete="off"
-          autoFocus
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${FIELD_ID}-error` : undefined}
-          {...form.register('deviceName')}
-        />
-      </AuthField>
+      <Controller
+        name="deviceName"
+        control={form.control}
+        render={({ field, fieldState }) => (
+          <Field data-invalid={fieldState.invalid}>
+            <FieldLabel htmlFor={FIELD_ID}>{t('label')}</FieldLabel>
+            <Input
+              {...field}
+              id={FIELD_ID}
+              size="lg"
+              maxLength={DEVICE_NAME_MAX_CHARS * 2}
+              autoComplete="off"
+              autoFocus
+              aria-invalid={fieldState.invalid || undefined}
+              aria-describedby={
+                fieldState.invalid ? `${FIELD_ID}-error` : undefined
+              }
+            />
+            <FieldError id={`${FIELD_ID}-error`}>
+              {fieldMessage(fieldState.error)}
+            </FieldError>
+          </Field>
+        )}
+      />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onClose}
-          className="h-10 font-semibold"
-        >
+        <Button type="button" variant="outline" size="xl" onClick={onClose}>
           {t('cancel')}
         </Button>
-        <Button
-          type="submit"
-          disabled={rename.isPending}
-          className="h-10 font-semibold"
-        >
+        <Button type="submit" size="xl" disabled={rename.isPending}>
           {rename.isPending ? (
             <>
               <Spinner aria-hidden="true" role="presentation" />

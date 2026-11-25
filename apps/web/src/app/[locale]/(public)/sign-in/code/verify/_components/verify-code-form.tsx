@@ -7,23 +7,20 @@ import { useTranslations } from 'next-intl'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 
-import { AuthButton } from '@/components/auth/auth-button'
 import { AuthHeader } from '@/components/auth/auth-header'
-import { authTextLinkClass } from '@/components/auth/auth-text-link'
+import { AuthTextButton } from '@/components/auth/auth-text-link'
 import { CodeInput } from '@/components/auth/code-input'
 import { LoginCodeErrorBanner } from '@/components/auth/login-code-error-banner'
+import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { useCooldown } from '@/hooks/use-cooldown'
+import { useFieldMessage } from '@/hooks/use-field-message'
 import { useRequestLoginCode } from '@/hooks/use-request-login-code'
 import { useVerifyLoginCode } from '@/hooks/use-verify-login-code'
 import { useRouter } from '@/i18n/navigation'
 import { errorCodeOf } from '@/lib/api/errors'
 import { withNext } from '@/lib/auth/paths'
-import {
-  type LoginCodeInput,
-  loginCodeSchema,
-  type ValidationMessage,
-} from '@/lib/validation/auth'
+import { type LoginCodeInput, loginCodeSchema } from '@/lib/validation/auth'
 import { useUiStore } from '@/stores/ui-store'
 
 const CODE_ID = 'login-code'
@@ -58,7 +55,7 @@ export function VerifyCodeForm({ next }: VerifyCodeFormProps) {
 
 function CodeStep({ email, next }: { email: string; next: string | null }) {
   const t = useTranslations('loginCode.verify')
-  const tAuth = useTranslations('auth')
+  const fieldMessage = useFieldMessage()
   const router = useRouter()
   const verify = useVerifyLoginCode()
   const requestCode = useRequestLoginCode()
@@ -99,14 +96,8 @@ function CodeStep({ email, next }: { email: string; next: string | null }) {
       },
     )
 
-  const validation = form.formState.errors.code?.message
   const invalidCode =
     verify.error !== null && errorCodeOf(verify.error) === 'invalid_code'
-  const codeError = validation
-    ? tAuth(`validation.${validation as ValidationMessage}`)
-    : invalidCode
-      ? t('invalidCode')
-      : undefined
   // invalid_code fica no campo; o resto (429, rede…) no aviso
   const bannerError = (!invalidCode && verify.error) || requestCode.error
   const busy = verify.isPending || verify.isSuccess
@@ -123,20 +114,23 @@ function CodeStep({ email, next }: { email: string; next: string | null }) {
       <Controller
         control={form.control}
         name="code"
-        render={({ field }) => (
+        render={({ field, fieldState }) => (
           <CodeInput
             id={CODE_ID}
             label={t('codeLabel')}
             value={field.value}
             onChange={field.onChange}
             onBlur={field.onBlur}
-            error={codeError}
+            error={
+              fieldMessage(fieldState.error) ??
+              (invalidCode ? t('invalidCode') : undefined)
+            }
           />
         )}
       />
 
       <div className="flex flex-col gap-4">
-        <AuthButton type="submit" className="w-full" disabled={busy}>
+        <Button size="xl" type="submit" className="w-full" disabled={busy}>
           {busy ? (
             <>
               <Spinner aria-hidden="true" role="presentation" />
@@ -145,8 +139,8 @@ function CodeStep({ email, next }: { email: string; next: string | null }) {
           ) : (
             t('submit')
           )}
-        </AuthButton>
-        <p className="flex flex-wrap justify-center gap-1.5 text-sm text-text-muted">
+        </Button>
+        <p className="flex flex-wrap items-center justify-center gap-1.5 text-sm text-text-muted">
           {t('notArrived')}
           {cooldown.secondsLeft > 0 ? (
             <span className="font-semibold tabular-nums">
@@ -155,14 +149,9 @@ function CodeStep({ email, next }: { email: string; next: string | null }) {
               })}
             </span>
           ) : (
-            <button
-              type="button"
-              className={authTextLinkClass}
-              disabled={requestCode.isPending}
-              onClick={resend}
-            >
+            <AuthTextButton disabled={requestCode.isPending} onClick={resend}>
               {requestCode.isPending ? t('resending') : t('resend')}
-            </button>
+            </AuthTextButton>
           )}
         </p>
       </div>

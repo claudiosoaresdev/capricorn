@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 
+import { Empty, EmptyContent, EmptyMedia } from '@/components/ui/empty'
 import { Spinner } from '@/components/ui/spinner'
 
 import { AuthHeader } from './auth-header'
@@ -90,7 +91,11 @@ type AuthResultProps = {
   children?: ReactNode
 }
 
-/** Tela de estado (confira seu e-mail, sucesso, link expirado…). */
+/**
+ * Tela de estado (confira seu e-mail, sucesso, link expirado…): `Empty` do
+ * shadcn alinhado à esquerda como no Paper, com o ícone em `EmptyMedia` e os
+ * botões em `EmptyContent`.
+ */
 export function AuthResult({
   icon,
   title,
@@ -98,10 +103,17 @@ export function AuthResult({
   children,
 }: AuthResultProps) {
   return (
-    <div className="flex flex-col gap-7" aria-live="polite">
-      {icons[icon]}
+    <Empty
+      aria-live="polite"
+      className="flex-none items-start justify-start gap-7 rounded-none p-0 text-left text-pretty"
+    >
+      <EmptyMedia className="mb-0">{icons[icon]}</EmptyMedia>
       <AuthHeader title={title} description={description} />
-      {children ? <div className="flex flex-wrap gap-2">{children}</div> : null}
-    </div>
+      {children ? (
+        <EmptyContent className="max-w-none flex-row flex-wrap items-stretch gap-2">
+          {children}
+        </EmptyContent>
+      ) : null}
+    </Empty>
   )
 }

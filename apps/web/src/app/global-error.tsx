@@ -2,6 +2,8 @@
 
 import { useEffect } from 'react'
 
+import { Button } from '@/components/ui/button'
+
 import { fontVariables } from './fonts'
 
 import './globals.css'
@@ -27,13 +29,9 @@ export function GlobalErrorContent({ retry }: Pick<GlobalErrorProps, 'retry'>) {
             Não deu para carregar o Capricorn agora. Tente de novo em instantes.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => retry()}
-          className="h-10 rounded-md bg-primary px-4 font-semibold text-on-primary hover:bg-primary-hover"
-        >
+        <Button type="button" size="xl" onClick={() => retry()}>
           Tentar de novo
-        </button>
+        </Button>
       </div>
     </main>
   )

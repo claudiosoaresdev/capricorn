@@ -8,12 +8,13 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { QRCodeSVG } from 'qrcode.react'
 import { toast } from 'sonner'
 
-import { AuthField } from '@/components/auth/auth-field'
 import { CodeInput } from '@/components/auth/code-input'
-import { FormBanner } from '@/components/auth/form-banner'
 import { PasswordInput } from '@/components/auth/password-input'
+import { FormAlert } from '@/components/form-alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { Field, FieldError, FieldLabel } from '@/components/ui/field'
+import { useFieldMessage } from '@/hooks/use-field-message'
 import { useEnableTwoFactor, useSetupTwoFactor } from '@/hooks/use-two-factor'
 import { errorCodeOf } from '@/lib/api/errors'
 import type { TwoFactorSetup } from '@/lib/api/types'
@@ -26,7 +27,6 @@ import {
 import {
   type TwoFactorCodeInput,
   twoFactorCodeSchema,
-  type ValidationMessage,
 } from '@/lib/validation/auth'
 
 import { RecoveryCodesView } from './recovery-codes-view'
@@ -96,19 +96,13 @@ function PasswordStep({
   onDone: (setup: TwoFactorSetup) => void
 }) {
   const t = useTranslations('settings.twoFactor')
-  const tAuth = useTranslations('auth')
+  const fieldMessage = useFieldMessage()
   const setup = useSetupTwoFactor()
   const form = useForm<SetupTwoFactorInput>({
     resolver: zodResolver(setupTwoFactorSchema),
     defaultValues: { currentPassword: '' },
   })
-  const fieldError = form.formState.errors.currentPassword?.message
-  const error =
-    errorCodeOf(setup.error) === 'invalid_credentials'
-      ? t('invalidPassword')
-      : fieldError
-        ? tAuth(`validation.${fieldError as ValidationMessage}`)
-        : undefined
+  const wrongPassword = errorCodeOf(setup.error) === 'invalid_credentials'
 
   const onSubmit = form.handleSubmit((input) =>
     setup.mutate(input, { onSuccess: onDone }),
@@ -122,26 +116,37 @@ function PasswordStep({
         description={t('setup.passwordDescription')}
       />
       {restarted && !setup.error ? (
-        <FormBanner>{t('setup.restart')}</FormBanner>
+        <FormAlert>{t('setup.restart')}</FormAlert>
       ) : null}
       <TwoFactorErrorBanner
         error={setup.error}
         forbiddenMessage={t('alreadyOn')}
       />
-      <AuthField
-        id={PASSWORD_ID}
-        label={t('setup.passwordLabel')}
-        error={error}
-      >
-        <PasswordInput
-          id={PASSWORD_ID}
-          autoComplete="current-password"
-          autoFocus
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${PASSWORD_ID}-error` : undefined}
-          {...form.register('currentPassword')}
-        />
-      </AuthField>
+      <Controller
+        name="currentPassword"
+        control={form.control}
+        render={({ field, fieldState }) => {
+          const error = wrongPassword
+            ? t('invalidPassword')
+            : fieldMessage(fieldState.error)
+          return (
+            <Field data-invalid={Boolean(error)}>
+              <FieldLabel htmlFor={PASSWORD_ID}>
+                {t('setup.passwordLabel')}
+              </FieldLabel>
+              <PasswordInput
+                {...field}
+                id={PASSWORD_ID}
+                autoComplete="current-password"
+                autoFocus
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? `${PASSWORD_ID}-error` : undefined}
+              />
+              <FieldError id={`${PASSWORD_ID}-error`}>{error}</FieldError>
+            </Field>
+          )
+        }}
+      />
       <StepActions
         onCancel={onCancel}
         submitLabel={t('setup.continue')}
@@ -166,20 +171,17 @@ function ScanStep({
   onDone: (codes: string[]) => void
 }) {
   const t = useTranslations('settings.twoFactor')
-  const tAuth = useTranslations('auth')
+  const fieldMessage = useFieldMessage()
   const tCommon = useTranslations('common')
   const enable = useEnableTwoFactor()
   const form = useForm<TwoFactorCodeInput>({
     resolver: zodResolver(twoFactorCodeSchema),
     defaultValues: { code: '' },
   })
-  const fieldError = form.formState.errors.code?.message
   const error =
     errorCodeOf(enable.error) === 'invalid_code'
       ? t('invalidCode')
-      : fieldError
-        ? tAuth(`validation.${fieldError as ValidationMessage}`)
-        : undefined
+      : fieldMessage(form.formState.errors.code)
 
   const onSubmit = form.handleSubmit((input) =>
     enable.mutate(input, {

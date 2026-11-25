@@ -19,6 +19,7 @@ import {
   SmartphoneIcon,
 } from 'lucide-react'
 
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Table,
@@ -135,11 +136,13 @@ export function DevicesTable({
               className="hidden px-4 py-2 text-xs font-semibold text-text-muted @xl:table-cell"
             >
               <span className="sr-only">{t('columns.lastUsed')}</span>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="xs"
                 aria-label={t('sortBy')}
                 onClick={() => lastUsed?.toggleSorting()}
-                className="inline-flex items-center gap-1 rounded-xs outline-none hover:text-text focus-visible:ring-2 focus-visible:ring-focus"
+                className="-mx-2 font-semibold text-text-muted hover:bg-transparent hover:text-text"
               >
                 <span aria-hidden="true">{t('columns.lastUsed')}</span>
                 {sort === 'recentes' ? (
@@ -147,7 +150,7 @@ export function DevicesTable({
                 ) : (
                   <ArrowUpIcon aria-hidden="true" className="size-3.5" />
                 )}
-              </button>
+              </Button>
             </TableHead>
             <TableHead scope="col" className="px-4 py-2 text-right">
               <span className="sr-only">{t('columns.actions')}</span>
@@ -181,20 +184,22 @@ export function DevicesTable({
                           {session.deviceName}
                         </span>
                         {session.current ? (
-                          <span className="rounded-xs bg-live-bg px-1.5 text-xs font-semibold text-live-text">
+                          <Badge className="h-auto rounded-xs bg-live-bg px-1.5 py-0 font-semibold text-live-text">
                             {t('thisDevice')}
-                          </span>
+                          </Badge>
                         ) : null}
-                        <button
+                        <Button
                           type="button"
+                          variant="link"
+                          size="xs"
                           aria-label={t('renameLabel', {
                             name: session.deviceName,
                           })}
                           onClick={() => onRename(session)}
-                          className="rounded-xs text-xs font-semibold text-primary-text outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus"
+                          className="h-auto px-0 font-semibold text-primary-text"
                         >
                           {t('rename')}
-                        </button>
+                        </Button>
                       </div>
                       <span className="font-mono text-2xs text-text-muted">
                         {t(`kind.${session.deviceKind}`)} · {usage(session)}

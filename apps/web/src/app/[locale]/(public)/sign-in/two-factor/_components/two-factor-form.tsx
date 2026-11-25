@@ -6,15 +6,16 @@ import { useTranslations } from 'next-intl'
 
 import { zodResolver } from '@hookform/resolvers/zod'
 
-import { AuthButton } from '@/components/auth/auth-button'
-import { AuthField } from '@/components/auth/auth-field'
 import { AuthHeader } from '@/components/auth/auth-header'
-import { AuthInput } from '@/components/auth/auth-input'
 import { AuthResult } from '@/components/auth/auth-result'
-import { authTextLinkClass } from '@/components/auth/auth-text-link'
+import { AuthTextButton } from '@/components/auth/auth-text-link'
 import { CodeInput } from '@/components/auth/code-input'
-import { FormBanner } from '@/components/auth/form-banner'
+import { FormAlert } from '@/components/form-alert'
+import { Button } from '@/components/ui/button'
+import { Field, FieldError, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
+import { useFieldMessage } from '@/hooks/use-field-message'
 import {
   type TwoFactorInput,
   useVerifyTwoFactor,
@@ -27,7 +28,6 @@ import {
   recoveryCodeSchema,
   type TwoFactorCodeInput,
   twoFactorCodeSchema,
-  type ValidationMessage,
 } from '@/lib/validation/auth'
 
 const CODE_ID = 'two-factor-code'
@@ -64,9 +64,9 @@ export function TwoFactorForm({ next }: TwoFactorFormProps) {
         title={t('expired.title')}
         description={t('expired.description')}
       >
-        <AuthButton asChild>
+        <Button size="xl" asChild>
           <Link href={withNext('/sign-in', next)}>{t('expired.action')}</Link>
-        </AuthButton>
+        </Button>
       </AuthResult>
     )
   }
@@ -94,7 +94,15 @@ type StepProps = {
 function useBanner(verify: StepProps['verify']) {
   const tCommon = useTranslations('common')
   if (!verify.error || errorCodeOf(verify.error) === 'invalid_code') return null
-  return <FormBanner>{tCommon(errorMessageKey(verify.error))}</FormBanner>
+  return <FormAlert>{tCommon(errorMessageKey(verify.error))}</FormAlert>
+}
+
+/** `invalid_code` da API vira erro no campo. */
+function useInvalidCode(verify: StepProps['verify']) {
+  const t = useTranslations('twoFactor')
+  return verify.error && errorCodeOf(verify.error) === 'invalid_code'
+    ? t('invalidCode')
+    : undefined
 }
 
 function SubmitButton({
@@ -107,7 +115,7 @@ function SubmitButton({
   pendingLabel: string
 }) {
   return (
-    <AuthButton type="submit" className="w-full" disabled={pending}>
+    <Button size="xl" type="submit" className="w-full" disabled={pending}>
       {pending ? (
         <>
           <Spinner aria-hidden="true" role="presentation" />
@@ -116,7 +124,7 @@ function SubmitButton({
       ) : (
         label
       )}
-    </AuthButton>
+    </Button>
   )
 }
 
@@ -129,18 +137,13 @@ function AppCodeStep({
   onUseRecovery: () => void
 }) {
   const t = useTranslations('twoFactor')
-  const tAuth = useTranslations('auth')
+  const fieldMessage = useFieldMessage()
   const banner = useBanner(verify)
+  const invalidCode = useInvalidCode(verify)
   const form = useForm<TwoFactorCodeInput>({
     resolver: zodResolver(twoFactorCodeSchema),
     defaultValues: { code: '' },
   })
-  const validation = form.formState.errors.code?.message
-  const error = validation
-    ? tAuth(`validation.${validation as ValidationMessage}`)
-    : verify.error && errorCodeOf(verify.error) === 'invalid_code'
-      ? t('invalidCode')
-      : undefined
   const busy = verify.isPending || verify.isSuccess
 
   return (
@@ -155,14 +158,14 @@ function AppCodeStep({
       <Controller
         control={form.control}
         name="code"
-        render={({ field }) => (
+        render={({ field, fieldState }) => (
           <CodeInput
             id={CODE_ID}
             label={t('codeLabel')}
             value={field.value}
             onChange={field.onChange}
             onBlur={field.onBlur}
-            error={error}
+            error={fieldMessage(fieldState.error) ?? invalidCode}
           />
         )}
       />
@@ -173,15 +176,11 @@ function AppCodeStep({
           label={t('submit')}
           pendingLabel={t('submitting')}
         />
-        <p className="flex flex-wrap justify-center gap-1.5 text-sm text-text-muted">
+        <p className="flex flex-wrap items-center justify-center gap-1.5 text-sm text-text-muted">
           {t('noApp')}
-          <button
-            type="button"
-            className={authTextLinkClass}
-            onClick={onUseRecovery}
-          >
+          <AuthTextButton onClick={onUseRecovery}>
             {t('useRecovery')}
-          </button>
+          </AuthTextButton>
         </p>
       </div>
     </form>
@@ -197,18 +196,13 @@ function RecoveryCodeStep({
   onUseApp: () => void
 }) {
   const t = useTranslations('twoFactor')
-  const tAuth = useTranslations('auth')
+  const fieldMessage = useFieldMessage()
   const banner = useBanner(verify)
+  const invalidCode = useInvalidCode(verify)
   const form = useForm<RecoveryCodeInput>({
     resolver: zodResolver(recoveryCodeSchema),
     defaultValues: { recoveryCode: '' },
   })
-  const validation = form.formState.errors.recoveryCode?.message
-  const error = validation
-    ? tAuth(`validation.${validation as ValidationMessage}`)
-    : verify.error && errorCodeOf(verify.error) === 'invalid_code'
-      ? t('invalidCode')
-      : undefined
   const busy = verify.isPending || verify.isSuccess
 
   return (
@@ -223,20 +217,34 @@ function RecoveryCodeStep({
       />
       {banner}
 
-      <AuthField id={RECOVERY_ID} label={t('recovery.label')} error={error}>
-        <AuthInput
-          id={RECOVERY_ID}
-          autoComplete="one-time-code"
-          autoCapitalize="none"
-          spellCheck={false}
-          autoFocus
-          placeholder={t('recovery.placeholder')}
-          className="font-mono"
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${RECOVERY_ID}-error` : undefined}
-          {...form.register('recoveryCode')}
-        />
-      </AuthField>
+      <Controller
+        name="recoveryCode"
+        control={form.control}
+        render={({ field, fieldState }) => {
+          const error = fieldMessage(fieldState.error) ?? invalidCode
+          return (
+            <Field data-invalid={error ? true : undefined}>
+              <FieldLabel htmlFor={RECOVERY_ID}>
+                {t('recovery.label')}
+              </FieldLabel>
+              <Input
+                {...field}
+                id={RECOVERY_ID}
+                size="lg"
+                autoComplete="one-time-code"
+                autoCapitalize="none"
+                spellCheck={false}
+                autoFocus
+                placeholder={t('recovery.placeholder')}
+                className="font-mono"
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? `${RECOVERY_ID}-error` : undefined}
+              />
+              <FieldError id={`${RECOVERY_ID}-error`}>{error}</FieldError>
+            </Field>
+          )
+        }}
+      />
 
       <div className="flex flex-col gap-4">
         <SubmitButton
@@ -245,13 +253,9 @@ function RecoveryCodeStep({
           pendingLabel={t('submitting')}
         />
         <p className="text-center">
-          <button
-            type="button"
-            className={authTextLinkClass}
-            onClick={onUseApp}
-          >
+          <AuthTextButton onClick={onUseApp}>
             {t('recovery.useApp')}
-          </button>
+          </AuthTextButton>
         </p>
         <p className="text-center text-sm text-text-muted">
           {t('recovery.lostAll')} {t('recovery.askOwner')}

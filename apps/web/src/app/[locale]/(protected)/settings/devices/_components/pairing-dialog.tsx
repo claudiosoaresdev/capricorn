@@ -118,7 +118,7 @@ function PairingSession({
             {t('paired.description', { name: deviceName })}
           </p>
         </div>
-        <Button onClick={onDone} className="h-10 px-4 font-semibold">
+        <Button size="xl" onClick={onDone}>
           {t('paired.done')}
         </Button>
       </div>

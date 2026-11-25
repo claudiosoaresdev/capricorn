@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl'
 
+import { FormAlert } from '@/components/form-alert'
 import { Button } from '@/components/ui/button'
 
 /**
@@ -16,9 +17,7 @@ export function SessionLoadError({ onRetry }: { onRetry: () => void }) {
 
   return (
     <div className="flex flex-col items-start gap-3">
-      <p role="alert" className="text-base text-danger-text">
-        {t('loadError')}
-      </p>
+      <FormAlert>{t('loadError')}</FormAlert>
       <Button variant="outline" onClick={onRetry}>
         {t('retry')}
       </Button>

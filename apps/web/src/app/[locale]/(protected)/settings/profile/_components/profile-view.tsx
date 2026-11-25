@@ -3,6 +3,15 @@
 import { useTranslations } from 'next-intl'
 
 import { SessionLoadError } from '@/components/session-load-error'
+import { Badge } from '@/components/ui/badge'
+import { Empty, EmptyDescription } from '@/components/ui/empty'
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemGroup,
+  ItemTitle,
+} from '@/components/ui/item'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSession } from '@/hooks/use-session'
 
@@ -40,15 +49,15 @@ export function ProfileView() {
               </dt>
               <dd className="flex flex-wrap items-center gap-2 text-base break-all text-text">
                 {me.user.email}
-                <span
+                <Badge
                   className={
                     me.user.emailVerified
-                      ? 'rounded-xs bg-live-bg px-1.5 text-xs font-semibold text-live-text'
-                      : 'rounded-xs bg-warn-bg px-1.5 text-xs font-semibold text-warn-text'
+                      ? 'h-auto rounded-xs bg-live-bg px-1.5 py-0 font-semibold text-live-text'
+                      : 'h-auto rounded-xs bg-warn-bg px-1.5 py-0 font-semibold text-warn-text'
                   }
                 >
                   {me.user.emailVerified ? t('verified') : t('notVerified')}
-                </span>
+                </Badge>
               </dd>
             </div>
           </dl>
@@ -58,23 +67,30 @@ export function ProfileView() {
               {t('companies')}
             </h2>
             {me.companies.length === 0 ? (
-              <p className="text-base text-text-muted">{t('noCompanies')}</p>
+              <Empty className="items-start p-0 text-left">
+                <EmptyDescription className="text-base text-text-muted">
+                  {t('noCompanies')}
+                </EmptyDescription>
+              </Empty>
             ) : (
-              <ul className="divide-y divide-border rounded-md border border-border">
+              <ItemGroup className="gap-0 divide-y divide-border rounded-md border border-border">
                 {me.companies.map((company) => (
-                  <li
+                  <Item
                     key={company.companyId}
-                    className="flex items-center justify-between gap-3 px-4 py-3"
+                    role="listitem"
+                    className="flex-nowrap justify-between gap-3 rounded-none border-0 px-4 py-3"
                   >
-                    <span className="truncate text-base text-text">
-                      {company.name}
-                    </span>
-                    <span className="shrink-0 text-sm text-text-muted">
+                    <ItemContent className="min-w-0">
+                      <ItemTitle className="block truncate text-base font-normal text-text">
+                        {company.name}
+                      </ItemTitle>
+                    </ItemContent>
+                    <ItemActions className="shrink-0 text-sm text-text-muted">
                       {t(`roles.${company.role}`)}
-                    </span>
-                  </li>
+                    </ItemActions>
+                  </Item>
                 ))}
-              </ul>
+              </ItemGroup>
             )}
           </div>
         </>

@@ -8,12 +8,12 @@ import { zodResolver } from '@hookform/resolvers/zod'
 
 import { CodeInput } from '@/components/auth/code-input'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { useFieldMessage } from '@/hooks/use-field-message'
 import { useRegenerateRecoveryCodes } from '@/hooks/use-two-factor'
 import { errorCodeOf } from '@/lib/api/errors'
 import {
   type TwoFactorCodeInput,
   twoFactorCodeSchema,
-  type ValidationMessage,
 } from '@/lib/validation/auth'
 
 import { RecoveryCodesView } from './recovery-codes-view'
@@ -60,19 +60,16 @@ function CodeStep({
   onDone: (codes: string[]) => void
 }) {
   const t = useTranslations('settings.twoFactor')
-  const tAuth = useTranslations('auth')
+  const fieldMessage = useFieldMessage()
   const regenerate = useRegenerateRecoveryCodes()
   const form = useForm<TwoFactorCodeInput>({
     resolver: zodResolver(twoFactorCodeSchema),
     defaultValues: { code: '' },
   })
-  const fieldError = form.formState.errors.code?.message
   const error =
     errorCodeOf(regenerate.error) === 'invalid_code'
       ? t('invalidCode')
-      : fieldError
-        ? tAuth(`validation.${fieldError as ValidationMessage}`)
-        : undefined
+      : fieldMessage(form.formState.errors.code)
 
   const onSubmit = form.handleSubmit((input) =>
     regenerate.mutate(input, {

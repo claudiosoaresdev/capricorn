@@ -7,6 +7,8 @@ import { CheckIcon, InfoIcon } from 'lucide-react'
 
 import type { Rank } from '@capricorn/authz'
 
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
 import {
   Table,
   TableBody,
@@ -44,12 +46,12 @@ function CellMark({ value }: { value: AgentPermissionCell }) {
   }
   if (value === 'ask') {
     return (
-      <span
+      <Badge
         aria-hidden="true"
-        className="rounded-xs bg-warn-bg px-1.5 py-0.5 text-xs font-semibold text-warn-text"
+        className="h-auto rounded-xs bg-warn-bg px-1.5 py-0.5 font-semibold text-warn-text"
       >
         {t('ask')}
-      </span>
+      </Badge>
     )
   }
   return (
@@ -71,10 +73,16 @@ export function AgentPermissionsView() {
     <section className="flex flex-col gap-6">
       <SettingsHeader title={t('title')} description={t('description')} />
 
-      <p className="flex items-start gap-2.5 rounded-sm bg-fill-1 px-3.5 py-3 text-sm text-text-muted">
-        <InfoIcon aria-hidden="true" className="mt-px size-4 shrink-0" />
-        {t('readOnly')}
-      </p>
+      {/* aviso informativo: sem o `alert` padrão do Alert */}
+      <Alert
+        role="note"
+        className="border-transparent bg-fill-1 px-3.5 py-3 text-text-muted"
+      >
+        <InfoIcon aria-hidden="true" />
+        <AlertDescription className="text-text-muted">
+          {t('readOnly')}
+        </AlertDescription>
+      </Alert>
 
       <div className="overflow-x-auto rounded-md border border-border">
         <Table className="min-w-[600px]">

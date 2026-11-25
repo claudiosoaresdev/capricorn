@@ -6,7 +6,9 @@ import { useTranslations } from 'next-intl'
 import { cn } from 'cn'
 
 import { SessionLoadError } from '@/components/session-load-error'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSession } from '@/hooks/use-session'
 
@@ -37,20 +39,20 @@ export function TwoFactorSection() {
         level={2}
       />
 
-      <div className="flex max-w-2xl flex-col gap-4 rounded-md border border-border p-5">
+      <Card className="max-w-2xl gap-4 bg-transparent p-5 ring-border">
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-md font-semibold text-text">{t('app')}</p>
           {twoFactor ? (
-            <span
+            <Badge
               className={cn(
-                'rounded-full px-2 text-xs font-semibold',
+                'rounded-full font-semibold',
                 twoFactor.enabled
                   ? 'bg-live-bg text-live-text'
                   : 'bg-fill-2 text-text-muted',
               )}
             >
               {twoFactor.enabled ? t('status.on') : t('status.off')}
-            </span>
+            </Badge>
           ) : null}
         </div>
         <p className="text-base text-text-muted">{t('appHint')}</p>
@@ -76,15 +78,17 @@ export function TwoFactorSection() {
             <div className="flex flex-wrap gap-2">
               <Button
                 variant="outline"
+                size="lg"
                 onClick={() => setDialog('regenerate')}
-                className="h-9 font-semibold"
+                className="font-semibold"
               >
                 {t('regenerate')}
               </Button>
               <Button
                 variant="outline"
+                size="lg"
                 onClick={() => setDialog('disable')}
-                className="h-9 font-semibold text-danger-text"
+                className="font-semibold text-danger-text"
               >
                 {t('disable')}
               </Button>
@@ -93,14 +97,15 @@ export function TwoFactorSection() {
         ) : (
           <div>
             <Button
+              size="lg"
               onClick={() => setDialog('enable')}
-              className="h-9 bg-primary font-semibold text-on-primary hover:bg-primary-hover"
+              className="font-semibold"
             >
               {t('enable')}
             </Button>
           </div>
         )}
-      </div>
+      </Card>
 
       <p className="max-w-2xl text-sm text-text-muted">{t('mobileNote')}</p>
 

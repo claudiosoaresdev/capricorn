@@ -20,7 +20,9 @@ import {
 } from '@tanstack/react-table'
 import { LockIcon } from 'lucide-react'
 
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription } from '@/components/ui/empty'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import {
   Table,
@@ -137,7 +139,13 @@ export function PeopleTable({
         : t('people.noProjects')
 
   if (rows.length === 0) {
-    return <p className="text-base text-text-muted">{t('people.empty')}</p>
+    return (
+      <Empty className="items-start p-0 text-left">
+        <EmptyDescription className="text-base text-text-muted">
+          {t('people.empty')}
+        </EmptyDescription>
+      </Empty>
+    )
   }
 
   return (
@@ -168,12 +176,14 @@ export function PeopleTable({
               <TableRow key={row.id} className="hover:bg-transparent">
                 <TableCell className="px-4 py-3 whitespace-normal">
                   <div className="flex items-center gap-3">
-                    <span
+                    <Avatar
                       aria-hidden="true"
-                      className="flex size-9 shrink-0 items-center justify-center rounded-full bg-fill-2 font-mono text-xs font-bold text-text"
+                      className="size-9 after:border-transparent"
                     >
-                      {initialsOf(member.name)}
-                    </span>
+                      <AvatarFallback className="bg-fill-2 font-mono text-xs font-bold text-text">
+                        {initialsOf(member.name)}
+                      </AvatarFallback>
+                    </Avatar>
                     <div className="flex min-w-0 flex-col gap-0.5">
                       <span className="text-base font-semibold break-words text-text">
                         <span data-testid="member-name">{member.name}</span>

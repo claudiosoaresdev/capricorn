@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl'
 
-import { FormBanner } from '@/components/auth/form-banner'
+import { FormAlert } from '@/components/form-alert'
 import {
   errorCodeOf,
   errorMessageKey,
@@ -19,14 +19,14 @@ export function ApiErrorBanner({ error }: { error: unknown }) {
   if (errorCodeOf(error) === 'rate_limited') {
     const seconds = retryAfterSeconds(error)
     return (
-      <FormBanner title={t('rateLimited.title')}>
+      <FormAlert title={t('rateLimited.title')}>
         {seconds !== null
           ? t('rateLimited.description', {
               minutes: Math.max(1, Math.ceil(seconds / 60)),
             })
           : t('errors.rate_limited')}
-      </FormBanner>
+      </FormAlert>
     )
   }
-  return <FormBanner>{t(errorMessageKey(error))}</FormBanner>
+  return <FormAlert>{t(errorMessageKey(error))}</FormAlert>
 }

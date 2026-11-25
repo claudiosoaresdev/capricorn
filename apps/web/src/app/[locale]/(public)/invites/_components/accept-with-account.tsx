@@ -2,10 +2,11 @@
 
 import { useTranslations } from 'next-intl'
 
-import { AuthButton } from '@/components/auth/auth-button'
 import { AuthHeader } from '@/components/auth/auth-header'
 import { AuthResult } from '@/components/auth/auth-result'
-import { FormBanner } from '@/components/auth/form-banner'
+import { FormAlert } from '@/components/form-alert'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { useAcceptInvite } from '@/hooks/use-accept-invite'
 import { useLogout } from '@/hooks/use-logout'
@@ -69,7 +70,7 @@ export function AcceptWithAccount({
         }
         description={t('alreadyMember.description')}
       >
-        <AuthButton asChild>
+        <Button size="xl" asChild>
           <Link href="/">
             {preview
               ? t('preview.alreadyMemberAction', {
@@ -77,7 +78,7 @@ export function AcceptWithAccount({
                 })
               : t('alreadyMember.action')}
           </Link>
-        </AuthButton>
+        </Button>
       </AuthResult>
     )
   }
@@ -96,15 +97,15 @@ export function AcceptWithAccount({
             : t('emailMismatch.description', { email })
         }
       >
-        <AuthButton disabled={logout.isPending} onClick={switchAccount}>
+        <Button size="xl" disabled={logout.isPending} onClick={switchAccount}>
           {logout.isPending ? (
             <Spinner aria-hidden="true" role="presentation" />
           ) : null}
           {t('emailMismatch.switchAccount')}
-        </AuthButton>
-        <AuthButton tone="secondary" asChild>
+        </Button>
+        <Button size="xl" variant="outline" asChild>
           <Link href="/">{t('emailMismatch.back')}</Link>
-        </AuthButton>
+        </Button>
       </AuthResult>
     )
   }
@@ -128,12 +129,11 @@ export function AcceptWithAccount({
   return (
     <div className="flex flex-col gap-7">
       {preview ? (
-        <span
-          aria-hidden="true"
-          className="flex size-12 items-center justify-center rounded-md bg-primary font-display text-xl font-bold text-on-primary"
-        >
-          {preview.companyName.charAt(0).toUpperCase()}
-        </span>
+        <Avatar aria-hidden="true" className="size-12 rounded-md after:hidden">
+          <AvatarFallback className="rounded-md bg-primary font-display text-xl font-bold text-on-primary">
+            {preview.companyName.charAt(0).toUpperCase()}
+          </AvatarFallback>
+        </Avatar>
       ) : null}
       <AuthHeader
         eyebrow={
@@ -158,19 +158,19 @@ export function AcceptWithAccount({
       />
 
       {accept.error ? (
-        <FormBanner>{tCommon(errorMessageKey(accept.error))}</FormBanner>
+        <FormAlert>{tCommon(errorMessageKey(accept.error))}</FormAlert>
       ) : null}
 
       <div className="flex flex-wrap gap-2">
-        <AuthButton disabled={busy} onClick={onAccept}>
+        <Button size="xl" disabled={busy} onClick={onAccept}>
           {busy ? <Spinner aria-hidden="true" role="presentation" /> : null}
           {busy ? t('withAccount.accepting') : t('withAccount.accept')}
-        </AuthButton>
-        <AuthButton tone="secondary" asChild>
+        </Button>
+        <Button size="xl" variant="outline" asChild>
           <Link href="/" onClick={() => setPendingInviteToken(null)}>
             {t('withAccount.notNow')}
           </Link>
-        </AuthButton>
+        </Button>
       </div>
     </div>
   )

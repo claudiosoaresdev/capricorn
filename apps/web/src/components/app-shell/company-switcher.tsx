@@ -10,6 +10,8 @@ import {
   UsersIcon,
 } from 'lucide-react'
 
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -62,29 +64,34 @@ export function CompanySwitcher({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        data-slot="company-switcher"
-        aria-label={t('switch')}
-        className="flex w-full items-center gap-3 rounded-md border border-border bg-surface px-3 py-2.5 text-left outline-none hover:border-border-hover focus-visible:ring-2 focus-visible:ring-focus"
-      >
-        <span
-          aria-hidden="true"
-          className="flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary font-display text-sm font-bold text-on-primary"
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="outline"
+          data-slot="company-switcher"
+          aria-label={t('switch')}
+          className="h-auto w-full justify-start gap-3 rounded-md bg-surface px-3 py-2.5 text-left font-normal hover:border-border-hover hover:bg-surface"
         >
-          {initial || <PlusIcon className="size-4" />}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-base font-semibold text-text">
-            {company?.name ?? t('none')}
+          <Avatar
+            aria-hidden="true"
+            className="size-8 rounded-sm after:rounded-sm after:border-transparent"
+          >
+            <AvatarFallback className="rounded-sm bg-primary font-display text-sm font-bold text-on-primary">
+              {initial || <PlusIcon className="size-4" />}
+            </AvatarFallback>
+          </Avatar>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-base font-semibold text-text">
+              {company?.name ?? t('none')}
+            </span>
+            <span className="truncate text-xs text-text-muted">
+              {company ? tRoles(company.role) : t('createFirst')}
+            </span>
           </span>
-          <span className="truncate text-xs text-text-muted">
-            {company ? tRoles(company.role) : t('createFirst')}
-          </span>
-        </span>
-        <ChevronsUpDownIcon
-          aria-hidden="true"
-          className="size-4 shrink-0 text-text-muted"
-        />
+          <ChevronsUpDownIcon
+            aria-hidden="true"
+            className="size-4 shrink-0 text-text-muted"
+          />
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">
         {company ? (

@@ -4,6 +4,8 @@ import { useTranslations } from 'next-intl'
 
 import { ChevronsUpDownIcon, LogOutIcon, SettingsIcon } from 'lucide-react'
 
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,28 +33,33 @@ export function UserMenu({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={t('menu')}
-        className="flex w-full items-center gap-3 rounded-sm px-2 py-2 text-left outline-none hover:bg-tint-hover focus-visible:ring-2 focus-visible:ring-focus"
-      >
-        <span
-          aria-hidden="true"
-          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-fill-2 font-mono text-xs font-bold text-text"
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          aria-label={t('menu')}
+          className="h-auto w-full justify-start gap-3 px-2 py-2 text-left font-normal hover:bg-tint-hover aria-expanded:bg-tint-hover"
         >
-          {user ? initialsOf(user.name) : ''}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-base font-semibold text-text">
-            {user?.name ?? t('loading')}
+          <Avatar
+            aria-hidden="true"
+            className="size-8 after:border-transparent"
+          >
+            <AvatarFallback className="bg-fill-2 font-mono text-xs font-bold text-text">
+              {user ? initialsOf(user.name) : ''}
+            </AvatarFallback>
+          </Avatar>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-base font-semibold text-text">
+              {user?.name ?? t('loading')}
+            </span>
+            <span className="truncate text-xs text-text-muted">
+              {user?.email ?? ''}
+            </span>
           </span>
-          <span className="truncate text-xs text-text-muted">
-            {user?.email ?? ''}
-          </span>
-        </span>
-        <ChevronsUpDownIcon
-          aria-hidden="true"
-          className="size-4 shrink-0 text-text-muted"
-        />
+          <ChevronsUpDownIcon
+            aria-hidden="true"
+            className="size-4 shrink-0 text-text-muted"
+          />
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="w-60">
         {user ? (

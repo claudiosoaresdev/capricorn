@@ -1,21 +1,27 @@
 'use client'
 
 import { useState } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 import { useTranslations } from 'next-intl'
 
 import { zodResolver } from '@hookform/resolvers/zod'
 
-import { AuthButton } from '@/components/auth/auth-button'
-import { AuthField } from '@/components/auth/auth-field'
 import { AuthFooterLink } from '@/components/auth/auth-footer-link'
 import { AuthHeader } from '@/components/auth/auth-header'
-import { AuthInput } from '@/components/auth/auth-input'
 import { AuthResult } from '@/components/auth/auth-result'
-import { FormBanner } from '@/components/auth/form-banner'
 import { PasswordHint } from '@/components/auth/password-hint'
 import { PasswordInput } from '@/components/auth/password-input'
+import { FormAlert } from '@/components/form-alert'
+import { Button } from '@/components/ui/button'
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
+import { useFieldMessage } from '@/hooks/use-field-message'
 import { useSignUp } from '@/hooks/use-sign-up'
 import { Link } from '@/i18n/navigation'
 import { errorMessageKey } from '@/lib/api/errors'
@@ -23,7 +29,6 @@ import {
   apiPasswordError,
   type SignUpInput,
   signUpSchema,
-  type ValidationMessage,
 } from '@/lib/validation/auth'
 
 const ids = {
@@ -38,6 +43,7 @@ export function SignUpForm() {
   const t = useTranslations('signUp')
   const tAuth = useTranslations('auth')
   const tCommon = useTranslations('common')
+  const fieldMessage = useFieldMessage()
   const signUp = useSignUp()
   // só o e-mail segue para a tela de sucesso; a mutação (com a senha) é solta
   const [sentTo, setSentTo] = useState<string | null>(null)
@@ -46,11 +52,7 @@ export function SignUpForm() {
     resolver: zodResolver(signUpSchema),
     defaultValues: { name: '', email: '', password: '' },
   })
-  const { errors } = form.formState
   const password = useWatch({ control: form.control, name: 'password' })
-
-  const fieldError = (message?: string) =>
-    message ? tAuth(`validation.${message as ValidationMessage}`) : undefined
 
   const onSubmit = form.handleSubmit((input) =>
     signUp.mutate(input, {
@@ -72,12 +74,12 @@ export function SignUpForm() {
         title={t('sent.title')}
         description={t('sent.description', { email: sentTo })}
       >
-        <AuthButton asChild>
+        <Button size="xl" asChild>
           <Link href="/sign-in">{t('sent.signIn')}</Link>
-        </AuthButton>
-        <AuthButton tone="secondary" onClick={() => setSentTo(null)}>
+        </Button>
+        <Button size="xl" variant="outline" onClick={() => setSentTo(null)}>
           {t('sent.changeEmail')}
-        </AuthButton>
+        </Button>
       </AuthResult>
     )
   }
@@ -95,62 +97,95 @@ export function SignUpForm() {
         description={t('description')}
       />
 
-      {bannerError ? <FormBanner>{bannerError}</FormBanner> : null}
+      {bannerError ? <FormAlert>{bannerError}</FormAlert> : null}
+
+      <FieldGroup className="gap-4">
+        <Controller
+          name="name"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel htmlFor={ids.name}>{tAuth('fields.name')}</FieldLabel>
+              <Input
+                {...field}
+                id={ids.name}
+                size="lg"
+                autoComplete="name"
+                placeholder={tAuth('fields.namePlaceholder')}
+                aria-invalid={fieldState.invalid || undefined}
+                aria-describedby={
+                  fieldState.invalid ? `${ids.name}-error` : undefined
+                }
+              />
+              <FieldError id={`${ids.name}-error`}>
+                {fieldMessage(fieldState.error)}
+              </FieldError>
+            </Field>
+          )}
+        />
+
+        <Controller
+          name="email"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel htmlFor={ids.email}>
+                {tAuth('fields.email')}
+              </FieldLabel>
+              <Input
+                {...field}
+                id={ids.email}
+                size="lg"
+                type="email"
+                autoComplete="email"
+                inputMode="email"
+                spellCheck={false}
+                placeholder={tAuth('fields.emailPlaceholder')}
+                aria-invalid={fieldState.invalid || undefined}
+                aria-describedby={
+                  fieldState.invalid ? `${ids.email}-error` : undefined
+                }
+              />
+              <FieldError id={`${ids.email}-error`}>
+                {fieldMessage(fieldState.error)}
+              </FieldError>
+            </Field>
+          )}
+        />
+
+        <Controller
+          name="password"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel htmlFor={ids.password}>
+                {tAuth('fields.password')}
+              </FieldLabel>
+              <PasswordInput
+                {...field}
+                id={ids.password}
+                autoComplete="new-password"
+                aria-invalid={fieldState.invalid || undefined}
+                aria-describedby={
+                  fieldState.invalid
+                    ? `${ids.password}-error`
+                    : ids.passwordHint
+                }
+              />
+              <FieldError id={`${ids.password}-error`}>
+                {fieldMessage(fieldState.error)}
+              </FieldError>
+              {fieldState.invalid ? null : (
+                <PasswordHint id={ids.passwordHint} password={password} />
+              )}
+            </Field>
+          )}
+        />
+      </FieldGroup>
 
       <div className="flex flex-col gap-4">
-        <AuthField
-          id={ids.name}
-          label={tAuth('fields.name')}
-          error={fieldError(errors.name?.message)}
-        >
-          <AuthInput
-            id={ids.name}
-            autoComplete="name"
-            placeholder={tAuth('fields.namePlaceholder')}
-            aria-invalid={errors.name ? true : undefined}
-            aria-describedby={errors.name ? `${ids.name}-error` : undefined}
-            {...form.register('name')}
-          />
-        </AuthField>
-
-        <AuthField
-          id={ids.email}
-          label={tAuth('fields.email')}
-          error={fieldError(errors.email?.message)}
-        >
-          <AuthInput
-            id={ids.email}
-            type="email"
-            autoComplete="email"
-            inputMode="email"
-            spellCheck={false}
-            placeholder={tAuth('fields.emailPlaceholder')}
-            aria-invalid={errors.email ? true : undefined}
-            aria-describedby={errors.email ? `${ids.email}-error` : undefined}
-            {...form.register('email')}
-          />
-        </AuthField>
-
-        <AuthField
-          id={ids.password}
-          label={tAuth('fields.password')}
-          error={fieldError(errors.password?.message)}
-          hint={<PasswordHint id={ids.passwordHint} password={password} />}
-        >
-          <PasswordInput
-            id={ids.password}
-            autoComplete="new-password"
-            aria-invalid={errors.password ? true : undefined}
-            aria-describedby={
-              errors.password ? `${ids.password}-error` : ids.passwordHint
-            }
-            {...form.register('password')}
-          />
-        </AuthField>
-      </div>
-
-      <div className="flex flex-col gap-4">
-        <AuthButton
+        <Button
+          size="xl"
           type="submit"
           className="w-full"
           disabled={signUp.isPending}
@@ -163,7 +198,7 @@ export function SignUpForm() {
           ) : (
             t('submit')
           )}
-        </AuthButton>
+        </Button>
         <AuthFooterLink
           prompt={t('haveAccount')}
           label={t('signIn')}

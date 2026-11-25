@@ -1,21 +1,27 @@
 'use client'
 
-import { useForm, useWatch } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 import { useTranslations } from 'next-intl'
 
 import { zodResolver } from '@hookform/resolvers/zod'
 
-import { AuthButton } from '@/components/auth/auth-button'
-import { AuthField } from '@/components/auth/auth-field'
 import { AuthHeader } from '@/components/auth/auth-header'
-import { AuthInput } from '@/components/auth/auth-input'
 import { AuthResult } from '@/components/auth/auth-result'
-import { authTextLinkClass } from '@/components/auth/auth-text-link'
-import { FormBanner } from '@/components/auth/form-banner'
+import { AuthTextButton } from '@/components/auth/auth-text-link'
 import { PasswordHint } from '@/components/auth/password-hint'
 import { PasswordInput } from '@/components/auth/password-input'
+import { FormAlert } from '@/components/form-alert'
+import { Button } from '@/components/ui/button'
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { useAcceptInvite } from '@/hooks/use-accept-invite'
+import { useFieldMessage } from '@/hooks/use-field-message'
 import { useRouter } from '@/i18n/navigation'
 import { errorCodeOf, errorMessageKey } from '@/lib/api/errors'
 import type { InvitePreview } from '@/lib/api/types'
@@ -23,7 +29,6 @@ import {
   type AcceptInviteInput,
   acceptInviteSchema,
   apiPasswordError,
-  type ValidationMessage,
 } from '@/lib/validation/auth'
 import { useUiStore } from '@/stores/ui-store'
 
@@ -53,6 +58,7 @@ export function NewAccountForm({
   const t = useTranslations('invite')
   const tAuth = useTranslations('auth')
   const tCommon = useTranslations('common')
+  const fieldMessage = useFieldMessage()
   const router = useRouter()
   const accept = useAcceptInvite()
   const setPendingInviteToken = useUiStore(
@@ -65,9 +71,6 @@ export function NewAccountForm({
     defaultValues: { name: '', password: '' },
   })
   const password = useWatch({ control: form.control, name: 'password' })
-  const { errors } = form.formState
-  const fieldError = (message: string | undefined) =>
-    message ? tAuth(`validation.${message as ValidationMessage}`) : undefined
 
   const code = accept.error ? errorCodeOf(accept.error) : null
   // token que não serve (o servidor do next-auth traduz o 422 do formato
@@ -83,9 +86,9 @@ export function NewAccountForm({
         title={t('accountExists.title')}
         description={t('accountExists.description')}
       >
-        <AuthButton onClick={signInToAccept}>
+        <Button size="xl" onClick={signInToAccept}>
           {t('accountExists.action')}
-        </AuthButton>
+        </Button>
       </AuthResult>
     )
   }
@@ -138,57 +141,80 @@ export function NewAccountForm({
         }
       />
 
-      {bannerError ? <FormBanner>{bannerError}</FormBanner> : null}
+      {bannerError ? <FormAlert>{bannerError}</FormAlert> : null}
 
-      <div className="flex flex-col gap-4">
-        <AuthField
-          id={ids.name}
-          label={tAuth('fields.name')}
-          error={fieldError(errors.name?.message)}
-        >
-          <AuthInput
-            id={ids.name}
-            autoComplete="name"
-            placeholder={tAuth('fields.namePlaceholder')}
-            aria-invalid={errors.name ? true : undefined}
-            aria-describedby={errors.name ? `${ids.name}-error` : undefined}
-            {...form.register('name')}
-          />
-        </AuthField>
+      <FieldGroup className="gap-4">
+        <Controller
+          name="name"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel htmlFor={ids.name}>{tAuth('fields.name')}</FieldLabel>
+              <Input
+                {...field}
+                id={ids.name}
+                size="lg"
+                autoComplete="name"
+                placeholder={tAuth('fields.namePlaceholder')}
+                aria-invalid={fieldState.invalid || undefined}
+                aria-describedby={
+                  fieldState.invalid ? `${ids.name}-error` : undefined
+                }
+              />
+              <FieldError id={`${ids.name}-error`}>
+                {fieldMessage(fieldState.error)}
+              </FieldError>
+            </Field>
+          )}
+        />
 
         {preview ? (
-          <AuthField id={ids.email} label={tAuth('fields.email')}>
-            <AuthInput
+          <Field>
+            <FieldLabel htmlFor={ids.email}>{tAuth('fields.email')}</FieldLabel>
+            <Input
               id={ids.email}
+              size="lg"
               type="email"
               value={preview.email}
               readOnly
               aria-readonly="true"
               className="text-text-muted"
             />
-          </AuthField>
+          </Field>
         ) : null}
 
-        <AuthField
-          id={ids.password}
-          label={tAuth('fields.password')}
-          error={fieldError(errors.password?.message)}
-          hint={<PasswordHint id={ids.passwordHint} password={password} />}
-        >
-          <PasswordInput
-            id={ids.password}
-            autoComplete="new-password"
-            aria-invalid={errors.password ? true : undefined}
-            aria-describedby={
-              errors.password ? `${ids.password}-error` : ids.passwordHint
-            }
-            {...form.register('password')}
-          />
-        </AuthField>
-      </div>
+        <Controller
+          name="password"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel htmlFor={ids.password}>
+                {tAuth('fields.password')}
+              </FieldLabel>
+              <PasswordInput
+                {...field}
+                id={ids.password}
+                autoComplete="new-password"
+                aria-invalid={fieldState.invalid || undefined}
+                aria-describedby={
+                  fieldState.invalid
+                    ? `${ids.password}-error`
+                    : ids.passwordHint
+                }
+              />
+              <FieldError id={`${ids.password}-error`}>
+                {fieldMessage(fieldState.error)}
+              </FieldError>
+              {fieldState.invalid ? null : (
+                <PasswordHint id={ids.passwordHint} password={password} />
+              )}
+            </Field>
+          )}
+        />
+      </FieldGroup>
 
       <div className="flex flex-col gap-4">
-        <AuthButton type="submit" className="w-full" disabled={busy}>
+        <Button size="xl" type="submit" className="w-full" disabled={busy}>
           {busy ? (
             <>
               <Spinner aria-hidden="true" role="presentation" />
@@ -197,16 +223,12 @@ export function NewAccountForm({
           ) : (
             t('newAccount.submit')
           )}
-        </AuthButton>
-        <p className="flex flex-wrap justify-center gap-1.5 text-sm text-text-muted">
+        </Button>
+        <p className="flex flex-wrap items-center justify-center gap-1.5 text-sm text-text-muted">
           {t('newAccount.haveAccount')}
-          <button
-            type="button"
-            className={authTextLinkClass}
-            onClick={signInToAccept}
-          >
+          <AuthTextButton onClick={signInToAccept}>
             {t('newAccount.signIn')}
-          </button>
+          </AuthTextButton>
         </p>
       </div>
     </form>

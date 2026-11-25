@@ -1,20 +1,26 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { useTranslations } from 'next-intl'
 
 import { zodResolver } from '@hookform/resolvers/zod'
 
-import { AuthButton } from '@/components/auth/auth-button'
-import { AuthField } from '@/components/auth/auth-field'
 import { AuthFooterLink } from '@/components/auth/auth-footer-link'
 import { AuthHeader } from '@/components/auth/auth-header'
-import { AuthInput } from '@/components/auth/auth-input'
 import { AuthTextLink } from '@/components/auth/auth-text-link'
-import { FormBanner } from '@/components/auth/form-banner'
 import { PasswordInput } from '@/components/auth/password-input'
+import { FormAlert } from '@/components/form-alert'
+import { Button } from '@/components/ui/button'
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
+import { useFieldMessage } from '@/hooks/use-field-message'
 import { useLogin } from '@/hooks/use-login'
 import { useRouter } from '@/i18n/navigation'
 import {
@@ -23,11 +29,7 @@ import {
   retryAfterSeconds,
 } from '@/lib/api/errors'
 import { withNext } from '@/lib/auth/paths'
-import {
-  type LoginInput,
-  loginSchema,
-  type ValidationMessage,
-} from '@/lib/validation/auth'
+import { type LoginInput, loginSchema } from '@/lib/validation/auth'
 
 const EMAIL_ID = 'login-email'
 const PASSWORD_ID = 'login-password'
@@ -50,6 +52,7 @@ type LoginFormProps = {
 export function LoginForm({ next, reason }: LoginFormProps) {
   const t = useTranslations('login')
   const tAuth = useTranslations('auth')
+  const fieldMessage = useFieldMessage()
   const tCommon = useTranslations('common')
   const router = useRouter()
   const login = useLogin()
@@ -66,14 +69,6 @@ export function LoginForm({ next, reason }: LoginFormProps) {
     resolver: zodResolver(loginSchema),
     defaultValues: { email: '', password: '' },
   })
-  const fieldError = (name: keyof LoginInput) => {
-    const message = form.formState.errors[name]?.message
-    return message
-      ? tAuth(`validation.${message as ValidationMessage}`)
-      : undefined
-  }
-  const emailError = fieldError('email')
-  const passwordError = fieldError('password')
 
   const onSubmit = form.handleSubmit((input) =>
     login.mutate(input, {
@@ -99,22 +94,22 @@ export function LoginForm({ next, reason }: LoginFormProps) {
   if (login.error && errorCode === 'rate_limited') {
     const seconds = retryAfterSeconds(login.error)
     banner = (
-      <FormBanner title={t('rateLimited.title')}>
+      <FormAlert title={t('rateLimited.title')}>
         {seconds !== null
           ? t('rateLimited.description', {
               minutes: Math.max(1, Math.ceil(seconds / 60)),
             })
           : tCommon('errors.rate_limited')}
-      </FormBanner>
+      </FormAlert>
     )
   } else if (login.error) {
-    banner = <FormBanner>{tCommon(errorMessageKey(login.error))}</FormBanner>
+    banner = <FormAlert>{tCommon(errorMessageKey(login.error))}</FormAlert>
   } else if (reason && REASON_NOTICE[reason]) {
     const notice = REASON_NOTICE[reason]
     banner = (
-      <FormBanner title={t(`reason.${notice}.title`)}>
+      <FormAlert title={t(`reason.${notice}.title`)}>
         {t(`reason.${notice}.description`)}
-      </FormBanner>
+      </FormAlert>
     )
   }
 
@@ -126,49 +121,71 @@ export function LoginForm({ next, reason }: LoginFormProps) {
 
       {banner}
 
-      <div className="flex flex-col gap-4">
-        <AuthField
-          id={EMAIL_ID}
-          label={tAuth('fields.email')}
-          error={emailError}
-        >
-          <AuthInput
-            id={EMAIL_ID}
-            type="email"
-            autoComplete="username"
-            inputMode="email"
-            spellCheck={false}
-            placeholder={tAuth('fields.emailPlaceholder')}
-            aria-invalid={emailError ? true : undefined}
-            aria-describedby={emailError ? `${EMAIL_ID}-error` : undefined}
-            {...form.register('email')}
-          />
-        </AuthField>
+      <FieldGroup className="gap-4">
+        <Controller
+          name="email"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel htmlFor={EMAIL_ID}>
+                {tAuth('fields.email')}
+              </FieldLabel>
+              <Input
+                {...field}
+                id={EMAIL_ID}
+                size="lg"
+                type="email"
+                autoComplete="username"
+                inputMode="email"
+                spellCheck={false}
+                placeholder={tAuth('fields.emailPlaceholder')}
+                aria-invalid={fieldState.invalid || undefined}
+                aria-describedby={
+                  fieldState.invalid ? `${EMAIL_ID}-error` : undefined
+                }
+              />
+              <FieldError id={`${EMAIL_ID}-error`}>
+                {fieldMessage(fieldState.error)}
+              </FieldError>
+            </Field>
+          )}
+        />
 
-        <AuthField
-          id={PASSWORD_ID}
-          label={tAuth('fields.password')}
-          labelAside={
-            <AuthTextLink href="/forgot-password">
-              {t('forgotPassword')}
-            </AuthTextLink>
-          }
-          error={passwordError}
-        >
-          <PasswordInput
-            id={PASSWORD_ID}
-            autoComplete="current-password"
-            aria-invalid={passwordError || wrongCredentials ? true : undefined}
-            aria-describedby={
-              passwordError ? `${PASSWORD_ID}-error` : undefined
-            }
-            {...form.register('password')}
-          />
-        </AuthField>
-      </div>
+        <Controller
+          name="password"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <div className="flex items-baseline justify-between gap-3">
+                <FieldLabel htmlFor={PASSWORD_ID}>
+                  {tAuth('fields.password')}
+                </FieldLabel>
+                <AuthTextLink href="/forgot-password">
+                  {t('forgotPassword')}
+                </AuthTextLink>
+              </div>
+              <PasswordInput
+                {...field}
+                id={PASSWORD_ID}
+                autoComplete="current-password"
+                aria-invalid={
+                  fieldState.invalid || wrongCredentials || undefined
+                }
+                aria-describedby={
+                  fieldState.invalid ? `${PASSWORD_ID}-error` : undefined
+                }
+              />
+              <FieldError id={`${PASSWORD_ID}-error`}>
+                {fieldMessage(fieldState.error)}
+              </FieldError>
+            </Field>
+          )}
+        />
+      </FieldGroup>
 
       <div className="flex flex-col gap-4">
-        <AuthButton
+        <Button
+          size="xl"
           type="submit"
           className="w-full"
           disabled={busy || blockedFor !== null}
@@ -181,7 +198,7 @@ export function LoginForm({ next, reason }: LoginFormProps) {
           ) : (
             t('submit')
           )}
-        </AuthButton>
+        </Button>
         <p className="text-center">
           <AuthTextLink href={withNext('/sign-in/code', next)}>
             {t('withCode')}

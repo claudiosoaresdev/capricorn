@@ -8,8 +8,11 @@ import { toast } from 'sonner'
 
 import { ApiErrorBanner } from '@/components/api-error-banner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { FormAlert } from '@/components/form-alert'
 import { SessionLoadError } from '@/components/session-load-error'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -65,11 +68,7 @@ export function PeopleView({ companyId }: { companyId: string }) {
     return <SessionLoadError onRetry={() => void session.refetch()} />
   }
   if (!me || !company || !can) {
-    return (
-      <p role="alert" className="text-base text-danger-text">
-        {t('notMember')}
-      </p>
-    )
+    return <FormAlert>{t('notMember')}</FormAlert>
   }
 
   const emailVerified = me.user.emailVerified
@@ -125,9 +124,10 @@ export function PeopleView({ companyId }: { companyId: string }) {
         actions={
           can.invite ? (
             <Button
+              size="lg"
               onClick={() => setInviting(true)}
               disabled={!emailVerified}
-              className="h-9 bg-primary font-semibold text-on-primary hover:bg-primary-hover"
+              className="font-semibold"
             >
               {t('people.invite')}
             </Button>
@@ -139,13 +139,19 @@ export function PeopleView({ companyId }: { companyId: string }) {
         <VerifyEmailNotice email={me.user.email} />
       ) : null}
       {!can.manageMembers ? (
-        <p className="rounded-sm bg-fill-1 px-3.5 py-3 text-sm text-text-muted">
-          {t('people.memberNotice')}
-        </p>
+        // aviso informativo: sem o `alert` padrão do Alert
+        <Alert
+          role="note"
+          className="border-transparent bg-fill-1 px-3.5 py-3 text-text-muted"
+        >
+          <AlertDescription className="text-text-muted">
+            {t('people.memberNotice')}
+          </AlertDescription>
+        </Alert>
       ) : null}
 
       <div className="flex flex-col gap-2 @xl:flex-row @xl:items-center">
-        <input
+        <Input
           type="search"
           aria-label={t('people.search')}
           placeholder={t('people.search')}
@@ -153,7 +159,7 @@ export function PeopleView({ companyId }: { companyId: string }) {
           onChange={(event) =>
             void setFilters({ busca: event.target.value || null })
           }
-          className="h-8 w-full min-w-0 rounded-sm border border-border bg-surface px-2.5 text-sm text-text outline-none placeholder:text-text-placeholder focus-visible:border-focus focus-visible:ring-2 focus-visible:ring-focus/30 @xl:max-w-xs dark:bg-fill-1"
+          className="@xl:max-w-xs"
         />
         <div className="flex gap-2">
           <NativeSelect
@@ -201,9 +207,7 @@ export function PeopleView({ companyId }: { companyId: string }) {
         </div>
       ) : members.isError ? (
         <div className="flex flex-col items-start gap-3">
-          <p role="alert" className="text-base text-danger-text">
-            {t('people.loadError')}
-          </p>
+          <FormAlert>{t('people.loadError')}</FormAlert>
           <Button variant="outline" onClick={() => void members.refetch()}>
             {t('people.retry')}
           </Button>

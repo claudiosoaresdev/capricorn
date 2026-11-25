@@ -123,7 +123,12 @@ describe('ChangePasswordForm', () => {
     renderWithProviders(<ChangePasswordForm />)
     fill('errada', 'nova senha bem longa')
     expect(await screen.findByText('Senha atual incorreta.')).toBeDefined()
-    expect(screen.queryByRole('alert')).toBeNull()
+    // só o erro do campo (FieldError), sem aviso geral (Alert)
+    expect(
+      screen
+        .queryAllByRole('alert')
+        .map((alert) => alert.getAttribute('data-slot')),
+    ).toEqual(['field-error'])
   })
 
   it('429: "Muitas tentativas" com os minutos', async () => {

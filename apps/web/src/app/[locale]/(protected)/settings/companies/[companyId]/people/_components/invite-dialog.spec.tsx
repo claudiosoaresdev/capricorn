@@ -53,9 +53,10 @@ describe('InviteDialog', () => {
     post.mockResolvedValueOnce({ data: { inviteId: 'i1' } })
     const { dialog, onOpenChange } = renderDialog()
     expect(
-      (dialog.getByRole('radio', { name: /Membro/ }) as HTMLInputElement)
-        .checked,
-    ).toBe(true)
+      dialog
+        .getByRole('radio', { name: /Membro/ })
+        .getAttribute('aria-checked'),
+    ).toBe('true')
 
     fireEvent.change(dialog.getByLabelText('E-mail'), {
       target: { value: ' bia@x.dev ' },

@@ -6,6 +6,8 @@ import { MailWarningIcon } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ApiErrorBanner } from '@/components/api-error-banner'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { useResendVerification } from '@/hooks/use-resend-verification'
 
 /**
@@ -18,34 +20,31 @@ export function VerifyEmailNotice({ email }: { email: string }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div
+      {/* aviso, não erro: `status` no lugar do `alert` padrão do Alert */}
+      <Alert
         role="status"
-        className="flex items-start gap-2.5 rounded-sm bg-warn-bg px-3.5 py-3"
+        className="border-transparent bg-warn-bg px-3.5 py-3 text-warn-text"
       >
-        <MailWarningIcon
-          aria-hidden="true"
-          strokeWidth={1.6}
-          className="mt-px size-4 shrink-0 text-warn-text"
-        />
-        <div className="flex flex-col gap-0.5 text-sm text-warn-text">
-          <p className="font-semibold">{t('title')}</p>
-          <p>
-            {t('description', { email })}{' '}
-            <button
-              type="button"
-              disabled={resend.isPending}
-              onClick={() =>
-                resend.mutate(undefined, {
-                  onSuccess: () => toast.success(t('sent', { email })),
-                })
-              }
-              className="rounded-xs font-semibold underline underline-offset-2 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60"
-            >
-              {resend.isPending ? t('resending') : t('resend')}
-            </button>
-          </p>
-        </div>
-      </div>
+        <MailWarningIcon aria-hidden="true" strokeWidth={1.6} />
+        <AlertTitle>{t('title')}</AlertTitle>
+        <AlertDescription className="text-warn-text">
+          {t('description', { email })}{' '}
+          <Button
+            type="button"
+            variant="link"
+            size="xs"
+            disabled={resend.isPending}
+            onClick={() =>
+              resend.mutate(undefined, {
+                onSuccess: () => toast.success(t('sent', { email })),
+              })
+            }
+            className="h-auto p-0 align-baseline text-sm font-semibold text-warn-text underline underline-offset-2 hover:no-underline"
+          >
+            {resend.isPending ? t('resending') : t('resend')}
+          </Button>
+        </AlertDescription>
+      </Alert>
       {resend.isError ? <ApiErrorBanner error={resend.error} /> : null}
     </div>
   )

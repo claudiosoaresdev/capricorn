@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Field, FieldLabel } from '@/components/ui/field'
 import { copyText } from '@/lib/clipboard'
 import { downloadText } from '@/lib/download'
 import { recoveryCodesText } from '@/lib/recovery-codes'
@@ -83,22 +84,21 @@ export function RecoveryCodesView({
           {t('download')}
         </Button>
       </div>
-      <div className="flex items-start gap-3">
+      <Field orientation="horizontal" className="items-start gap-3">
         <Checkbox
           id={checkId}
           checked={saved}
           onCheckedChange={(value) => setSaved(value === true)}
           className="mt-0.5"
         />
-        <label htmlFor={checkId} className="text-base text-text">
+        <FieldLabel
+          htmlFor={checkId}
+          className="text-base font-normal text-text"
+        >
           {t('savedCheck')}
-        </label>
-      </div>
-      <Button
-        onClick={onDone}
-        disabled={!saved}
-        className="h-10 self-end bg-primary px-4 font-semibold text-on-primary hover:bg-primary-hover"
-      >
+        </FieldLabel>
+      </Field>
+      <Button size="xl" onClick={onDone} disabled={!saved} className="self-end">
         {t('done')}
       </Button>
     </div>

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { ApiErrorBanner } from '@/components/api-error-banner'
-import { FormBanner } from '@/components/auth/form-banner'
+import { FormAlert } from '@/components/form-alert'
 import { Button } from '@/components/ui/button'
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
@@ -55,7 +55,7 @@ export function TwoFactorErrorBanner({
   if (!error) return null
   const code = errorCodeOf(error)
   if ((FIELD_ERRORS as readonly string[]).includes(code)) return null
-  if (code === 'forbidden') return <FormBanner>{forbiddenMessage}</FormBanner>
+  if (code === 'forbidden') return <FormAlert>{forbiddenMessage}</FormAlert>
   return <ApiErrorBanner error={error} />
 }
 
@@ -79,21 +79,17 @@ export function StepActions({
   return (
     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
       {extra}
-      <Button
-        type="button"
-        variant="outline"
-        onClick={onCancel}
-        className="h-10 font-semibold"
-      >
+      <Button type="button" variant="outline" size="xl" onClick={onCancel}>
         {t('cancel')}
       </Button>
       <Button
         type="submit"
+        size="xl"
+        variant={destructive ? 'destructive' : 'default'}
         disabled={pending}
+        // destrutivo do design é sólido (danger), não o tom claro do shadcn
         className={
-          destructive
-            ? 'h-10 bg-danger font-semibold text-white hover:bg-danger/90'
-            : 'h-10 bg-primary font-semibold text-on-primary hover:bg-primary-hover'
+          destructive ? 'bg-danger text-white hover:bg-danger/90' : undefined
         }
       >
         {pending ? (

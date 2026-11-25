@@ -1,18 +1,19 @@
 'use client'
 
-import { useForm, useWatch } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 import { useTranslations } from 'next-intl'
 
 import { zodResolver } from '@hookform/resolvers/zod'
 
-import { AuthButton } from '@/components/auth/auth-button'
-import { AuthField } from '@/components/auth/auth-field'
 import { AuthHeader } from '@/components/auth/auth-header'
 import { AuthResult } from '@/components/auth/auth-result'
-import { FormBanner } from '@/components/auth/form-banner'
 import { PasswordHint } from '@/components/auth/password-hint'
 import { PasswordInput } from '@/components/auth/password-input'
+import { FormAlert } from '@/components/form-alert'
+import { Button } from '@/components/ui/button'
+import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Spinner } from '@/components/ui/spinner'
+import { useFieldMessage } from '@/hooks/use-field-message'
 import { useResetPassword } from '@/hooks/use-reset-password'
 import { useUrlToken } from '@/hooks/use-url-token'
 import { Link } from '@/i18n/navigation'
@@ -21,7 +22,6 @@ import {
   apiPasswordError,
   type ResetPasswordInput,
   resetPasswordSchema,
-  type ValidationMessage,
 } from '@/lib/validation/auth'
 
 const PASSWORD_ID = 'reset-password-new'
@@ -35,6 +35,7 @@ export function ResetPasswordForm() {
   const t = useTranslations('resetPassword')
   const tAuth = useTranslations('auth')
   const tCommon = useTranslations('common')
+  const fieldMessage = useFieldMessage()
   const token = useUrlToken()
   const reset = useResetPassword()
 
@@ -43,7 +44,6 @@ export function ResetPasswordForm() {
     defaultValues: { newPassword: '' },
   })
   const password = useWatch({ control: form.control, name: 'newPassword' })
-  const passwordError = form.formState.errors.newPassword?.message
 
   const code = reset.error ? errorCodeOf(reset.error) : null
   // invalid_request: o único campo além da senha (já validada aqui) é o token
@@ -54,9 +54,9 @@ export function ResetPasswordForm() {
         title={t('invalid.title')}
         description={t('invalid.description')}
       >
-        <AuthButton asChild>
+        <Button size="xl" asChild>
           <Link href="/forgot-password">{t('invalid.requestNew')}</Link>
-        </AuthButton>
+        </Button>
       </AuthResult>
     )
   }
@@ -68,9 +68,9 @@ export function ResetPasswordForm() {
         title={t('success.title')}
         description={t('success.description')}
       >
-        <AuthButton asChild>
+        <Button size="xl" asChild>
           <Link href="/sign-in">{t('success.signIn')}</Link>
-        </AuthButton>
+        </Button>
       </AuthResult>
     )
   }
@@ -100,28 +100,41 @@ export function ResetPasswordForm() {
         description={t('description')}
       />
 
-      {bannerError ? <FormBanner>{bannerError}</FormBanner> : null}
+      {bannerError ? <FormAlert>{bannerError}</FormAlert> : null}
 
-      <AuthField
-        id={PASSWORD_ID}
-        label={tAuth('fields.newPassword')}
-        error={
-          passwordError
-            ? tAuth(`validation.${passwordError as ValidationMessage}`)
-            : undefined
-        }
-        hint={<PasswordHint id={HINT_ID} password={password} />}
+      <Controller
+        name="newPassword"
+        control={form.control}
+        render={({ field, fieldState }) => (
+          <Field data-invalid={fieldState.invalid}>
+            <FieldLabel htmlFor={PASSWORD_ID}>
+              {tAuth('fields.newPassword')}
+            </FieldLabel>
+            <PasswordInput
+              {...field}
+              id={PASSWORD_ID}
+              autoComplete="new-password"
+              aria-invalid={fieldState.invalid || undefined}
+              aria-describedby={
+                fieldState.invalid ? `${PASSWORD_ID}-error` : HINT_ID
+              }
+            />
+            <FieldError id={`${PASSWORD_ID}-error`}>
+              {fieldMessage(fieldState.error)}
+            </FieldError>
+            {fieldState.invalid ? null : (
+              <PasswordHint id={HINT_ID} password={password} />
+            )}
+          </Field>
+        )}
+      />
+
+      <Button
+        size="xl"
+        type="submit"
+        className="w-full"
+        disabled={reset.isPending}
       >
-        <PasswordInput
-          id={PASSWORD_ID}
-          autoComplete="new-password"
-          aria-invalid={passwordError ? true : undefined}
-          aria-describedby={passwordError ? `${PASSWORD_ID}-error` : HINT_ID}
-          {...form.register('newPassword')}
-        />
-      </AuthField>
-
-      <AuthButton type="submit" className="w-full" disabled={reset.isPending}>
         {reset.isPending ? (
           <>
             <Spinner aria-hidden="true" role="presentation" />
@@ -130,7 +143,7 @@ export function ResetPasswordForm() {
         ) : (
           t('submit')
         )}
-      </AuthButton>
+      </Button>
     </form>
   )
 }

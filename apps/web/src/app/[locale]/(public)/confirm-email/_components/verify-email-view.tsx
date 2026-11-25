@@ -3,8 +3,8 @@
 import { useEffect, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 
-import { AuthButton } from '@/components/auth/auth-button'
 import { AuthResult } from '@/components/auth/auth-result'
+import { Button } from '@/components/ui/button'
 import { useUrlToken } from '@/hooks/use-url-token'
 import { useVerifyEmail } from '@/hooks/use-verify-email'
 import { Link } from '@/i18n/navigation'
@@ -41,9 +41,9 @@ export function VerifyEmailView() {
         title={t('invalid.title')}
         description={t('invalid.description')}
       >
-        <AuthButton asChild>
+        <Button size="xl" asChild>
           <Link href="/sign-in">{t('invalid.signIn')}</Link>
-        </AuthButton>
+        </Button>
       </AuthResult>
     )
   }
@@ -55,9 +55,9 @@ export function VerifyEmailView() {
         title={t('success.title')}
         description={t('success.description')}
       >
-        <AuthButton asChild>
+        <Button size="xl" asChild>
           <Link href="/sign-in">{t('success.signIn')}</Link>
-        </AuthButton>
+        </Button>
       </AuthResult>
     )
   }
@@ -69,9 +69,9 @@ export function VerifyEmailView() {
         title={t('failed.title')}
         description={tCommon(errorMessageKey(verify.error))}
       >
-        <AuthButton onClick={() => mutate(token)}>
+        <Button size="xl" onClick={() => mutate(token)}>
           {t('failed.retry')}
-        </AuthButton>
+        </Button>
       </AuthResult>
     )
   }

@@ -4,7 +4,17 @@ import { useNow, useTranslations } from 'next-intl'
 
 import { toast } from 'sonner'
 
+import { FormAlert } from '@/components/form-alert'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription } from '@/components/ui/empty'
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from '@/components/ui/item'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   useCreateInvite,
@@ -68,13 +78,15 @@ export function PendingInvites({
           <Skeleton className="h-14 w-full" />
         </div>
       ) : invites.isError ? (
-        <p role="alert" className="text-sm text-danger-text">
-          {t('invites.loadError')}
-        </p>
+        <FormAlert>{t('invites.loadError')}</FormAlert>
       ) : list.length === 0 ? (
-        <p className="text-sm text-text-muted">{t('invites.empty')}</p>
+        <Empty className="items-start p-0 text-left">
+          <EmptyDescription className="text-sm text-text-muted">
+            {t('invites.empty')}
+          </EmptyDescription>
+        </Empty>
       ) : (
-        <ul className="divide-y divide-border rounded-md border border-border">
+        <ItemGroup className="gap-0 divide-y divide-border rounded-md border border-border">
           {list.map((invite) => {
             const days = Math.max(
               0,
@@ -84,20 +96,21 @@ export function PendingInvites({
             )
             const pending = busy(invite.email, invite.inviteId)
             return (
-              <li
+              <Item
                 key={invite.inviteId}
-                className="flex flex-col gap-2 px-4 py-3 @xl:flex-row @xl:items-center @xl:justify-between"
+                role="listitem"
+                className="flex-col items-stretch gap-2 rounded-none border-0 px-4 py-3 @xl:flex-row @xl:items-center @xl:justify-between"
               >
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-base font-semibold break-all text-text">
+                <ItemContent className="min-w-0 gap-0.5">
+                  <ItemTitle className="line-clamp-none text-base font-semibold break-all text-text">
                     {invite.email}
-                  </span>
-                  <span className="text-sm text-text-muted">
+                  </ItemTitle>
+                  <ItemDescription className="text-sm text-text-muted">
                     {t(`roles.${invite.role}`)} ·{' '}
                     {t('invites.expiresIn', { days })}
-                  </span>
-                </div>
-                <div className="flex shrink-0 gap-2">
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions className="shrink-0 gap-2">
                   <Button
                     variant="outline"
                     size="sm"
@@ -122,11 +135,11 @@ export function PendingInvites({
                   >
                     {t('invites.revoke')}
                   </Button>
-                </div>
-              </li>
+                </ItemActions>
+              </Item>
             )
           })}
-        </ul>
+        </ItemGroup>
       )}
     </section>
   )
