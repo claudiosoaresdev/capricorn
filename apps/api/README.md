@@ -1,4 +1,4 @@
-# @capricorn/agent-api
+# @capricorn/api
 
 API do agente pessoal em arquitetura hexagonal (ports & adapters). Fastify na
 borda; Claude Code (modo não interativo) como executor de tarefas; o cérebro
@@ -7,8 +7,8 @@ conversacional é um stub (`EchoAgentBrain`) até o Mastra entrar.
 ## Rodando
 
 ```bash
-cp apps/agent-api/.env.example apps/agent-api/.env
-npm run dev -w @capricorn/agent-api
+cp apps/api/.env.example apps/api/.env
+npm run dev -w @capricorn/api
 ```
 
 - `GET /health`
@@ -41,8 +41,8 @@ imports na direção errada (`no-restricted-imports` em `eslint.config.mjs`).
 ## Qualidade
 
 ```bash
-npx turbo run lint check-types test build --filter=@capricorn/agent-api
-npm run test:cov -w @capricorn/agent-api   # exige 100% de cobertura
+npx turbo run lint check-types test build --filter=@capricorn/api
+npm run test:cov -w @capricorn/api   # exige 100% de cobertura
 ```
 
 Specs ficam ao lado do código (`*.spec.ts`). Portas (só tipos), `main.ts` e
