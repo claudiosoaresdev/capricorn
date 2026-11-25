@@ -19,7 +19,8 @@ export function useStartPairing() {
 
 /**
  * Situação do pareamento (`GET /auth/pairing/:id`), consultada a cada 2 s
- * enquanto `active` (janela aberta e código no prazo) e a API diz `pending`.
+ * enquanto `active` (janela aberta e código no prazo) e a API não disse
+ * `paired` nem `expired`.
  */
 export function usePairingStatus(pairingId: string | null, active: boolean) {
   return useQuery({
@@ -31,8 +32,14 @@ export function usePairingStatus(pairingId: string | null, active: boolean) {
         )
       ).data,
     enabled: pairingId !== null && active,
-    refetchInterval: (query) =>
-      query.state.data?.status === 'pending' ? PAIRING_POLL_MS : false,
+    // só para quando a API dá a resposta final: sem dados (falha de rede)
+    // continua tentando
+    refetchInterval: (query) => {
+      const status = query.state.data?.status
+      return status === 'paired' || status === 'expired'
+        ? false
+        : PAIRING_POLL_MS
+    },
     refetchIntervalInBackground: true,
     staleTime: 0,
     gcTime: 0,

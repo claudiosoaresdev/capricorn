@@ -280,6 +280,20 @@
       "title": "Convite expirado",
       "description": "Peça um novo a quem convidou. Convites valem 7 dias e um uso.",
       "action": "Ir para o Capricorn"
+    },
+    "preview": {
+      "eyebrow": "Convite · {company}",
+      "withAccountTitle": "Convite para a {company}",
+      "withAccountDescription": "{inviter} convidou você como {role}. Você entra com a conta {email}.",
+      "newAccountTitle": "Entrar na {company}",
+      "newAccountDescription": "{inviter} convidou você como {role}.",
+      "mismatchDescription": "O convite foi para {inviteEmail}, mas você entrou como {email}. Saia e entre com o e-mail do convite.",
+      "alreadyMemberTitle": "Você já está na {company}",
+      "alreadyMemberAction": "Abrir a {company}"
+    },
+    "roles": {
+      "admin": "Admin",
+      "member": "Membro"
     }
   },
   "shell": {
@@ -425,10 +439,8 @@
       "appHint": "Use 1Password, Google Authenticator, Authy ou outro app que gere códigos de 6 dígitos.",
       "status": {
         "on": "Ligada",
-        "off": "Desligada",
-        "unknown": "Estado desconhecido"
+        "off": "Desligada"
       },
-      "unknownHint": "Daqui não dá para saber se já está ligada. Escolha a ação: se ela não valer, avisamos.",
       "enable": "Ligar",
       "regenerate": "Gerar novos códigos de recuperação",
       "disable": "Desligar",
@@ -484,7 +496,9 @@
         "confirm": "Desligar",
         "confirming": "Desligando…",
         "success": "Verificação em duas etapas desligada."
-      }
+      },
+      "codesLeft": "{count, plural, =0 {Nenhum código de recuperação restante. Gere novos.} one {Resta # de 10 códigos de recuperação.} other {Restam # de 10 códigos de recuperação.}}",
+      "loading": "Carregando…"
     }
   }
 }

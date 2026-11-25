@@ -34,4 +34,30 @@ describe('useChangePassword', () => {
     expect(data).toEqual({ revoked: 2 })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: sessionsQueryKey })
   })
+
+  it('não guarda as senhas no cache de mutações', async () => {
+    post.mockResolvedValueOnce({ data: { revoked: 0 } })
+    const { wrapper, queryClient } = createHookWrapper()
+    const { result, unmount } = renderHook(() => useChangePassword(), {
+      wrapper,
+    })
+
+    await act(() =>
+      result.current.mutateAsync({
+        currentPassword: 'senha-antiga-77',
+        newPassword: 'senha-nova-bem-longa',
+      }),
+    )
+    unmount()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+    const variables = JSON.stringify(
+      queryClient
+        .getMutationCache()
+        .getAll()
+        .map((mutation) => mutation.state.variables),
+    )
+    expect(variables).not.toContain('senha-antiga-77')
+    expect(variables).not.toContain('senha-nova-bem-longa')
+  })
 })

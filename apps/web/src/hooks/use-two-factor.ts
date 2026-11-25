@@ -3,7 +3,6 @@
 import {
   type QueryClient,
   useMutation,
-  useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
 
@@ -15,34 +14,20 @@ import type {
   SetupTwoFactorInput,
 } from '@/lib/validation/account'
 
-export type TwoFactorStatus = 'unknown' | 'on' | 'off'
-
-const statusQueryKey = ['two-factor-status'] as const
+import { sessionQueryKey } from './use-session'
 
 /**
- * Se as duas etapas estão ligadas. A API não expõe isso (o `/me` não traz o
- * campo): começa `unknown` e é deduzido das respostas — ligar/desligar com
- * sucesso, ou o 403 `forbidden` de "já ligada"/"não ligada". Fica no cache
- * da sessão (some ao sair).
+ * O estado das duas etapas vem do `/me` (`twoFactor`, via `useSession`):
+ * cada mudança recarrega a sessão. Um 403 `forbidden` (já ligada / não
+ * ligada) quer dizer que a tela estava desatualizada: recarrega também.
  */
-export function useTwoFactorStatus() {
-  return useQuery<TwoFactorStatus>({
-    queryKey: statusQueryKey,
-    queryFn: () => 'unknown',
-    initialData: 'unknown',
-    staleTime: Number.POSITIVE_INFINITY,
-    gcTime: Number.POSITIVE_INFINITY,
-  })
+function refreshSession(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: sessionQueryKey })
 }
 
-function setStatus(queryClient: QueryClient, status: TwoFactorStatus) {
-  queryClient.setQueryData(statusQueryKey, status)
-}
-
-/** Quando o 403 `forbidden` quer dizer o estado oposto ao pedido. */
-function onForbidden(queryClient: QueryClient, status: TwoFactorStatus) {
+function refreshOnForbidden(queryClient: QueryClient) {
   return (error: unknown) => {
-    if (errorCodeOf(error) === 'forbidden') setStatus(queryClient, status)
+    if (errorCodeOf(error) === 'forbidden') void refreshSession(queryClient)
   }
 }
 
@@ -52,7 +37,7 @@ export function useSetupTwoFactor() {
   return useMutation({
     mutationFn: async (input: SetupTwoFactorInput) =>
       (await api.post<TwoFactorSetup>('/auth/2fa/setup', input)).data,
-    onError: onForbidden(queryClient, 'on'),
+    onError: refreshOnForbidden(queryClient),
     gcTime: 0,
   })
 }
@@ -63,7 +48,8 @@ export function useEnableTwoFactor() {
   return useMutation({
     mutationFn: async (input: { code: string }) =>
       (await api.post<RecoveryCodes>('/auth/2fa/enable', input)).data,
-    onSuccess: () => setStatus(queryClient, 'on'),
+    onSuccess: () => refreshSession(queryClient),
+    onError: refreshOnForbidden(queryClient),
     gcTime: 0,
   })
 }
@@ -74,8 +60,8 @@ export function useRegenerateRecoveryCodes() {
   return useMutation({
     mutationFn: async (input: { code: string }) =>
       (await api.post<RecoveryCodes>('/auth/2fa/recovery-codes', input)).data,
-    onSuccess: () => setStatus(queryClient, 'on'),
-    onError: onForbidden(queryClient, 'off'),
+    onSuccess: () => refreshSession(queryClient),
+    onError: refreshOnForbidden(queryClient),
     gcTime: 0,
   })
 }
@@ -87,7 +73,9 @@ export function useDisableTwoFactor() {
     mutationFn: async (input: DisableTwoFactorInput) => {
       await api.post('/auth/2fa/disable', input)
     },
-    onSuccess: () => setStatus(queryClient, 'off'),
-    onError: onForbidden(queryClient, 'off'),
+    onSuccess: () => refreshSession(queryClient),
+    onError: refreshOnForbidden(queryClient),
+    // a senha não fica no cache de mutações
+    gcTime: 0,
   })
 }

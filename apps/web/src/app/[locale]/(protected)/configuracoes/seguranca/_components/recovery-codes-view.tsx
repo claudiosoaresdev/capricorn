@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { copyText } from '@/lib/clipboard'
 import { downloadText } from '@/lib/download'
 import { recoveryCodesText } from '@/lib/recovery-codes'
 
@@ -41,11 +42,10 @@ export function RecoveryCodesView({
   const text = () =>
     recoveryCodesText(codes, { title: t('fileTitle'), note: t('fileNote') })
 
-  const copy = () =>
-    navigator.clipboard
-      .writeText(codes.join('\n'))
-      .then(() => toast.success(t('copied')))
-      .catch(() => toast.error(tCommon('copyFailed')))
+  const copy = async () => {
+    if (await copyText(codes.join('\n'))) toast.success(t('copied'))
+    else toast.error(tCommon('copyFailed'))
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -67,7 +67,7 @@ export function RecoveryCodesView({
         <Button
           variant="outline"
           size="sm"
-          onClick={copy}
+          onClick={() => void copy()}
           className="font-semibold"
         >
           <CopyIcon aria-hidden="true" />

@@ -20,8 +20,9 @@ import {
 import { AppSidebar } from './app-sidebar'
 
 /**
- * Casca da área logada: barra lateral de 280px (≥ 768px) ou gaveta no
- * celular, barra do topo com tema e idioma, e o conteúdo da rota.
+ * Casca da área logada: barra lateral de 280px (≥ 1024px, `md` dos tokens)
+ * ou gaveta abaixo disso; barra do topo com tema e idioma, e o conteúdo da
+ * rota.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const t = useTranslations('shell')

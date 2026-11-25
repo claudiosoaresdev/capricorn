@@ -23,6 +23,7 @@ const PUBLIC = new Set([
   'auth/password/forgot',
   'auth/password/reset',
   'auth/login/code/request',
+  'invites/preview',
 ])
 
 export type BffRoute = 'blocked' | 'public' | 'session'

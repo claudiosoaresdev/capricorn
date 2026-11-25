@@ -19,5 +19,7 @@ export function useChangePassword() {
         .data,
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: sessionsQueryKey }),
+    // as senhas não ficam no cache de mutações
+    gcTime: 0,
   })
 }

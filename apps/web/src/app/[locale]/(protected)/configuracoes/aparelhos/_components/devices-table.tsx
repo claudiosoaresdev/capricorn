@@ -12,7 +12,6 @@ import {
   type Updater,
   useTable,
 } from '@tanstack/react-table'
-import { cn } from 'cn'
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -21,6 +20,14 @@ import {
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 import type { DeviceSession } from '@/lib/api/types'
 
 /** Ordem da lista na URL (`?ordem=`): último uso, do mais novo ou do mais velho. */
@@ -111,16 +118,16 @@ export function DevicesTable({
 
   return (
     <div className="overflow-hidden rounded-md border border-border">
-      <table className="w-full border-collapse text-left">
-        <thead className="border-b border-border bg-fill-1">
-          <tr>
-            <th
+      <Table className="text-left">
+        <TableHeader className="bg-fill-1">
+          <TableRow className="hover:bg-transparent">
+            <TableHead
               scope="col"
               className="px-4 py-2 text-xs font-semibold text-text-muted"
             >
               {t('columns.device')}
-            </th>
-            <th
+            </TableHead>
+            <TableHead
               scope="col"
               aria-sort={sort === 'recentes' ? 'descending' : 'ascending'}
               className="hidden px-4 py-2 text-xs font-semibold text-text-muted @xl:table-cell"
@@ -139,20 +146,23 @@ export function DevicesTable({
                   <ArrowUpIcon aria-hidden="true" className="size-3.5" />
                 )}
               </button>
-            </th>
-            <th scope="col" className="px-4 py-2 text-right">
+            </TableHead>
+            <TableHead scope="col" className="px-4 py-2 text-right">
               <span className="sr-only">{t('columns.actions')}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border">
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {table.getRowModel().rows.map((row) => {
             const session = row.original
             const Icon =
               session.deviceKind === 'mobile' ? SmartphoneIcon : LaptopIcon
             return (
-              <tr key={row.id} className="align-middle">
-                <td className="px-4 py-3">
+              <TableRow
+                key={row.id}
+                className="align-middle hover:bg-transparent"
+              >
+                <TableCell className="px-4 py-3 whitespace-normal">
                   <div className="flex items-center gap-3">
                     <span
                       aria-hidden="true"
@@ -189,16 +199,16 @@ export function DevicesTable({
                       </span>
                     </div>
                   </div>
-                </td>
-                <td className="hidden px-4 py-3 text-sm whitespace-nowrap text-text-muted @xl:table-cell">
+                </TableCell>
+                <TableCell className="hidden px-4 py-3 text-sm whitespace-nowrap text-text-muted @xl:table-cell">
                   <time dateTime={session.lastUsedAt}>
                     {format.dateTime(new Date(session.lastUsedAt), {
                       dateStyle: 'short',
                       timeStyle: 'short',
                     })}
                   </time>
-                </td>
-                <td className="px-4 py-3 text-right">
+                </TableCell>
+                <TableCell className="px-4 py-3 text-right">
                   {session.current ? (
                     <Button
                       variant="ghost"
@@ -216,17 +226,17 @@ export function DevicesTable({
                         name: session.deviceName,
                       })}
                       onClick={() => onRevoke(session)}
-                      className={cn('font-semibold')}
+                      className="font-semibold"
                     >
                       {t('revoke')}
                     </Button>
                   )}
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             )
           })}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </div>
   )
 }

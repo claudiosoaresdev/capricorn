@@ -280,6 +280,20 @@
       "title": "Invite expired",
       "description": "Ask whoever invited you for a new one. Invites are valid for 7 days and one use.",
       "action": "Go to Capricorn"
+    },
+    "preview": {
+      "eyebrow": "Invite · {company}",
+      "withAccountTitle": "Invite to {company}",
+      "withAccountDescription": "{inviter} invited you as {role}. You join with the account {email}.",
+      "newAccountTitle": "Join {company}",
+      "newAccountDescription": "{inviter} invited you as {role}.",
+      "mismatchDescription": "The invite went to {inviteEmail}, but you’re signed in as {email}. Sign out and sign in with the invite’s email.",
+      "alreadyMemberTitle": "You’re already in {company}",
+      "alreadyMemberAction": "Open {company}"
+    },
+    "roles": {
+      "admin": "Admin",
+      "member": "Member"
     }
   },
   "shell": {
@@ -425,10 +439,8 @@
       "appHint": "Use 1Password, Google Authenticator, Authy or any app that makes 6-digit codes.",
       "status": {
         "on": "On",
-        "off": "Off",
-        "unknown": "Status unknown"
+        "off": "Off"
       },
-      "unknownHint": "We can’t tell from here whether it’s on. Pick an action: if it doesn’t apply, we’ll tell you.",
       "enable": "Turn on",
       "regenerate": "Generate new recovery codes",
       "disable": "Turn off",
@@ -484,7 +496,9 @@
         "confirm": "Turn off",
         "confirming": "Turning off…",
         "success": "Two-step verification is off."
-      }
+      },
+      "codesLeft": "{count, plural, =0 {No recovery codes left. Generate new ones.} one {# of 10 recovery codes left.} other {# of 10 recovery codes left.}}",
+      "loading": "Loading…"
     }
   }
 }

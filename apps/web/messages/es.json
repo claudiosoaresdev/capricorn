@@ -280,6 +280,20 @@
       "title": "Invitación vencida",
       "description": "Pide una nueva a quien te invitó. Las invitaciones valen 7 días y un uso.",
       "action": "Ir a Capricorn"
+    },
+    "preview": {
+      "eyebrow": "Invitación · {company}",
+      "withAccountTitle": "Invitación a {company}",
+      "withAccountDescription": "{inviter} te invitó como {role}. Entras con la cuenta {email}.",
+      "newAccountTitle": "Entrar en {company}",
+      "newAccountDescription": "{inviter} te invitó como {role}.",
+      "mismatchDescription": "La invitación fue para {inviteEmail}, pero entraste como {email}. Sal y entra con el correo de la invitación.",
+      "alreadyMemberTitle": "Ya estás en {company}",
+      "alreadyMemberAction": "Abrir {company}"
+    },
+    "roles": {
+      "admin": "Admin",
+      "member": "Miembro"
     }
   },
   "shell": {
@@ -425,10 +439,8 @@
       "appHint": "Usa 1Password, Google Authenticator, Authy u otra app que genere códigos de 6 dígitos.",
       "status": {
         "on": "Activada",
-        "off": "Desactivada",
-        "unknown": "Estado desconocido"
+        "off": "Desactivada"
       },
-      "unknownHint": "Desde aquí no se sabe si ya está activada. Elige la acción: si no aplica, te avisamos.",
       "enable": "Activar",
       "regenerate": "Generar nuevos códigos de recuperación",
       "disable": "Desactivar",
@@ -484,7 +496,9 @@
         "confirm": "Desactivar",
         "confirming": "Desactivando…",
         "success": "Verificación en dos pasos desactivada."
-      }
+      },
+      "codesLeft": "{count, plural, =0 {No quedan códigos de recuperación. Genera nuevos.} one {Queda # de 10 códigos de recuperación.} other {Quedan # de 10 códigos de recuperación.}}",
+      "loading": "Cargando…"
     }
   }
 }

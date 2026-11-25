@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { sessionApi } from '@/lib/api/client'
+import { api, sessionApi } from '@/lib/api/client'
 import type { Me } from '@/lib/api/types'
 import { useUiStore } from '@/stores/ui-store'
 import { apiError } from '@/testing/api-error'
@@ -10,6 +10,7 @@ import { renderWithProviders } from '@/testing/providers'
 import { AcceptInviteView } from './accept-invite-view'
 
 vi.mock('@/lib/api/client', () => ({
+  api: { get: vi.fn() },
   sessionApi: { get: vi.fn(), post: vi.fn() },
 }))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
@@ -19,6 +20,14 @@ vi.mock('@/i18n/navigation', () => ({
 }))
 const get = vi.mocked(sessionApi.get)
 const post = vi.mocked(sessionApi.post)
+const previewGet = vi.mocked(api.get)
+
+const preview = {
+  companyName: 'Capricorn Labs',
+  inviterName: 'Claudio Soares',
+  role: 'member',
+  email: 'bia@capricornlabs.dev',
+}
 
 const me: Me = {
   user: {
@@ -28,6 +37,7 @@ const me: Me = {
     emailVerified: true,
   },
   companies: [],
+  twoFactor: { enabled: false, recoveryCodesLeft: 0 },
 }
 
 function loggedIn() {
@@ -44,6 +54,8 @@ describe('AcceptInviteView', () => {
   beforeEach(() => {
     get.mockReset()
     post.mockReset()
+    previewGet.mockReset()
+    previewGet.mockResolvedValue({ data: preview })
     router.push.mockReset()
     router.replace.mockReset()
     useUiStore.setState({ pendingInviteToken: null })
@@ -56,6 +68,50 @@ describe('AcceptInviteView', () => {
       await screen.findByRole('heading', { name: 'Convite expirado' }),
     ).toBeDefined()
     expect(post).not.toHaveBeenCalled()
+    expect(previewGet).not.toHaveBeenCalled()
+  })
+
+  it('pede a prévia do convite pelo BFF com o token', async () => {
+    loggedOut()
+    renderView()
+    await screen.findByRole('heading', { name: 'Entrar na Capricorn Labs' })
+    expect(previewGet).toHaveBeenCalledWith('/invites/preview', {
+      params: { token: 'convite-1' },
+    })
+  })
+
+  it.each([
+    ['401 invalid_token', apiError(401, 'invalid_token')],
+    ['422 invalid_request', apiError(422, 'invalid_request')],
+  ])(
+    'prévia com %s → "Convite expirado" e esquece o convite guardado',
+    async (_, error) => {
+      loggedIn()
+      previewGet.mockReset()
+      previewGet.mockRejectedValueOnce(error)
+      useUiStore.setState({ pendingInviteToken: 'convite-1' })
+      renderView('')
+
+      expect(
+        await screen.findByRole('heading', { name: 'Convite expirado' }),
+      ).toBeDefined()
+      expect(
+        screen.queryByRole('button', { name: 'Aceitar convite' }),
+      ).toBeNull()
+      await waitFor(() =>
+        expect(useUiStore.getState().pendingInviteToken).toBeNull(),
+      )
+    },
+  )
+
+  it('prévia indisponível (rede) → telas sem os dados do convite', async () => {
+    loggedOut()
+    previewGet.mockReset()
+    previewGet.mockRejectedValueOnce(new Error('rede'))
+    renderView()
+    expect(
+      await screen.findByRole('heading', { name: 'Criar conta e entrar' }),
+    ).toBeDefined()
   })
 
   describe('sem sessão', () => {
@@ -77,7 +133,19 @@ describe('AcceptInviteView', () => {
       post.mockResolvedValueOnce({ data: { membershipId: 'm-2' } })
       renderView()
       expect(
-        await screen.findByRole('heading', { name: 'Criar conta e entrar' }),
+        await screen.findByRole('heading', {
+          name: 'Entrar na Capricorn Labs',
+        }),
+      ).toBeDefined()
+      expect(
+        screen.getByText('Claudio Soares convidou você como Membro.'),
+      ).toBeDefined()
+      expect(screen.getByText('Convite · Capricorn Labs')).toBeDefined()
+      const email = screen.getByLabelText('E-mail') as HTMLInputElement
+      expect(email.value).toBe('bia@capricornlabs.dev')
+      expect(email.readOnly).toBe(true)
+      expect(
+        screen.getByRole('heading', { name: 'Entrar na Capricorn Labs' }),
       ).toBeDefined()
       fill()
 
@@ -207,8 +275,11 @@ describe('AcceptInviteView', () => {
 
       expect(
         await screen.findByText(
-          'Você entra com a conta ana@capricornlabs.dev. Seu papel e seus projetos vêm do convite.',
+          'Claudio Soares convidou você como Membro. Você entra com a conta ana@capricornlabs.dev.',
         ),
+      ).toBeDefined()
+      expect(
+        screen.getByRole('heading', { name: 'Convite para a Capricorn Labs' }),
       ).toBeDefined()
       fireEvent.click(screen.getByRole('button', { name: 'Aceitar convite' }))
 
@@ -289,7 +360,7 @@ describe('AcceptInviteView', () => {
       ).toBeDefined()
       expect(
         screen.getByText(
-          'Você entrou como ana@capricornlabs.dev. Saia e entre com o e-mail do convite.',
+          'O convite foi para bia@capricornlabs.dev, mas você entrou como ana@capricornlabs.dev. Saia e entre com o e-mail do convite.',
         ),
       ).toBeDefined()
       fireEvent.click(screen.getByRole('button', { name: 'Trocar de conta' }))
@@ -301,7 +372,7 @@ describe('AcceptInviteView', () => {
       expect(useUiStore.getState().pendingInviteToken).toBe('convite-1')
     })
 
-    it('already_member → "Você já está nesta empresa" com link para o início', async () => {
+    it('already_member → "Você já está na {empresa}" com link para o início', async () => {
       post.mockRejectedValueOnce(apiError(409, 'already_member'))
       renderView()
       fireEvent.click(
@@ -309,12 +380,12 @@ describe('AcceptInviteView', () => {
       )
       expect(
         await screen.findByRole('heading', {
-          name: 'Você já está nesta empresa',
+          name: 'Você já está na Capricorn Labs',
         }),
       ).toBeDefined()
       expect(
         screen
-          .getByRole('link', { name: 'Ir para o início' })
+          .getByRole('link', { name: 'Abrir a Capricorn Labs' })
           .getAttribute('href'),
       ).toBe('/')
     })

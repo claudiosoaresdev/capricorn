@@ -88,6 +88,24 @@ describe('ChangePasswordForm', () => {
     ).toBe('')
   })
 
+  it('as senhas não ficam no cache de mutações depois do sucesso', async () => {
+    post.mockResolvedValueOnce({ data: { revoked: 0 } })
+    const { queryClient } = renderWithProviders(<ChangePasswordForm />)
+    fill('senha antiga', 'nova senha bem longa')
+    await waitFor(() => expect(toast.success).toHaveBeenCalled())
+
+    await waitFor(() =>
+      expect(
+        JSON.stringify(
+          queryClient
+            .getMutationCache()
+            .getAll()
+            .map((mutation) => mutation.state.variables),
+        ),
+      ).not.toContain('nova senha bem longa'),
+    )
+  })
+
   it('singular: "1 aparelho saiu."', async () => {
     post.mockResolvedValueOnce({ data: { revoked: 1 } })
     renderWithProviders(<ChangePasswordForm />)

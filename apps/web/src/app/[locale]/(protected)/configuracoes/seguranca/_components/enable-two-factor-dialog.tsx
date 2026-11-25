@@ -17,6 +17,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useEnableTwoFactor, useSetupTwoFactor } from '@/hooks/use-two-factor'
 import { errorCodeOf } from '@/lib/api/errors'
 import type { TwoFactorSetup } from '@/lib/api/types'
+import { copyText } from '@/lib/clipboard'
 import { formatSecret } from '@/lib/recovery-codes'
 import {
   type SetupTwoFactorInput,
@@ -190,11 +191,10 @@ function ScanStep({
     }),
   )
 
-  const copyKey = () =>
-    navigator.clipboard
-      .writeText(setup.secret)
-      .then(() => toast.success(t('setup.keyCopied')))
-      .catch(() => toast.error(tCommon('copyFailed')))
+  const copyKey = async () => {
+    if (await copyText(setup.secret)) toast.success(t('setup.keyCopied'))
+    else toast.error(tCommon('copyFailed'))
+  }
 
   return (
     <form noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
@@ -222,7 +222,7 @@ function ScanStep({
             type="button"
             variant="outline"
             size="sm"
-            onClick={copyKey}
+            onClick={() => void copyKey()}
             className="font-semibold"
           >
             {t('setup.copyKey')}

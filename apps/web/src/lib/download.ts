@@ -9,5 +9,6 @@ export function downloadText(fileName: string, text: string) {
   document.body.append(link)
   link.click()
   link.remove()
-  URL.revokeObjectURL(url)
+  // alguns navegadores leem o blob depois do clique: solta a URL mais tarde
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

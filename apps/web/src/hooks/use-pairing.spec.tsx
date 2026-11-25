@@ -87,4 +87,32 @@ describe('usePairingStatus', () => {
     await act(() => vi.advanceTimersByTimeAsync(6000))
     expect(get).not.toHaveBeenCalled()
   })
+
+  it('falha de rede não para a consulta (tenta de novo em 2 s)', async () => {
+    get
+      .mockRejectedValueOnce(new Error('rede'))
+      .mockResolvedValueOnce({ data: { status: 'pending' } })
+    const { wrapper } = createHookWrapper()
+    const { result } = renderHook(() => usePairingStatus('p1', true), {
+      wrapper,
+    })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    await act(() => vi.advanceTimersByTimeAsync(2000))
+    await waitFor(() => expect(result.current.data?.status).toBe('pending'))
+    expect(get).toHaveBeenCalledTimes(2)
+  })
+
+  it('para de consultar ao desmontar (janela fechada)', async () => {
+    get.mockResolvedValue({ data: { status: 'pending' } })
+    const { wrapper } = createHookWrapper()
+    const { unmount } = renderHook(() => usePairingStatus('p1', true), {
+      wrapper,
+    })
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1))
+
+    unmount()
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    expect(get).toHaveBeenCalledTimes(1)
+  })
 })

@@ -62,6 +62,8 @@ export function ChangePasswordForm() {
     change.mutate(input, {
       onSuccess: ({ revoked }) => {
         form.reset()
+        // solta a mutação (e as senhas nas variáveis) do cache
+        change.reset()
         toast.success(t('success', { count: revoked }), {
           action: {
             label: t('viewDevices'),

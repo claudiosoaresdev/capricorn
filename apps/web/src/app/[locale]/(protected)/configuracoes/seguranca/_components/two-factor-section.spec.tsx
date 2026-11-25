@@ -1,13 +1,16 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { api } from '@/lib/api/client'
+import { api, sessionApi } from '@/lib/api/client'
 import { apiError } from '@/testing/api-error'
 import { renderWithProviders } from '@/testing/providers'
 
 import { TwoFactorSection } from './two-factor-section'
 
-vi.mock('@/lib/api/client', () => ({ api: { post: vi.fn() } }))
+vi.mock('@/lib/api/client', () => ({
+  api: { post: vi.fn() },
+  sessionApi: { get: vi.fn() },
+}))
 vi.mock('qrcode.react', () => ({
   QRCodeSVG: ({ value }: { value: string }) => (
     <div data-testid="qr">{value}</div>
@@ -16,6 +19,22 @@ vi.mock('qrcode.react', () => ({
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
 const post = vi.mocked(api.post)
+const get = vi.mocked(sessionApi.get)
+
+function me(enabled: boolean, recoveryCodesLeft = enabled ? 10 : 0) {
+  return {
+    data: {
+      user: { id: 'u1', name: 'Ana', email: 'ana@x.dev', emailVerified: true },
+      companies: [],
+      twoFactor: { enabled, recoveryCodesLeft },
+    },
+  }
+}
+/** Estado das duas etapas no `/me` (a cada consulta, o próximo valor). */
+function twoFactor(...states: boolean[]) {
+  for (const state of states) get.mockResolvedValueOnce(me(state))
+  get.mockResolvedValue(me(states.at(-1) ?? false))
+}
 
 const codes = [
   'k7qm-2x9d',
@@ -41,19 +60,40 @@ function typeCode(container: HTMLElement, code: string) {
 describe('TwoFactorSection', () => {
   beforeEach(() => {
     post.mockReset()
+    get.mockReset()
     toast.success.mockReset()
   })
 
-  it('sem como saber o estado, mostra as três ações', () => {
+  it('desligada (do /me): só "Ligar"', async () => {
+    twoFactor(false)
     renderWithProviders(<TwoFactorSection />)
-    expect(screen.getByText('Estado desconhecido')).toBeDefined()
-    for (const name of [
-      'Ligar',
-      'Gerar novos códigos de recuperação',
-      'Desligar',
-    ]) {
-      expect(screen.getByRole('button', { name })).toBeDefined()
-    }
+    expect(await screen.findByText('Desligada')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Ligar' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Desligar' })).toBeNull()
+  })
+
+  it('ligada (do /me): códigos restantes, novos códigos e desligar', async () => {
+    get.mockResolvedValue(me(true, 8))
+    renderWithProviders(<TwoFactorSection />)
+    expect(await screen.findByText('Ligada')).toBeDefined()
+    expect(
+      screen.getByText('Restam 8 de 10 códigos de recuperação.'),
+    ).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Ligar' })).toBeNull()
+    expect(
+      screen.getByRole('button', {
+        name: 'Gerar novos códigos de recuperação',
+      }),
+    ).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Desligar' })).toBeDefined()
+  })
+
+  it('1 código restante: singular', async () => {
+    get.mockResolvedValue(me(true, 1))
+    renderWithProviders(<TwoFactorSection />)
+    expect(
+      await screen.findByText('Resta 1 de 10 códigos de recuperação.'),
+    ).toBeDefined()
   })
 
   it('ligar: senha → QR e chave → código → 10 códigos → concluir', async () => {
@@ -65,8 +105,9 @@ describe('TwoFactorSection', () => {
         },
       })
       .mockResolvedValueOnce({ data: { recoveryCodes: codes } })
+    twoFactor(false, true)
     renderWithProviders(<TwoFactorSection />)
-    fireEvent.click(screen.getByRole('button', { name: 'Ligar' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ligar' }))
 
     let dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Passo 1 de 2')).toBeDefined()
@@ -108,14 +149,15 @@ describe('TwoFactorSection', () => {
     expect(toast.success).toHaveBeenCalledWith(
       'Verificação em duas etapas ligada.',
     )
-    expect(screen.getByText('Ligada')).toBeDefined()
+    expect(await screen.findByText('Ligada')).toBeDefined()
     expect(screen.queryByRole('button', { name: 'Ligar' })).toBeNull()
   })
 
   it('senha errada no passo 1: erro no campo', async () => {
     post.mockRejectedValueOnce(apiError(401, 'invalid_credentials'))
+    twoFactor(false)
     renderWithProviders(<TwoFactorSection />)
-    fireEvent.click(screen.getByRole('button', { name: 'Ligar' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ligar' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText('Senha atual'), {
       target: { value: 'errada' },
@@ -129,8 +171,9 @@ describe('TwoFactorSection', () => {
 
   it('já ligada (403 no setup): avisa e passa a mostrar "Ligada"', async () => {
     post.mockRejectedValueOnce(apiError(403, 'forbidden'))
+    twoFactor(false, true)
     renderWithProviders(<TwoFactorSection />)
-    fireEvent.click(screen.getByRole('button', { name: 'Ligar' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ligar' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText('Senha atual'), {
       target: { value: 'minha senha' },
@@ -142,7 +185,7 @@ describe('TwoFactorSection', () => {
         'A verificação em duas etapas já está ligada.',
       ),
     ).toBeDefined()
-    expect(screen.getByText('Ligada')).toBeDefined()
+    expect(await screen.findByText('Ligada')).toBeDefined()
   })
 
   it('código errado no passo 1: "Código inválido." e continua no passo', async () => {
@@ -151,8 +194,9 @@ describe('TwoFactorSection', () => {
         data: { otpauthUri: 'otpauth://x', secret: 'AAAA' },
       })
       .mockRejectedValueOnce(apiError(401, 'invalid_code'))
+    twoFactor(false)
     renderWithProviders(<TwoFactorSection />)
-    fireEvent.click(screen.getByRole('button', { name: 'Ligar' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ligar' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText('Senha atual'), {
       target: { value: 'minha senha' },
@@ -170,9 +214,10 @@ describe('TwoFactorSection', () => {
 
   it('novos códigos: pede o código do app e mostra os novos', async () => {
     post.mockResolvedValueOnce({ data: { recoveryCodes: codes } })
+    twoFactor(true)
     renderWithProviders(<TwoFactorSection />)
     fireEvent.click(
-      screen.getByRole('button', {
+      await screen.findByRole('button', {
         name: 'Gerar novos códigos de recuperação',
       }),
     )
@@ -193,8 +238,9 @@ describe('TwoFactorSection', () => {
 
   it('desligar: senha + código; sucesso mostra "Desligada"', async () => {
     post.mockResolvedValueOnce({ status: 204 })
+    twoFactor(true, false)
     renderWithProviders(<TwoFactorSection />)
-    fireEvent.click(screen.getByRole('button', { name: 'Desligar' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Desligar' }))
     const dialog = await screen.findByRole('dialog')
     expect(
       within(dialog).getByText('Desligar a verificação em duas etapas?'),
@@ -213,14 +259,15 @@ describe('TwoFactorSection', () => {
     expect(toast.success).toHaveBeenCalledWith(
       'Verificação em duas etapas desligada.',
     )
-    expect(screen.getByText('Desligada')).toBeDefined()
+    expect(await screen.findByText('Desligada')).toBeDefined()
     expect(screen.getByRole('button', { name: 'Ligar' })).toBeDefined()
   })
 
   it('desligar sem estar ligada (403): avisa e mostra "Desligada"', async () => {
     post.mockRejectedValueOnce(apiError(403, 'forbidden'))
+    twoFactor(true, false)
     renderWithProviders(<TwoFactorSection />)
-    fireEvent.click(screen.getByRole('button', { name: 'Desligar' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Desligar' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText('Senha atual'), {
       target: { value: 'minha senha' },
@@ -233,13 +280,14 @@ describe('TwoFactorSection', () => {
         'A verificação em duas etapas não está ligada.',
       ),
     ).toBeDefined()
-    expect(screen.getByText('Desligada')).toBeDefined()
+    expect(await screen.findByText('Desligada')).toBeDefined()
   })
 
-  it('desligar com código errado: erro no campo do código', async () => {
+  it('desligar com código errado: erro no campo, some ao mudar o código', async () => {
     post.mockRejectedValueOnce(apiError(401, 'invalid_code'))
+    twoFactor(true)
     renderWithProviders(<TwoFactorSection />)
-    fireEvent.click(screen.getByRole('button', { name: 'Desligar' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Desligar' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText('Senha atual'), {
       target: { value: 'minha senha' },
@@ -248,5 +296,10 @@ describe('TwoFactorSection', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Desligar' }))
 
     expect(await within(dialog).findByText('Código inválido.')).toBeDefined()
+
+    typeCode(dialog, '22222')
+    await waitFor(() =>
+      expect(within(dialog).queryByText('Código inválido.')).toBeNull(),
+    )
   })
 })

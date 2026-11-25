@@ -19,6 +19,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { useAcceptInvite } from '@/hooks/use-accept-invite'
 import { useRouter } from '@/i18n/navigation'
 import { errorCodeOf, errorMessageKey } from '@/lib/api/errors'
+import type { InvitePreview } from '@/lib/api/types'
 import {
   type AcceptInviteInput,
   acceptInviteSchema,
@@ -51,6 +52,7 @@ function isTokenIssue(error: unknown): boolean {
 }
 
 const ids = {
+  email: 'invite-email',
   name: 'invite-name',
   password: 'invite-password',
   passwordHint: 'invite-password-hint',
@@ -61,7 +63,14 @@ const ids = {
  * (já confirmada, com o e-mail do convite) e a sessão. Se já existe conta com
  * o e-mail (403 `forbidden`), a pessoa entra para aceitar.
  */
-export function NewAccountForm({ token }: { token: string }) {
+export function NewAccountForm({
+  token,
+  preview,
+}: {
+  token: string
+  /** Prévia do convite; sem ela o texto é neutro e o e-mail não aparece. */
+  preview?: InvitePreview
+}) {
   const t = useTranslations('invite')
   const tAuth = useTranslations('auth')
   const tCommon = useTranslations('common')
@@ -135,9 +144,24 @@ export function NewAccountForm({ token }: { token: string }) {
   return (
     <form noValidate onSubmit={onSubmit} className="flex flex-col gap-7">
       <AuthHeader
-        eyebrow={t('eyebrow')}
-        title={t('newAccount.title')}
-        description={t('newAccount.description')}
+        eyebrow={
+          preview
+            ? t('preview.eyebrow', { company: preview.companyName })
+            : t('eyebrow')
+        }
+        title={
+          preview
+            ? t('preview.newAccountTitle', { company: preview.companyName })
+            : t('newAccount.title')
+        }
+        description={
+          preview
+            ? t('preview.newAccountDescription', {
+                inviter: preview.inviterName,
+                role: t(`roles.${preview.role}`),
+              })
+            : t('newAccount.description')
+        }
       />
 
       {bannerError ? <FormBanner>{bannerError}</FormBanner> : null}
@@ -157,6 +181,19 @@ export function NewAccountForm({ token }: { token: string }) {
             {...form.register('name')}
           />
         </AuthField>
+
+        {preview ? (
+          <AuthField id={ids.email} label={tAuth('fields.email')}>
+            <AuthInput
+              id={ids.email}
+              type="email"
+              value={preview.email}
+              readOnly
+              aria-readonly="true"
+              className="text-text-muted"
+            />
+          </AuthField>
+        ) : null}
 
         <AuthField
           id={ids.password}

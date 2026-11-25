@@ -11,6 +11,7 @@ import { useAcceptInvite } from '@/hooks/use-accept-invite'
 import { useLogout } from '@/hooks/use-logout'
 import { Link, useRouter } from '@/i18n/navigation'
 import { errorCodeOf, errorMessageKey } from '@/lib/api/errors'
+import type { InvitePreview } from '@/lib/api/types'
 import { useUiStore } from '@/stores/ui-store'
 
 import { InviteExpired } from './invite-expired'
@@ -19,14 +20,23 @@ import { useSignInToAccept } from './use-sign-in-to-accept'
 /** Respostas finais: o convite guardado não serve mais. */
 const TERMINAL = new Set<string>(['invalid_token', 'already_member'])
 
-type AcceptWithAccountProps = { token: string; email: string }
+type AcceptWithAccountProps = {
+  token: string
+  email: string
+  /** Prévia do convite; sem ela o texto é neutro. */
+  preview?: InvitePreview
+}
 
 /**
  * Convite com conta (Paper AUTH-09 "Com conta"): confirmar entra na empresa
  * com a sessão atual. E-mail diferente do convite → trocar de conta; já é
  * membro → ir para o início.
  */
-export function AcceptWithAccount({ token, email }: AcceptWithAccountProps) {
+export function AcceptWithAccount({
+  token,
+  email,
+  preview,
+}: AcceptWithAccountProps) {
   const t = useTranslations('invite')
   const tCommon = useTranslations('common')
   const router = useRouter()
@@ -52,11 +62,21 @@ export function AcceptWithAccount({ token, email }: AcceptWithAccountProps) {
     return (
       <AuthResult
         icon="success"
-        title={t('alreadyMember.title')}
+        title={
+          preview
+            ? t('preview.alreadyMemberTitle', { company: preview.companyName })
+            : t('alreadyMember.title')
+        }
         description={t('alreadyMember.description')}
       >
         <AuthButton asChild>
-          <Link href="/">{t('alreadyMember.action')}</Link>
+          <Link href="/">
+            {preview
+              ? t('preview.alreadyMemberAction', {
+                  company: preview.companyName,
+                })
+              : t('alreadyMember.action')}
+          </Link>
         </AuthButton>
       </AuthResult>
     )
@@ -67,7 +87,14 @@ export function AcceptWithAccount({ token, email }: AcceptWithAccountProps) {
       <AuthResult
         icon="error"
         title={t('emailMismatch.title')}
-        description={t('emailMismatch.description', { email })}
+        description={
+          preview
+            ? t('preview.mismatchDescription', {
+                inviteEmail: preview.email,
+                email,
+              })
+            : t('emailMismatch.description', { email })
+        }
       >
         <AuthButton disabled={logout.isPending} onClick={switchAccount}>
           {logout.isPending ? (
@@ -100,10 +127,34 @@ export function AcceptWithAccount({ token, email }: AcceptWithAccountProps) {
 
   return (
     <div className="flex flex-col gap-7">
+      {preview ? (
+        <span
+          aria-hidden="true"
+          className="flex size-12 items-center justify-center rounded-md bg-primary font-display text-xl font-bold text-on-primary"
+        >
+          {preview.companyName.charAt(0).toUpperCase()}
+        </span>
+      ) : null}
       <AuthHeader
-        eyebrow={t('eyebrow')}
-        title={t('withAccount.title')}
-        description={t('withAccount.description', { email })}
+        eyebrow={
+          preview
+            ? t('preview.eyebrow', { company: preview.companyName })
+            : t('eyebrow')
+        }
+        title={
+          preview
+            ? t('preview.withAccountTitle', { company: preview.companyName })
+            : t('withAccount.title')
+        }
+        description={
+          preview
+            ? t('preview.withAccountDescription', {
+                inviter: preview.inviterName,
+                role: t(`roles.${preview.role}`),
+                email,
+              })
+            : t('withAccount.description', { email })
+        }
       />
 
       {accept.error ? (

@@ -110,7 +110,11 @@ function DisableForm({ onClose }: { onClose: () => void }) {
               id={CODE_ID}
               label={t('codeLabel')}
               value={field.value}
-              onChange={field.onChange}
+              onChange={(value) => {
+                field.onChange(value)
+                // o "Código inválido." da API some ao digitar outro
+                if (apiCode === 'invalid_code') disable.reset()
+              }}
               onBlur={field.onBlur}
               error={codeError}
               autoFocus={false}
