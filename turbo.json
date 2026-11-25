@@ -17,6 +17,9 @@
       "dependsOn": ["^build", "transit"]
     },
     "dev": {
+      // pacotes com build (mailer → dist, database → prisma generate) ficam
+      // prontos antes de a api subir; o mailer recompila em watch no seu dev
+      "dependsOn": ["^build"],
       "cache": false,
       "persistent": true
     },
