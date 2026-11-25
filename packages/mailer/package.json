@@ -22,13 +22,16 @@
   },
   "dependencies": {
     "@react-email/components": "^1.0.12",
+    "nodemailer": "^10.6.1",
     "react": "^19",
-    "react-dom": "^19"
+    "react-dom": "^19",
+    "resend": "^6.39.0"
   },
   "devDependencies": {
     "@capricorn/eslint-config": "*",
     "@capricorn/typescript-config": "*",
     "@capricorn/vitest-config": "*",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19"
   }
 }
