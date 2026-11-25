@@ -18,19 +18,19 @@ Em desenvolvimento os e-mails saem pelo Ethereal: cada envio escreve no log
 
 ### Variáveis
 
-| Variável                                             | Para quê                                                                                            |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                                       | Postgres (obrigatória)                                                                              |
-| `JWT_ACCESS_SECRET`                                  | HS256 do token de acesso, ≥ 32 bytes (obrigatória)                                                  |
-| `CODE_PEPPER`                                        | HMAC dos códigos por e-mail, ≥ 32 bytes (obrigatória)                                               |
-| `TOTP_ENCRYPTION_KEY`                                | AES-256-GCM dos segredos TOTP, 32 bytes em base64 (obrigatória)                                     |
-| `APP_URL`                                            | Base dos links dos e-mails (`/l/verify`, `/l/reset`, `/l/invite`, `/l/login`, `/l/forgot-password`) |
-| `EMAIL_FROM`                                         | Remetente                                                                                           |
-| `MAIL_TRANSPORT`                                     | `resend`, `ethereal` ou `memory` (padrão por `NODE_ENV`)                                            |
-| `RESEND_API_KEY` · `ETHEREAL_USER` · `ETHEREAL_PASS` | Credenciais do transporte                                                                           |
-| `TRUST_PROXY`                                        | `true` atrás de proxy: o IP vem de `X-Forwarded-For` (ver abaixo)                                   |
-| `HOST` · `PORT` · `LOG_LEVEL` · `CORS_ORIGIN`        | Servidor                                                                                            |
-| `CLAUDE_BIN` · `CLAUDE_WORKDIR`                      | Executor do Claude Code                                                                             |
+| Variável                                             | Para quê                                                                                             |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                       | Postgres (obrigatória)                                                                               |
+| `JWT_ACCESS_SECRET`                                  | HS256 do token de acesso, ≥ 32 bytes (obrigatória)                                                   |
+| `CODE_PEPPER`                                        | HMAC dos códigos por e-mail, ≥ 32 bytes (obrigatória)                                                |
+| `TOTP_ENCRYPTION_KEY`                                | AES-256-GCM dos segredos TOTP, 32 bytes em base64 (obrigatória)                                      |
+| `APP_URL`                                            | Base dos links dos e-mails (`/l/verify`, `/l/reset`, `/l/invite`, `/l/login`, `/l/forgot-password`)  |
+| `EMAIL_FROM`                                         | Remetente                                                                                            |
+| `MAIL_TRANSPORT`                                     | `resend`, `ethereal` ou `memory` (padrão por `NODE_ENV`)                                             |
+| `RESEND_API_KEY` · `ETHEREAL_USER` · `ETHEREAL_PASS` | Credenciais do transporte                                                                            |
+| `TRUST_PROXY`                                        | `false` (padrão), `true` ou IPs/CIDRs dos proxies: em quem confiar no `X-Forwarded-For` (ver abaixo) |
+| `HOST` · `PORT` · `LOG_LEVEL` · `CORS_ORIGIN`        | Servidor                                                                                             |
+| `CLAUDE_BIN` · `CLAUDE_WORKDIR`                      | Executor do Claude Code                                                                              |
 
 ### Rotas
 
@@ -72,8 +72,20 @@ Todas também passam pelo limite global de 100/min por IP. Os contadores ficam e
 
 Os limites contam por `request.ip`. Se a API estiver atrás de um proxy (o app web em Next.js
 chama a API pelo servidor e por um proxy), o proxy **precisa** repassar o IP do cliente em
-`X-Forwarded-For` e a API precisa de `TRUST_PROXY=true`; sem isso todo mundo compartilha o
-IP do proxy e um só cliente esgota o limite de todos.
+`X-Forwarded-For` e a API precisa confiar nele; sem isso todo mundo compartilha o IP do proxy e
+um só cliente esgota o limite de todos.
+
+`TRUST_PROXY` aceita:
+
+- `false` (padrão): ignora `X-Forwarded-For`; o IP é o da conexão.
+- uma lista de IPs/CIDRs separados por vírgula (ex.: `10.0.0.5` ou `10.0.0.0/8, ::1`): só lê
+  `X-Forwarded-For` quando a conexão vem de um desses endereços. **É o que vai em produção**:
+  o(s) endereço(s) do servidor Next. Clientes que chamam a API direto (Electron, React Native)
+  não conseguem falsificar o IP mandando o cabeçalho.
+- `true`: confia em qualquer um. Só serve quando a API não é alcançável a não ser pelo proxy;
+  com cliente direto, qualquer um escolhe o próprio IP e escapa dos limites.
+
+Número de saltos não é aceito: o Fastify o trata como "não confia em ninguém".
 
 Tarefas só com ferramentas de leitura (`Read`, `Grep`, `Glob`) executam na hora.
 Qualquer outra (`Edit`, `Bash`...) fica `pending_approval` até o `POST

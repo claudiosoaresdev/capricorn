@@ -526,9 +526,12 @@ Itens que o design deixava em aberto e como ficaram no código (Tasks 1–15).
 | `Clock` e `IdGenerator`          | `@capricorn/auth` declara as próprias portas; o `apps/api` reaproveita `SystemClock` e `UuidIdGenerator` (mesma forma, tipagem estrutural). Nada de pacote compartilhado.                                                                                                                                             |
 | Prisma                           | **Prisma 7.10.1** com o driver adapter `@prisma/adapter-pg` e cliente gerado em `packages/database/src/generated` (o design dizia "versão atual"; a 8 não foi adotada nesta entrega).                                                                                                                                 |
 | Testes de integração             | `docker compose` (Postgres 17 na porta 5433), sem Testcontainers. O `globalSetup` aplica `prisma migrate deploy` e cada teste limpa as tabelas com `TRUNCATE` (o Prisma 7 bloqueia `migrate reset` vindo de agente).                                                                                                  |
-| Limites de tentativa             | Em memória (`@fastify/rate-limit`), válidos para **uma instância** da API. Com mais de uma, trocar o store por Redis. Atrás de proxy, só contam o IP real com `TRUST_PROXY=true`.                                                                                                                                     |
+| Limites de tentativa             | Em memória (`@fastify/rate-limit`), válidos para **uma instância** da API. Com mais de uma, trocar o store por Redis. Atrás de proxy, só contam o IP real com `TRUST_PROXY` apontando para o proxy.                                                                                                                   |
 
-`TRUST_PROXY=false` é o padrão: sem proxy na frente, `X-Forwarded-For` não é confiável.
+`TRUST_PROXY=false` é o padrão: sem proxy na frente, `X-Forwarded-For` não é confiável. Aceita também `true` ou
+uma lista de IPs/CIDRs (repassada ao `trustProxy` do Fastify); em produção vai o endereço do servidor Next, para
+que clientes diretos (Electron, React Native) não falsifiquem o IP. Número de saltos é recusado: o Fastify 5.12
+o trata como "não confia em ninguém".
 
 ### 7.9 Revisão de segurança (OWASP, Task 15)
 

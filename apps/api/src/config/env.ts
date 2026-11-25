@@ -19,6 +19,30 @@ const DEFAULT_MAIL_TRANSPORT: Record<NodeEnv, MailTransportKind> = {
   test: 'memory',
 }
 
+/**
+ * `true`/`false` ou a lista de IPs/CIDRs dos proxies. Número de saltos fica de fora: o Fastify
+ * o trata como "não confia em ninguém" (um cliente direto falsificaria os saltos).
+ */
+export type TrustProxy = boolean | readonly string[]
+
+const proxyAddress = z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()])
+
+const trustProxy = z.string().transform((raw, ctx): TrustProxy => {
+  const value = raw.trim().toLowerCase()
+  if (value === 'true') return true
+  if (value === 'false') return false
+  const addresses = value.split(',').map((address) => address.trim())
+  if (addresses.every((address) => proxyAddress.safeParse(address).success)) {
+    return addresses
+  }
+  ctx.addIssue({
+    code: 'custom',
+    message:
+      'TRUST_PROXY aceita true, false ou uma lista de IPs/CIDRs dos proxies separados por vírgula.',
+  })
+  return z.NEVER
+})
+
 const secret = (name: string) =>
   z
     .string()
@@ -47,7 +71,7 @@ const envSchema = z
     RESEND_API_KEY: z.string().min(1).optional(),
     ETHEREAL_USER: z.string().min(1).optional(),
     ETHEREAL_PASS: z.string().min(1).optional(),
-    TRUST_PROXY: z.stringbool().default(false),
+    TRUST_PROXY: trustProxy.default(false),
     CODE_PEPPER: secret('CODE_PEPPER'),
     TOTP_ENCRYPTION_KEY: z
       .string()
@@ -125,8 +149,11 @@ export interface AppConfig {
   readonly emailFrom: string
   /** Transporte de e-mail já resolvido (`MAIL_TRANSPORT` ou o padrão do `NODE_ENV`). */
   readonly mail: TransportConfig
-  /** Lê o IP real de `X-Forwarded-For` (API atrás de proxy). */
-  readonly trustProxy: boolean
+  /**
+   * Em quem confiar para ler o IP real de `X-Forwarded-For` (API atrás de proxy). Em produção,
+   * o endereço do servidor Next; assim um cliente que chama a API direto não falsifica o IP.
+   */
+  readonly trustProxy: TrustProxy
   /** Pepper do HMAC dos códigos curtos, ao menos 32 bytes. */
   readonly codePepper: string
   /** Chave AES-256-GCM dos segredos TOTP: 32 bytes em base64. */

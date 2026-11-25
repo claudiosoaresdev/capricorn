@@ -35,7 +35,10 @@ export async function buildApp({
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: { level: config.logLevel },
-    trustProxy: config.trustProxy,
+    trustProxy:
+      typeof config.trustProxy === 'object'
+        ? [...config.trustProxy]
+        : config.trustProxy,
   })
 
   // Mensagens padrão do Zod (campos sem texto próprio) em pt-BR nos 422. Configuração global do Zod.

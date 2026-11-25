@@ -52,7 +52,40 @@ describe('loadConfig', () => {
 
   it('rejeita valores inválidos', () => {
     expect(() => loadConfig(testEnv({ PORT: 'abc' }))).toThrow()
-    expect(() => loadConfig(testEnv({ TRUST_PROXY: 'talvez' }))).toThrow()
+    expect(() => loadConfig(testEnv({ TRUST_PROXY: 'talvez' }))).toThrow(
+      'TRUST_PROXY',
+    )
+  })
+
+  it.each([
+    ['false', false],
+    ['true', true],
+    [' TRUE ', true],
+    ['10.0.0.5', ['10.0.0.5']],
+    ['10.0.0.5, 10.0.0.0/8', ['10.0.0.5', '10.0.0.0/8']],
+    ['::1,fd00::/8', ['::1', 'fd00::/8']],
+  ] as const)('TRUST_PROXY=%j → %j', (raw, expected) => {
+    expect(loadConfig(testEnv({ TRUST_PROXY: raw })).trustProxy).toEqual(
+      expected,
+    )
+  })
+
+  // Número de saltos não: o Fastify instalado o trata como "não confia em ninguém" (um cliente
+  // direto falsificaria os saltos), então aceitar só daria uma falsa sensação de configurado.
+  it.each([
+    '',
+    'talvez',
+    '1',
+    '2',
+    '-1',
+    '1.5',
+    '10.0.0.5,',
+    '10.0.0.5,proxy',
+    '300.0.0.1',
+  ])('TRUST_PROXY=%j é recusado', (raw) => {
+    expect(() => loadConfig(testEnv({ TRUST_PROXY: raw }))).toThrow(
+      'TRUST_PROXY',
+    )
   })
 
   it.each(Object.keys(REQUIRED_TEST_ENV))('exige %s', (name) => {

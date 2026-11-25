@@ -73,6 +73,10 @@ describe('API HTTP', () => {
   it.each([
     ['false', '127.0.0.1'],
     ['true', '203.0.113.9'],
+    // o inject chega de 127.0.0.1: só confia no cabeçalho se esse endereço está na lista
+    ['127.0.0.1', '203.0.113.9'],
+    ['10.0.0.0/8, 127.0.0.0/8', '203.0.113.9'],
+    ['10.0.0.5', '127.0.0.1'],
   ])('TRUST_PROXY=%s → request.ip %s', async (trustProxy, ip) => {
     await setup({ TRUST_PROXY: trustProxy })
     app.get('/ip', async (request) => ({ ip: request.ip }))
