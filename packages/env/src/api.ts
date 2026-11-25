@@ -1,5 +1,7 @@
+import { createEnv } from '@t3-oss/env-core'
 import { z } from 'zod'
 
+import { invalidEnv } from './errors.ts'
 import { type NodeEnv, nodeEnv } from './shared.ts'
 
 export type MailTransportKind = 'resend' | 'ethereal' | 'memory'
@@ -79,40 +81,42 @@ const secret = (name: string) =>
       message: `${name} precisa ter ao menos ${MIN_SECRET_BYTES} bytes.`,
     })
 
-const envSchema = z
-  .object({
-    NODE_ENV: nodeEnv,
-    HOST: z.string().default('0.0.0.0'),
-    PORT: z.coerce.number().int().positive().default(3333),
-    LOG_LEVEL: z
-      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
-      .default('info'),
-    CORS_ORIGIN: z.string().default(DEFAULT_APP_URL),
-    CLAUDE_BIN: z.string().default('claude'),
-    CLAUDE_WORKDIR: z.string().optional(),
-    DATABASE_URL: z.string().min(1),
-    JWT_ACCESS_SECRET: secret('JWT_ACCESS_SECRET'),
-    APP_URL: z.url({ protocol: /^https?$/ }).optional(),
-    EMAIL_FROM: z.string().min(1).optional(),
-    MAIL_TRANSPORT: z.enum(['resend', 'ethereal', 'memory']).optional(),
-    RESEND_API_KEY: z.string().min(1).optional(),
-    ETHEREAL_USER: z.string().min(1).optional(),
-    ETHEREAL_PASS: z.string().min(1).optional(),
-    TRUST_PROXY: trustProxy.default(false),
-    AGENT_ALLOWED_EMAILS: emailList.default([]),
-    CODE_PEPPER: secret('CODE_PEPPER'),
-    TOTP_ENCRYPTION_KEY: z
-      .string()
-      .refine(
-        (value) =>
-          BASE64.test(value) &&
-          Buffer.from(value, 'base64').length === TOTP_KEY_BYTES,
-        {
-          message: `TOTP_ENCRYPTION_KEY precisa ser ${TOTP_KEY_BYTES} bytes em base64.`,
-        },
-      ),
-  })
-  .transform((env, ctx) => {
+const server = {
+  NODE_ENV: nodeEnv,
+  HOST: z.string().default('0.0.0.0'),
+  PORT: z.coerce.number().int().positive().default(3333),
+  LOG_LEVEL: z
+    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+    .default('info'),
+  CORS_ORIGIN: z.string().default(DEFAULT_APP_URL),
+  CLAUDE_BIN: z.string().default('claude'),
+  CLAUDE_WORKDIR: z.string().optional(),
+  DATABASE_URL: z.string().min(1),
+  JWT_ACCESS_SECRET: secret('JWT_ACCESS_SECRET'),
+  APP_URL: z.url({ protocol: /^https?$/ }).optional(),
+  EMAIL_FROM: z.string().min(1).optional(),
+  MAIL_TRANSPORT: z.enum(['resend', 'ethereal', 'memory']).optional(),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  ETHEREAL_USER: z.string().min(1).optional(),
+  ETHEREAL_PASS: z.string().min(1).optional(),
+  TRUST_PROXY: trustProxy.default(false),
+  AGENT_ALLOWED_EMAILS: emailList.default([]),
+  CODE_PEPPER: secret('CODE_PEPPER'),
+  TOTP_ENCRYPTION_KEY: z
+    .string()
+    .refine(
+      (value) =>
+        BASE64.test(value) &&
+        Buffer.from(value, 'base64').length === TOTP_KEY_BYTES,
+      {
+        message: `TOTP_ENCRYPTION_KEY precisa ser ${TOTP_KEY_BYTES} bytes em base64.`,
+      },
+    ),
+}
+
+/** Regras entre variáveis: transporte de e-mail resolvido e obrigatórias por contexto. */
+const finalSchema = (shape: typeof server) =>
+  z.object(shape).transform((env, ctx) => {
     const mailTransport =
       env.MAIL_TRANSPORT ?? DEFAULT_MAIL_TRANSPORT[env.NODE_ENV]
     const required = (name: string, value: unknown, reason: string) => {
@@ -195,7 +199,14 @@ export interface ApiConfig {
 
 /** Valida as variáveis da API (apps/api) e monta a configuração. */
 export function loadApiConfig(env: NodeJS.ProcessEnv): ApiConfig {
-  const parsed = envSchema.parse(env)
+  const parsed = createEnv({
+    server,
+    runtimeEnv: env,
+    // a API só roda no Node; vazio continua sendo um valor (ex.: TRUST_PROXY= é recusado)
+    isServer: true,
+    onValidationError: invalidEnv,
+    createFinalSchema: finalSchema,
+  })
   return {
     nodeEnv: parsed.NODE_ENV,
     host: parsed.HOST,

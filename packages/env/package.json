@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Variáveis de ambiente validadas (zod) de cada app do Capricorn: ./api e ./web.",
+  "description": "Variáveis de ambiente validadas com @t3-oss/env (zod) de cada app do Capricorn: ./api (env-core) e ./web (env-nextjs).",
   "exports": {
     "./api": "./src/api.ts",
     "./web": "./src/web.ts"
@@ -18,6 +18,8 @@
     "test:cov": "vitest run --coverage"
   },
   "dependencies": {
+    "@t3-oss/env-core": "^0.13.11",
+    "@t3-oss/env-nextjs": "^0.13.11",
     "zod": "^4.6.7"
   },
   "devDependencies": {

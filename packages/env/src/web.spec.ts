@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { parseServerEnv, serverEnv, warnIfNoClientIpSource } from './web.ts'
+import { createWebEnv, serverEnv, warnIfNoClientIpSource } from './web.ts'
 
-describe('parseServerEnv', () => {
+describe('createWebEnv', () => {
   it('usa a API local por padrão', () => {
-    expect(parseServerEnv({}).API_URL).toBe('http://localhost:3333')
+    expect(createWebEnv({}).API_URL).toBe('http://localhost:3333')
   })
 
   it('aceita valores válidos', () => {
-    const env = parseServerEnv({
+    const env = createWebEnv({
       API_URL: 'https://api.capricorn.app',
       APP_URL: 'https://capricorn.app',
     })
@@ -18,35 +18,35 @@ describe('parseServerEnv', () => {
 
   it('lista as variáveis inválidas', () => {
     expect(() =>
-      parseServerEnv({ API_URL: 'não é url', APP_URL: 'nem esta' }),
+      createWebEnv({ API_URL: 'não é url', APP_URL: 'nem esta' }),
     ).toThrow('Variáveis de ambiente inválidas: API_URL, APP_URL')
   })
 })
 
-describe('parseServerEnv · APP_URL', () => {
+describe('createWebEnv · APP_URL', () => {
   it('guarda só a origem (sem caminho nem barra final)', () => {
     expect(
-      parseServerEnv({ APP_URL: 'https://capricorn.app/qualquer/' }).APP_URL,
+      createWebEnv({ APP_URL: 'https://capricorn.app/qualquer/' }).APP_URL,
     ).toBe('https://capricorn.app')
   })
 
   it('é opcional (vazio = ausente)', () => {
-    expect(parseServerEnv({ APP_URL: '' }).APP_URL).toBeUndefined()
+    expect(createWebEnv({ APP_URL: '' }).APP_URL).toBeUndefined()
   })
 })
 
-describe('parseServerEnv · IP do cliente', () => {
+describe('createWebEnv · IP do cliente', () => {
   it('aceita TRUSTED_IP_HEADER (normalizado) ou TRUSTED_PROXY_HOPS', () => {
-    expect(parseServerEnv({ TRUSTED_IP_HEADER: 'X-Real-IP' })).toMatchObject({
+    expect(createWebEnv({ TRUSTED_IP_HEADER: 'X-Real-IP' })).toMatchObject({
       TRUSTED_IP_HEADER: 'x-real-ip',
     })
-    expect(parseServerEnv({ TRUSTED_PROXY_HOPS: '2' })).toMatchObject({
+    expect(createWebEnv({ TRUSTED_PROXY_HOPS: '2' })).toMatchObject({
       TRUSTED_PROXY_HOPS: 2,
     })
   })
 
   it('vazio é o mesmo que ausente', () => {
-    const env = parseServerEnv({
+    const env = createWebEnv({
       TRUSTED_IP_HEADER: '',
       TRUSTED_PROXY_HOPS: '',
     })
@@ -55,14 +55,14 @@ describe('parseServerEnv · IP do cliente', () => {
   })
 
   it('rejeita valores inválidos e os dois juntos', () => {
-    expect(() => parseServerEnv({ TRUSTED_PROXY_HOPS: '0' })).toThrow(
+    expect(() => createWebEnv({ TRUSTED_PROXY_HOPS: '0' })).toThrow(
       'TRUSTED_PROXY_HOPS',
     )
-    expect(() => parseServerEnv({ TRUSTED_IP_HEADER: 'x real ip' })).toThrow(
+    expect(() => createWebEnv({ TRUSTED_IP_HEADER: 'x real ip' })).toThrow(
       'TRUSTED_IP_HEADER',
     )
     expect(() =>
-      parseServerEnv({
+      createWebEnv({
         TRUSTED_IP_HEADER: 'x-real-ip',
         TRUSTED_PROXY_HOPS: '1',
       }),
@@ -84,16 +84,16 @@ describe('serverEnv', () => {
   })
 })
 
-describe('parseServerEnv · PUBLIC_API_URL', () => {
+describe('createWebEnv · PUBLIC_API_URL', () => {
   it('sem ela, o QR do pareamento usa a API_URL', () => {
     expect(
-      parseServerEnv({ API_URL: 'http://api.interna:3333' }).PUBLIC_API_URL,
+      createWebEnv({ API_URL: 'http://api.interna:3333' }).PUBLIC_API_URL,
     ).toBe('http://api.interna:3333')
   })
 
   it('com ela, a URL pública da API (sem barra final)', () => {
     expect(
-      parseServerEnv({
+      createWebEnv({
         API_URL: 'http://api.interna:3333',
         PUBLIC_API_URL: 'https://api.capricorn.app/',
       }).PUBLIC_API_URL,
@@ -130,5 +130,22 @@ describe('warnIfNoClientIpSource', () => {
     const warn = vi.fn()
     warnIfNoClientIpSource({ ...base, NODE_ENV: 'development' }, warn)
     expect(warn).not.toHaveBeenCalled()
+  })
+})
+
+describe('createWebEnv · só no servidor', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('no navegador as variáveis do servidor ficam inacessíveis', () => {
+    vi.stubGlobal('window', {})
+    const env = createWebEnv({ NODE_ENV: 'production' })
+    expect(() => env.API_URL).toThrow()
+  })
+
+  it('nos testes (jsdom, NODE_ENV=test) o código de servidor ainda lê', () => {
+    vi.stubGlobal('window', {})
+    expect(createWebEnv({ NODE_ENV: 'test' }).API_URL).toBe(
+      'http://localhost:3333',
+    )
   })
 })
