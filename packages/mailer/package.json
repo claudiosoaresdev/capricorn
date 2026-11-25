@@ -1,0 +1,34 @@
+{
+  "name": "@capricorn/mailer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "E-mails transacionais do Capricorn: modelos em React Email, remetente e transportes.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint .",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@react-email/components": "^1.0.12",
+    "react": "^19",
+    "react-dom": "^19"
+  },
+  "devDependencies": {
+    "@capricorn/eslint-config": "*",
+    "@capricorn/typescript-config": "*",
+    "@capricorn/vitest-config": "*",
+    "@types/react": "^19"
+  }
+}
