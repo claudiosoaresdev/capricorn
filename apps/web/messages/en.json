@@ -41,5 +41,11 @@
   },
   "dashboard": {
     "title": "Home"
+  },
+  "notFound": {
+    "eyebrow": "Error 404",
+    "title": "Page not found",
+    "description": "The address may have changed or the link may be incomplete.",
+    "back": "Back to home"
   }
 }

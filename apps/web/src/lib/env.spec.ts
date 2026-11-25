@@ -22,3 +22,38 @@ describe('parseServerEnv', () => {
     ).toThrow('Variáveis de ambiente inválidas: API_URL, NEXTAUTH_SECRET')
   })
 })
+
+describe('parseServerEnv · IP do cliente', () => {
+  it('aceita TRUSTED_IP_HEADER (normalizado) ou TRUSTED_PROXY_HOPS', () => {
+    expect(parseServerEnv({ TRUSTED_IP_HEADER: 'X-Real-IP' })).toMatchObject({
+      TRUSTED_IP_HEADER: 'x-real-ip',
+    })
+    expect(parseServerEnv({ TRUSTED_PROXY_HOPS: '2' })).toMatchObject({
+      TRUSTED_PROXY_HOPS: 2,
+    })
+  })
+
+  it('vazio é o mesmo que ausente', () => {
+    const env = parseServerEnv({
+      TRUSTED_IP_HEADER: '',
+      TRUSTED_PROXY_HOPS: '',
+    })
+    expect(env.TRUSTED_IP_HEADER).toBeUndefined()
+    expect(env.TRUSTED_PROXY_HOPS).toBeUndefined()
+  })
+
+  it('rejeita valores inválidos e os dois juntos', () => {
+    expect(() => parseServerEnv({ TRUSTED_PROXY_HOPS: '0' })).toThrow(
+      'TRUSTED_PROXY_HOPS',
+    )
+    expect(() => parseServerEnv({ TRUSTED_IP_HEADER: 'x real ip' })).toThrow(
+      'TRUSTED_IP_HEADER',
+    )
+    expect(() =>
+      parseServerEnv({
+        TRUSTED_IP_HEADER: 'x-real-ip',
+        TRUSTED_PROXY_HOPS: '1',
+      }),
+    ).toThrow('TRUSTED_IP_HEADER')
+  })
+})

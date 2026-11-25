@@ -1,13 +1,46 @@
 import { z } from 'zod'
 
-const serverEnvSchema = z.object({
-  /** Base da API (apps/api). Destino do proxy /api/backend e do next-auth. */
-  API_URL: z.url().default('http://localhost:3333'),
-  /** Origem deste app. */
-  NEXTAUTH_URL: z.url().optional(),
-  // TODO(W2): obrigatório quando o next-auth entrar.
-  NEXTAUTH_SECRET: z.string().min(32).optional(),
-})
+/** Variável vazia no .env conta como ausente. */
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional())
+
+const serverEnvSchema = z
+  .object({
+    /** Base da API (apps/api). Destino do proxy /api/backend e do next-auth. */
+    API_URL: z.url().default('http://localhost:3333'),
+    /** Origem deste app. */
+    NEXTAUTH_URL: optional(z.url()),
+    /**
+     * Segredo do JWT do next-auth. Opcional até o W2 ligar o next-auth;
+     * lá ele passa a ser obrigatório (o next-auth recusa produção sem ele).
+     */
+    NEXTAUTH_SECRET: optional(z.string().min(32)),
+    /**
+     * IP do cliente repassado à API (X-Forwarded-For). Use no máximo um:
+     * - TRUSTED_IP_HEADER: cabeçalho que a plataforma grava e o cliente não
+     *   controla (ex.: `x-real-ip` na Vercel);
+     * - TRUSTED_PROXY_HOPS: n proxies confiáveis na frente do Next; o IP é a
+     *   n-ésima entrada da direita do X-Forwarded-For recebido.
+     * Sem nenhum, o cabeçalho não é repassado e a API vê o IP do servidor web
+     * (limites por IP viram um só; aceitável em desenvolvimento).
+     */
+    TRUSTED_IP_HEADER: optional(
+      z
+        .string()
+        .regex(/^[a-z0-9-]+$/i)
+        .transform((name) => name.toLowerCase()),
+    ),
+    TRUSTED_PROXY_HOPS: optional(z.coerce.number().int().min(1).max(10)),
+  })
+  .refine(
+    (env) =>
+      env.TRUSTED_IP_HEADER === undefined ||
+      env.TRUSTED_PROXY_HOPS === undefined,
+    {
+      path: ['TRUSTED_IP_HEADER'],
+      message: 'use TRUSTED_IP_HEADER ou TRUSTED_PROXY_HOPS, não os dois',
+    },
+  )
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>
 

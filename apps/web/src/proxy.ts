@@ -2,20 +2,26 @@ import { type NextRequest, NextResponse } from 'next/server'
 import createMiddleware from 'next-intl/middleware'
 
 import { routing } from './i18n/routing'
+import { backendRequestHeaders } from './lib/client-ip'
+import { parseServerEnv } from './lib/env'
 
+const env = parseServerEnv(process.env)
 const intlProxy = createMiddleware(routing)
 
 /**
  * Next 16: `middleware.ts` virou `proxy.ts`.
- * - /api/backend/*: segue para a rewrite do next.config.ts. Passar por aqui
- *   repassa os cabeçalhos x-forwarded-* (IP do cliente) para a API, que a
- *   rewrite sozinha não envia; a API precisa de TRUST_PROXY=true.
+ * - /api/backend/*: segue para a rewrite do next.config.ts com os cabeçalhos
+ *   de IP limpos. X-Forwarded-For só vai para a API quando vem de fonte
+ *   confiável (TRUSTED_IP_HEADER ou TRUSTED_PROXY_HOPS); o valor enviado pelo
+ *   cliente é sempre descartado. Na API, TRUST_PROXY=true para lê-lo.
  * - demais páginas: resolve o locale (next-intl).
  * TODO(W2): proteger o grupo (protected) com a sessão do next-auth.
  */
 export default function proxy(request: NextRequest) {
   if (request.nextUrl.pathname.startsWith('/api/backend/')) {
-    return NextResponse.next({ request: { headers: request.headers } })
+    return NextResponse.next({
+      request: { headers: backendRequestHeaders(request.headers, env) },
+    })
   }
   return intlProxy(request)
 }

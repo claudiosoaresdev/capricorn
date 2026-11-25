@@ -8,7 +8,13 @@
     },
     "dev": {
       // modo estrito filtra o ambiente; o .env do app o Next lê sozinho
-      "passThroughEnv": ["API_URL", "NEXTAUTH_URL", "NEXTAUTH_SECRET"]
+      "passThroughEnv": [
+        "API_URL",
+        "NEXTAUTH_URL",
+        "NEXTAUTH_SECRET",
+        "TRUSTED_IP_HEADER",
+        "TRUSTED_PROXY_HOPS"
+      ]
     }
   }
 }
