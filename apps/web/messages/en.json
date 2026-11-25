@@ -34,7 +34,12 @@
       "rate_limited": "Too many attempts. Wait a moment and try again.",
       "network": "Can't reach the server. Try again.",
       "unknown": "Something went wrong. Try again."
-    }
+    },
+    "rateLimited": {
+      "title": "Too many attempts",
+      "description": "Try again in {minutes} min."
+    },
+    "copyFailed": "Could not copy. Select and copy it by hand."
   },
   "login": {
     "title": "Sign in",
@@ -117,8 +122,7 @@
     "greeting": "Hi, {name}",
     "loading": "Loading your account…",
     "loadError": "We could not load your account.",
-    "logout": "Sign out",
-    "loggingOut": "Signing out…"
+    "description": "Your agents, projects and requests will show up here."
   },
   "notFound": {
     "eyebrow": "Error 404",
@@ -159,7 +163,10 @@
       "passwordTooShort": "Use at least 12 characters.",
       "passwordTooLong": "Password too long. Use up to 72 bytes.",
       "codeInvalid": "The code has 6 digits.",
-      "recoveryCodeInvalid": "Use the format xxxx-xxxx."
+      "recoveryCodeInvalid": "Use the format xxxx-xxxx.",
+      "currentPasswordRequired": "Enter your current password.",
+      "deviceNameRequired": "Give the device a name.",
+      "deviceNameTooLong": "Use up to 40 characters."
     },
     "device": {
       "name": "{browser} on {os}",
@@ -273,6 +280,211 @@
       "title": "Invite expired",
       "description": "Ask whoever invited you for a new one. Invites are valid for 7 days and one use.",
       "action": "Go to Capricorn"
+    }
+  },
+  "shell": {
+    "nav": {
+      "label": "Main navigation",
+      "home": "Home",
+      "settings": "Settings"
+    },
+    "company": {
+      "label": "Company",
+      "personal": "Personal account",
+      "count": "{count, plural, =0 {No companies} one {# company} other {# companies}}"
+    },
+    "user": {
+      "menu": "Account menu",
+      "settings": "Settings",
+      "logout": "Sign out",
+      "loggingOut": "Signing out…",
+      "loading": "Loading…"
+    },
+    "openSidebar": "Open menu"
+  },
+  "settings": {
+    "title": "Settings",
+    "section": "Account",
+    "nav": {
+      "profile": "Profile",
+      "devices": "Devices",
+      "security": "Security"
+    },
+    "profile": {
+      "title": "Profile",
+      "description": "Your account details. For now, they can’t be changed here.",
+      "name": "Name",
+      "email": "Email",
+      "verified": "Verified",
+      "notVerified": "Not verified",
+      "companies": "Companies",
+      "noCompanies": "You’re not in any company yet.",
+      "roles": {
+        "owner": "Owner",
+        "admin": "Admin",
+        "member": "Member"
+      },
+      "loadError": "Could not load your account."
+    },
+    "devices": {
+      "title": "Devices",
+      "description": "Each computer and phone has its own session. Disconnect anything you don’t recognize.",
+      "revokeOthers": "Disconnect the others",
+      "pair": "Pair phone",
+      "columns": {
+        "device": "Device",
+        "lastUsed": "Last used",
+        "actions": "Actions"
+      },
+      "sortBy": "Sort by last used",
+      "thisDevice": "This device",
+      "kind": {
+        "desktop": "computer",
+        "mobile": "phone"
+      },
+      "inUseNow": "in use now",
+      "usedAgo": "used {time}",
+      "rename": "Rename",
+      "renameLabel": "Rename {name}",
+      "revoke": "Disconnect",
+      "revokeLabel": "Disconnect {name}",
+      "signOut": "Sign out",
+      "loading": "Loading devices…",
+      "loadError": "Could not load the devices.",
+      "retry": "Try again",
+      "empty": "No devices with an active session.",
+      "footer": "Devices sign out on their own after 30 idle days or 90 days since sign-in. Changing your password disconnects all the others.",
+      "renameDialog": {
+        "title": "Rename device",
+        "description": "The name shows here in Devices and in alert emails.",
+        "label": "Device name",
+        "cancel": "Cancel",
+        "submit": "Save",
+        "submitting": "Saving…",
+        "success": "Device renamed."
+      },
+      "revokeDialog": {
+        "title": "Disconnect {name}?",
+        "mobile": "The phone signs out right away and stops getting Your turn requests. To come back, pair it again with the QR code.",
+        "desktop": "The computer signs out right away. To come back, it has to sign in again.",
+        "cancel": "Cancel",
+        "confirm": "Disconnect",
+        "confirming": "Disconnecting…",
+        "success": "{name} was disconnected."
+      },
+      "revokeOthersDialog": {
+        "title": "Disconnect the other devices?",
+        "description": "All other computers and phones sign out right away. This device stays signed in.",
+        "cancel": "Cancel",
+        "confirm": "Disconnect the others",
+        "confirming": "Disconnecting…",
+        "success": "{count, plural, =0 {No other device was signed in.} one {# device signed out.} other {# devices signed out.}}"
+      }
+    },
+    "pairing": {
+      "title": "Pair phone",
+      "description": "Scan this code with the Capricorn app on your phone.",
+      "steps": {
+        "open": "Open Capricorn on your phone.",
+        "connect": "Tap \"Connect to computer\".",
+        "scan": "Point the camera at this code."
+      },
+      "qrLabel": "QR code to pair your phone",
+      "warning": "The phone gets into your account without a password. Only show this code to yourself.",
+      "starting": "Generating the code…",
+      "waiting": "Waiting for the phone · valid for {time}",
+      "newCode": "Generate another code",
+      "expired": {
+        "title": "Code expired",
+        "description": "Each code is valid for 2 minutes and one use. Generate another and scan again. Nothing was connected."
+      },
+      "paired": {
+        "title": "Phone connected",
+        "description": "{name} is now in your account and shows up in Devices.",
+        "done": "Done"
+      },
+      "toast": "{name} connected",
+      "close": "Close"
+    },
+    "password": {
+      "title": "Password",
+      "description": "Changing your password disconnects the other devices. This computer stays signed in.",
+      "current": "Current password",
+      "new": "New password",
+      "othersWillLeave": "{count, plural, =0 {No other device will sign out.} one {# other device will sign out.} other {# other devices will sign out.}}",
+      "submit": "Change password",
+      "submitting": "Changing…",
+      "invalidCurrent": "Current password is incorrect.",
+      "success": "Password changed. {count, plural, =0 {No device signed out.} one {# device signed out.} other {# devices signed out.}}",
+      "viewDevices": "View devices"
+    },
+    "twoFactor": {
+      "title": "Two-step verification",
+      "description": "Besides your password or email code, Capricorn asks for a code from your authenticator app when you sign in on a new computer.",
+      "app": "Authenticator app",
+      "appHint": "Use 1Password, Google Authenticator, Authy or any app that makes 6-digit codes.",
+      "status": {
+        "on": "On",
+        "off": "Off",
+        "unknown": "Status unknown"
+      },
+      "unknownHint": "We can’t tell from here whether it’s on. Pick an action: if it doesn’t apply, we’ll tell you.",
+      "enable": "Turn on",
+      "regenerate": "Generate new recovery codes",
+      "disable": "Turn off",
+      "mobileNote": "The phone doesn’t ask for the code: it signs in through the QR code of a computer that already passed two-step verification.",
+      "invalidCode": "Invalid code.",
+      "invalidPassword": "Current password is incorrect.",
+      "codeLabel": "App code",
+      "cancel": "Cancel",
+      "alreadyOn": "Two-step verification is already on.",
+      "notOn": "Two-step verification is not on.",
+      "setup": {
+        "eyebrow": "Step 1 of 2",
+        "title": "Connect the authenticator app",
+        "passwordDescription": "We ask for your password before showing the QR code.",
+        "passwordLabel": "Current password",
+        "continue": "Continue",
+        "continuing": "Checking…",
+        "qrLabel": "Authenticator app QR code",
+        "scan": "Scan the QR code in the app. No camera? Type the key:",
+        "copyKey": "Copy key",
+        "keyCopied": "Key copied.",
+        "confirm": "Confirm code",
+        "confirming": "Confirming…",
+        "restart": "Setup expired. Start again."
+      },
+      "codes": {
+        "eyebrow": "Step 2 of 2",
+        "title": "Save your recovery codes",
+        "description": "If you lose your phone, each code works once instead of the app. They only show now.",
+        "regeneratedTitle": "New recovery codes",
+        "regeneratedDescription": "The old codes no longer work. These only show now.",
+        "listLabel": "Recovery codes",
+        "copy": "Copy",
+        "copied": "Codes copied.",
+        "download": "Download .txt",
+        "fileName": "capricorn-recovery-codes.txt",
+        "fileTitle": "Capricorn · recovery codes",
+        "fileNote": "Each code works once. Generating new ones invalidates these.",
+        "savedCheck": "I saved the codes somewhere safe.",
+        "done": "Finish",
+        "enabledToast": "Two-step verification is on."
+      },
+      "regenerateDialog": {
+        "title": "Generate new recovery codes?",
+        "description": "The current codes stop working. Enter the app code to confirm.",
+        "confirm": "Generate codes",
+        "confirming": "Generating…"
+      },
+      "disableDialog": {
+        "title": "Turn off two-step verification?",
+        "description": "Your password or email code alone will be enough to sign in. Recovery codes stop working.",
+        "passwordLabel": "Current password",
+        "confirm": "Turn off",
+        "confirming": "Turning off…",
+        "success": "Two-step verification is off."
+      }
     }
   }
 }

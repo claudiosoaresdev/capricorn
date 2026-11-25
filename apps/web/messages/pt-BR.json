@@ -34,7 +34,12 @@
       "rate_limited": "Muitas tentativas. Espere um pouco e tente de novo.",
       "network": "Sem conexão com o servidor. Tente de novo.",
       "unknown": "Algo deu errado. Tente de novo."
-    }
+    },
+    "rateLimited": {
+      "title": "Muitas tentativas",
+      "description": "Tente de novo em {minutes} min."
+    },
+    "copyFailed": "Não deu para copiar. Selecione e copie à mão."
   },
   "login": {
     "title": "Entrar",
@@ -117,8 +122,7 @@
     "greeting": "Olá, {name}",
     "loading": "Carregando sua conta…",
     "loadError": "Não deu para carregar sua conta.",
-    "logout": "Sair",
-    "loggingOut": "Saindo…"
+    "description": "Seus agentes, projetos e pedidos vão aparecer aqui."
   },
   "notFound": {
     "eyebrow": "Erro 404",
@@ -159,7 +163,10 @@
       "passwordTooShort": "Use pelo menos 12 caracteres.",
       "passwordTooLong": "Senha longa demais. Use até 72 bytes.",
       "codeInvalid": "O código tem 6 dígitos.",
-      "recoveryCodeInvalid": "Use o formato xxxx-xxxx."
+      "recoveryCodeInvalid": "Use o formato xxxx-xxxx.",
+      "currentPasswordRequired": "Informe a senha atual.",
+      "deviceNameRequired": "Dê um nome ao aparelho.",
+      "deviceNameTooLong": "Use até 40 caracteres."
     },
     "device": {
       "name": "{browser} no {os}",
@@ -273,6 +280,211 @@
       "title": "Convite expirado",
       "description": "Peça um novo a quem convidou. Convites valem 7 dias e um uso.",
       "action": "Ir para o Capricorn"
+    }
+  },
+  "shell": {
+    "nav": {
+      "label": "Navegação principal",
+      "home": "Início",
+      "settings": "Configurações"
+    },
+    "company": {
+      "label": "Empresa",
+      "personal": "Conta pessoal",
+      "count": "{count, plural, =0 {Nenhuma empresa} one {# empresa} other {# empresas}}"
+    },
+    "user": {
+      "menu": "Menu da conta",
+      "settings": "Configurações",
+      "logout": "Sair",
+      "loggingOut": "Saindo…",
+      "loading": "Carregando…"
+    },
+    "openSidebar": "Abrir menu"
+  },
+  "settings": {
+    "title": "Configurações",
+    "section": "Conta",
+    "nav": {
+      "profile": "Perfil",
+      "devices": "Aparelhos",
+      "security": "Segurança"
+    },
+    "profile": {
+      "title": "Perfil",
+      "description": "Os dados da sua conta. Por enquanto, eles não mudam por aqui.",
+      "name": "Nome",
+      "email": "E-mail",
+      "verified": "Confirmado",
+      "notVerified": "Não confirmado",
+      "companies": "Empresas",
+      "noCompanies": "Você ainda não está em nenhuma empresa.",
+      "roles": {
+        "owner": "Dono",
+        "admin": "Admin",
+        "member": "Membro"
+      },
+      "loadError": "Não deu para carregar sua conta."
+    },
+    "devices": {
+      "title": "Aparelhos",
+      "description": "Cada computador e celular tem a própria sessão. Desconecte o que você não reconhece.",
+      "revokeOthers": "Desconectar os outros",
+      "pair": "Parear celular",
+      "columns": {
+        "device": "Aparelho",
+        "lastUsed": "Último uso",
+        "actions": "Ações"
+      },
+      "sortBy": "Ordenar por último uso",
+      "thisDevice": "Este aparelho",
+      "kind": {
+        "desktop": "computador",
+        "mobile": "celular"
+      },
+      "inUseNow": "em uso agora",
+      "usedAgo": "usado {time}",
+      "rename": "Renomear",
+      "renameLabel": "Renomear {name}",
+      "revoke": "Desconectar",
+      "revokeLabel": "Desconectar {name}",
+      "signOut": "Sair",
+      "loading": "Carregando aparelhos…",
+      "loadError": "Não deu para carregar os aparelhos.",
+      "retry": "Tentar de novo",
+      "empty": "Nenhum aparelho com sessão ativa.",
+      "footer": "Aparelhos saem sozinhos depois de 30 dias parados ou 90 dias desde o login. Trocar a senha desconecta todos os outros.",
+      "renameDialog": {
+        "title": "Renomear aparelho",
+        "description": "O nome aparece aqui em Aparelhos e nos e-mails de aviso.",
+        "label": "Nome do aparelho",
+        "cancel": "Cancelar",
+        "submit": "Salvar",
+        "submitting": "Salvando…",
+        "success": "Aparelho renomeado."
+      },
+      "revokeDialog": {
+        "title": "Desconectar {name}?",
+        "mobile": "O celular sai na hora e para de receber pedidos da Sua vez. Para voltar, pareie de novo pelo QR.",
+        "desktop": "O computador sai na hora. Para voltar, é preciso entrar de novo.",
+        "cancel": "Cancelar",
+        "confirm": "Desconectar",
+        "confirming": "Desconectando…",
+        "success": "{name} foi desconectado."
+      },
+      "revokeOthersDialog": {
+        "title": "Desconectar os outros aparelhos?",
+        "description": "Todos os outros computadores e celulares saem na hora. Este aparelho continua entrado.",
+        "cancel": "Cancelar",
+        "confirm": "Desconectar os outros",
+        "confirming": "Desconectando…",
+        "success": "{count, plural, =0 {Nenhum outro aparelho estava entrado.} one {# aparelho saiu.} other {# aparelhos saíram.}}"
+      }
+    },
+    "pairing": {
+      "title": "Parear celular",
+      "description": "Leia este código com o app do Capricorn no celular.",
+      "steps": {
+        "open": "Abra o Capricorn no celular.",
+        "connect": "Toque em \"Conectar ao computador\".",
+        "scan": "Aponte a câmera para este código."
+      },
+      "qrLabel": "QR code para parear o celular",
+      "warning": "O celular entra na sua conta sem pedir senha. Só mostre este código para você.",
+      "starting": "Gerando o código…",
+      "waiting": "Esperando o celular · vale por {time}",
+      "newCode": "Gerar outro código",
+      "expired": {
+        "title": "Código expirou",
+        "description": "Cada código vale 2 minutos e um uso. Gere outro e leia de novo. Nada foi conectado."
+      },
+      "paired": {
+        "title": "Celular conectado",
+        "description": "{name} entrou na sua conta e já aparece em Aparelhos.",
+        "done": "Pronto"
+      },
+      "toast": "{name} conectado",
+      "close": "Fechar"
+    },
+    "password": {
+      "title": "Senha",
+      "description": "Trocar a senha desconecta os outros aparelhos. Este computador continua entrado.",
+      "current": "Senha atual",
+      "new": "Nova senha",
+      "othersWillLeave": "{count, plural, =0 {Nenhum outro aparelho vai sair.} one {# outro aparelho vai sair.} other {# outros aparelhos vão sair.}}",
+      "submit": "Trocar senha",
+      "submitting": "Trocando…",
+      "invalidCurrent": "Senha atual incorreta.",
+      "success": "Senha trocada. {count, plural, =0 {Nenhum aparelho saiu.} one {# aparelho saiu.} other {# aparelhos saíram.}}",
+      "viewDevices": "Ver aparelhos"
+    },
+    "twoFactor": {
+      "title": "Verificação em duas etapas",
+      "description": "Além da senha ou do código por e-mail, o Capricorn pede um código do seu app autenticador ao entrar num computador novo.",
+      "app": "App autenticador",
+      "appHint": "Use 1Password, Google Authenticator, Authy ou outro app que gere códigos de 6 dígitos.",
+      "status": {
+        "on": "Ligada",
+        "off": "Desligada",
+        "unknown": "Estado desconhecido"
+      },
+      "unknownHint": "Daqui não dá para saber se já está ligada. Escolha a ação: se ela não valer, avisamos.",
+      "enable": "Ligar",
+      "regenerate": "Gerar novos códigos de recuperação",
+      "disable": "Desligar",
+      "mobileNote": "O celular não pede o código: ele entra pelo QR de um computador que já passou pelas duas etapas.",
+      "invalidCode": "Código inválido.",
+      "invalidPassword": "Senha atual incorreta.",
+      "codeLabel": "Código do app",
+      "cancel": "Cancelar",
+      "alreadyOn": "A verificação em duas etapas já está ligada.",
+      "notOn": "A verificação em duas etapas não está ligada.",
+      "setup": {
+        "eyebrow": "Passo 1 de 2",
+        "title": "Conectar o app autenticador",
+        "passwordDescription": "Pedimos sua senha antes de mostrar o QR.",
+        "passwordLabel": "Senha atual",
+        "continue": "Continuar",
+        "continuing": "Conferindo…",
+        "qrLabel": "QR code do app autenticador",
+        "scan": "Leia o QR no app. Sem câmera? Digite a chave:",
+        "copyKey": "Copiar chave",
+        "keyCopied": "Chave copiada.",
+        "confirm": "Confirmar código",
+        "confirming": "Confirmando…",
+        "restart": "A configuração venceu. Comece de novo."
+      },
+      "codes": {
+        "eyebrow": "Passo 2 de 2",
+        "title": "Guarde os códigos de recuperação",
+        "description": "Se perder o celular, cada código entra uma vez no lugar do app. Eles só aparecem agora.",
+        "regeneratedTitle": "Novos códigos de recuperação",
+        "regeneratedDescription": "Os códigos antigos deixaram de valer. Estes só aparecem agora.",
+        "listLabel": "Códigos de recuperação",
+        "copy": "Copiar",
+        "copied": "Códigos copiados.",
+        "download": "Baixar .txt",
+        "fileName": "capricorn-codigos-de-recuperacao.txt",
+        "fileTitle": "Capricorn · códigos de recuperação",
+        "fileNote": "Cada código vale uma vez. Gerar novos invalida estes.",
+        "savedCheck": "Guardei os códigos num lugar seguro.",
+        "done": "Concluir",
+        "enabledToast": "Verificação em duas etapas ligada."
+      },
+      "regenerateDialog": {
+        "title": "Gerar novos códigos de recuperação?",
+        "description": "Os códigos atuais deixam de valer. Digite o código do app para confirmar.",
+        "confirm": "Gerar códigos",
+        "confirming": "Gerando…"
+      },
+      "disableDialog": {
+        "title": "Desligar a verificação em duas etapas?",
+        "description": "Só a senha ou o código por e-mail vão bastar para entrar. Os códigos de recuperação deixam de valer.",
+        "passwordLabel": "Senha atual",
+        "confirm": "Desligar",
+        "confirming": "Desligando…",
+        "success": "Verificação em duas etapas desligada."
+      }
     }
   }
 }

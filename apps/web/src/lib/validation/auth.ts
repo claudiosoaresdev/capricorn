@@ -31,8 +31,11 @@ export type ValidationMessage =
   | 'passwordTooLong'
   | 'codeInvalid'
   | 'recoveryCodeInvalid'
+  | 'currentPasswordRequired'
+  | 'deviceNameRequired'
+  | 'deviceNameTooLong'
 
-const msg = (error: ValidationMessage) => ({ error })
+export const msg = (error: ValidationMessage) => ({ error })
 
 const nameField = z
   .string()
@@ -47,7 +50,7 @@ const emailField = z
   .pipe(z.email(msg('emailInvalid')))
 
 /** Sem `trim`: espaços contam, como na API. */
-const passwordField = z
+export const passwordField = z
   .string()
   .min(1, { ...msg('passwordRequired'), abort: true })
   .refine(
@@ -90,7 +93,7 @@ export type LoginInput = z.infer<typeof loginSchema>
 export const requestLoginCodeSchema = z.object({ email: emailField })
 export type RequestLoginCodeInput = z.infer<typeof requestLoginCodeSchema>
 
-const sixDigits = z.string().regex(/^\d{6}$/, msg('codeInvalid'))
+export const sixDigits = z.string().regex(/^\d{6}$/, msg('codeInvalid'))
 
 /** Código de entrar recebido por e-mail: 6 dígitos (como a API). */
 export const loginCodeSchema = z.object({ code: sixDigits })

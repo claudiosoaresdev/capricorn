@@ -1,6 +1,7 @@
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 
+import { AppShell } from '@/components/app-shell/app-shell'
 import { pageLocale } from '@/i18n/page-locale'
 import {
   CURRENT_PATH_HEADER,
@@ -28,5 +29,5 @@ export default async function ProtectedLayout({
   if (session.status === 'unavailable') {
     throw new Error('API indisponível ao conferir a sessão')
   }
-  return children
+  return <AppShell>{children}</AppShell>
 }
