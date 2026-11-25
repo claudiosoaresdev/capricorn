@@ -816,6 +816,51 @@ describe('duas etapas', () => {
     expect(statuses).toEqual([401, 401, 401, 401, 401, 429])
   })
 
+  it('2fa/enable 6ª tentativa com código errado em 15 min → 429', async () => {
+    t = await buildTestApp()
+    const { accessToken } = await signUpAndLogin(t, {
+      email: 'ana@exemplo.com',
+    })
+    await t.call({
+      method: 'POST',
+      url: '/auth/2fa/setup',
+      token: accessToken,
+      payload: { currentPassword: PASSWORD },
+    })
+    const statuses: number[] = []
+    for (let index = 0; index < 6; index += 1) {
+      const response = await t.call({
+        method: 'POST',
+        url: '/auth/2fa/enable',
+        token: accessToken,
+        payload: { code: '654321' },
+      })
+      statuses.push(response.statusCode)
+    }
+    expect(statuses.slice(0, 5)).not.toContain(429)
+    expect(statuses[5]).toBe(429)
+  })
+
+  it('2fa/recovery-codes 6ª tentativa com código errado em 15 min → 429', async () => {
+    t = await buildTestApp()
+    const { accessToken } = await signUpAndLogin(t, {
+      email: 'ana@exemplo.com',
+    })
+    await enableTwoFactor(accessToken)
+    const statuses: number[] = []
+    for (let index = 0; index < 6; index += 1) {
+      const response = await t.call({
+        method: 'POST',
+        url: '/auth/2fa/recovery-codes',
+        token: accessToken,
+        payload: { code: '654321' },
+      })
+      statuses.push(response.statusCode)
+    }
+    expect(statuses.slice(0, 5)).not.toContain(429)
+    expect(statuses[5]).toBe(429)
+  })
+
   it('recovery-codes gera 10 novos códigos', async () => {
     t = await buildTestApp()
     const { accessToken } = await signUpAndLogin(t, {

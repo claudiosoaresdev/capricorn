@@ -436,6 +436,7 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
         body: z.object({ code: sixDigitCodeField }),
         response: { 200: recoveryCodesResponse },
       },
+      preHandler: rateLimited(app, RATE_RULES.twoFactorEnablePerUser),
     },
     async (request) =>
       auth.enableTwoFactor.execute({
@@ -492,6 +493,7 @@ export const authRoutes: FastifyPluginAsyncZod<{ auth: AuthUseCases }> = async (
         body: z.object({ code: sixDigitCodeField }),
         response: { 200: recoveryCodesResponse },
       },
+      preHandler: rateLimited(app, RATE_RULES.recoveryCodesPerUser),
     },
     async (request) =>
       auth.regenerateRecoveryCodes.execute({

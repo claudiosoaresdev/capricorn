@@ -54,7 +54,7 @@ Erros vêm como `{ code, message }` (pt-BR); corpo inválido → 422 `invalid_re
 | `POST /auth/password/change` → 204                                                                |                        | 5/15 min por pessoa                   |
 | `POST /auth/pairing` → 201 · `GET /auth/pairing/:id`                                              |                        |                                       |
 | `POST /auth/pairing/redeem` → 200                                                                 | sim                    | 10/min por IP                         |
-| `POST /auth/2fa/setup` · `enable` · `recovery-codes` · `disable`                                  |                        |                                       |
+| `POST /auth/2fa/setup` · `enable` · `recovery-codes` · `disable`                                  |                        | 5/15 min por pessoa, cada uma         |
 | `POST /auth/2fa/verify` → 200                                                                     | sim                    | 20/15 min por IP                      |
 | `GET /me`                                                                                         |                        |                                       |
 | `POST /companies` → 201                                                                           |                        |                                       |

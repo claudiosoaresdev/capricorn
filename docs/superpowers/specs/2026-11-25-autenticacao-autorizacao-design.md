@@ -537,7 +537,7 @@ o trata como "não confia em ninguém".
 
 Revisão com a skill `owasp-security` sobre `packages/auth`, `packages/database` e as rotas de auth, empresa e
 convite. Corrigido, com teste: `projectIds` do convite presos à empresa (A01), 5xx sem detalhe interno (A10),
-limite de tentativas em `2fa/setup` e `2fa/disable` (A07) e auditoria da senha errada nesses dois passos
+limite de tentativas em `2fa/setup`, `2fa/disable`, `2fa/enable` e `2fa/recovery-codes` (A07; os dois últimos na revisão final) e auditoria da senha errada nesses dois passos
 (A09). Ficam como risco aceito, com o motivo:
 
 | Item                                                | Por que fica                                                                                                                                                                                                        |
@@ -759,18 +759,19 @@ Ambiente local: Postgres em `docker compose` na raiz; `DATABASE_URL` no `.env`.
   - 4xx do próprio Fastify (ex.: JSON malformado → 400) seguem o padrão dele.
 - Limites por rota (além do global de 100/min por IP), em memória e para uma instância (ver 7.8):
 
-  | Rota                                        | Limite                                         |
-  | ------------------------------------------- | ---------------------------------------------- |
-  | `POST /auth/signup`                         | 10/h por IP                                    |
-  | `POST /auth/verify-email/resend`            | 3/h por pessoa                                 |
-  | `POST /auth/login`                          | 5/15 min por e-mail+IP e 20/15 min por IP      |
-  | `POST /auth/login/code/request`             | 3/15 min por e-mail e 20/h por IP              |
-  | `POST /auth/login/code/verify`              | 20/15 min por IP (mais 5 erros por código)     |
-  | `POST /auth/password/forgot`                | 3/h por e-mail (o IP fica no global)           |
-  | `POST /auth/password/change`                | 5/15 min por pessoa                            |
-  | `POST /auth/2fa/setup`, `/auth/2fa/disable` | 5/15 min por pessoa cada (pedem a senha atual) |
-  | `POST /auth/pairing/redeem`                 | 10/min por IP                                  |
-  | `POST /auth/2fa/verify`                     | 20/15 min por IP (mais 5 erros por desafio)    |
+  | Rota                                                | Limite                                          |
+  | --------------------------------------------------- | ----------------------------------------------- |
+  | `POST /auth/signup`                                 | 10/h por IP                                     |
+  | `POST /auth/verify-email/resend`                    | 3/h por pessoa                                  |
+  | `POST /auth/login`                                  | 5/15 min por e-mail+IP e 20/15 min por IP       |
+  | `POST /auth/login/code/request`                     | 3/15 min por e-mail e 20/h por IP               |
+  | `POST /auth/login/code/verify`                      | 20/15 min por IP (mais 5 erros por código)      |
+  | `POST /auth/password/forgot`                        | 3/h por e-mail (o IP fica no global)            |
+  | `POST /auth/password/change`                        | 5/15 min por pessoa                             |
+  | `POST /auth/2fa/setup`, `/auth/2fa/disable`         | 5/15 min por pessoa cada (pedem a senha atual)  |
+  | `POST /auth/2fa/enable`, `/auth/2fa/recovery-codes` | 5/15 min por pessoa cada (pedem um código TOTP) |
+  | `POST /auth/pairing/redeem`                         | 10/min por IP                                   |
+  | `POST /auth/2fa/verify`                             | 20/15 min por IP (mais 5 erros por desafio)     |
 
 - O transporte de e-mail vem resolvido no `AppConfig` como união discriminada (`mail: TransportConfig`):
   `MAIL_TRANSPORT` explícito ou o padrão do `NODE_ENV` (`production` → resend, `development` → ethereal,

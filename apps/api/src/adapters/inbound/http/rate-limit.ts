@@ -18,7 +18,7 @@ export interface RateRule {
 /**
  * Hook `preHandler` que conta a requisição em cada regra (cada uma com o próprio contador) e,
  * se alguma estourou, responde 429 com `Retry-After`. Roda depois da validação porque algumas
- * chaves vêm do corpo (e-mail). Atrás de proxy, `request.ip` só é o IP real com `TRUST_PROXY=true`.
+ * chaves vêm do corpo (e-mail). Atrás de proxy, `request.ip` só é o IP real com `TRUST_PROXY` apontando para o proxy.
  */
 export function rateLimited(app: FastifyInstance, ...rules: RateRule[]) {
   const limiters = rules.map((rule) =>
@@ -68,6 +68,9 @@ export const RATE_RULES = {
   /** Mesma regra da troca de senha: as duas pedem a senha atual. */
   twoFactorSetupPerUser: { max: 5, timeWindow: 15 * MINUTE_MS, key: byUser },
   twoFactorDisablePerUser: { max: 5, timeWindow: 15 * MINUTE_MS, key: byUser },
+  /** Pedem um código TOTP de quem já está logado: mesmo teto, para não virar adivinhação. */
+  twoFactorEnablePerUser: { max: 5, timeWindow: 15 * MINUTE_MS, key: byUser },
+  recoveryCodesPerUser: { max: 5, timeWindow: 15 * MINUTE_MS, key: byUser },
   redeemPairingPerIp: { max: 10, timeWindow: MINUTE_MS, key: byIp },
   verifyTwoFactorPerIp: { max: 20, timeWindow: 15 * MINUTE_MS, key: byIp },
 } satisfies Record<string, RateRule>
