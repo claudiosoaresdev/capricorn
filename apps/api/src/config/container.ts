@@ -17,6 +17,7 @@ import {
   Login,
   Logout,
   type MembershipRepository,
+  PreviewInvite,
   RedeemPairing,
   RefreshSession,
   RegenerateRecoveryCodes,
@@ -113,6 +114,7 @@ export interface AuthUseCases {
   readonly changeMemberRole: ChangeMemberRole
   readonly removeMember: RemoveMember
   readonly acceptInvite: AcceptInvite
+  readonly previewInvite: PreviewInvite
 }
 
 export interface Container {
@@ -228,6 +230,7 @@ function createAuthUseCases(deps: AuthDeps): AuthUseCases {
     changeMemberRole: new ChangeMemberRole(deps),
     removeMember: new RemoveMember(deps),
     acceptInvite: new AcceptInvite(deps),
+    previewInvite: new PreviewInvite(deps),
   }
 }
 

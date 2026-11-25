@@ -72,5 +72,7 @@ export const RATE_RULES = {
   twoFactorEnablePerUser: { max: 5, timeWindow: 15 * MINUTE_MS, key: byUser },
   recoveryCodesPerUser: { max: 5, timeWindow: 15 * MINUTE_MS, key: byUser },
   redeemPairingPerIp: { max: 10, timeWindow: MINUTE_MS, key: byIp },
+  /** Rota pública que confere um token: mesmo teto das demais, para não virar adivinhação. */
+  invitePreviewPerIp: { max: 20, timeWindow: 15 * MINUTE_MS, key: byIp },
   verifyTwoFactorPerIp: { max: 20, timeWindow: 15 * MINUTE_MS, key: byIp },
 } satisfies Record<string, RateRule>
