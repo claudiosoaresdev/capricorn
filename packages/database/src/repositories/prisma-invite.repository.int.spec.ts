@@ -96,12 +96,13 @@ describe('PrismaInviteRepository', () => {
       anInvite({ id: 'revogado', tokenHash: 'h2', revokedAt: NOW }),
     )
 
-    await Promise.all([
+    const results = await Promise.all([
       invites.markAccepted('inv-1', NOW),
       invites.markAccepted('inv-1', NOW),
     ])
-    await invites.markAccepted('inv-1', LATER)
-    await invites.markAccepted('revogado', NOW)
+    expect(results.sort()).toEqual([false, true])
+    expect(await invites.markAccepted('inv-1', LATER)).toBe(false)
+    expect(await invites.markAccepted('revogado', NOW)).toBe(false)
 
     expect((await invites.findById('inv-1'))?.acceptedAt).toEqual(NOW)
     expect((await invites.findById('revogado'))?.acceptedAt).toBeNull()

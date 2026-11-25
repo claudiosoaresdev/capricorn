@@ -275,10 +275,13 @@ export class InMemoryInviteRepository implements InviteRepository {
     return Promise.resolve()
   }
 
-  markAccepted(id: string, at: Date): Promise<void> {
+  markAccepted(id: string, at: Date): Promise<boolean> {
     const invite = this.items.get(id)
-    if (invite) this.items.set(id, { ...invite, acceptedAt: at })
-    return Promise.resolve()
+    if (!invite || invite.acceptedAt !== null || invite.revokedAt !== null) {
+      return Promise.resolve(false)
+    }
+    this.items.set(id, { ...invite, acceptedAt: at })
+    return Promise.resolve(true)
   }
 
   invalidatePending(companyId: string, email: string, at: Date): Promise<void> {

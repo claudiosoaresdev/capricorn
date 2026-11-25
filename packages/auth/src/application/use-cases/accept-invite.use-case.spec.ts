@@ -81,6 +81,14 @@ describe('AcceptInvite', () => {
     expect((await deps.invites.findById(inviteId))?.acceptedAt).toEqual(now)
     expect(deps.audit.events).toEqual([
       {
+        actorType: 'person',
+        actorId: user?.id,
+        action: 'auth.signup',
+        subjectType: 'user',
+        subjectId: user?.id,
+        outcome: 'success',
+      },
+      {
         companyId,
         actorType: 'person',
         actorId: user?.id,
@@ -250,5 +258,83 @@ describe('AcceptInvite', () => {
     await expect(
       useCase.execute({ token, newUser: NEW_USER, deviceName: 'Mac' }),
     ).rejects.toMatchObject({ code: 'invalid_token' })
+  })
+
+  it('corrida: perde o aceite atômico do convite → invalid_token, sem conta nem vínculo novos', async () => {
+    const { deps, token, useCase } = await setup()
+    const users = deps.users.items.size
+    const memberships = deps.memberships.items.size
+    deps.invites.markAccepted = () => Promise.resolve(false)
+
+    await expect(
+      useCase.execute({ token, newUser: NEW_USER, deviceName: 'Mac' }),
+    ).rejects.toMatchObject({ code: 'invalid_token' })
+    expect(deps.users.items.size).toBe(users)
+    expect(deps.memberships.items.size).toBe(memberships)
+  })
+
+  it('corrida com conta: perde o aceite atômico → invalid_token, sem vínculo novo', async () => {
+    const { deps, token, useCase } = await setup()
+    const bia = await seedPerson(deps, {
+      companyId: 'outra',
+      name: 'Bia',
+      role: 'owner',
+    })
+    const memberships = deps.memberships.items.size
+    deps.invites.markAccepted = () => Promise.resolve(false)
+
+    await expect(
+      useCase.execute({ token, userId: bia.user.id }),
+    ).rejects.toMatchObject({ code: 'invalid_token' })
+    expect(deps.memberships.items.size).toBe(memberships)
+  })
+
+  it('corrida: o vínculo foi criado por outro pedido (chave única) → already_member', async () => {
+    const { deps, token, useCase } = await setup()
+    const bia = await seedPerson(deps, {
+      companyId: 'outra',
+      name: 'Bia',
+      role: 'owner',
+    })
+    const create = deps.memberships.create.bind(deps.memberships)
+    deps.memberships.create = async (membership) => {
+      await create({ ...membership, id: 'do-outro-pedido' })
+      throw new Error('Unique constraint failed (P2002)')
+    }
+
+    await expect(
+      useCase.execute({ token, userId: bia.user.id }),
+    ).rejects.toMatchObject({ code: 'already_member' })
+  })
+
+  it('falha ao criar o vínculo sem vínculo existente → relança o erro', async () => {
+    const { deps, token, useCase } = await setup()
+    deps.memberships.create = () => Promise.reject(new Error('banco caiu'))
+
+    await expect(
+      useCase.execute({ token, newUser: NEW_USER, deviceName: 'Mac' }),
+    ).rejects.toThrow('banco caiu')
+  })
+
+  it('corrida: a conta do e-mail foi criada por outro pedido → exige entrar com a conta', async () => {
+    const { deps, token, useCase } = await setup()
+    const create = deps.users.create.bind(deps.users)
+    deps.users.create = async (user) => {
+      await create({ ...user, id: 'do-outro-pedido' })
+      throw new Error('Unique constraint failed (P2002)')
+    }
+
+    await expect(
+      useCase.execute({ token, newUser: NEW_USER, deviceName: 'Mac' }),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+  })
+
+  it('falha ao criar a conta sem conta existente → relança o erro', async () => {
+    const { deps, token, useCase } = await setup()
+    deps.users.create = () => Promise.reject(new Error('banco caiu'))
+
+    await expect(
+      useCase.execute({ token, newUser: NEW_USER, deviceName: 'Mac' }),
+    ).rejects.toThrow('banco caiu')
   })
 })

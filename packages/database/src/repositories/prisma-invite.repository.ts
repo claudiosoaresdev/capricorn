@@ -68,11 +68,12 @@ export class PrismaInviteRepository implements InviteRepository {
   }
 
   /** Condicionado a não aceito e não revogado: duas aceitações simultâneas gravam uma vez só. */
-  async markAccepted(id: string, at: Date): Promise<void> {
-    await this.prisma.invite.updateMany({
+  async markAccepted(id: string, at: Date): Promise<boolean> {
+    const { count } = await this.prisma.invite.updateMany({
       where: { id, acceptedAt: null, revokedAt: null },
       data: { acceptedAt: at },
     })
+    return count === 1
   }
 
   async invalidatePending(
