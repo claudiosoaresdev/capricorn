@@ -1,13 +1,15 @@
 import type { ServerEnv } from './env'
 
-type ClientIpConfig = Partial<
+export type ClientIpConfig = Partial<
   Pick<ServerEnv, 'TRUSTED_IP_HEADER' | 'TRUSTED_PROXY_HOPS'>
 >
 
-/** Cabeçalhos de IP que o cliente pode forjar; nunca seguem como vieram. */
-const spoofable = ['x-forwarded-for', 'x-real-ip', 'forwarded']
-
-function trustedClientIp(
+/**
+ * IP do cliente para o X-Forwarded-For enviado à API, só de fonte confiável
+ * (ver env.ts). Os cabeçalhos de IP enviados pelo navegador (x-forwarded-for,
+ * x-real-ip, forwarded) nunca valem por si: sem configuração, `undefined`.
+ */
+export function trustedClientIp(
   incoming: Headers,
   { TRUSTED_IP_HEADER, TRUSTED_PROXY_HOPS }: ClientIpConfig,
 ): string | undefined {
@@ -23,21 +25,4 @@ function trustedClientIp(
     return chain[chain.length - TRUSTED_PROXY_HOPS]
   }
   return undefined
-}
-
-/**
- * Cabeçalhos da chamada do navegador para a API (/api/backend/*): tira os de
- * IP enviados pelo cliente e grava X-Forwarded-For só a partir de uma fonte
- * confiável configurada (ver env.ts). Não altera `incoming`.
- */
-export function backendRequestHeaders(
-  incoming: Headers,
-  config: ClientIpConfig,
-): Headers {
-  const ip = trustedClientIp(incoming, config)
-  const headers = new Headers(incoming)
-  for (const name of spoofable) headers.delete(name)
-  if (config.TRUSTED_IP_HEADER) headers.delete(config.TRUSTED_IP_HEADER)
-  if (ip) headers.set('x-forwarded-for', ip)
-  return headers
 }

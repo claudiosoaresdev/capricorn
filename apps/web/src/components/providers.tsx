@@ -8,6 +8,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import { NuqsAdapter } from 'nuqs/adapters/next/app'
 
+import { SessionEndedListener } from '@/components/session-ended-listener'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Locale } from '@/i18n/routing'
@@ -35,7 +36,6 @@ export function Providers({
       messages={messages}
       timeZone={timeZone}
     >
-      {/* TODO(W2): <SessionProvider> do next-auth envolve o resto daqui. */}
       <ThemeProvider
         // `class` para o shadcn, `data-theme` para @capricorn/design-tokens
         attribute={['class', 'data-theme']}
@@ -44,6 +44,7 @@ export function Providers({
         disableTransitionOnChange
       >
         <QueryClientProvider client={queryClient}>
+          <SessionEndedListener />
           <NuqsAdapter>
             <TooltipProvider>{children}</TooltipProvider>
             <Toaster />

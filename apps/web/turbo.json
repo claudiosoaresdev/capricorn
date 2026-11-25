@@ -3,15 +3,14 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      // API_URL entra nas rewrites (/api/backend) gravadas no build
-      "env": ["$TURBO_EXTENDS$", "API_URL"]
+      // next.config.ts valida as variáveis do servidor durante o build
+      "env": ["$TURBO_EXTENDS$", "API_URL", "APP_URL"]
     },
     "dev": {
       // modo estrito filtra o ambiente; o .env do app o Next lê sozinho
       "passThroughEnv": [
         "API_URL",
-        "NEXTAUTH_URL",
-        "NEXTAUTH_SECRET",
+        "APP_URL",
         "TRUSTED_IP_HEADER",
         "TRUSTED_PROXY_HOPS"
       ]

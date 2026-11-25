@@ -2,37 +2,72 @@ import { type NextRequest, NextResponse } from 'next/server'
 import createMiddleware from 'next-intl/middleware'
 
 import { routing } from './i18n/routing'
-import { backendRequestHeaders } from './lib/client-ip'
-import { parseServerEnv } from './lib/env'
+import {
+  ACCESS_COOKIE,
+  clearSessionCookies,
+  readSessionCookies,
+  REFRESH_COOKIE,
+  secureCookies,
+  type TokenPair,
+  writeSessionCookies,
+} from './lib/session/cookies'
+import { isPublicPath, loginPath, splitLocale } from './lib/session/paths'
+import { refreshSession } from './lib/session/refresh'
 
-const env = parseServerEnv(process.env)
 const intlProxy = createMiddleware(routing)
 
 /**
- * Next 16: `middleware.ts` virou `proxy.ts`.
- * - /api/backend/*: segue para a rewrite do next.config.ts com os cabeçalhos
- *   de IP limpos. X-Forwarded-For só vai para a API quando vem de fonte
- *   confiável (TRUSTED_IP_HEADER ou TRUSTED_PROXY_HOPS); o valor enviado pelo
- *   cliente é sempre descartado. Na API, TRUST_PROXY = IP(s)/CIDR(s) deste
- *   servidor Next (ex.: `10.0.0.5`), não `true`: assim só o Next pode dizer
- *   o IP do cliente e quem chama a API direto não falsifica o cabeçalho.
- * - demais páginas: resolve o locale (next-intl).
- * TODO(W2): proteger o grupo (protected) com a sessão do next-auth.
+ * Next 16: `middleware.ts` virou `proxy.ts`. Só páginas (as rotas /api
+ * cuidam de si):
+ * 1. sem o cookie do access e com o refresh → renova aqui (o único lugar de
+ *    uma navegação que pode gravar cookies) e passa o par novo à renderização;
+ *    renovação recusada → limpa os cookies;
+ * 2. página protegida sem sessão → `/login?next=…` no idioma do prefixo;
+ * 3. o resto vai para o next-intl (locale).
+ * O layout de (protected) ainda confere a sessão na API (GET /me).
  */
-export default function proxy(request: NextRequest) {
-  if (request.nextUrl.pathname.startsWith('/api/backend/')) {
-    return NextResponse.next({
-      request: { headers: backendRequestHeaders(request.headers, env) },
-    })
+export default async function proxy(request: NextRequest) {
+  const { locale, path } = splitLocale(request.nextUrl.pathname)
+  const session = readSessionCookies(request.cookies)
+
+  let rotated: TokenPair | undefined
+  let endedCode: string | undefined
+  if (!session.accessToken && session.refreshToken) {
+    const outcome = await refreshSession(session.refreshToken, request.headers)
+    if (outcome.ok) {
+      rotated = outcome.pair
+      // o next-intl repassa os cabeçalhos da requisição (Cookie incluso)
+      request.cookies.set(ACCESS_COOKIE, rotated.accessToken)
+      request.cookies.set(REFRESH_COOKIE, rotated.refreshToken)
+    } else if (outcome.definitive) {
+      endedCode = outcome.code
+      request.cookies.delete(REFRESH_COOKIE)
+    }
   }
-  return intlProxy(request)
+
+  const response =
+    !isPublicPath(path) && !request.cookies.has(REFRESH_COOKIE)
+      ? NextResponse.redirect(
+          new URL(
+            loginPath(locale, {
+              next: `${path}${request.nextUrl.search}`,
+              reason: endedCode,
+            }),
+            request.url,
+          ),
+        )
+      : intlProxy(request)
+
+  const secure = secureCookies()
+  if (rotated) writeSessionCookies(response.cookies, rotated, { secure })
+  if (endedCode) clearSessionCookies(response.cookies, { secure })
+  return response
 }
 
 export const config = {
   matcher: [
-    '/api/backend/:path*',
-    // fora: outras rotas de API (/api/auth), links dos e-mails (/l/*),
-    // internos do Next e arquivos com extensão
+    // fora: rotas de API (/api/session, /api/backend), links dos e-mails
+    // (/l/*), internos do Next e arquivos com extensão
     '/((?!api|l/|_next|_vercel|.*\\..*).*)',
   ],
 }

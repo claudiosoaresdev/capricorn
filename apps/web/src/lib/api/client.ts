@@ -1,30 +1,46 @@
-import axios from 'axios'
+import axios, { type AxiosInstance, isAxiosError } from 'axios'
+
+import { SESSION_ENDED_HEADER } from './session-ended'
+
+type SessionEndedHandler = (code: string) => void
+
+let sessionEndedHandler: SessionEndedHandler | null = null
 
 /**
- * Busca o access token da sessão atual. O W2 registra a implementação
- * (next-auth `getSession()`); sem provedor, as chamadas saem sem token.
+ * Chamado quando o BFF/rotas de sessão dizem que a sessão acabou (401 com
+ * `x-session-ended`). Registrado por `SessionEndedListener` (providers).
  */
-type AccessTokenProvider = () => Promise<string | null | undefined>
+export function setSessionEndedHandler(handler: SessionEndedHandler | null) {
+  sessionEndedHandler = handler
+}
 
-let accessTokenProvider: AccessTokenProvider | null = null
-
-export function setAccessTokenProvider(provider: AccessTokenProvider | null) {
-  accessTokenProvider = provider
+function watchSessionEnd(instance: AxiosInstance) {
+  instance.interceptors.response.use(undefined, (error: unknown) => {
+    if (isAxiosError(error) && error.response?.status === 401) {
+      const code: unknown = error.response.headers[SESSION_ENDED_HEADER]
+      if (typeof code === 'string' && code) sessionEndedHandler?.(code)
+    }
+    return Promise.reject(error)
+  })
+  return instance
 }
 
 /**
- * Cliente da API para o navegador. Passa pelo proxy `/api/backend/*`
- * (rewrite do next.config.ts), então não precisa de CORS na API.
+ * Cliente da API para o navegador: o BFF `/api/backend/*` (route handler)
+ * põe o access token do cookie httpOnly e renova a sessão quando preciso.
  * Só hooks (`src/hooks`) usam este cliente; componentes nunca o chamam.
  */
-export const api = axios.create({
-  baseURL: '/api/backend',
-  headers: { Accept: 'application/json' },
-})
+export const api = watchSessionEnd(
+  axios.create({
+    baseURL: '/api/backend',
+    headers: { Accept: 'application/json' },
+  }),
+)
 
-api.interceptors.request.use(async (config) => {
-  // TODO(W2): ligar ao next-auth via setAccessTokenProvider.
-  const token = await accessTokenProvider?.()
-  if (token) config.headers.set('Authorization', `Bearer ${token}`)
-  return config
-})
+/** Rotas de sessão do próprio app (`/api/session/*`: login, 2FA, sair…). */
+export const sessionApi = watchSessionEnd(
+  axios.create({
+    baseURL: '/api/session',
+    headers: { Accept: 'application/json' },
+  }),
+)

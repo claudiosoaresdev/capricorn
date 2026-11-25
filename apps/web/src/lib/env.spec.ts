@@ -10,16 +10,28 @@ describe('parseServerEnv', () => {
   it('aceita valores válidos', () => {
     const env = parseServerEnv({
       API_URL: 'https://api.capricorn.app',
-      NEXTAUTH_URL: 'https://capricorn.app',
-      NEXTAUTH_SECRET: 'x'.repeat(32),
+      APP_URL: 'https://capricorn.app',
     })
     expect(env.API_URL).toBe('https://api.capricorn.app')
+    expect(env.APP_URL).toBe('https://capricorn.app')
   })
 
   it('lista as variáveis inválidas', () => {
     expect(() =>
-      parseServerEnv({ API_URL: 'não é url', NEXTAUTH_SECRET: 'curto' }),
-    ).toThrow('Variáveis de ambiente inválidas: API_URL, NEXTAUTH_SECRET')
+      parseServerEnv({ API_URL: 'não é url', APP_URL: 'nem esta' }),
+    ).toThrow('Variáveis de ambiente inválidas: API_URL, APP_URL')
+  })
+})
+
+describe('parseServerEnv · APP_URL', () => {
+  it('guarda só a origem (sem caminho nem barra final)', () => {
+    expect(
+      parseServerEnv({ APP_URL: 'https://capricorn.app/qualquer/' }).APP_URL,
+    ).toBe('https://capricorn.app')
+  })
+
+  it('é opcional (vazio = ausente)', () => {
+    expect(parseServerEnv({ APP_URL: '' }).APP_URL).toBeUndefined()
   })
 })
 

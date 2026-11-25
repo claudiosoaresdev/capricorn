@@ -1,68 +1,112 @@
 // @vitest-environment node
 import { NextRequest } from 'next/server'
 
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-/** Cabeçalhos que o Next repassa à rewrite depois do proxy. */
-function forwardedRequestHeaders(response: Response): Headers {
-  const names =
-    response.headers.get('x-middleware-override-headers')?.split(',') ?? []
-  const headers = new Headers()
-  for (const name of names) {
-    const value = response.headers.get(`x-middleware-request-${name}`)
-    if (value !== null) headers.set(name, value)
-  }
-  return headers
+import { mockApiFetch, setCookies } from '@/testing/route'
+
+const pair = {
+  accessToken: 'at-2',
+  refreshToken: 'rt-2',
+  sessionId: 'sid',
+  expiresIn: 900,
 }
+let fetchMock: ReturnType<typeof mockApiFetch>
+
+beforeEach(() => {
+  fetchMock = mockApiFetch()
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
 
 async function loadProxy() {
   vi.resetModules()
   return (await import('./proxy')).default
 }
 
-function backendRequest(headers: Record<string, string>) {
-  return new NextRequest('http://localhost:3000/api/backend/auth/login', {
-    method: 'POST',
-    headers,
+function page(path: string, cookies: Record<string, string> = {}) {
+  const cookie = Object.entries(cookies)
+    .map(([name, value]) => `${name}=${value}`)
+    .join('; ')
+  return new NextRequest(`http://localhost:3000${path}`, {
+    headers: cookie ? { cookie } : {},
   })
 }
 
-afterEach(() => {
-  vi.unstubAllEnvs()
-})
+/** Cookie que o Next repassa à renderização depois do proxy. */
+function forwardedCookie(response: Response) {
+  return response.headers.get('x-middleware-request-cookie') ?? ''
+}
 
-describe('proxy /api/backend', () => {
-  it('descarta X-Forwarded-For forjado pelo cliente', async () => {
-    vi.stubEnv('TRUSTED_IP_HEADER', '')
-    vi.stubEnv('TRUSTED_PROXY_HOPS', '')
+describe('proxy · páginas protegidas', () => {
+  it('sem refresh token → /login?next=…', async () => {
     const proxy = await loadProxy()
-
-    const response = await proxy(
-      backendRequest({
-        'x-forwarded-for': '6.6.6.6',
-        'x-real-ip': '6.6.6.6',
-        forwarded: 'for=6.6.6.6',
-        'content-type': 'application/json',
-      }),
+    const response = await proxy(page('/configuracoes?aba=1'))
+    expect(response.status).toBe(307)
+    expect(response.headers.get('location')).toBe(
+      'http://localhost:3000/login?next=%2Fconfiguracoes%3Faba%3D1',
     )
-    const headers = forwardedRequestHeaders(response)
-
-    expect(headers.has('x-forwarded-for')).toBe(false)
-    expect(headers.has('x-real-ip')).toBe(false)
-    expect(headers.has('forwarded')).toBe(false)
-    expect(headers.get('content-type')).toBe('application/json')
   })
 
-  it('com TRUSTED_PROXY_HOPS=1 sobrescreve com o IP do último salto', async () => {
-    vi.stubEnv('TRUSTED_PROXY_HOPS', '1')
+  it('mantém o idioma do prefixo', async () => {
+    const proxy = await loadProxy()
+    const response = await proxy(page('/en'))
+    expect(response.headers.get('location')).toBe(
+      'http://localhost:3000/en/login',
+    )
+  })
+
+  it('com sessão segue para a página', async () => {
+    const proxy = await loadProxy()
+    const response = await proxy(page('/', { cap_at: 'at-1', cap_rt: 'rt-1' }))
+    expect(response.headers.get('location')).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('access vencido: renova, grava os cookies e passa o token novo à renderização', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json(pair))
     const proxy = await loadProxy()
 
-    const response = await proxy(
-      backendRequest({ 'x-forwarded-for': '6.6.6.6, 203.0.113.7' }),
-    )
+    const response = await proxy(page('/', { cap_rt: 'rt-1' }))
 
-    expect(forwardedRequestHeaders(response).get('x-forwarded-for')).toBe(
-      '203.0.113.7',
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(
+      'http://api.test:3333/auth/refresh',
     )
+    expect(response.headers.get('location')).toBeNull()
+    const cookies = setCookies(response)
+    expect(cookies.cap_at).toMatch(/^cap_at=at-2;.*HttpOnly/)
+    expect(cookies.cap_rt).toMatch(/^cap_rt=rt-2;.*HttpOnly/)
+    expect(forwardedCookie(response)).toContain('cap_at=at-2')
+    expect(forwardedCookie(response)).toContain('cap_rt=rt-2')
+  })
+
+  it('renovação recusada → limpa os cookies e vai ao login com o motivo', async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ code: 'session_expired' }, { status: 401 }),
+    )
+    const proxy = await loadProxy()
+
+    const response = await proxy(page('/', { cap_rt: 'rt-1' }))
+
+    expect(response.headers.get('location')).toBe(
+      'http://localhost:3000/login?reason=session_expired',
+    )
+    expect(setCookies(response).cap_rt).toMatch(/Max-Age=0/)
+  })
+})
+
+describe('proxy · telas de entrada', () => {
+  it('login sem sessão não redireciona', async () => {
+    const proxy = await loadProxy()
+    const response = await proxy(page('/login'))
+    expect(response.headers.get('location')).toBeNull()
+  })
+
+  it('pt-BR com prefixo continua indo para a URL sem prefixo (next-intl)', async () => {
+    const proxy = await loadProxy()
+    const response = await proxy(page('/pt-BR/login'))
+    expect(response.headers.get('location')).toBe('http://localhost:3000/login')
   })
 })

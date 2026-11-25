@@ -1,0 +1,34 @@
+'use client'
+
+import { useEffect } from 'react'
+
+import { useQueryClient } from '@tanstack/react-query'
+
+import { forgetSessionData } from '@/hooks/session-cache'
+import { usePathname, useRouter } from '@/i18n/navigation'
+import { setSessionEndedHandler } from '@/lib/api/client'
+import { isPublicPath } from '@/lib/session/paths'
+
+/**
+ * Quando o BFF diz que a sessão acabou (401 + `x-session-ended`), esquece os
+ * dados da conta e leva ao login com `next` (esta página) e o motivo.
+ */
+export function SessionEndedListener() {
+  const queryClient = useQueryClient()
+  const router = useRouter()
+  const pathname = usePathname()
+
+  useEffect(() => {
+    setSessionEndedHandler((code) => {
+      forgetSessionData(queryClient)
+      if (isPublicPath(pathname)) return
+      router.replace({
+        pathname: '/login',
+        query: { next: pathname, reason: code },
+      })
+    })
+    return () => setSessionEndedHandler(null)
+  }, [queryClient, router, pathname])
+
+  return null
+}

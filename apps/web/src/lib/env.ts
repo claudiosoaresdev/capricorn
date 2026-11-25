@@ -6,15 +6,15 @@ const optional = <T extends z.ZodType>(schema: T) =>
 
 const serverEnvSchema = z
   .object({
-    /** Base da API (apps/api). Destino do proxy /api/backend e do next-auth. */
+    /** Base da API (apps/api). O BFF (/api/backend) e /api/session chamam aqui. */
     API_URL: z.url().default('http://localhost:3333'),
-    /** Origem deste app. */
-    NEXTAUTH_URL: optional(z.url()),
     /**
-     * Segredo do JWT do next-auth. Opcional até o W2 ligar o next-auth;
-     * lá ele passa a ser obrigatório (o next-auth recusa produção sem ele).
+     * Origem pública deste app (ex.: `https://capricorn.app`). Usada na
+     * checagem de mesma origem (CSRF) dos POST de /api/session e /api/backend.
+     * Sem ela vale a origem da própria requisição (Host); defina atrás de
+     * proxy que reescreve o Host. É também o APP_URL da API (links dos e-mails).
      */
-    NEXTAUTH_SECRET: optional(z.string().min(32)),
+    APP_URL: optional(z.url().transform((url) => new URL(url).origin)),
     /**
      * IP do cliente repassado à API (X-Forwarded-For). Use no máximo um:
      * - TRUSTED_IP_HEADER: cabeçalho que a plataforma grava e o cliente não
