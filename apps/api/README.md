@@ -9,7 +9,7 @@ conversacional é um stub (`EchoAgentBrain`) até o Mastra entrar.
 ```bash
 docker compose up -d                       # Postgres local (porta 5433), na raiz do repo
 npm run db:deploy -w @capricorn/database   # aplica as migrações
-cp apps/api/.env.example apps/api/.env     # preencha os segredos (openssl rand -base64 32)
+cp .env.example .env                       # na raiz; preencha os segredos (openssl rand -base64 32)
 npm run dev -w @capricorn/api
 ```
 
@@ -17,6 +17,8 @@ Em desenvolvimento os e-mails saem pelo Ethereal: cada envio escreve no log
 `[mail] <modelo>: https://ethereal.email/message/...` com o link para ver o e-mail.
 
 ### Variáveis
+
+Ficam no `.env` da raiz do monorepo (modelo em `.env.example`), lido com `--env-file`.
 
 | Variável                                             | Para quê                                                                                             |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |

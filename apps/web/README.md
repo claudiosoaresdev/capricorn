@@ -11,7 +11,7 @@ senha ou código, duas etapas, cadastro, senha, e-mail, convite), área logada
 ```bash
 docker compose up -d                     # Postgres, na raiz do repo
 npm run dev -w @capricorn/api            # API em http://localhost:3333
-cp apps/web/.env.example apps/web/.env   # ajuste se a API estiver em outro lugar
+cp .env.example .env                     # na raiz; ajuste se a API estiver em outro lugar
 npm run dev -w @capricorn/web            # http://localhost:3000
 ```
 
@@ -45,7 +45,7 @@ por IP (login, código por e-mail…) passam a valer para todos juntos. Em
 produção o servidor avisa isso ao subir (`src/instrumentation.ts`). Na API,
 `TRUST_PROXY` recebe o IP/CIDR deste servidor (ver o README da API).
 
-As variáveis são validadas com `@t3-oss/env-nextjs` no pacote `@capricorn/env` (`@capricorn/env/web`); valor inválido derruba
+As variáveis ficam no `.env` da raiz do monorepo (o `next.config.ts` o carrega) e são validadas com `@t3-oss/env-nextjs` no pacote `@capricorn/env` (`@capricorn/env/web`); valor inválido derruba
 o build.
 
 ## Sessão e BFF
