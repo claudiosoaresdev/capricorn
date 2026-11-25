@@ -1,0 +1,577 @@
+# Autenticação e autorização · Design
+
+> 25/11/2026 · status: **aprovado em 25/11/2026** · fase: documentação (implementação vem depois).
+> Decidido com Claudio Soares em sessão de brainstorming. Regras de produto de origem: [`docs/produto.md`](../../produto.md).
+> Marcações **[decisão do Claude]** são escolhas que não foram discutidas: revise ao ler.
+
+## 1. Intenção
+
+O Capricorn tem várias pessoas por empresa (Dono, Admin, Membro), dois clientes (computador e celular) e
+agentes de IA que agem em projetos com permissões por rank. Hoje o `apps/api` não tem usuário, banco nem
+login. Este documento define:
+
+- **Autenticação**: como uma pessoa entra (e-mail e senha no computador; celular pareado por QR code) e como as
+  sessões vivem (access token + refresh token rotativo).
+- **Autorização**: um único pacote de regras, com CASL, que responde "pode / não pode" para **pessoas** e
+  **agentes**, igual na API, no computador e no celular.
+- **Persistência**: Postgres + Prisma num pacote próprio.
+
+Tudo em pacotes importáveis do monorepo (`@capricorn/*`), seguindo a arquitetura hexagonal que o `apps/api` já
+usa.
+
+## 2. Objetivos, não objetivos e antiobjetivos
+
+**Objetivos**
+
+- Cadastro, confirmação de e-mail, login, saída, esqueci a senha, troca de senha.
+- Convite de pessoas para a empresa com papel e projetos.
+- Pareamento do celular por QR code, sem senha no celular.
+- Sessão por aparelho, listável e revogável.
+- Regras de pessoas (papel + projetos) e de agentes (rank + restrição do projeto + exceções) no mesmo pacote.
+- Registro no Histórico de todo evento de segurança e de toda decisão de permissão que muda algo.
+
+**Não objetivos (fora da v1)**
+
+- Login com Google/GitHub, 2FA, passkey, SSO. As tabelas devem deixar espaço, mas nada é construído.
+- Cliente web.
+- Cálculo da nota e do rank dos agentes (este design só **lê** o rank).
+- **Ligar as regras dos agentes ao fluxo real de tarefas.** Entrega só o pacote `@capricorn/authz` com
+  `decideAgentAction` testado. O `/tasks` continua decidindo aprovação por `risk-policy.ts`; mapear ferramenta do
+  Claude → `AgentAction`, ligar tarefa a empresa/projeto/agente e gravar pedidos em Sua vez fica para outro design.
+- Telas e armazenamento de token nos clientes (Electron e React Native). Este design define o contrato da API e o
+  pacote de regras que eles importam; a implementação nos apps vem com cada app.
+- Cobrança (só a regra "só Dono mexe em cobrança").
+
+**Antiobjetivos (falha mesmo se funcionar)**
+
+- Papel dentro do JWT: uma mudança de papel ou de projeto que demore até 15 min para valer.
+- Revelar se um e-mail tem conta (login, esqueci a senha, cadastro).
+- Agente conseguir mais do que o rank permite por causa de configuração de projeto.
+- Celular digitando senha.
+- Token guardado em `localStorage` ou em arquivo de texto.
+- Regras de permissão duplicadas entre API e clientes.
+
+## 3. Restrições
+
+- **Onde roda:** a API de autenticação e o Postgres ficam num **servidor central na nuvem**; computador e celular
+  são clientes dele (necessário para várias pessoas e para aprovar com o computador desligado). O `api=` do QR é a
+  URL pública desse servidor. **[decisão do Claude]** v1 com **uma instância**: limites de tentativa em memória
+  (`@fastify/rate-limit`); ao escalar, trocar o store por Redis sem mudar as regras. `trustProxy` configurado
+  para o IP real atrás do proxy. Onde o executor de agentes passa a rodar fica fora deste design.
+
+- Node ≥ 24, ESM (`"type": "module"`), TypeScript 6, npm workspaces, Turborepo (ler `docs/` do turbo instalado
+  antes de mexer em `turbo.json`, conforme `AGENTS.md`).
+- Arquitetura hexagonal: `adapters → application → domain`, barrada por ESLint (`no-restricted-imports`).
+- Cobertura de 100% nos pacotes, com specs ao lado do código (`*.spec.ts`), como no `apps/api`.
+- Banco: **PostgreSQL** com **Prisma** (usar a versão atual; seguir a skill `prisma-orm-setup` na implementação).
+- Regras: **CASL** (`@casl/ability`).
+- Senha: **bcryptjs**. JWT: **jsonwebtoken**. (Escolha do Claudio.)
+- Clientes: **Electron** (computador) e **React Native** (celular). `@capricorn/authz` roda nos dois e na API:
+  ESM, sem APIs do Node, banco ou HTTP, compatível com Hermes.
+- E-mail: pacote **`@capricorn/mailer`**. Produção com **Resend**; desenvolvimento com **Nodemailer + Ethereal**.
+- Textos e documentos em pt-BR; nomes no código em inglês.
+
+## 4. Abordagens consideradas
+
+| Abordagem                                                                | Troca                                                                                                                                                                                                                                                    | Resultado     |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| **A. Biblioteca pronta (Better Auth)** dentro de `@capricorn/auth`       | Menos código de segurança nosso. Mas o modelo é sessão por cookie, e QR, rotação com janela de graça, detecção de reuso e regras por requisição viram remendos; as tabelas seguem o formato da biblioteca; difícil manter hexagonal + 100% de cobertura. | Descartada    |
+| **B. Feito por nós, em pacotes**, com bibliotecas só nas peças sensíveis | Mais código e testes; a correção do fluxo é nossa (compensar com revisão OWASP). Em troca, cada cenário vira caso de uso testado, as tabelas são nossas e encaixa no padrão do repo.                                                                     | **Escolhida** |
+| **C. Serviço hospedado** (Clerk, Supabase Auth, Auth0)                   | Tira usuários do Postgres/Prisma próprio, QR vira gambiarra, dependência externa no login.                                                                                                                                                               | Descartada    |
+
+**Por que B:** os cenários aprovados (QR, rotação com graça, regras montadas do banco a cada requisição, agentes
+no mesmo motor) são específicos demais para uma biblioteca, e o repositório já trabalha em portas e casos de uso.
+
+## 5. Pacotes
+
+```
+packages/
+  authz/      @capricorn/authz     Regras CASL de pessoas e agentes. Puro.
+                                   Depende só de @casl/ability.
+  auth/       @capricorn/auth      Domínio + casos de uso + portas de autenticação.
+                                   Entrada extra @capricorn/auth/node com os adapters
+                                   bcryptjs, jsonwebtoken e crypto do Node.
+  database/   @capricorn/database  prisma/schema.prisma, migrations, client e
+                                   repositórios Prisma que implementam as portas
+                                   de @capricorn/auth.
+  mailer/     @capricorn/mailer    Envio de e-mail genérico: interface Mailer,
+                                   transportes Resend (produção), Nodemailer +
+                                   Ethereal (desenvolvimento) e em memória (testes),
+                                   e os modelos de e-mail.
+apps/api                           Rotas Fastify /auth/* e /companies/*, plugin que
+                                   autentica e monta a "ability" por requisição,
+                                   adapter AuthEmailSender → Mailer,
+                                   composition root (container).
+```
+
+**Dependências permitidas**
+
+```
+apps/api ──► @capricorn/auth, @capricorn/auth/node, @capricorn/authz, @capricorn/database, @capricorn/mailer
+@capricorn/database ──► @capricorn/auth (só tipos das portas), @prisma/client
+@capricorn/auth ──► @capricorn/authz (tipos de papel), nada de Prisma/Fastify/e-mail
+@capricorn/authz ──► @casl/ability
+@capricorn/mailer ──► resend, nodemailer (não conhece auth)
+apps Electron / React Native ──► @capricorn/authz (esconder/mostrar ações na tela)
+```
+
+`@capricorn/mailer` é genérico e não depende de `@capricorn/auth`. A porta `AuthEmailSender` (métodos
+`sendEmailVerification`, `sendPasswordReset`, `sendPasswordChanged`, `sendAccountAlreadyExists`, `sendInvite`,
+`sendDevicePaired`) é de `@capricorn/auth`; o adapter que a implementa usando o `Mailer` fica no `apps/api`.
+
+### 5.1 `@capricorn/mailer`
+
+```ts
+interface Mailer {
+  send(message: {
+    to: string
+    template: TemplateName
+    data: TemplateData
+  }): Promise<{ id: string; previewUrl?: string }>
+}
+```
+
+| Ambiente      | Transporte                    | Comportamento                                                                                                                             |
+| ------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `production`  | `ResendTransport`             | `RESEND_API_KEY` e `EMAIL_FROM` obrigatórios; falha na subida se faltarem.                                                                |
+| `development` | `NodemailerEtherealTransport` | Usa `ETHEREAL_USER`/`ETHEREAL_PASS` se houver; senão cria conta com `nodemailer.createTestAccount()`. Loga a `previewUrl` de cada e-mail. |
+| `test`        | `InMemoryTransport`           | Guarda as mensagens para os specs lerem.                                                                                                  |
+
+Escolha por `MAIL_TRANSPORT` (`resend` \| `ethereal` \| `memory`), com padrão pelo `NODE_ENV`. Modelos
+(assunto + HTML + texto puro) ficam no pacote, em pt-BR: confirmar e-mail, redefinir senha, senha alterada,
+você já tem conta, convite, celular pareado. Biblioteca de modelos (React Email ou template literal) fica com o
+builder.
+
+Cada pacote segue o molde de `packages/design-tokens`: `package.json` com `exports`, `tsconfig` estendendo
+`@capricorn/typescript-config`, ESLint e Vitest compartilhados, tarefas `lint`, `check-types`, `test`, `test:cov`,
+`build`.
+
+## 6. Autorização (`@capricorn/authz`)
+
+### 6.1 Sujeitos que pedem permissão
+
+```ts
+type PersonContext = {
+  kind: 'person'
+  userId: string
+  companyId: string
+  role: 'owner' | 'admin' | 'member'
+  projectIds: readonly string[] // projetos de que é membro (irrelevante p/ owner/admin)
+}
+
+type AgentContext = {
+  kind: 'agent'
+  agentId: string
+  companyId: string
+  rank: 'recruit' | 'operator' | 'specialist' | 'elite' | 'legend'
+  projectRestrictions: Record<projectId, AgentAction[]> // ações negadas por projeto p/ este rank
+  exceptions: { projectId: string; action: AgentAction; grantedAtRank: Rank }[]
+}
+```
+
+Funções exportadas:
+
+- `defineAbilityForPerson(ctx): AppAbility`
+- `defineAbilityForAgent(ctx): AppAbility`
+- `decideAgentAction(ctx, action, projectId): 'allow' | 'ask'`: o agente **nunca** recebe "negado"; o que ele
+  não pode vira pedido em **Sua vez**.
+- Constantes: `ROLES`, `RANKS`, `RANK_ORDER`, `RANK_DEFAULT_ACTIONS`, `AGENT_ACTIONS`.
+
+### 6.2 Regras das pessoas
+
+| Ação · Sujeito                                  | Dono | Admin                          | Membro                         |
+| ----------------------------------------------- | ---- | ------------------------------ | ------------------------------ |
+| `manage Billing`                                | ✔    | —                              | —                              |
+| `read/update Company`                           | ✔    | read ✔, update ✔               | read ✔                         |
+| `create/delete Project` **[decisão do Claude]** | ✔    | ✔                              | —                              |
+| `read Project`                                  | ✔    | ✔                              | só se `projectId ∈ projectIds` |
+| `manage ProjectMember`                          | ✔    | ✔                              | —                              |
+| `approve/reject Approval`                       | ✔    | ✔                              | só nos seus projetos           |
+| `create/revoke Invite`                          | ✔    | ✔ (não convida Dono)           | —                              |
+| `update/remove Membership`                      | ✔    | ✔ (não altera nem remove Dono) | —                              |
+| `hire Agent`, `lock Rank`, `choose Legend`      | ✔    | ✔                              | —                              |
+| `create/revoke PermissionException`             | ✔    | ✔                              | —                              |
+| `update ProjectRankRestriction`                 | ✔    | ✔                              | —                              |
+| `update Budget` (empresa e squad)               | ✔    | ✔                              | —                              |
+| `read AuditLog` (Histórico)                     | ✔    | ✔                              | —                              |
+| `update ModelRankTable`                         | ✔    | ✔                              | —                              |
+
+Invariantes (checadas no caso de uso, não no CASL):
+
+- A empresa tem **sempre pelo menos um Dono**. **[decisão do Claude]** Só um Dono promove alguém a Dono.
+- Membro que sai de um projeto perde o acesso na próxima requisição.
+
+### 6.3 Regras dos agentes
+
+Ações (`AgentAction`): `read`, `edit`, `run_command`, `push`, `merge`, `plan`, `hire`.
+
+Padrão cumulativo por rank:
+
+| Rank         | Ganha                     |
+| ------------ | ------------------------- |
+| Recruta      | `read`                    |
+| Operador     | + `edit`                  |
+| Especialista | + `run_command`           |
+| Elite        | + `push`                  |
+| Lenda        | + `merge`, `plan`, `hire` |
+
+Avaliação de `decideAgentAction(ctx, action, projectId)`:
+
+1. `permitidas = RANK_DEFAULT_ACTIONS[rank] − projectRestrictions[projectId]` (a restrição só remove).
+2. Se `action ∈ permitidas` → `allow`.
+3. Se existe exceção ativa para `(projectId, action)` **e** `RANK_ORDER[rank] ≥ RANK_ORDER[grantedAtRank]` →
+   `allow`.
+4. Senão → `ask` (gera pedido em Sua vez).
+
+Antes do passo 1: `hire` é **sempre** `ask` para qualquer agente, inclusive a Lenda (toda contratação da Capri
+passa por aprovação). **[decisão do Claude]** `hire` não aceita exceção; `merge` e `plan` aceitam, como qualquer
+outra ação acima do rank.
+
+A exceção "cai sozinha se o agente perder rank" de duas formas: a regra 3 a ignora imediatamente, e o caso de uso
+de rebaixamento (fora deste design) marca as exceções como revogadas com motivo `rank_dropped` e grava no
+Histórico.
+
+### 6.4 Uso nos clientes
+
+Computador e celular recebem do `/me` o mesmo `PersonContext` e montam a ability localmente só para mostrar,
+esconder ou travar ações na tela. **A API sempre decide de novo**; o cliente nunca é fonte de verdade.
+
+## 7. Autenticação (`@capricorn/auth`)
+
+### 7.1 Portas
+
+| Porta                                                                                                                                                                                    | Adapter v1                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `PasswordHasher`                                                                                                                                                                         | `BcryptPasswordHasher` (bcryptjs, custo 12)                                                      |
+| `AccessTokenSigner`                                                                                                                                                                      | `JwtAccessTokenSigner` (jsonwebtoken, HS256)                                                     |
+| `SecureTokenGenerator`                                                                                                                                                                   | `crypto.randomBytes(32)` em base64url                                                            |
+| `TokenDigest`                                                                                                                                                                            | SHA-256 (para tokens aleatórios de alta entropia)                                                |
+| `UserRepository`, `SessionRepository`, `RefreshTokenRepository`, `VerificationTokenRepository`, `PairingCodeRepository`, `InviteRepository`, `MembershipRepository`, `CompanyRepository` | Prisma (`@capricorn/database`)                                                                   |
+| `AuthEmailSender`                                                                                                                                                                        | adapter no `apps/api` sobre `@capricorn/mailer`                                                  |
+| `AuditLog`                                                                                                                                                                               | Prisma                                                                                           |
+| `Clock`, `IdGenerator`                                                                                                                                                                   | os já existentes no `apps/api` (mover para pacote compartilhado ou duplicar: decisão do builder) |
+
+### 7.2 Senha
+
+- Mínimo **12 caracteres**, máximo **72 bytes UTF-8** (o bcrypt ignora o que passa disso). Mensagem clara quando
+  passar.
+- bcryptjs com custo **12**.
+- Login com e-mail inexistente compara contra um hash fictício para o tempo de resposta não revelar a conta.
+- E-mail normalizado: `trim` + minúsculas; único no banco.
+
+### 7.3 Tokens
+
+**Access token (JWT)**
+
+- `jsonwebtoken`, **HS256**, segredo `JWT_ACCESS_SECRET` com ≥ 32 bytes (validado em `env.ts`).
+- Claims: `sub` (userId), `sid` (sessionId), `iat`, `exp` (**15 min**), `iss: "capricorn-api"`,
+  `aud: "capricorn-clients"`. **Sem papel, sem empresa.**
+- Verificação com `algorithms: ['HS256']`, `issuer` e `audience` fixos.
+- Toda requisição autenticada confere se a sessão `sid` existe e não foi revogada (consulta por chave primária).
+
+**Refresh token**
+
+- 32 bytes aleatórios, base64url, opaco. No banco só o SHA-256.
+- Um por sessão; **rotação a cada uso**: o usado fica marcado (`usedAt`, `replacedById`).
+- **Reuso** de um token já usado, fora da janela de graça → revoga a sessão inteira (`reason: refresh_reuse`) e
+  grava no Histórico.
+- **Janela de graça de 30 s**: token usado há menos de 30 s é aceito e emite **outro par novo** (não dá para
+  devolver o mesmo par, porque só guardamos hashes), sem disparar o alarme.
+- Expira por inatividade em **30 dias** (cada rotação empurra) e tem teto absoluto de **90 dias** desde a criação
+  da sessão. Depois disso: computador pede login; celular pede novo QR.
+- Armazenamento no cliente: Electron com `safeStorage` (Keychain / DPAPI); React Native com armazenamento seguro
+  (Keychain / Keystore, ex.: `expo-secure-store` ou `react-native-keychain`). Nunca `localStorage` nem
+  `AsyncStorage`.
+
+### 7.3.1 Links dos e-mails
+
+**[decisão do Claude]** Os links apontam para `APP_URL` (domínio próprio, HTTPS), em caminhos `/l/verify`,
+`/l/reset`, `/l/invite`. Esse domínio serve:
+
+- `apple-app-site-association` e `assetlinks.json`, para o celular abrir o app direto (universal link / app link);
+- uma página estática mínima que tenta `capricorn://<ação>?token=…` (abre o Electron ou o app) e, se nada abrir,
+  mostra "Abra este link no computador ou no celular com o Capricorn instalado".
+
+Nenhuma página web pede senha. O token só é trocado pela API, chamada a partir do app.
+
+### 7.4 Fluxos e cenários
+
+**Cadastro e primeira empresa**
+
+1. `POST /auth/signup {name, email, password}` → cria `User` (não confirmado) e envia link de confirmação
+   (24 h). Responde **sempre 202** sem tokens. Se o e-mail já existir: mesma resposta e um e-mail "você já tem
+   conta" para o dono do endereço (não revela a conta). Em seguida o app chama `POST /auth/login` com os mesmos
+   dados para abrir a sessão; para um e-mail já existente com outra senha, o login falha com o erro genérico.
+   **[decisão do Claude, no plano]**: devolver tokens no cadastro revelaria quais e-mails já têm conta.
+2. `POST /companies {name}` → numa transação, cria `Company`, `Membership(owner)` e o agente **Capri** com rank
+   Lenda (`produto.md`: "A Capri já vem contratada como Diretoria"). Índice único parcial no banco garante no
+   máximo um `LEGEND` por empresa.
+3. `POST /auth/verify-email {token}` confirma. `POST /auth/verify-email/resend` reenvia (3/h).
+
+**[decisão do Claude]** Sem e-mail confirmado a pessoa usa o app e cria a empresa, mas **não convida ninguém**
+até confirmar.
+
+**Login**
+
+- `POST /auth/login {email, password, deviceName, deviceKind: "desktop"}` → nova `Session` + tokens.
+- Erro sempre genérico: "E-mail ou senha incorretos".
+- Limite: 5 tentativas / 15 min por par e-mail+IP; 20 / 15 min por IP. Excedeu → 429 com `Retry-After`.
+- Celular não usa este endpoint (`deviceKind: "mobile"` é recusado).
+
+**Refresh / saída / aparelhos**
+
+| Cenário                           | Comportamento                                                              |
+| --------------------------------- | -------------------------------------------------------------------------- |
+| Access expirou                    | `POST /auth/refresh {refreshToken}` → par novo, antigo marcado como usado. |
+| Refresh reutilizado fora da graça | Sessão revogada, 401, evento no Histórico.                                 |
+| Duas renovações simultâneas       | Janela de 30 s (ver 7.3).                                                  |
+| Inativo 30 d / teto 90 d          | 401 `session_expired`; computador → login, celular → QR.                   |
+| `POST /auth/logout`               | Revoga a sessão atual.                                                     |
+| `GET /auth/sessions`              | Lista aparelhos (nome, tipo, último uso, atual?).                          |
+| `DELETE /auth/sessions/:id`       | Revoga um aparelho da própria pessoa.                                      |
+| Pessoa removida da empresa        | Sessão continua; a ability deixa de dar acesso àquela empresa.             |
+
+**Esqueci a senha**
+
+| Cenário                      | Comportamento                                                                                   |
+| ---------------------------- | ----------------------------------------------------------------------------------------------- |
+| `POST /auth/password/forgot` | Sempre 202 com a mesma mensagem, exista ou não a conta.                                         |
+| Link                         | Token 32 bytes, hash no banco, uso único, **1 h**; pedido novo invalida os anteriores.          |
+| Abuso                        | 3 pedidos/h por e-mail + limite por IP.                                                         |
+| `POST /auth/password/reset`  | Troca a senha, revoga **todas** as sessões (inclusive celular), envia "sua senha foi alterada". |
+| E-mail não confirmado        | Redefinir também confirma o e-mail.                                                             |
+| Convite pendente sem conta   | Resposta genérica; o caminho é o link do convite.                                               |
+| `POST /auth/password/change` | Exige senha atual; revoga as outras sessões e mantém a atual.                                   |
+
+**Convite**
+
+1. `POST /companies/:companyId/invites {email, role: admin|member, projectIds?}` (Dono/Admin, e-mail
+   confirmado). Token 32 bytes, hash, válido por **7 dias** **[decisão do Claude]**. Reenviar gera token novo e
+   invalida o anterior.
+2. Link abre o app. Sem conta: `POST /invites/accept {token, name, password}` cria `User` já confirmado (o link
+   prova o e-mail) + `Membership` + sessão. Com conta: logado, `POST /invites/accept {token}`; o e-mail da conta
+   precisa ser igual ao do convite.
+3. Dono/Admin listam e revogam convites pendentes.
+
+**Pareamento do celular por QR**
+
+1. Computador logado: `POST /auth/pairing` → `{pairingId, code, expiresAt}`. `code` = 32 bytes aleatórios,
+   hash no banco, **uso único, 2 min**. O QR contém `capricorn://pair?code=<code>&api=<url da API>`.
+2. Celular: `POST /auth/pairing/redeem {code, deviceName}` → cria `Session(mobile)` da mesma pessoa e devolve
+   tokens.
+3. Computador acompanha por `GET /auth/pairing/:pairingId` (consulta a cada 2 s enquanto o QR está na tela) e
+   mostra "iPhone pareado".
+4. Limite de 10 tentativas de `redeem` por minuto por IP.
+5. **[decisão do Claude]** Sem confirmação extra no computador na v1; em troca, cada pareamento novo aparece em
+   Aparelhos e vai para o Histórico.
+
+### 7.5 Contexto da empresa nas rotas
+
+O token não carrega empresa. Rotas da empresa ficam em `/companies/:companyId/...`. O plugin de autorização:
+
+1. valida o JWT e a sessão;
+2. carrega `Membership` + `ProjectMember` de `(userId, companyId)` **direto do banco a cada requisição, sem
+   cache** **[decisão do Claude]**: é uma consulta indexada barata e evita papel desatualizado quando houver mais
+   de uma instância da API;
+3. monta `defineAbilityForPerson` e anexa em `request.ability`;
+4. sem `Membership` → 404 (não revela que a empresa existe).
+
+`GET /me` devolve a pessoa, as empresas com papel e os `projectIds`, para os clientes montarem a ability local.
+
+## 8. Dados (`@capricorn/database`)
+
+Esboço do schema. Nomes, tipos de id e índices finais são do builder.
+
+```prisma
+enum Role        { OWNER ADMIN MEMBER }
+enum Rank        { RECRUIT OPERATOR SPECIALIST ELITE LEGEND }
+enum AgentAction { READ EDIT RUN_COMMAND PUSH MERGE PLAN HIRE }
+enum DeviceKind  { DESKTOP MOBILE }
+enum TokenPurpose { EMAIL_VERIFICATION PASSWORD_RESET }
+
+model User {
+  id                String    @id @default(uuid())
+  email             String    @unique            // normalizado
+  name              String
+  passwordHash      String
+  emailVerifiedAt   DateTime?
+  passwordChangedAt DateTime?
+  createdAt         DateTime  @default(now())
+  memberships       Membership[]
+  sessions          Session[]
+}
+
+model Company {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+}
+
+model Membership {
+  id        String   @id @default(uuid())
+  userId    String
+  companyId String
+  role      Role
+  createdAt DateTime @default(now())
+  projects  ProjectMember[]
+  @@unique([userId, companyId])
+}
+
+model Project {           // mínimo para autorização; o resto do projeto vem depois
+  id        String @id @default(uuid())
+  companyId String
+  name      String
+}
+
+model ProjectMember {
+  projectId    String
+  membershipId String
+  @@id([projectId, membershipId])
+}
+
+model Invite {
+  id          String    @id @default(uuid())
+  companyId   String
+  email       String
+  role        Role                // ADMIN ou MEMBER
+  projectIds  String[]
+  tokenHash   String    @unique
+  invitedById String
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+}
+
+model Session {
+  id            String     @id @default(uuid())
+  userId        String
+  deviceName    String
+  deviceKind    DeviceKind
+  createdAt     DateTime   @default(now())
+  lastUsedAt    DateTime
+  absoluteExpiresAt DateTime        // createdAt + 90 d
+  revokedAt     DateTime?
+  revokedReason String?             // logout | device_removed | password_reset | password_change | refresh_reuse
+}
+
+model RefreshToken {
+  id           String    @id @default(uuid())
+  sessionId    String
+  tokenHash    String    @unique
+  createdAt    DateTime  @default(now())
+  expiresAt    DateTime            // inatividade: +30 d
+  usedAt       DateTime?
+  replacedById String?
+}
+
+model VerificationToken {
+  id        String       @id @default(uuid())
+  userId    String
+  purpose   TokenPurpose
+  tokenHash String       @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+}
+
+model PairingCode {
+  id               String    @id @default(uuid())
+  userId           String
+  originSessionId  String
+  codeHash         String    @unique
+  expiresAt        DateTime
+  usedAt           DateTime?
+  createdSessionId String?
+}
+
+model Agent {             // mínimo para autorização; o resto do agente vem depois
+  id         String  @id @default(uuid())
+  companyId  String
+  name       String
+  rank       Rank    @default(RECRUIT)
+  rankLocked Boolean @default(false)
+}
+
+model ProjectRankRestriction {
+  projectId     String
+  rank          Rank
+  deniedActions AgentAction[]
+  @@id([projectId, rank])
+}
+
+model AgentPermissionException {
+  id            String      @id @default(uuid())
+  agentId       String
+  projectId     String
+  action        AgentAction
+  grantedById   String      // userId
+  grantedAtRank Rank
+  createdAt     DateTime    @default(now())
+  revokedAt     DateTime?
+  revokedById   String?
+  revokedReason String?     // manual | rank_dropped
+}
+
+model AuditEvent {
+  id          String   @id @default(uuid())
+  companyId   String?            // null para eventos só da conta (login, reset)
+  actorType   String             // person | agent | system
+  actorId     String?
+  action      String             // ex.: auth.login, auth.refresh_reuse, invite.created, exception.revoked
+  subjectType String?
+  subjectId   String?
+  outcome     String             // success | denied | asked
+  metadata    Json?
+  ip          String?
+  createdAt   DateTime @default(now())
+  @@index([companyId, createdAt])
+}
+```
+
+Contas externas (Google/GitHub) e 2FA entram depois como tabelas novas (`Account`, `TwoFactor`) ligadas ao
+`User`, sem mexer nas atuais.
+
+Ambiente local: Postgres em `docker compose` na raiz; `DATABASE_URL` no `.env`.
+
+## 9. API (`apps/api`)
+
+- `adapters/inbound/http/plugins/authenticate.ts`: lê `Authorization: Bearer`, valida JWT e sessão, põe
+  `request.user`.
+- `adapters/inbound/http/plugins/authorize.ts`: para rotas `/companies/:companyId/*`, monta `request.ability`.
+- `adapters/inbound/http/routes/auth.routes.ts`, `company.routes.ts`, `invite.routes.ts`.
+- Erros: 401 (sem token, token inválido, sessão revogada/expirada), 403 (ability negou), 404 (empresa sem
+  vínculo), 409 (invariante de Dono), 422 (validação de domínio), 429 (limite).
+- Variáveis novas em `env.ts`: `DATABASE_URL`, `JWT_ACCESS_SECRET`, `APP_URL` (links de e-mail),
+  `EMAIL_FROM`, `MAIL_TRANSPORT`, `RESEND_API_KEY` (produção), `ETHEREAL_USER` / `ETHEREAL_PASS` (opcionais em
+  desenvolvimento).
+- `/messages` e `/tasks` passam a exigir login; a regra de aprovação delas não muda (ver não objetivos).
+
+## 10. Histórico
+
+Gravam `AuditEvent`: cadastro, login com sucesso e falha, refresh com reuso, saída, aparelho removido,
+pareamento, esqueci/redefiniu/trocou senha, convite criado/aceito/revogado, papel alterado, membro removido,
+membro adicionado/removido de projeto, exceção criada/revogada, restrição de rank alterada, toda decisão
+`ask` de agente. Dono e Admin leem os eventos da empresa; eventos só da conta ficam visíveis para a própria
+pessoa em Aparelhos.
+
+## 11. Testes
+
+- `@capricorn/authz`: testes em tabela, papel × ação × sujeito e rank × ação × (restrição, exceção, perda de
+  rank).
+- `@capricorn/auth`: cada linha das tabelas da seção 7.4 vira pelo menos um spec, com fakes das portas.
+- `@capricorn/database`: testes de integração contra Postgres real.
+- `@capricorn/mailer`: specs dos modelos e dos transportes (Resend e Nodemailer com cliente falso; nada de envio
+  real nos testes).
+- `apps/api`: testes das rotas com `app.inject`, incluindo 401/403/404/429.
+- Antes de ir ao ar: revisão com a skill `owasp-security`.
+
+## 12. Fica com o builder
+
+- Formato exato de ids (uuid v7, cuid etc.) e índices.
+- Testcontainers ou `docker compose` para os testes de integração.
+- Se `Clock`/`IdGenerator` viram um pacote compartilhado ou são duplicados.
+- Como o computador recebe o "celular pareado" (consulta periódica, SSE ou WebSocket); a consulta a cada 2 s é
+  o mínimo aceito.
+- Ordem de implementação; sugestão: `authz` → `mailer` → `database` → `auth` → rotas.
+- Biblioteca dos modelos de e-mail (React Email ou template literal).
+- Hospedagem do domínio de `APP_URL` (página estática + arquivos de universal link).
+- Textos de e-mail (seguir `design:ux-copy` e o tom do `produto.md`).
