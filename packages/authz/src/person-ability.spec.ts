@@ -130,6 +130,18 @@ describe('defineAbilityForPerson', () => {
     expect(owner.can('update', subject('Membership', { role: 'owner' }))).toBe(
       true,
     )
+    expect(owner.can('delete', subject('Membership', { role: 'owner' }))).toBe(
+      true,
+    )
+  })
+
+  it('membro sem projetos não lê projeto nem aprova nada', () => {
+    const member = defineAbilityForPerson(person('member', []))
+
+    expect(member.can('read', subject('Project', { id: 'p1' }))).toBe(false)
+    expect(
+      member.can('approve', subject('Approval', { projectId: 'p1' })),
+    ).toBe(false)
   })
 
   it('admin não convida Dono', () => {

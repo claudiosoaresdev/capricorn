@@ -19,14 +19,24 @@ async function setup() {
 }
 
 describe('SetupTwoFactor', () => {
-  it('setup exige senha atual → invalid_credentials, nada gravado', async () => {
+  it('setup exige senha atual → invalid_credentials, audita 2fa_failed, nada gravado', async () => {
     const { deps, useCase } = await setup()
+    deps.audit.events.length = 0
 
     await expect(
       useCase.execute({ userId: 'id-1', currentPassword: 'errada-errada-1' }),
     ).rejects.toMatchObject({ code: 'invalid_credentials' })
 
     expect(await deps.twoFactors.findByUser('id-1')).toBeNull()
+    expect(deps.audit.events).toEqual([
+      {
+        actorType: 'person',
+        actorId: 'id-1',
+        action: 'auth.2fa_failed',
+        outcome: 'denied',
+        metadata: { step: 'setup', reason: 'invalid_credentials' },
+      },
+    ])
   })
 
   it('usuário inexistente → not_found', async () => {

@@ -20,10 +20,18 @@ export class SetupTwoFactor {
   }
 
   async execute(input: SetupTwoFactorInput): Promise<SetupTwoFactorResult> {
-    const { users, passwords, twoFactors, totp, secretCipher } = this.deps
+    const { users, passwords, twoFactors, totp, secretCipher, audit } =
+      this.deps
     const user = await users.findById(input.userId)
     if (!user) throw new AuthError('not_found', 'Usuário não encontrado.')
     if (!(await passwords.verify(input.currentPassword, user.passwordHash))) {
+      await audit.record({
+        actorType: 'person',
+        actorId: user.id,
+        action: 'auth.2fa_failed',
+        outcome: 'denied',
+        metadata: { step: 'setup', reason: 'invalid_credentials' },
+      })
       throw new AuthError('invalid_credentials', 'Senha atual incorreta.')
     }
     // Um setup novo voltaria o registro a pendente: com só a senha, desligaria as duas etapas.

@@ -70,7 +70,7 @@ describe('DisableTwoFactor', () => {
     ])
   })
 
-  it('senha errada → invalid_credentials, nada muda', async () => {
+  it('senha errada → invalid_credentials, audita 2fa_failed, nada muda', async () => {
     const { deps, useCase } = await setup()
 
     await expect(
@@ -83,6 +83,15 @@ describe('DisableTwoFactor', () => {
 
     expect((await deps.twoFactors.findByUser('id-1'))?.enabledAt).not.toBeNull()
     expect((await deps.twoFactors.findByUser('id-1'))?.lastUsedStep).toBe(1)
+    expect(deps.audit.events).toEqual([
+      {
+        actorType: 'person',
+        actorId: 'id-1',
+        action: 'auth.2fa_failed',
+        outcome: 'denied',
+        metadata: { step: 'disable', reason: 'invalid_credentials' },
+      },
+    ])
   })
 
   it('código errado → invalid_code, audita 2fa_failed, nada muda', async () => {

@@ -21,6 +21,13 @@ export class DisableTwoFactor {
     const user = await users.findById(input.userId)
     if (!user) throw new AuthError('not_found', 'Usuário não encontrado.')
     if (!(await passwords.verify(input.currentPassword, user.passwordHash))) {
+      await audit.record({
+        actorType: 'person',
+        actorId: user.id,
+        action: 'auth.2fa_failed',
+        outcome: 'denied',
+        metadata: { step: 'disable', reason: 'invalid_credentials' },
+      })
       throw new AuthError('invalid_credentials', 'Senha atual incorreta.')
     }
     const twoFactor = await twoFactors.findByUser(user.id)

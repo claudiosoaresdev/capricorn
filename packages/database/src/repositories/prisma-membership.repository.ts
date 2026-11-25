@@ -1,6 +1,5 @@
 import type { Membership, MembershipRepository } from '@capricorn/auth'
 import { normalizeEmail } from '@capricorn/auth'
-import type { Role } from '@capricorn/authz'
 
 import type {
   Membership as MembershipRow,
@@ -104,7 +103,7 @@ export class PrismaMembershipRepository implements MembershipRepository {
     })
   }
 
-  async updateRole(id: string, role: Role): Promise<void> {
+  async updateRole(id: string, role: Membership['role']): Promise<void> {
     await this.prisma.membership.updateMany({
       where: { id },
       data: { role: toPrismaEnum(role) },
