@@ -67,6 +67,16 @@ describe('SignUpForm', () => {
     expect(post).not.toHaveBeenCalled()
   })
 
+  it('senha e confirmação com o mesmo placeholder do entrar', () => {
+    renderWithProviders(<SignUpForm />)
+    expect(screen.getByLabelText('Senha').getAttribute('placeholder')).toBe(
+      '*******',
+    )
+    expect(
+      screen.getByLabelText('Confirmar senha').getAttribute('placeholder'),
+    ).toBe('*******')
+  })
+
   it('conta os caracteres da senha', () => {
     renderWithProviders(<SignUpForm />)
     expect(screen.getByText('0 de 12 caracteres no mínimo')).toBeDefined()

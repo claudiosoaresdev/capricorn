@@ -168,6 +168,7 @@ export function SignUpForm() {
                 {...field}
                 id={ids.password}
                 autoComplete="new-password"
+                placeholder={tAuth('fields.passwordPlaceholder')}
                 aria-invalid={fieldState.invalid || undefined}
                 aria-describedby={
                   fieldState.invalid
@@ -196,6 +197,7 @@ export function SignUpForm() {
                 {...field}
                 id={ids.confirmPassword}
                 autoComplete="new-password"
+                placeholder={tAuth('fields.passwordPlaceholder')}
                 aria-invalid={fieldState.invalid || undefined}
                 aria-describedby={
                   fieldState.invalid
