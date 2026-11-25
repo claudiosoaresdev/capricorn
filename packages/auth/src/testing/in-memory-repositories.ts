@@ -21,17 +21,30 @@ import type {
 } from '../domain/entities.ts'
 import { isExpired, normalizeEmail } from '../domain/policies.ts'
 
+/** Cópia rasa (arrays inclusos): mutar o retorno não altera o estado, como num banco real. */
+function clone<T extends object>(value: T): T {
+  const copy = { ...value } as Record<string, unknown>
+  for (const [key, field] of Object.entries(copy)) {
+    if (Array.isArray(field)) copy[key] = [...field]
+  }
+  return copy as T
+}
+
+function cloneOrNull<T extends object>(value: T | undefined): T | null {
+  return value ? clone(value) : null
+}
+
 export class InMemoryUserRepository implements UserRepository {
   readonly items = new Map<string, User>()
 
   findById(id: string): Promise<User | null> {
-    return Promise.resolve(this.items.get(id) ?? null)
+    return Promise.resolve(cloneOrNull(this.items.get(id)))
   }
 
   findByEmail(email: string): Promise<User | null> {
     const wanted = normalizeEmail(email)
     for (const user of this.items.values()) {
-      if (user.email === wanted) return Promise.resolve(user)
+      if (user.email === wanted) return Promise.resolve(clone(user))
     }
     return Promise.resolve(null)
   }
@@ -65,7 +78,7 @@ export class InMemorySessionRepository implements SessionRepository {
   }
 
   findById(id: string): Promise<Session | null> {
-    return Promise.resolve(this.items.get(id) ?? null)
+    return Promise.resolve(cloneOrNull(this.items.get(id)))
   }
 
   touch(id: string, at: Date): Promise<void> {
@@ -106,12 +119,14 @@ export class InMemorySessionRepository implements SessionRepository {
 
   listActiveForUser(userId: string, now: Date): Promise<Session[]> {
     return Promise.resolve(
-      [...this.items.values()].filter(
-        (session) =>
-          session.userId === userId &&
-          session.revokedAt === null &&
-          !isExpired(session.absoluteExpiresAt, now),
-      ),
+      [...this.items.values()]
+        .filter(
+          (session) =>
+            session.userId === userId &&
+            session.revokedAt === null &&
+            !isExpired(session.absoluteExpiresAt, now),
+        )
+        .map((session) => clone(session)),
     )
   }
 
@@ -132,7 +147,7 @@ export class InMemoryRefreshTokenRepository implements RefreshTokenRepository {
 
   findByHash(tokenHash: string): Promise<RefreshToken | null> {
     for (const token of this.items.values()) {
-      if (token.tokenHash === tokenHash) return Promise.resolve(token)
+      if (token.tokenHash === tokenHash) return Promise.resolve(clone(token))
     }
     return Promise.resolve(null)
   }
@@ -155,7 +170,7 @@ export class InMemoryVerificationTokenRepository implements VerificationTokenRep
 
   findByHash(tokenHash: string): Promise<VerificationToken | null> {
     for (const token of this.items.values()) {
-      if (token.tokenHash === tokenHash) return Promise.resolve(token)
+      if (token.tokenHash === tokenHash) return Promise.resolve(clone(token))
     }
     return Promise.resolve(null)
   }
@@ -194,12 +209,12 @@ export class InMemoryPairingCodeRepository implements PairingCodeRepository {
   }
 
   findById(id: string): Promise<PairingCode | null> {
-    return Promise.resolve(this.items.get(id) ?? null)
+    return Promise.resolve(cloneOrNull(this.items.get(id)))
   }
 
   findByHash(codeHash: string): Promise<PairingCode | null> {
     for (const code of this.items.values()) {
-      if (code.codeHash === codeHash) return Promise.resolve(code)
+      if (code.codeHash === codeHash) return Promise.resolve(clone(code))
     }
     return Promise.resolve(null)
   }
@@ -221,25 +236,27 @@ export class InMemoryInviteRepository implements InviteRepository {
   }
 
   findById(id: string): Promise<Invite | null> {
-    return Promise.resolve(this.items.get(id) ?? null)
+    return Promise.resolve(cloneOrNull(this.items.get(id)))
   }
 
   findByHash(tokenHash: string): Promise<Invite | null> {
     for (const invite of this.items.values()) {
-      if (invite.tokenHash === tokenHash) return Promise.resolve(invite)
+      if (invite.tokenHash === tokenHash) return Promise.resolve(clone(invite))
     }
     return Promise.resolve(null)
   }
 
   listPending(companyId: string, now: Date): Promise<Invite[]> {
     return Promise.resolve(
-      [...this.items.values()].filter(
-        (invite) =>
-          invite.companyId === companyId &&
-          invite.acceptedAt === null &&
-          invite.revokedAt === null &&
-          !isExpired(invite.expiresAt, now),
-      ),
+      [...this.items.values()]
+        .filter(
+          (invite) =>
+            invite.companyId === companyId &&
+            invite.acceptedAt === null &&
+            invite.revokedAt === null &&
+            !isExpired(invite.expiresAt, now),
+        )
+        .map((invite) => clone(invite)),
     )
   }
 
@@ -282,7 +299,7 @@ export class InMemoryMembershipRepository implements MembershipRepository {
   }
 
   findById(id: string): Promise<Membership | null> {
-    return Promise.resolve(this.items.get(id) ?? null)
+    return Promise.resolve(cloneOrNull(this.items.get(id)))
   }
 
   findByUserAndCompany(
@@ -291,7 +308,7 @@ export class InMemoryMembershipRepository implements MembershipRepository {
   ): Promise<Membership | null> {
     for (const m of this.items.values()) {
       if (m.userId === userId && m.companyId === companyId) {
-        return Promise.resolve(m)
+        return Promise.resolve(clone(m))
       }
     }
     return Promise.resolve(null)
@@ -308,7 +325,9 @@ export class InMemoryMembershipRepository implements MembershipRepository {
 
   listForUser(userId: string): Promise<Membership[]> {
     return Promise.resolve(
-      [...this.items.values()].filter((m) => m.userId === userId),
+      [...this.items.values()]
+        .filter((m) => m.userId === userId)
+        .map((m) => clone(m)),
     )
   }
 
@@ -352,7 +371,7 @@ export class InMemoryCompanyRepository implements CompanyRepository {
   }
 
   findById(id: string): Promise<Company | null> {
-    return Promise.resolve(this.items.get(id) ?? null)
+    return Promise.resolve(cloneOrNull(this.items.get(id)))
   }
 
   async createWithOwnerAndCapri(input: {

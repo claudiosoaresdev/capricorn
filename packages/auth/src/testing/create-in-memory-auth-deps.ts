@@ -44,16 +44,17 @@ export interface InMemoryAuthDeps extends AuthDeps {
 export function createInMemoryAuthDeps<
   O extends Partial<AuthDeps> = Record<never, never>,
 >(overrides?: O): Omit<InMemoryAuthDeps, keyof O> & O {
-  const users = new InMemoryUserRepository()
-  const memberships = new InMemoryMembershipRepository(users)
+  const users = overrides?.users ?? new InMemoryUserRepository()
+  const memberships =
+    overrides?.memberships ?? new InMemoryMembershipRepository(users)
   const defaults: InMemoryAuthDeps = {
-    users,
+    users: users as InMemoryUserRepository,
     sessions: new InMemorySessionRepository(),
     refreshTokens: new InMemoryRefreshTokenRepository(),
     verificationTokens: new InMemoryVerificationTokenRepository(),
     pairingCodes: new InMemoryPairingCodeRepository(),
     invites: new InMemoryInviteRepository(),
-    memberships,
+    memberships: memberships as InMemoryMembershipRepository,
     companies: new InMemoryCompanyRepository(memberships),
     audit: new RecordingAuditLog(),
     passwords: new FakePasswordHasher(),

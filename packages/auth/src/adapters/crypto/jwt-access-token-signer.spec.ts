@@ -70,7 +70,7 @@ describe('JwtAccessTokenSigner', () => {
     invalid('nao-e-jwt')
   })
 
-  it('recusa payload que não é objeto', () => {
+  it('recusa token com payload em texto puro', () => {
     invalid(jwt.sign('texto puro', SECRET, { algorithm: 'HS256' }))
   })
 

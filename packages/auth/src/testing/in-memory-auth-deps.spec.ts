@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest'
 import type { Session, User } from '../domain/entities.ts'
 import { createInMemoryAuthDeps } from './create-in-memory-auth-deps.ts'
 import { FakeClock } from './fake-clock.ts'
+import {
+  InMemoryMembershipRepository,
+  InMemoryUserRepository,
+} from './in-memory-repositories.ts'
 
 const t0 = new Date('2026-01-01T00:00:00.000Z')
 
@@ -122,5 +126,67 @@ describe('fakes em memória', () => {
     expect(
       await deps.passwords.verify('x', await deps.passwords.hash('x')),
     ).toBe(true)
+  })
+
+  it('listActiveForUser exclui sessão com absoluteExpiresAt === now', async () => {
+    const deps = createInMemoryAuthDeps()
+    await deps.sessions.create(session({ absoluteExpiresAt: t0 }))
+    expect(await deps.sessions.listActiveForUser('u1', t0)).toEqual([])
+  })
+
+  it('leituras devolvem cópias', async () => {
+    const deps = createInMemoryAuthDeps()
+    await deps.memberships.create({
+      id: 'm1',
+      userId: 'u1',
+      companyId: 'c1',
+      role: 'member',
+      projectIds: ['p1'],
+    })
+    const found = await deps.memberships.findById('m1')
+    found!.role = 'owner'
+    found!.projectIds.push('p2')
+    const again = await deps.memberships.findById('m1')
+    expect(again?.role).toBe('member')
+    expect(again?.projectIds).toEqual(['p1'])
+    const [listed] = await deps.memberships.listForUser('u1')
+    listed!.projectIds.push('p3')
+    expect((await deps.memberships.findById('m1'))?.projectIds).toEqual(['p1'])
+  })
+
+  it('overrides mantêm a fiação: memberships usa o users substituído', async () => {
+    const other = new InMemoryUserRepository()
+    await other.create(user())
+    const deps = createInMemoryAuthDeps({ users: other })
+    await deps.memberships.create({
+      id: 'm1',
+      userId: 'u1',
+      companyId: 'c1',
+      role: 'member',
+      projectIds: [],
+    })
+    expect(
+      (await deps.memberships.findByEmailAndCompany('ana@exemplo.com', 'c1'))
+        ?.id,
+    ).toBe('m1')
+  })
+
+  it('overrides mantêm a fiação: companies usa o memberships substituído', async () => {
+    const memberships = new InMemoryMembershipRepository(
+      new InMemoryUserRepository(),
+    )
+    const deps = createInMemoryAuthDeps({ memberships })
+    await deps.companies.createWithOwnerAndCapri({
+      company: { id: 'c1', name: 'Acme', createdAt: t0 },
+      ownerMembership: {
+        id: 'm1',
+        userId: 'u1',
+        companyId: 'c1',
+        role: 'owner',
+        projectIds: [],
+      },
+      capriAgentId: 'a1',
+    })
+    expect(await memberships.countOwners('c1')).toBe(1)
   })
 })
