@@ -3,6 +3,9 @@
 > 25/11/2026 · status: **aprovado em 25/11/2026** · fase: documentação (implementação vem depois).
 > Decidido com Claudio Soares em sessão de brainstorming. Regras de produto de origem: [`docs/produto.md`](../../produto.md).
 > Marcações **[decisão do Claude]** são escolhas que não foram discutidas: revise ao ler.
+> **Revisão 25/11/2026 (tarde):** fecha as lacunas levantadas no Paper (seção 7.7) e acrescenta **login com
+> código por e-mail** (7.4) e **verificação em duas etapas** (7.6), pedidos pelo Claudio. O plano de implementação
+> de 25/11 ainda não cobre estas adições.
 
 ## 1. Intenção
 
@@ -10,8 +13,9 @@ O Capricorn tem várias pessoas por empresa (Dono, Admin, Membro), dois clientes
 agentes de IA que agem em projetos com permissões por rank. Hoje o `apps/api` não tem usuário, banco nem
 login. Este documento define:
 
-- **Autenticação**: como uma pessoa entra (e-mail e senha no computador; celular pareado por QR code) e como as
-  sessões vivem (access token + refresh token rotativo).
+- **Autenticação**: como uma pessoa entra (e-mail e senha ou código por e-mail no computador; celular pareado por
+  QR code), a verificação em duas etapas opcional (app autenticador) e como as sessões vivem (access token +
+  refresh token rotativo).
 - **Autorização**: um único pacote de regras, com CASL, que responde "pode / não pode" para **pessoas** e
   **agentes**, igual na API, no computador e no celular.
 - **Persistência**: Postgres + Prisma num pacote próprio.
@@ -24,6 +28,8 @@ usa.
 **Objetivos**
 
 - Cadastro, confirmação de e-mail, login, saída, esqueci a senha, troca de senha.
+- **Entrar com código por e-mail**, como alternativa à senha no computador.
+- **Verificação em duas etapas** com app autenticador (TOTP) e códigos de recuperação, opcional por pessoa.
 - Convite de pessoas para a empresa com papel e projetos.
 - Pareamento do celular por QR code, sem senha no celular.
 - Sessão por aparelho, listável e revogável.
@@ -32,7 +38,9 @@ usa.
 
 **Não objetivos (fora da v1)**
 
-- Login com Google/GitHub, 2FA, passkey, SSO. As tabelas devem deixar espaço, mas nada é construído.
+- Login com Google/GitHub, passkey, SSO. As tabelas devem deixar espaço, mas nada é construído.
+- 2FA por SMS ou por e-mail; empresa exigir 2FA de todo mundo; recuperar conta sem nenhum fator (suporte
+  manual).
 - Cliente web.
 - Cálculo da nota e do rank dos agentes (este design só **lê** o rank).
 - **Ligar as regras dos agentes ao fluxo real de tarefas.** Entrega só o pacote `@capricorn/authz` com
@@ -66,6 +74,8 @@ usa.
 - Banco: **PostgreSQL** com **Prisma** (usar a versão atual; seguir a skill `prisma-orm-setup` na implementação).
 - Regras: **CASL** (`@casl/ability`).
 - Senha: **bcryptjs**. JWT: **jsonwebtoken**. (Escolha do Claudio.)
+- TOTP: **`otpauth`** (RFC 6238, SHA-1, 6 dígitos, passo de 30 s) **[decisão do Claude]**. O segredo fica no banco
+  cifrado com AES-256-GCM (`node:crypto`), chave `TOTP_ENCRYPTION_KEY` de 32 bytes.
 - Clientes: **Electron** (computador) e **React Native** (celular). `@capricorn/authz` roda nos dois e na API:
   ESM, sem APIs do Node, banco ou HTTP, compatível com Hermes.
 - E-mail: pacote **`@capricorn/mailer`**. Produção com **Resend**; desenvolvimento com **Nodemailer + Ethereal**.
@@ -117,7 +127,8 @@ apps Electron / React Native ──► @capricorn/authz (esconder/mostrar açõe
 
 `@capricorn/mailer` é genérico e não depende de `@capricorn/auth`. A porta `AuthEmailSender` (métodos
 `sendEmailVerification`, `sendPasswordReset`, `sendPasswordChanged`, `sendAccountAlreadyExists`, `sendInvite`,
-`sendDevicePaired`) é de `@capricorn/auth`; o adapter que a implementa usando o `Mailer` fica no `apps/api`.
+`sendDevicePaired`, `sendLoginCode`, `sendTwoFactorEnabled`, `sendTwoFactorDisabled`, `sendRecoveryCodeUsed`) é de
+`@capricorn/auth`; o adapter que a implementa usando o `Mailer` fica no `apps/api`.
 
 ### 5.1 `@capricorn/mailer`
 
@@ -139,8 +150,10 @@ interface Mailer {
 
 Escolha por `MAIL_TRANSPORT` (`resend` \| `ethereal` \| `memory`), com padrão pelo `NODE_ENV`. Modelos
 (assunto + HTML + texto puro) ficam no pacote, em pt-BR: confirmar e-mail, redefinir senha, senha alterada,
-você já tem conta, convite, celular pareado. Biblioteca de modelos (React Email ou template literal) fica com o
-builder.
+você já tem conta, convite, celular pareado, código para entrar, duas etapas ativada, duas etapas desativada,
+código de recuperação usado. Cada modelo tem versão que funciona em 375 px de largura. **[decisão do Claude ·
+lacuna]** Modelos escritos com **React Email** (`@react-email/components`), renderizados para HTML e texto no
+próprio pacote.
 
 Cada pacote segue o molde de `packages/design-tokens`: `package.json` com `exports`, `tsconfig` estendendo
 `@capricorn/typescript-config`, ESLint e Vitest compartilhados, tarefas `lint`, `check-types`, `test`, `test:cov`,
@@ -179,22 +192,24 @@ Funções exportadas:
 
 ### 6.2 Regras das pessoas
 
-| Ação · Sujeito                                  | Dono | Admin                          | Membro                         |
-| ----------------------------------------------- | ---- | ------------------------------ | ------------------------------ |
-| `manage Billing`                                | ✔    | —                              | —                              |
-| `read/update Company`                           | ✔    | read ✔, update ✔               | read ✔                         |
-| `create/delete Project` **[decisão do Claude]** | ✔    | ✔                              | —                              |
-| `read Project`                                  | ✔    | ✔                              | só se `projectId ∈ projectIds` |
-| `manage ProjectMember`                          | ✔    | ✔                              | —                              |
-| `approve/reject Approval`                       | ✔    | ✔                              | só nos seus projetos           |
-| `create/revoke Invite`                          | ✔    | ✔ (não convida Dono)           | —                              |
-| `update/remove Membership`                      | ✔    | ✔ (não altera nem remove Dono) | —                              |
-| `hire Agent`, `lock Rank`, `choose Legend`      | ✔    | ✔                              | —                              |
-| `create/revoke PermissionException`             | ✔    | ✔                              | —                              |
-| `update ProjectRankRestriction`                 | ✔    | ✔                              | —                              |
-| `update Budget` (empresa e squad)               | ✔    | ✔                              | —                              |
-| `read AuditLog` (Histórico)                     | ✔    | ✔                              | —                              |
-| `update ModelRankTable`                         | ✔    | ✔                              | —                              |
+| Ação · Sujeito                                      | Dono | Admin                          | Membro                         |
+| --------------------------------------------------- | ---- | ------------------------------ | ------------------------------ |
+| `manage Billing`                                    | ✔    | —                              | —                              |
+| `read/update Company`                               | ✔    | read ✔, update ✔               | read ✔                         |
+| `create/delete Project` **[decisão do Claude]**     | ✔    | ✔                              | —                              |
+| `read Project`                                      | ✔    | ✔                              | só se `projectId ∈ projectIds` |
+| `manage ProjectMember`                              | ✔    | ✔                              | —                              |
+| `approve/reject Approval`                           | ✔    | ✔                              | só nos seus projetos           |
+| `create/revoke Invite`                              | ✔    | ✔ (não convida Dono)           | —                              |
+| `update/remove Membership`                          | ✔    | ✔ (não altera nem remove Dono) | —                              |
+| `hire Agent`, `lock Rank`, `choose Legend`          | ✔    | ✔                              | —                              |
+| `create/revoke PermissionException`                 | ✔    | ✔                              | —                              |
+| `update ProjectRankRestriction`                     | ✔    | ✔                              | —                              |
+| `update Budget` (empresa e squad)                   | ✔    | ✔                              | —                              |
+| `read AuditLog` (Histórico)                         | ✔    | ✔                              | —                              |
+| `read Membership` (lista de Pessoas)                | ✔    | ✔                              | ✔ só leitura **[lacuna]**      |
+| `read ProjectRankRestriction / PermissionException` | ✔    | ✔                              | ✔ só leitura **[lacuna]**      |
+| `update ModelRankTable`                             | ✔    | ✔                              | —                              |
 
 Invariantes (checadas no caso de uso, não no CASL):
 
@@ -240,16 +255,20 @@ esconder ou travar ações na tela. **A API sempre decide de novo**; o cliente n
 
 ### 7.1 Portas
 
-| Porta                                                                                                                                                                                    | Adapter v1                                                                                       |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `PasswordHasher`                                                                                                                                                                         | `BcryptPasswordHasher` (bcryptjs, custo 12)                                                      |
-| `AccessTokenSigner`                                                                                                                                                                      | `JwtAccessTokenSigner` (jsonwebtoken, HS256)                                                     |
-| `SecureTokenGenerator`                                                                                                                                                                   | `crypto.randomBytes(32)` em base64url                                                            |
-| `TokenDigest`                                                                                                                                                                            | SHA-256 (para tokens aleatórios de alta entropia)                                                |
-| `UserRepository`, `SessionRepository`, `RefreshTokenRepository`, `VerificationTokenRepository`, `PairingCodeRepository`, `InviteRepository`, `MembershipRepository`, `CompanyRepository` | Prisma (`@capricorn/database`)                                                                   |
-| `AuthEmailSender`                                                                                                                                                                        | adapter no `apps/api` sobre `@capricorn/mailer`                                                  |
-| `AuditLog`                                                                                                                                                                               | Prisma                                                                                           |
-| `Clock`, `IdGenerator`                                                                                                                                                                   | os já existentes no `apps/api` (mover para pacote compartilhado ou duplicar: decisão do builder) |
+| Porta                                                                                                                                                                                                                                                                                      | Adapter v1                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `PasswordHasher`                                                                                                                                                                                                                                                                           | `BcryptPasswordHasher` (bcryptjs, custo 12)                                                      |
+| `AccessTokenSigner`                                                                                                                                                                                                                                                                        | `JwtAccessTokenSigner` (jsonwebtoken, HS256)                                                     |
+| `SecureTokenGenerator`                                                                                                                                                                                                                                                                     | `crypto.randomBytes(32)` em base64url                                                            |
+| `TokenDigest`                                                                                                                                                                                                                                                                              | SHA-256 (para tokens aleatórios de alta entropia)                                                |
+| `UserRepository`, `SessionRepository`, `RefreshTokenRepository`, `VerificationTokenRepository`, `PairingCodeRepository`, `InviteRepository`, `MembershipRepository`, `CompanyRepository`, `LoginCodeRepository`, `TwoFactorRepository`, `RecoveryCodeRepository`, `MfaChallengeRepository` | Prisma (`@capricorn/database`)                                                                   |
+| `OneTimeCodeGenerator`                                                                                                                                                                                                                                                                     | 6 dígitos com `crypto.randomInt` (código por e-mail)                                             |
+| `CodeDigest`                                                                                                                                                                                                                                                                               | HMAC-SHA-256 com `CODE_PEPPER` (códigos curtos não podem ser só SHA-256)                         |
+| `TotpVerifier`                                                                                                                                                                                                                                                                             | `otpauth`, janela ±1 passo                                                                       |
+| `SecretCipher`                                                                                                                                                                                                                                                                             | AES-256-GCM com `TOTP_ENCRYPTION_KEY`                                                            |
+| `AuthEmailSender`                                                                                                                                                                                                                                                                          | adapter no `apps/api` sobre `@capricorn/mailer`                                                  |
+| `AuditLog`                                                                                                                                                                                                                                                                                 | Prisma                                                                                           |
+| `Clock`, `IdGenerator`                                                                                                                                                                                                                                                                     | os já existentes no `apps/api` (mover para pacote compartilhado ou duplicar: decisão do builder) |
 
 ### 7.2 Senha
 
@@ -317,31 +336,54 @@ até confirmar.
 - Erro sempre genérico: "E-mail ou senha incorretos".
 - Limite: 5 tentativas / 15 min por par e-mail+IP; 20 / 15 min por IP. Excedeu → 429 com `Retry-After`.
 - Celular não usa este endpoint (`deviceKind: "mobile"` é recusado).
+- Se a pessoa tem duas etapas ligadas, a resposta não traz tokens: vem `200 {mfaRequired: true, challengeToken,
+expiresIn: 300}` e o app pede o código do autenticador (ver 7.6).
+- **[decisão do Claude · lacuna]** `deviceName` vem do sistema (nome do computador; no celular, "{modelo} de
+  {primeiro nome}") e pode ser renomeado depois em Aparelhos.
+
+**Entrar com código por e-mail**
+
+Alternativa à senha, só no computador. A conta continua tendo senha.
+
+| Cenário                                                  | Comportamento                                                                                                                              |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /auth/login/code/request {email}`                  | Sempre 202 com a mesma mensagem. Se a conta existe, envia código de **6 dígitos**, válido por **10 min**; pedido novo invalida o anterior. |
+| Guardar o código                                         | Só o HMAC-SHA-256 com `CODE_PEPPER` (6 dígitos são fáceis de quebrar se vazar só o SHA-256).                                               |
+| `POST /auth/login/code/verify {email, code, deviceName}` | Código certo → sessão desktop + tokens, ou `mfaRequired` se a pessoa tem duas etapas.                                                      |
+| Código errado                                            | Erro genérico "Código inválido ou expirado." (`invalid_code`, 401). **5 erros** no mesmo código o invalidam.                               |
+| Abuso                                                    | 3 pedidos / 15 min por e-mail e 20 / h por IP → 429 com `Retry-After`.                                                                     |
+| E-mail não confirmado                                    | Usar o código também confirma o e-mail.                                                                                                    |
+| E-mail sem conta                                         | Nenhum e-mail sai; a tela segue igual e o verify sempre falha genérico. Código não cria conta.                                             |
+| Celular                                                  | Não usa este fluxo; continua só pelo QR.                                                                                                   |
 
 **Refresh / saída / aparelhos**
 
-| Cenário                           | Comportamento                                                              |
-| --------------------------------- | -------------------------------------------------------------------------- |
-| Access expirou                    | `POST /auth/refresh {refreshToken}` → par novo, antigo marcado como usado. |
-| Refresh reutilizado fora da graça | Sessão revogada, 401, evento no Histórico.                                 |
-| Duas renovações simultâneas       | Janela de 30 s (ver 7.3).                                                  |
-| Inativo 30 d / teto 90 d          | 401 `session_expired`; computador → login, celular → QR.                   |
-| `POST /auth/logout`               | Revoga a sessão atual.                                                     |
-| `GET /auth/sessions`              | Lista aparelhos (nome, tipo, último uso, atual?).                          |
-| `DELETE /auth/sessions/:id`       | Revoga um aparelho da própria pessoa.                                      |
-| Pessoa removida da empresa        | Sessão continua; a ability deixa de dar acesso àquela empresa.             |
+| Cenário                                 | Comportamento                                                                                         |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Access expirou                          | `POST /auth/refresh {refreshToken}` → par novo, antigo marcado como usado.                            |
+| Refresh reutilizado fora da graça       | Sessão revogada, 401, evento no Histórico.                                                            |
+| Duas renovações simultâneas             | Janela de 30 s (ver 7.3).                                                                             |
+| Inativo 30 d / teto 90 d                | 401 `session_expired`; computador → login, celular → QR.                                              |
+| `POST /auth/logout`                     | Revoga a sessão atual.                                                                                |
+| `GET /auth/sessions`                    | Lista aparelhos (nome, tipo, último uso, atual?).                                                     |
+| `DELETE /auth/sessions/:id`             | Revoga um aparelho da própria pessoa.                                                                 |
+| `PATCH /auth/sessions/:id {deviceName}` | Renomeia um aparelho da própria pessoa (1–40 caracteres). **[lacuna]**                                |
+| `DELETE /auth/sessions?scope=others`    | "Desconectar os outros": revoga todas menos a atual (`others_removed`), com confirmação. **[lacuna]** |
+| Pessoa removida da empresa              | Sessão continua; a ability deixa de dar acesso àquela empresa.                                        |
 
 **Esqueci a senha**
 
-| Cenário                      | Comportamento                                                                                   |
-| ---------------------------- | ----------------------------------------------------------------------------------------------- |
-| `POST /auth/password/forgot` | Sempre 202 com a mesma mensagem, exista ou não a conta.                                         |
-| Link                         | Token 32 bytes, hash no banco, uso único, **1 h**; pedido novo invalida os anteriores.          |
-| Abuso                        | 3 pedidos/h por e-mail + limite por IP.                                                         |
-| `POST /auth/password/reset`  | Troca a senha, revoga **todas** as sessões (inclusive celular), envia "sua senha foi alterada". |
-| E-mail não confirmado        | Redefinir também confirma o e-mail.                                                             |
-| Convite pendente sem conta   | Resposta genérica; o caminho é o link do convite.                                               |
-| `POST /auth/password/change` | Exige senha atual; revoga as outras sessões e mantém a atual.                                   |
+| Cenário                      | Comportamento                                                                                                     |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `POST /auth/password/forgot` | Sempre 202 com a mesma mensagem, exista ou não a conta.                                                           |
+| Link                         | Token 32 bytes, hash no banco, uso único, **1 h**; pedido novo invalida os anteriores.                            |
+| Abuso                        | 3 pedidos/h por e-mail + limite por IP.                                                                           |
+| `POST /auth/password/reset`  | Troca a senha, revoga **todas** as sessões (inclusive celular), envia "sua senha foi alterada".                   |
+| E-mail não confirmado        | Redefinir também confirma o e-mail.                                                                               |
+| Convite pendente sem conta   | Resposta genérica; o caminho é o link do convite.                                                                 |
+| `POST /auth/password/change` | Exige senha atual; revoga as outras sessões e mantém a atual. Mostra toast "Senha trocada. {n} aparelhos saíram." |
+| Senha atual errada           | **[decisão do Claude · lacuna]** 5 tentativas / 15 min por pessoa → 429.                                          |
+| Duas etapas                  | Redefinir ou trocar a senha **não** desliga as duas etapas.                                                       |
 
 **Convite**
 
@@ -352,6 +394,11 @@ até confirmar.
    prova o e-mail) + `Membership` + sessão. Com conta: logado, `POST /invites/accept {token}`; o e-mail da conta
    precisa ser igual ao do convite.
 3. Dono/Admin listam e revogam convites pendentes.
+4. **[decisão do Claude · lacuna]** Convidar um e-mail que já é membro falha **na criação** com 409
+   `already_member` ("{email} já está na {empresa}."). Se mesmo assim chegar ao aceite, o aceite também devolve
+   409 e mostra "Você já está na {empresa}".
+5. **[decisão do Claude · lacuna]** Recusar ("Agora não") não chama a API nem avisa quem convidou; o convite
+   expira sozinho em 7 dias.
 
 **Pareamento do celular por QR**
 
@@ -362,8 +409,11 @@ até confirmar.
 3. Computador acompanha por `GET /auth/pairing/:pairingId` (consulta a cada 2 s enquanto o QR está na tela) e
    mostra "iPhone pareado".
 4. Limite de 10 tentativas de `redeem` por minuto por IP.
-5. **[decisão do Claude]** Sem confirmação extra no computador na v1; em troca, cada pareamento novo aparece em
-   Aparelhos e vai para o Histórico.
+5. **[decisão do Claude · lacuna revisada]** Sem confirmação extra no computador na v1; em troca, cada pareamento
+   novo aparece em Aparelhos, vai para o Histórico e manda o e-mail "Novo celular conectado". O celular não pede
+   duas etapas: o computador que mostra o QR já passou por elas.
+6. Câmera negada no celular: tela "Sem acesso à câmera" com "Abrir Ajustes". Android e iOS seguem a mesma tela,
+   com a barra de sistema de cada um.
 
 ### 7.5 Contexto da empresa nas rotas
 
@@ -378,6 +428,62 @@ O token não carrega empresa. Rotas da empresa ficam em `/companies/:companyId/.
 
 `GET /me` devolve a pessoa, as empresas com papel e os `projectIds`, para os clientes montarem a ability local.
 
+### 7.6 Verificação em duas etapas
+
+Opcional por pessoa, ligada em Configurações › Conta › Duas etapas. Método único na v1: **app autenticador
+(TOTP)**, com **10 códigos de recuperação**. **[decisão do Claude]** sobre método, quantidade e tempos abaixo.
+
+**Ligar**
+
+1. `POST /auth/2fa/setup {currentPassword}` → `{otpauthUri, secret}` (base32, para digitar à mão). O segredo
+   fica guardado cifrado e ainda **pendente**.
+2. A pessoa lê o QR no autenticador e digita um código: `POST /auth/2fa/enable {code}` → liga, devolve os 10
+   códigos de recuperação (formato `xxxx-xxxx`, mostrados **uma vez**, guardados como SHA-256) e manda o e-mail
+   "Verificação em duas etapas ativada".
+3. Código errado no passo 2 → `invalid_code`, nada liga.
+
+**Entrar com duas etapas**
+
+| Cenário                                                            | Comportamento                                                                                                     |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| Senha ou código por e-mail certos                                  | `200 {mfaRequired: true, challengeToken, expiresIn: 300}`. Sem sessão ainda.                                      |
+| `POST /auth/2fa/verify {challengeToken, code, deviceName}`         | TOTP certo (janela ±30 s) → sessão + tokens.                                                                      |
+| Mesmo código usado duas vezes                                      | Recusado: guardamos o último passo usado (`lastUsedStep`).                                                        |
+| `POST /auth/2fa/verify {challengeToken, recoveryCode, deviceName}` | Código de recuperação certo → sessão; o código é gastado; e-mail "Código de recuperação usado. Restam {n}."       |
+| Erros                                                              | "Código inválido." (`invalid_code`, 401). **5 erros** ou **5 min** derrubam o desafio → volta ao começo do login. |
+| Celular                                                            | Não pede: entra pelo QR de um computador que já passou pelas duas etapas.                                         |
+
+**Gerenciar**
+
+| Ação                                             | Comportamento                                                                                       |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `POST /auth/2fa/recovery-codes {code}`           | Gera 10 novos e invalida os antigos.                                                                |
+| `POST /auth/2fa/disable {currentPassword, code}` | Desliga, apaga segredo e códigos, manda "Verificação em duas etapas desativada". Sessões continuam. |
+| Perdeu o autenticador e os códigos               | Sem saída automática na v1 (fora do escopo): a tela diz "Fale com o Dono da empresa".               |
+| Redefinir ou trocar senha                        | Não desliga as duas etapas.                                                                         |
+
+Todos os passos vão para o Histórico (`auth.2fa_enabled`, `auth.2fa_disabled`, `auth.2fa_failed`,
+`auth.recovery_code_used`).
+
+### 7.7 Decisões das lacunas do Paper
+
+As faixas "F · Lacunas" das páginas "Autenticação - …" no Paper geraram estas decisões. Todas são **[decisão do
+Claude]** até o Claudio revisar.
+
+| Lacuna                                     | Decisão                                                                                                                                                     |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Nome do aparelho                           | Vem do sistema; dá para renomear em Aparelhos.                                                                                                              |
+| Desconectar todos os outros                | Sim, botão "Desconectar os outros" com confirmação.                                                                                                         |
+| Membro vê Pessoas e Permissões dos agentes | Sim, só leitura, com aviso de que só Dono e Admin mudam.                                                                                                    |
+| Convidar quem já é membro                  | Falha na criação do convite (409).                                                                                                                          |
+| Recusar convite avisa quem convidou        | Não. O convite expira sozinho.                                                                                                                              |
+| Criar exceção pela matriz de permissões    | Não na v1. A exceção nasce no cartão de aprovação ("Sempre para {agente} neste projeto"); a matriz só lista e revoga.                                       |
+| Limite da senha atual em Trocar senha      | 5 tentativas / 15 min por pessoa.                                                                                                                           |
+| Confirmação extra no pareamento            | Continua sem; e-mail "Novo celular conectado".                                                                                                              |
+| Biblioteca dos modelos de e-mail           | React Email.                                                                                                                                                |
+| Arquivos de universal link em `APP_URL`    | Continuam com o builder (infra).                                                                                                                            |
+| Telas desenhadas a partir das lacunas      | Tema escuro, Windows, Android, sessão expirou, e-mail 375, senha alterada, câmera negada, Aparelhos 375, toast, já é membro, Projetos de {pessoa}, Remover. |
+
 ## 8. Dados (`@capricorn/database`)
 
 Esboço do schema. Nomes, tipos de id e índices finais são do builder.
@@ -388,6 +494,7 @@ enum Rank        { RECRUIT OPERATOR SPECIALIST ELITE LEGEND }
 enum AgentAction { READ EDIT RUN_COMMAND PUSH MERGE PLAN HIRE }
 enum DeviceKind  { DESKTOP MOBILE }
 enum TokenPurpose { EMAIL_VERIFICATION PASSWORD_RESET }
+enum LoginMethod  { PASSWORD EMAIL_CODE }
 
 model User {
   id                String    @id @default(uuid())
@@ -451,7 +558,41 @@ model Session {
   lastUsedAt    DateTime
   absoluteExpiresAt DateTime        // createdAt + 90 d
   revokedAt     DateTime?
-  revokedReason String?             // logout | device_removed | password_reset | password_change | refresh_reuse
+  revokedReason String?             // logout | device_removed | others_removed | password_reset | password_change | refresh_reuse
+}
+
+model LoginCode {
+  id        String    @id @default(uuid())
+  userId    String
+  codeHash  String              // HMAC-SHA-256(código, CODE_PEPPER)
+  expiresAt DateTime            // +10 min
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+}
+
+model TwoFactor {
+  userId          String    @id
+  secretEncrypted String              // AES-256-GCM
+  enabledAt       DateTime?           // null = pendente (setup sem confirmar)
+  lastUsedStep    Int?
+  createdAt       DateTime  @default(now())
+}
+
+model RecoveryCode {
+  id       String    @id @default(uuid())
+  userId   String
+  codeHash String    @unique
+  usedAt   DateTime?
+}
+
+model MfaChallenge {
+  id         String      @id @default(uuid())
+  userId     String
+  tokenHash  String      @unique
+  method     LoginMethod            // como passou o 1º fator
+  expiresAt  DateTime                // +5 min
+  attempts   Int         @default(0)
+  usedAt     DateTime?
 }
 
 model RefreshToken {
@@ -527,7 +668,7 @@ model AuditEvent {
 }
 ```
 
-Contas externas (Google/GitHub) e 2FA entram depois como tabelas novas (`Account`, `TwoFactor`) ligadas ao
+Contas externas (Google/GitHub) e passkeys entram depois como tabelas novas (`Account`, `Passkey`) ligadas ao
 `User`, sem mexer nas atuais.
 
 Ambiente local: Postgres em `docker compose` na raiz; `DATABASE_URL` no `.env`.
@@ -542,12 +683,16 @@ Ambiente local: Postgres em `docker compose` na raiz; `DATABASE_URL` no `.env`.
   vínculo), 409 (invariante de Dono), 422 (validação de domínio), 429 (limite).
 - Variáveis novas em `env.ts`: `DATABASE_URL`, `JWT_ACCESS_SECRET`, `APP_URL` (links de e-mail),
   `EMAIL_FROM`, `MAIL_TRANSPORT`, `RESEND_API_KEY` (produção), `ETHEREAL_USER` / `ETHEREAL_PASS` (opcionais em
-  desenvolvimento).
+  desenvolvimento), `CODE_PEPPER` (≥ 32 bytes) e `TOTP_ENCRYPTION_KEY` (32 bytes).
+- Rotas novas: `POST /auth/login/code/request`, `POST /auth/login/code/verify`, `POST /auth/2fa/setup`,
+  `POST /auth/2fa/enable`, `POST /auth/2fa/verify`, `POST /auth/2fa/recovery-codes`, `POST /auth/2fa/disable`,
+  `PATCH /auth/sessions/:id`, `DELETE /auth/sessions?scope=others`.
 - `/messages` e `/tasks` passam a exigir login; a regra de aprovação delas não muda (ver não objetivos).
 
 ## 10. Histórico
 
-Gravam `AuditEvent`: cadastro, login com sucesso e falha, refresh com reuso, saída, aparelho removido,
+Gravam `AuditEvent`: cadastro, login com sucesso e falha (senha e código por e-mail), código por e-mail
+pedido, duas etapas ligada/desligada/falha, código de recuperação usado, aparelho renomeado, refresh com reuso, saída, aparelho removido,
 pareamento, esqueci/redefiniu/trocou senha, convite criado/aceito/revogado, papel alterado, membro removido,
 membro adicionado/removido de projeto, exceção criada/revogada, restrição de rank alterada, toda decisão
 `ask` de agente. Dono e Admin leem os eventos da empresa; eventos só da conta ficam visíveis para a própria
@@ -572,6 +717,5 @@ pessoa em Aparelhos.
 - Como o computador recebe o "celular pareado" (consulta periódica, SSE ou WebSocket); a consulta a cada 2 s é
   o mínimo aceito.
 - Ordem de implementação; sugestão: `authz` → `mailer` → `database` → `auth` → rotas.
-- Biblioteca dos modelos de e-mail (React Email ou template literal).
 - Hospedagem do domínio de `APP_URL` (página estática + arquivos de universal link).
 - Textos de e-mail (seguir `design:ux-copy` e o tom do `produto.md`).

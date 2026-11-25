@@ -5,15 +5,19 @@
 > tracking.
 
 **Goal:** criar os pacotes `@capricorn/authz`, `@capricorn/mailer`, `@capricorn/auth` e `@capricorn/database` e
-ligá-los ao `apps/api`, com login por e-mail e senha, refresh rotativo, esqueci a senha, convites, pareamento por QR
-e regras CASL de pessoas e agentes.
+ligá-los ao `apps/api`, com login por e-mail e senha ou por código enviado ao e-mail, verificação em duas etapas
+(TOTP), refresh rotativo, esqueci a senha, convites, pareamento por QR e regras CASL de pessoas e agentes.
+
+> **Revisão 25/11/2026 (tarde):** acompanha o spec revisado (seções 7.4, 7.6 e 7.7). Novas tarefas 10A–10C;
+> Tasks 2, 3, 5, 7, 9, 11–14 ganharam itens marcados **(rev.)**.
 
 **Architecture:** hexagonal, como o `apps/api`. `authz` é puro (CASL). `auth` tem domínio, casos de uso e portas, e
 uma entrada `@capricorn/auth/node` com os adapters de cripto. `database` implementa as portas com Prisma/Postgres.
 `mailer` é genérico. A `api` só compõe e expõe HTTP.
 
 **Tech Stack:** TypeScript 6 (ESM), Node ≥ 24, Fastify 5, Zod 4, Vitest 5, `@casl/ability`, `bcryptjs`,
-`jsonwebtoken`, Prisma + PostgreSQL, `resend`, `nodemailer` (Ethereal).
+`jsonwebtoken`, `otpauth` (TOTP), Prisma + PostgreSQL, `resend`, `nodemailer` (Ethereal), React Email
+(`@react-email/components`).
 
 **Spec:** [`docs/superpowers/specs/2026-11-25-autenticacao-autorizacao-design.md`](../specs/2026-11-25-autenticacao-autorizacao-design.md)
 — ler inteiro antes da primeira tarefa. Regras de produto: [`docs/produto.md`](../../produto.md).
@@ -51,6 +55,14 @@ uma entrada `@capricorn/auth/node` com os adapters de cripto. `database` impleme
   | `BCRYPT_COST`                  | 12                                                                             |
   | `SECURE_TOKEN_BYTES`           | 32                                                                             |
   | JWT                            | HS256, `iss: "capricorn-api"`, `aud: "capricorn-clients"`, claims `sub`, `sid` |
+  | `LOGIN_CODE_LENGTH`            | 6 dígitos (`crypto.randomInt(0, 1_000_000)` com zeros à esquerda)              |
+  | `LOGIN_CODE_TTL_MINUTES`       | 10                                                                             |
+  | `LOGIN_CODE_MAX_ATTEMPTS`      | 5                                                                              |
+  | `MFA_CHALLENGE_TTL_SECONDS`    | 300                                                                            |
+  | `MFA_CHALLENGE_MAX_ATTEMPTS`   | 5                                                                              |
+  | TOTP                           | SHA-1, 6 dígitos, passo 30 s, janela ±1 passo, `issuer: "Capricorn"`           |
+  | `RECOVERY_CODES_COUNT`         | 10, formato `xxxx-xxxx` (a–z sem `l`/`o`, 2–9), guardados como SHA-256         |
+  | `DEVICE_NAME_MAX_CHARS`        | 40                                                                             |
 
 - Expiração: um token/sessão vale enquanto `now < expiresAt` (no instante `expiresAt` já expirou).
 
@@ -65,6 +77,8 @@ uma entrada `@capricorn/auth/node` com os adapters de cripto. `database` impleme
    (80 bytes) é recusada com `password_too_long`; 12 emoji passam no mínimo. → Task 5.
 4. **Revogar sessão de outra pessoa** (`DELETE /auth/sessions/:id` com id alheio): 404, nada muda. → Tasks 7 e 14.
 5. **Aceitar convite de empresa da qual já é membro**: 409 `already_member`, sem segundo vínculo. → Tasks 9 e 14.
+6. **(rev.) Mesmo código TOTP enviado duas vezes** (repetição dentro dos 30 s, ou duas abas): só a primeira passa;
+   a segunda é `invalid_code`. Tentativas contam de forma atômica no banco. → Tasks 10C e 12.
 
 ---
 
@@ -83,7 +97,7 @@ packages/authz/
 packages/mailer/
   src/index.ts
   src/mailer.ts               Mailer, MailMessage, createMailer
-  src/templates/*.ts          um arquivo por modelo + index
+  src/templates/*.tsx         um componente React Email por modelo + render.ts (rev.)
   src/transports/in-memory.transport.ts
   src/transports/resend.transport.ts
   src/transports/ethereal.transport.ts
@@ -97,7 +111,10 @@ packages/auth/
   src/domain/entities.ts      User, Session, RefreshToken, VerificationToken, PairingCode, Invite, Membership
   src/application/ports/*.port.ts
   src/application/use-cases/<nome>.use-case.ts (+ .spec.ts)
-  src/adapters/crypto/*.ts    bcrypt, jwt, secure token, sha256
+  src/adapters/crypto/*.ts    bcrypt, jwt, secure token, sha256, código de 6 dígitos, hmac, totp, aes-gcm (rev.)
+  src/application/use-cases/{request-login-code,verify-login-code,setup-two-factor,enable-two-factor,
+    verify-two-factor,regenerate-recovery-codes,disable-two-factor,rename-session,revoke-other-sessions}.use-case.ts (rev.)
+  src/application/complete-first-factor.ts   decide entre emitir tokens e abrir desafio de duas etapas (rev.)
   src/testing/*.ts            repositórios em memória, FakeClock, SequentialIds, RecordingEmailSender, RecordingAuditLog
 
 packages/database/
@@ -208,13 +225,16 @@ expect(RANK_DEFAULT_ACTIONS.legend).toEqual(['read', 'edit', 'run_command', 'pus
 'admin não altera nem remove Dono'       → admin.can('update', subject('Membership',{role:'owner'})) false; role 'member' true; idem 'delete'
 'admin não mexe em cobrança'             → admin.can('manage','Billing') false; owner true
 'membro não lê Histórico'                → member.can('read','AuditLog') false
+'(rev.) membro lê Pessoas só para leitura' → member.can('read','Membership') true; can('update','Membership') false
+'(rev.) membro lê permissões dos agentes' → member.can('read','ProjectRankRestriction') true; can('read','PermissionException') true; update/create/revoke false
 ```
 
 - [ ] **Step 2: Rodar** `npm test -w @capricorn/authz`. Esperado: FAIL.
 - [ ] **Step 3: Implementar** `defineAbilityForPerson`: owner = `can('manage','all')`; admin = tudo da tabela
       menos `Billing`, com `cannot(['update','delete'],'Membership',{ role: 'owner' })`; member =
       `can('read','Company')`, `can('read','Project',{ id: { $in: projectIds } })`,
-      `can(['approve','reject'],'Approval',{ projectId: { $in: projectIds } })`.
+      `can(['approve','reject'],'Approval',{ projectId: { $in: projectIds } })`,
+      **(rev.)** `can('read', ['Membership', 'ProjectRankRestriction', 'PermissionException'])`.
 - [ ] **Step 4: Rodar** `npx turbo run lint check-types test:cov --filter=@capricorn/authz`. Esperado: PASS, 100%.
 - [ ] **Step 5: Commit** `feat(authz): regras de permissão das pessoas por papel`.
 
@@ -227,16 +247,16 @@ expect(RANK_DEFAULT_ACTIONS.legend).toEqual(['read', 'edit', 'run_command', 'pus
 **Files:**
 
 - Create: `packages/mailer/{package.json,tsconfig.json,eslint.config.mjs,vitest.config.mjs}`
-- Create: `packages/mailer/src/{index.ts,mailer.ts}`, `src/templates/{index.ts,email-verification.ts,password-reset.ts,password-changed.ts,account-already-exists.ts,invite.ts,device-paired.ts}`, `src/transports/in-memory.transport.ts`
+- Create: `packages/mailer/src/{index.ts,mailer.ts}`, `src/templates/{render.ts,layout.tsx,email-verification.tsx,password-reset.tsx,password-changed.tsx,account-already-exists.tsx,invite.tsx,device-paired.tsx,login-code.tsx,two-factor-enabled.tsx,two-factor-disabled.tsx,recovery-code-used.tsx}` **(rev.)**, `src/transports/in-memory.transport.ts`
 - Test: `src/mailer.spec.ts`, `src/templates/templates.spec.ts`
 
 **Interfaces:**
 
 - Produces:
-  - `type TemplateName = 'email-verification' | 'password-reset' | 'password-changed' | 'account-already-exists' | 'invite' | 'device-paired'`
-  - `type TemplateData = { 'email-verification': { name: string; url: string }; 'password-reset': { name: string; url: string }; 'password-changed': { name: string }; 'account-already-exists': { name: string; loginUrl: string; resetUrl: string }; invite: { inviterName: string; companyName: string; role: 'admin' | 'member'; url: string }; 'device-paired': { name: string; deviceName: string } }`
+  - `type TemplateName = 'email-verification' | 'password-reset' | 'password-changed' | 'account-already-exists' | 'invite' | 'device-paired' | 'login-code' | 'two-factor-enabled' | 'two-factor-disabled' | 'recovery-code-used'`
+  - `type TemplateData = { 'email-verification': { name: string; url: string }; 'password-reset': { name: string; url: string }; 'password-changed': { name: string }; 'account-already-exists': { name: string; loginUrl: string; resetUrl: string }; invite: { inviterName: string; companyName: string; role: 'admin' | 'member'; url: string }; 'device-paired': { name: string; deviceName: string }; 'login-code': { name: string; code: string; requestedAt: string; deviceName: string }; 'two-factor-enabled': { name: string }; 'two-factor-disabled': { name: string }; 'recovery-code-used': { name: string; remaining: number } }` **(rev.)**
   - `interface MailMessage<T extends TemplateName = TemplateName> { to: string; template: T; data: TemplateData[T] }`
-  - `interface RenderedEmail { subject: string; html: string; text: string }`; `renderTemplate<T>(name: T, data: TemplateData[T]): RenderedEmail`
+  - `interface RenderedEmail { subject: string; html: string; text: string }`; `renderTemplate<T>(name: T, data: TemplateData[T]): Promise<RenderedEmail>` **(rev.: assíncrono, o `render` do React Email é async)**
   - `interface MailTransport { deliver(input: { from: string; to: string } & RenderedEmail): Promise<{ id: string; previewUrl?: string }> }`
   - `interface Mailer { send<T extends TemplateName>(message: MailMessage<T>): Promise<{ id: string; previewUrl?: string }> }`
   - `createMailer(options: { transport: MailTransport; from: string }): Mailer`
@@ -250,13 +270,21 @@ expect(RANK_DEFAULT_ACTIONS.legend).toEqual(['read', 'edit', 'run_command', 'pus
 'escapa html dos dados'                                        → name '<b>' vira '&lt;b&gt;' no html
 'convite diz o papel em pt-BR'                                 → role 'admin' → texto contém 'Admin'; 'member' → 'Membro'
 'createMailer renderiza e entrega com o remetente'             → InMemoryTransport.sent[0] tem from, to, subject
+'(rev.) login-code mostra o código em destaque e não tem link' → html contém '482 913'; não contém 'href=' para /l/
+'(rev.) recovery-code-used diz quantos restam'                 → remaining 8 → texto contém '8'
+'(rev.) html cabe em 375 px'                                   → layout usa largura máxima 600 e nenhuma largura fixa > 375 nos blocos
 ```
 
 - [ ] **Step 2: Rodar** `npm test -w @capricorn/mailer`. Esperado: FAIL.
-- [ ] **Step 3: Implementar.** Modelos em template literal com função `escapeHtml`; textos curtos em pt-BR no tom
-      do `produto.md` (sem emoji). Assuntos: "Confirme seu e-mail", "Redefina sua senha", "Sua senha foi
-      alterada", "Você já tem uma conta no Capricorn", "{inviterName} convidou você para {companyName}", "Novo
-      celular conectado".
+- [ ] **Step 3: Implementar (rev.).** Modelos com **React Email** (`@react-email/components` + `render` com
+      `{ plainText: true }` para o texto). Como `.tsx` não roda com type stripping do Node, este pacote é a exceção
+      ao molde: tem script `build` (`tsc -p tsconfig.build.json`, `jsx: react-jsx`) e `exports` apontando para
+      `./dist/*.js` com `types`; o `turbo` já roda `^build` antes de quem depende dele. Layout comum em
+      `layout.tsx` seguindo as telas do Paper (marca, título, corpo, botão ou código, rodapé mono). Textos curtos em
+      pt-BR no tom do `produto.md` (sem emoji). Assuntos: "Confirme seu e-mail", "Redefina sua senha", "Sua senha
+      foi alterada", "Você já tem uma conta no Capricorn", "{inviterName} convidou você para {companyName}", "Novo
+      celular conectado", "Seu código para entrar", "Verificação em duas etapas ativada", "Verificação em duas
+      etapas desativada", "Código de recuperação usado".
 - [ ] **Step 4: Rodar** `npx turbo run lint check-types test:cov --filter=@capricorn/mailer`. Esperado: PASS, 100%.
 - [ ] **Step 5: Commit** `feat(mailer): modelos de e-mail e transporte em memória`.
 
@@ -311,14 +339,14 @@ expect(RANK_DEFAULT_ACTIONS.legend).toEqual(['read', 'edit', 'run_command', 'pus
 
 - Consumes: `Role`, `PersonContext`, `defineAbilityForPerson` de `@capricorn/authz`.
 - Produces:
-  - `type AuthErrorCode = 'invalid_credentials' | 'invalid_token' | 'session_expired' | 'session_revoked' | 'refresh_reuse' | 'weak_password' | 'password_too_long' | 'email_not_verified' | 'forbidden' | 'not_found' | 'last_owner' | 'invite_email_mismatch' | 'already_member'`
+  - `type AuthErrorCode = 'invalid_credentials' | 'invalid_token' | 'session_expired' | 'session_revoked' | 'refresh_reuse' | 'weak_password' | 'password_too_long' | 'email_not_verified' | 'forbidden' | 'not_found' | 'last_owner' | 'invite_email_mismatch' | 'already_member' | 'invalid_code'` **(rev.: `invalid_code`)**
   - `class AuthError extends Error { readonly code: AuthErrorCode }`
   - `policies.ts`: as constantes de Global Constraints; `normalizeEmail(raw: string): string` (`trim().toLowerCase()`);
     `validatePassword(plain: string): void` (lança `weak_password` / `password_too_long`); `addDays`, `addHours`,
     `addSeconds`, `isExpired(expiresAt: Date, now: Date): boolean` (`now >= expiresAt`)
   - `entities.ts`: tipos `User`, `Company`, `Membership { id; userId; companyId; role: Role; projectIds: string[] }`,
     `Session { id; userId; deviceName; deviceKind: 'desktop' | 'mobile'; createdAt; lastUsedAt; absoluteExpiresAt; revokedAt: Date | null; revokedReason: SessionRevokedReason | null }`,
-    `SessionRevokedReason = 'logout' | 'device_removed' | 'password_reset' | 'password_change' | 'refresh_reuse'`,
+    `SessionRevokedReason = 'logout' | 'device_removed' | 'others_removed' | 'password_reset' | 'password_change' | 'refresh_reuse'` **(rev.)**,
     `RefreshToken { id; sessionId; tokenHash; createdAt; expiresAt; usedAt: Date | null; replacedById: string | null }`,
     `VerificationToken { id; userId; purpose: 'email_verification' | 'password_reset'; tokenHash; expiresAt; usedAt }`,
     `PairingCode { id; userId; originSessionId; codeHash; expiresAt; usedAt; createdSessionId }`,
@@ -332,12 +360,12 @@ expect(RANK_DEFAULT_ACTIONS.legend).toEqual(['read', 'edit', 'run_command', 'pus
     - `AuthEmailSender { sendEmailVerification(to, {name, token}); sendPasswordReset(to, {name, token}); sendPasswordChanged(to, {name}); sendAccountAlreadyExists(to, {name}); sendInvite(to, {inviterName, companyName, role, token}); sendDevicePaired(to, {name, deviceName}) }` (todos `Promise<void>`)
     - `AuditLog { record(e: { companyId?: string; actorType: 'person' | 'agent' | 'system'; actorId?: string; action: string; subjectType?: string; subjectId?: string; outcome: 'success' | 'denied' | 'asked'; metadata?: Record<string, unknown>; ip?: string }): Promise<void> }`
     - `UserRepository { findById; findByEmail; create(user: User); update(id, patch: Partial<Pick<User, 'name' | 'passwordHash' | 'emailVerifiedAt' | 'passwordChangedAt'>>) }`
-    - `SessionRepository { create; findById; touch(id, at); revoke(id, reason, at); revokeAllForUser(userId, reason, at, exceptSessionId?: string); listActiveForUser(userId, now) }`
+    - `SessionRepository { create; findById; touch(id, at); revoke(id, reason, at); revokeAllForUser(userId, reason, at, exceptSessionId?: string); listActiveForUser(userId, now); rename(id, deviceName) }` **(rev.: `rename`)**
     - `RefreshTokenRepository { create; findByHash; markUsed(id, at, replacedById): Promise<boolean> }` (`false` se já estava usado)
     - `VerificationTokenRepository { create; findByHash; markUsed(id, at): Promise<boolean>; invalidateActive(userId, purpose, at) }`
     - `PairingCodeRepository { create; findById; findByHash; markUsed(id, at, createdSessionId): Promise<boolean> }`
     - `InviteRepository { create; findById; findByHash; listPending(companyId, now); revoke(id, at); markAccepted(id, at); invalidatePending(companyId, email, at) }`
-    - `MembershipRepository { findById; findByUserAndCompany(userId, companyId); listForUser(userId); create(m: Membership); updateRole(id, role); remove(id); countOwners(companyId) }`
+    - `MembershipRepository { findById; findByUserAndCompany(userId, companyId); findByEmailAndCompany(email, companyId); listForUser(userId); create(m: Membership); updateRole(id, role); remove(id); countOwners(companyId) }` **(rev.: `findByEmailAndCompany`)**
     - `CompanyRepository { findById; createWithOwnerAndCapri(input: { company: Company; ownerMembership: Membership; capriAgentId: string }) }`
   - `interface AuthDeps { users: UserRepository; sessions: SessionRepository; refreshTokens: RefreshTokenRepository; verificationTokens: VerificationTokenRepository; pairingCodes: PairingCodeRepository; invites: InviteRepository; memberships: MembershipRepository; companies: CompanyRepository; audit: AuditLog; passwords: PasswordHasher; accessTokens: AccessTokenSigner; secureTokens: SecureTokenGenerator; digest: TokenDigest; email: AuthEmailSender; clock: Clock; ids: IdGenerator }`
   - `@capricorn/auth/node`: `BcryptPasswordHasher` (custo 12), `JwtAccessTokenSigner(secret: string)`,
@@ -419,7 +447,7 @@ generate() tem 43 caracteres base64url e dois valores diferem; digest('abc') é 
 
 **Files:**
 
-- Create: `src/application/use-cases/{login,refresh-session,logout,list-sessions,revoke-session,authenticate-access-token}.use-case.ts` (+ specs)
+- Create: `src/application/use-cases/{login,refresh-session,logout,list-sessions,revoke-session,authenticate-access-token,rename-session,revoke-other-sessions}.use-case.ts` (+ specs) **(rev.: os dois últimos)**
 - Create: `src/application/issue-token-pair.ts` (função interna compartilhada)
 
 **Interfaces:**
@@ -432,6 +460,13 @@ generate() tem 43 caracteres base64url e dois valores diferem; digest('abc') é 
   - `ListSessions.execute({ userId, currentSessionId }): Promise<{ id; deviceName; deviceKind; lastUsedAt; current: boolean }[]>`
   - `RevokeSession.execute({ userId, sessionId }): Promise<void>` (sessão de outro usuário → `not_found`)
   - `AuthenticateAccessToken.execute({ accessToken }): Promise<{ userId: string; sessionId: string }>`
+  - **(rev.)** `RenameSession.execute({ userId, sessionId, deviceName }): Promise<void>` — confere o dono
+    (sessão alheia → `not_found`), faz `trim` e grava. O tamanho (1–`DEVICE_NAME_MAX_CHARS`) é validado pelo Zod
+    da rota (422).
+  - **(rev.)** `RevokeOtherSessions.execute({ userId, currentSessionId }): Promise<{ revoked: number }>`
+    (`revokeAllForUser(userId, 'others_removed', now, currentSessionId)`)
+  - **(rev.)** `Login.execute` passa a devolver `Promise<TokenPair | MfaChallengeResult>`: a decisão fica em
+    `completeFirstFactor` (Task 10A), chamado depois que a senha confere.
   - `issueTokenPair(deps, session: Session, now: Date): Promise<TokenPair>` — refresh `expiresAt = min(now + 30 d, session.absoluteExpiresAt)`
 
 - [ ] **Step 1: Escrever os testes que falham:**
@@ -450,7 +485,12 @@ generate() tem 43 caracteres base64url e dois valores diferem; digest('abc') é 
 'AuthenticateAccessToken recusa sessão revogada mesmo com JWT válido'
 'RevokeSession de sessão alheia → not_found e nada muda'
 'audit: auth.login (success e denied), auth.logout, auth.session_revoked, auth.refresh_reuse'
+'(rev.) RenameSession troca o nome da própria sessão; sessão alheia → not_found'
+'(rev.) RevokeOtherSessions revoga todas menos a atual com others_removed e devolve a contagem'
 ```
+
+> **(rev.)** Task 7 vem antes da 10A, então o `Login` nasce devolvendo só `TokenPair`. A Task 10A troca o fim do
+> `Login` por `completeFirstFactor` e ajusta estes specs.
 
 - [ ] **Step 2: Rodar** `npm test -w @capricorn/auth`. Esperado: FAIL.
 - [ ] **Step 3: Implementar** `RefreshSession` com esta ordem de decisão (o resto os testes determinam):
@@ -506,7 +546,7 @@ t.usedAt != null:
 
 **Files:**
 
-- Create: `src/application/use-cases/{create-invite,revoke-invite,list-invites,accept-invite,change-member-role,remove-member}.use-case.ts` (+ specs)
+- Create: `src/application/use-cases/{create-invite,revoke-invite,list-invites,accept-invite,change-member-role,remove-member,list-members}.use-case.ts` (+ specs) **(rev.: `list-members`)**
 
 **Interfaces:**
 
@@ -516,6 +556,7 @@ t.usedAt != null:
   - `RevokeInvite.execute({ actor, inviteId })`; `ListInvites.execute({ actor })`
   - `AcceptInvite.execute(input: { token; newUser: { name; password }; deviceName } | { token; userId }): Promise<{ membershipId: string; tokens?: TokenPair }>`
   - `ChangeMemberRole.execute({ actor, membershipId, role: Role })`; `RemoveMember.execute({ actor, membershipId })`
+  - **(rev.)** `ListMembers.execute({ actor }): Promise<{ membershipId; name; email; role; projectIds; isYou: boolean }[]>` (exige `read Membership`; Membro também lê)
 
 - [ ] **Step 1: Escrever os testes que falham:**
 
@@ -527,6 +568,7 @@ t.usedAt != null:
 'aceitar sem conta cria usuário já confirmado, vínculo com projectIds e sessão desktop'
 'aceitar com conta exige mesmo e-mail'              → invite_email_mismatch
 'aceitar já sendo membro'                           → already_member, sem novo vínculo
+'(rev.) convidar e-mail que já é membro'            → already_member na criação, nenhum convite gravado nem e-mail enviado
 'convite revogado → invalid_token'
 'admin não promove a Dono'                          → forbidden; Dono promove → ok
 'não rebaixa nem remove o último Dono'              → last_owner
@@ -558,12 +600,147 @@ t.usedAt != null:
 'código vale 120 s'                       → advance(120s) → invalid_token; advance(119s) → ok
 'código é uso único'                      → segundo redeem → invalid_token
 'redeem cria sessão mobile da mesma pessoa e envia device-paired'
+'(rev.) redeem não pede duas etapas mesmo com TwoFactor ligado'   → devolve TokenPair direto
 'status pending → paired com deviceName'; 'status de pareamento alheio → not_found'
 'audit: auth.device_paired'
 ```
 
 - [ ] **Step 2–4:** rodar (FAIL), implementar, rodar `npx turbo run lint check-types test:cov --filter=@capricorn/auth` (PASS, 100%).
 - [ ] **Step 5: Commit** `feat(auth): pareamento do celular por código`.
+
+### Task 10A (rev.): Base do código por e-mail e das duas etapas
+
+**Files:**
+
+- Modify: `src/domain/{entities.ts,policies.ts}`, `src/application/ports/auth-email-sender.port.ts`, `src/testing/*.ts`, `src/{index.ts,node.ts}`, `src/application/use-cases/login.use-case.ts` (+ spec)
+- Create: `src/application/ports/{login-code-repository,two-factor-repository,recovery-code-repository,mfa-challenge-repository,one-time-code-generator,code-digest,totp-verifier,secret-cipher}.port.ts`
+- Create: `src/adapters/crypto/{node-one-time-code-generator.ts,hmac-code-digest.ts,otpauth-totp-verifier.ts,aes-gcm-secret-cipher.ts,recovery-code-generator.ts}` (+ specs)
+- Create: `src/application/complete-first-factor.ts` (+ spec)
+
+**Interfaces:**
+
+- Consumes: Tasks 5 e 7.
+- Produces:
+  - Entidades: `LoginCode { id; userId; codeHash; expiresAt; attempts; usedAt }`,
+    `TwoFactor { userId; secretEncrypted; enabledAt: Date | null; lastUsedStep: number | null; createdAt }`,
+    `RecoveryCode { id; userId; codeHash; usedAt }`,
+    `MfaChallenge { id; userId; tokenHash; method: 'password' | 'email_code'; expiresAt; attempts; usedAt }`,
+    `MfaChallengeResult { mfaRequired: true; challengeToken: string; expiresIn: 300 }`.
+  - Portas:
+    - `OneTimeCodeGenerator { generate(): string }` (6 dígitos); `CodeDigest { digest(code: string): string }` (HMAC)
+    - `TotpVerifier { createSecret(): string; uri(secret: string, accountName: string): string; verify(secret: string, code: string, now: Date): number | null }` (devolve o passo aceito ou `null`)
+    - `SecretCipher { encrypt(plain: string): string; decrypt(cipher: string): string }`
+    - `RecoveryCodeGenerator { generate(count: number): string[] }`
+    - `LoginCodeRepository { create; findActiveForUser(userId, now); incrementAttempts(id): Promise<number>; markUsed(id, at): Promise<boolean>; invalidateActive(userId, at) }`
+    - `TwoFactorRepository { findByUser(userId); upsertPending(userId, secretEncrypted); enable(userId, at, step); setLastUsedStep(userId, step): Promise<boolean>; remove(userId) }` — `setLastUsedStep` só grava se o passo for maior que o atual (`false` se não for)
+    - `RecoveryCodeRepository { replaceAll(userId, hashes: string[]); findUnused(userId, hash); markUsed(id, at): Promise<boolean>; countUnused(userId) }`
+    - `MfaChallengeRepository { create; findByHash; incrementAttempts(id): Promise<number>; markUsed(id, at): Promise<boolean> }`
+    - `AuthEmailSender` ganha `sendLoginCode(to, {name, code, deviceName})`, `sendTwoFactorEnabled(to, {name})`, `sendTwoFactorDisabled(to, {name})`, `sendRecoveryCodeUsed(to, {name, remaining})`
+  - `AuthDeps` ganha `loginCodes`, `twoFactors`, `recoveryCodes`, `mfaChallenges`, `oneTimeCodes`, `codeDigest`, `totp`, `secretCipher`, `recoveryCodeGenerator`.
+  - `completeFirstFactor(deps, user: User, method: 'password' | 'email_code', deviceName: string, now: Date): Promise<TokenPair | MfaChallengeResult>` — se `twoFactors.findByUser` tem `enabledAt`, cria `MfaChallenge` (5 min) e devolve `MfaChallengeResult`; senão cria sessão desktop e chama `issueTokenPair`.
+  - `@capricorn/auth/node`: `NodeOneTimeCodeGenerator`, `HmacCodeDigest(pepper: string)` (≥ 32 bytes), `OtpauthTotpVerifier`, `AesGcmSecretCipher(key: string)` (32 bytes base64; formato `iv.tag.cipher` em base64url), `NodeRecoveryCodeGenerator`.
+  - `@capricorn/auth/testing`: repositórios em memória novos, `FakeTotpVerifier` (aceita `'123456'` no passo 1 e `'654321'` no passo 2), `PlainSecretCipher`.
+
+- [ ] **Step 1: Escrever os testes que falham:**
+
+```ts
+// adapters
+NodeOneTimeCodeGenerator.generate() casa /^\d{6}$/ em 1000 chamadas (inclui zeros à esquerda)
+HmacCodeDigest('x'.repeat(32)).digest('123456') é estável e difere de sha256('123456'); pepper curto → lança
+OtpauthTotpVerifier: código gerado pelo otpauth no instante t passa em t, t-30s e t+30s; falha em t+90s; devolve o passo
+AesGcmSecretCipher: decrypt(encrypt(s)) === s; cifra adulterada → lança; chave com tamanho errado → lança
+NodeRecoveryCodeGenerator.generate(10): 10 únicos casando /^[a-km-np-z2-9]{4}-[a-km-np-z2-9]{4}$/
+
+// completeFirstFactor
+'sem duas etapas → TokenPair e sessão desktop'
+'com duas etapas ligadas → MfaChallengeResult, nenhuma sessão criada, desafio de 5 min gravado como hash'
+'duas etapas pendentes (setup sem enable) contam como desligadas'
+
+// login (ajuste da Task 7)
+'login de quem tem duas etapas devolve mfaRequired'
+```
+
+- [ ] **Step 2: Rodar** `npm test -w @capricorn/auth`. Esperado: FAIL.
+- [ ] **Step 3: Implementar.** Dependência nova: `otpauth`. `Login` chama `completeFirstFactor(deps, user, 'password', deviceName, now)` no lugar de criar a sessão direto.
+- [ ] **Step 4: Rodar** `npx turbo run lint check-types test:cov --filter=@capricorn/auth`. Esperado: PASS, 100%.
+- [ ] **Step 5: Commit** `feat(auth): base para código por e-mail e duas etapas`.
+
+### Task 10B (rev.): Login com código por e-mail
+
+**Files:**
+
+- Create: `src/application/use-cases/{request-login-code,verify-login-code}.use-case.ts` (+ specs)
+
+**Interfaces:**
+
+- Consumes: Task 10A.
+- Produces:
+  - `RequestLoginCode.execute({ email, deviceName }): Promise<void>` (nunca lança para e-mail inexistente)
+  - `VerifyLoginCode.execute({ email, code, deviceName }): Promise<TokenPair | MfaChallengeResult>`
+
+- [ ] **Step 1: Escrever os testes que falham:**
+
+```ts
+'pedido com e-mail inexistente resolve sem enviar nada e sem gravar código'
+'pedido envia login-code com 6 dígitos e grava só o HMAC'
+'pedido novo invalida o código anterior'                      → código antigo → invalid_code
+'código vale 10 min'                                          → advance(10min) → invalid_code; advance(9min59s) → ok
+'código é uso único'
+'5 erros invalidam o código'                                  → 5 errados e depois o certo → invalid_code
+'verificar com e-mail inexistente → invalid_code (mesma resposta do código errado)'
+'código certo confirma o e-mail se não estava confirmado'
+'código certo sem duas etapas → TokenPair; com duas etapas → MfaChallengeResult'
+'audit: auth.login_code_requested (só quando existe), auth.login (method email_code, success e denied)'
+```
+
+- [ ] **Step 2: Rodar.** Esperado: FAIL.
+- [ ] **Step 3: Implementar.** Ordem no verify: achar usuário → código ativo → `incrementAttempts` **antes** de
+      comparar (atômico) → se passou de 5, `invalid_code` → comparar `codeDigest` → `markUsed` (se `false`,
+      `invalid_code`) → `completeFirstFactor(…, 'email_code', …)`.
+- [ ] **Step 4: Rodar** `npx turbo run lint check-types test:cov --filter=@capricorn/auth`. Esperado: PASS, 100%.
+- [ ] **Step 5: Commit** `feat(auth): login com código enviado por e-mail`.
+
+### Task 10C (rev.): Verificação em duas etapas
+
+**Files:**
+
+- Create: `src/application/use-cases/{setup-two-factor,enable-two-factor,verify-two-factor,regenerate-recovery-codes,disable-two-factor}.use-case.ts` (+ specs)
+
+**Interfaces:**
+
+- Consumes: Task 10A.
+- Produces:
+  - `SetupTwoFactor.execute({ userId, currentPassword }): Promise<{ otpauthUri: string; secret: string }>`
+  - `EnableTwoFactor.execute({ userId, code }): Promise<{ recoveryCodes: string[] }>`
+  - `VerifyTwoFactor.execute(input: { challengeToken; code; deviceName } | { challengeToken; recoveryCode; deviceName }): Promise<TokenPair>`
+  - `RegenerateRecoveryCodes.execute({ userId, code }): Promise<{ recoveryCodes: string[] }>`
+  - `DisableTwoFactor.execute({ userId, currentPassword, code }): Promise<void>`
+
+- [ ] **Step 1: Escrever os testes que falham:**
+
+```ts
+'setup exige senha atual'                                     → invalid_credentials
+'setup grava segredo cifrado e pendente; devolve uri otpauth://totp/Capricorn:{email}?…'
+'enable com código errado não liga'                           → invalid_code; enabledAt continua null
+'enable certo liga, devolve 10 códigos, guarda só hashes e envia two-factor-enabled'
+'verify com código do app cria sessão desktop e marca o desafio usado'
+'verify com o mesmo código duas vezes'                         → segunda → invalid_code (lastUsedStep)
+'verify com código de recuperação gasta o código e envia recovery-code-used com remaining 9'
+'código de recuperação já usado'                              → invalid_code
+'desafio expira em 5 min'                                     → advance(5min) → invalid_token
+'5 erros derrubam o desafio'                                  → 6ª tentativa, mesmo certa → invalid_token
+'regenerar exige código e invalida os antigos'
+'disable exige senha e código; apaga segredo e códigos; envia two-factor-disabled; sessões continuam'
+'redefinir senha (Task 8) não mexe em TwoFactor'               → ResetPassword e depois findByUser ainda enabled
+'audit: auth.2fa_enabled, auth.2fa_disabled, auth.2fa_failed, auth.recovery_code_used, auth.login (method mfa)'
+```
+
+- [ ] **Step 2: Rodar.** Esperado: FAIL.
+- [ ] **Step 3: Implementar.** No verify: `incrementAttempts` antes de comparar; `totp.verify` devolve o passo e só
+      aceita se `setLastUsedStep` devolver `true` (impede repetição em corrida). Desafio expirado ou estourado é
+      `invalid_token` (o app volta para o login); código errado é `invalid_code`.
+- [ ] **Step 4: Rodar** `npx turbo run lint check-types test:cov --filter=@capricorn/auth`. Esperado: PASS, 100%.
+- [ ] **Step 5: Commit** `feat(auth): verificação em duas etapas com app autenticador`.
 
 ---
 
@@ -587,7 +764,8 @@ t.usedAt != null:
 - [ ] **Step 2: Escrever `schema.prisma`** exatamente como a seção 8 do spec, com estas traduções: enums
       Prisma em maiúsculas (`OWNER`, `RECRUIT`…); `revokedReason` de `Session` e `AgentPermissionException` como
       `String`; relações e `onDelete: Cascade` de `Session → RefreshToken`, `User → Session`,
-      `Membership → ProjectMember`.
+      `Membership → ProjectMember`. **(rev.)** Inclui `LoginCode`, `TwoFactor`, `RecoveryCode`, `MfaChallenge` e o
+      enum `LoginMethod`, todos com `onDelete: Cascade` a partir de `User`; índice em `LoginCode(userId, usedAt)`.
 - [ ] **Step 3: `docker-compose.yml`** com `postgres:17`, porta `5433:5432`, bancos `capricorn` e `capricorn_test`
       (script de init), volume nomeado. `DATABASE_URL` em `packages/database/.env.example` e `apps/api/.env.example`.
 - [ ] **Step 4: Gerar a migração** com `npx prisma migrate dev --create-only --name init`; acrescentar à mão:
@@ -609,14 +787,14 @@ CREATE UNIQUE INDEX "Agent_one_legend_per_company" ON "Agent" ("companyId") WHER
 
 **Files:**
 
-- Create: `packages/database/src/repositories/prisma-{user,session,refresh-token,verification-token,pairing-code,invite,membership,company,audit-log}.repository.ts`
+- Create: `packages/database/src/repositories/prisma-{user,session,refresh-token,verification-token,pairing-code,invite,membership,company,audit-log,login-code,two-factor,recovery-code,mfa-challenge}.repository.ts` **(rev.: os quatro últimos)**
 - Create: `src/testing/global-setup.ts` (roda `prisma migrate reset --force --skip-seed` no `capricorn_test`), `src/create-prisma-auth-repositories.ts`
 - Test: `src/repositories/*.int.spec.ts`
 
 **Interfaces:**
 
 - Consumes: portas de `@capricorn/auth` (Task 5).
-- Produces: `createPrismaAuthRepositories(prisma: PrismaClient): Pick<AuthDeps, 'users' | 'sessions' | 'refreshTokens' | 'verificationTokens' | 'pairingCodes' | 'invites' | 'memberships' | 'companies' | 'audit'>`
+- Produces: `createPrismaAuthRepositories(prisma: PrismaClient): Pick<AuthDeps, 'users' | 'sessions' | 'refreshTokens' | 'verificationTokens' | 'pairingCodes' | 'invites' | 'memberships' | 'companies' | 'audit' | 'loginCodes' | 'twoFactors' | 'recoveryCodes' | 'mfaChallenges'>` **(rev.)**
 
 - [ ] **Step 1: Escrever os testes de integração que falham** (cada spec limpa as tabelas no `beforeEach`):
 
@@ -627,10 +805,16 @@ CREATE UNIQUE INDEX "Agent_one_legend_per_company" ON "Agent" ("companyId") WHER
 'createWithOwnerAndCapri é transacional'      → segunda Capri LEGEND na mesma empresa falha e não deixa Company órfã
 'membership devolve projectIds'; 'countOwners'
 'mapeia enums Prisma ↔ domínio'               → 'OWNER' ↔ 'owner', 'DESKTOP' ↔ 'desktop'
+'(rev.) incrementAttempts é atômico'          → 5 chamadas em paralelo devolvem 1..5 sem repetir
+'(rev.) setLastUsedStep só avança'            → Promise.all([set(10), set(10)]) → exatamente um true; set(9) depois → false
+'(rev.) findByEmailAndCompany acha o vínculo pelo e-mail normalizado'
+'(rev.) rename troca deviceName'; '(rev.) replaceAll de códigos de recuperação apaga os antigos numa transação'
 ```
 
 - [ ] **Step 2: Rodar** `npm test -w @capricorn/database`. Esperado: FAIL.
 - [ ] **Step 3: Implementar.** `markUsed` via `updateMany({ where: { id, usedAt: null } })` e `count === 1`.
+      **(rev.)** `incrementAttempts` via `update({ data: { attempts: { increment: 1 } } })` devolvendo o valor;
+      `setLastUsedStep` via `updateMany({ where: { userId, OR: [{ lastUsedStep: null }, { lastUsedStep: { lt: step } }] } })`.
 - [ ] **Step 4: Rodar** `npx turbo run lint check-types test:cov --filter=@capricorn/database`. Esperado: PASS, 100%.
 - [ ] **Step 5: Commit** `feat(database): repositórios prisma das portas de auth`.
 
@@ -652,17 +836,20 @@ CREATE UNIQUE INDEX "Agent_one_legend_per_company" ON "Agent" ("companyId") WHER
 - Produces:
   - `AppConfig` ganha `databaseUrl`, `jwtAccessSecret` (≥ 32 bytes, validado no Zod), `appUrl`, `emailFrom`,
     `mailTransport: 'resend' | 'ethereal' | 'memory'` (padrão: production→resend, development→ethereal,
-    test→memory), `resendApiKey?` (obrigatório se `resend`), `etherealUser?`, `etherealPass?`, `trustProxy: boolean`.
+    test→memory), `resendApiKey?` (obrigatório se `resend`), `etherealUser?`, `etherealPass?`, `trustProxy: boolean`,
+    **(rev.)** `codePepper` (`CODE_PEPPER`, ≥ 32 bytes) e `totpEncryptionKey` (`TOTP_ENCRYPTION_KEY`, 32 bytes em base64).
   - `request.auth: { userId: string; sessionId: string }` (decorator do plugin `authenticate`; rota com
     `config: { public: true }` pula)
   - `request.person: PersonContext` e `request.ability: PersonAbility` (plugin `authorize`, só em
     `/companies/:companyId/*`; sem vínculo → 404)
-  - `mapAuthErrorToStatus(code: AuthErrorCode): number` — `invalid_credentials|invalid_token|session_expired|session_revoked|refresh_reuse` 401; `forbidden` 403; `not_found` 404; `last_owner|already_member` 409; `weak_password|password_too_long|email_not_verified|invite_email_mismatch` 422. Corpo `{ code, message }`.
+  - `mapAuthErrorToStatus(code: AuthErrorCode): number` — `invalid_credentials|invalid_token|invalid_code|session_expired|session_revoked|refresh_reuse` 401 **(rev.: `invalid_code`)**; `forbidden` 403; `not_found` 404; `last_owner|already_member` 409; `weak_password|password_too_long|email_not_verified|invite_email_mismatch` 422. Corpo `{ code, message }`.
 
 - [ ] **Step 1: Escrever os testes que falham** (`app.inject`, deps de `@capricorn/auth/testing`):
 
 ```ts
 'env: JWT_ACCESS_SECRET curto falha'; 'env: resend sem RESEND_API_KEY falha'; 'env: padrão por NODE_ENV'
+'(rev.) env: CODE_PEPPER curto falha; TOTP_ENCRYPTION_KEY que não decodifica em 32 bytes falha'
+'(rev.) membro lê GET /companies/:id/memberships (200) e não altera (PATCH → 403)'
 'sem Authorization → 401'; 'Bearer inválido → 401 invalid_token'; 'sessão revogada → 401 session_revoked'
 'rota pública passa sem token'
 'empresa sem vínculo → 404'; 'membro em projeto alheio → 403 forbidden'
@@ -671,7 +858,7 @@ CREATE UNIQUE INDEX "Agent_one_legend_per_company" ON "Agent" ("companyId") WHER
 
 - [ ] **Step 2: Rodar** `npm test -w @capricorn/api`. Esperado: FAIL.
 - [ ] **Step 3: Implementar.** `Fastify({ trustProxy: config.trustProxy })`. Antes, confirmar que `tsc -p
-  tsconfig.build.json` e `node dist/main.js` aceitam importar pacotes que exportam `.ts`; se não aceitarem, parar
+tsconfig.build.json` e `node dist/main.js` aceitam importar pacotes que exportam `.ts`; se não aceitarem, parar
       e reportar (não improvisar build nos pacotes).
 - [ ] **Step 4: Rodar** `npx turbo run lint check-types test:cov build --filter=@capricorn/api`. Esperado: PASS, 100%.
 - [ ] **Step 5: Commit** `feat(api): autenticação e autorização por requisição`.
@@ -686,33 +873,42 @@ CREATE UNIQUE INDEX "Agent_one_legend_per_company" ON "Agent" ("companyId") WHER
 
 **Interfaces:**
 
-- Consumes: todos os casos de uso (Tasks 6–10), `createPrismaAuthRepositories` (Task 12), `createMailer`/`createTransport` (Tasks 3–4).
+- Consumes: todos os casos de uso (Tasks 6–10C), `createPrismaAuthRepositories` (Task 12), `createMailer`/`createTransport` (Tasks 3–4).
 - Produces:
   - `MailerAuthEmailSender implements AuthEmailSender` — `constructor(mailer: Mailer, appUrl: string)`; links
-    `${appUrl}/l/verify?token=…`, `/l/reset?token=…`, `/l/invite?token=…`.
+    `${appUrl}/l/verify?token=…`, `/l/reset?token=…`, `/l/invite?token=…`. **(rev.)** Implementa também
+    `sendLoginCode`, `sendTwoFactorEnabled`, `sendTwoFactorDisabled`, `sendRecoveryCodeUsed` (sem links).
   - `ContainerOverrides` ganha `authDeps?: AuthDeps` e `mailTransport?: MailTransport`.
   - Rotas (Zod nos corpos; respostas sem `passwordHash` nem hashes de token):
 
-    | Método e rota                                                     | Caso de uso                               | Sucesso         | Pública                          | Limite                                |
-    | ----------------------------------------------------------------- | ----------------------------------------- | --------------- | -------------------------------- | ------------------------------------- |
-    | `POST /auth/signup`                                               | SignUp                                    | 202             | sim                              | 10/h IP                               |
-    | `POST /auth/verify-email`                                         | VerifyEmail                               | 204             | sim                              | —                                     |
-    | `POST /auth/verify-email/resend`                                  | ResendEmailVerification                   | 202             | não                              | 3/h usuário                           |
-    | `POST /auth/login`                                                | Login                                     | 200             | sim                              | 5/15 min e-mail+IP **e** 20/15 min IP |
-    | `POST /auth/refresh`                                              | RefreshSession                            | 200             | sim                              | —                                     |
-    | `POST /auth/logout`                                               | Logout                                    | 204             | não                              | —                                     |
-    | `GET /auth/sessions` · `DELETE /auth/sessions/:id`                | ListSessions · RevokeSession              | 200 · 204       | não                              | —                                     |
-    | `POST /auth/password/forgot`                                      | ForgotPassword                            | 202             | sim                              | 3/h e-mail                            |
-    | `POST /auth/password/reset`                                       | ResetPassword                             | 204             | sim                              | —                                     |
-    | `POST /auth/password/change`                                      | ChangePassword                            | 204             | não                              | —                                     |
-    | `POST /auth/pairing` · `GET /auth/pairing/:id`                    | StartPairing · GetPairingStatus           | 201 · 200       | não                              | —                                     |
-    | `POST /auth/pairing/redeem`                                       | RedeemPairing                             | 200             | sim                              | 10/min IP                             |
-    | `GET /me`                                                         | GetMe                                     | 200             | não                              | —                                     |
-    | `POST /companies`                                                 | CreateCompany                             | 201             | não                              | —                                     |
-    | `POST/GET /companies/:companyId/invites` · `DELETE …/invites/:id` | CreateInvite · ListInvites · RevokeInvite | 201 · 200 · 204 | não                              | —                                     |
-    | `PATCH/DELETE /companies/:companyId/memberships/:id`              | ChangeMemberRole · RemoveMember           | 204             | não                              | —                                     |
-    | `POST /invites/accept`                                            | AcceptInvite                              | 200             | sim (com ou sem token de acesso) | —                                     |
-
+    | Método e rota                                                     | Caso de uso                                | Sucesso                                        | Pública                          | Limite                                |
+    | ----------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------- | -------------------------------- | ------------------------------------- |
+    | `POST /auth/signup`                                               | SignUp                                     | 202                                            | sim                              | 10/h IP                               |
+    | `POST /auth/verify-email`                                         | VerifyEmail                                | 204                                            | sim                              | —                                     |
+    | `POST /auth/verify-email/resend`                                  | ResendEmailVerification                    | 202                                            | não                              | 3/h usuário                           |
+    | `POST /auth/login`                                                | Login                                      | 200                                            | sim                              | 5/15 min e-mail+IP **e** 20/15 min IP |
+    | `POST /auth/refresh`                                              | RefreshSession                             | 200                                            | sim                              | —                                     |
+    | `POST /auth/logout`                                               | Logout                                     | 204                                            | não                              | —                                     |
+    | `GET /auth/sessions` · `DELETE /auth/sessions/:id`                | ListSessions · RevokeSession               | 200 · 204                                      | não                              | —                                     |
+    | `POST /auth/password/forgot`                                      | ForgotPassword                             | 202                                            | sim                              | 3/h e-mail                            |
+    | `POST /auth/password/reset`                                       | ResetPassword                              | 204                                            | sim                              | —                                     |
+    | `POST /auth/password/change`                                      | ChangePassword                             | 204                                            | não                              | **(rev.)** 5/15 min por usuário       |
+    | `POST /auth/pairing` · `GET /auth/pairing/:id`                    | StartPairing · GetPairingStatus            | 201 · 200                                      | não                              | —                                     |
+    | `POST /auth/pairing/redeem`                                       | RedeemPairing                              | 200                                            | sim                              | 10/min IP                             |
+    | `GET /me`                                                         | GetMe                                      | 200                                            | não                              | —                                     |
+    | `POST /companies`                                                 | CreateCompany                              | 201                                            | não                              | —                                     |
+    | `POST/GET /companies/:companyId/invites` · `DELETE …/invites/:id` | CreateInvite · ListInvites · RevokeInvite  | 201 · 200 · 204                                | não                              | —                                     |
+    | `PATCH/DELETE /companies/:companyId/memberships/:id`              | ChangeMemberRole · RemoveMember            | 204                                            | não                              | —                                     |
+    | `POST /invites/accept`                                            | AcceptInvite                               | 200                                            | sim (com ou sem token de acesso) | —                                     |
+    | **(rev.)** `POST /auth/login` com duas etapas                     | Login → `completeFirstFactor`              | 200 `{mfaRequired, challengeToken, expiresIn}` | sim                              | igual ao login                        |
+    | **(rev.)** `POST /auth/login/code/request`                        | RequestLoginCode                           | 202                                            | sim                              | 3/15 min e-mail **e** 20/h IP         |
+    | **(rev.)** `POST /auth/login/code/verify`                         | VerifyLoginCode                            | 200                                            | sim                              | 20/15 min IP                          |
+    | **(rev.)** `POST /auth/2fa/setup` · `enable`                      | SetupTwoFactor · EnableTwoFactor           | 200 · 200                                      | não                              | —                                     |
+    | **(rev.)** `POST /auth/2fa/verify`                                | VerifyTwoFactor                            | 200                                            | sim (usa `challengeToken`)       | 20/15 min IP                          |
+    | **(rev.)** `POST /auth/2fa/recovery-codes` · `disable`            | RegenerateRecoveryCodes · DisableTwoFactor | 200 · 204                                      | não                              | —                                     |
+    | **(rev.)** `PATCH /auth/sessions/:id`                             | RenameSession                              | 204                                            | não                              | —                                     |
+    | **(rev.)** `DELETE /auth/sessions?scope=others`                   | RevokeOtherSessions                        | 200 `{revoked}`                                | não                              | —                                     |
+    | **(rev.)** `GET /companies/:companyId/memberships`                | ListMembers                                | 200                                            | não                              | —                                     |
 - [ ] **Step 1: Escrever os testes que falham** (`app.inject`, `InMemoryTransport`, `createInMemoryAuthDeps`):
 
 ```ts
@@ -725,6 +921,13 @@ CREATE UNIQUE INDEX "Agent_one_legend_per_company" ON "Agent" ("companyId") WHER
 'aceitar convite já sendo membro → 409 already_member'
 '/messages e /tasks sem token → 401; com token → comportamento atual'
 'nenhuma resposta contém passwordHash ou tokenHash'
+'(rev.) código por e-mail: request 202 → e-mail em memória com 6 dígitos → verify 200 com tokens'
+'(rev.) respostas de request idênticas para e-mail existente e inexistente; 4º pedido em 15 min → 429'
+'(rev.) duas etapas: setup → enable → logout → login devolve mfaRequired → 2fa/verify 200 com tokens'
+'(rev.) 2fa/verify com o mesmo código duas vezes → segunda 401 invalid_code'
+'(rev.) nenhuma resposta contém secretEncrypted nem hashes de código; secret só aparece no setup'
+'(rev.) PATCH /auth/sessions/:id com nome vazio ou > 40 → 422; DELETE ?scope=others devolve {revoked: n}'
+'(rev.) password/change 6ª tentativa errada em 15 min → 429'
 ```
 
 - [ ] **Step 2: Rodar** `npm test -w @capricorn/api`. Esperado: FAIL.
