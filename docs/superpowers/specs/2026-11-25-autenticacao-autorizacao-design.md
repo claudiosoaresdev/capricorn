@@ -286,7 +286,7 @@ esconder ou travar ações na tela. **A API sempre decide de novo**; o cliente n
 
 ### 7.2 Senha
 
-- Mínimo **12 caracteres**, máximo **72 bytes UTF-8** (o bcrypt ignora o que passa disso). Mensagem clara quando
+- Mínimo **8 caracteres**, máximo **72 bytes UTF-8** (o bcrypt ignora o que passa disso). Mensagem clara quando
   passar.
 - bcryptjs com custo **12**.
 - Login com e-mail inexistente compara contra um hash fictício para o tempo de resposta não revelar a conta.

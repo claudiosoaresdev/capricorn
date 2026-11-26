@@ -22,7 +22,7 @@
       "session_expired": "Your session expired. Sign in again.",
       "session_revoked": "This session was ended. Sign in again.",
       "refresh_reuse": "For your security, we ended your session. Sign in again.",
-      "weak_password": "Weak password. Use at least 12 characters.",
+      "weak_password": "Weak password. Use at least 8 characters.",
       "password_too_long": "Password too long. Use a shorter one (up to 72 bytes).",
       "email_not_verified": "Confirm your e-mail to continue.",
       "forbidden": "You don't have permission to do this.",
@@ -150,7 +150,7 @@
     },
     "fields": {
       "name": "Your name",
-      "namePlaceholder": "Claudio Soares",
+      "namePlaceholder": "Jane Doe",
       "email": "Email",
       "emailPlaceholder": "you@company.com",
       "password": "Password",
@@ -163,9 +163,9 @@
       "hide": "Hide",
       "showLabel": "Show password",
       "hideLabel": "Hide password",
-      "counter": "{count} of 12 characters minimum",
+      "counter": "{count} of 8 characters minimum",
       "ready": "{count} characters · ready",
-      "minReached": "The password has the 12-character minimum."
+      "minReached": "The password has the 8-character minimum."
     },
     "validation": {
       "nameRequired": "Enter your name.",
@@ -173,7 +173,7 @@
       "emailRequired": "Enter your email.",
       "emailInvalid": "Invalid email.",
       "passwordRequired": "Enter a password.",
-      "passwordTooShort": "Use at least 12 characters.",
+      "passwordTooShort": "Use at least 8 characters.",
       "passwordTooLong": "Password too long. Use up to 72 bytes.",
       "codeInvalid": "The code has 6 digits.",
       "recoveryCodeInvalid": "Use the format xxxx-xxxx.",

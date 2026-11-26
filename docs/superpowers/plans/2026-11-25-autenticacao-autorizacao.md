@@ -380,7 +380,7 @@ expect(RANK_DEFAULT_ACTIONS.legend).toEqual(['read', 'edit', 'run_command', 'pus
 // policies.spec.ts
 normalizeEmail(' Ana@Exemplo.COM ') === 'ana@exemplo.com'
 validatePassword('curta')                        → AuthError weak_password
-validatePassword('😀'.repeat(12))                 → ok (12 code points, 48 bytes)
+validatePassword('😀'.repeat(8))                  → ok (8 code points, 32 bytes)
 validatePassword('ç'.repeat(40))                 → AuthError password_too_long (80 bytes)
 validatePassword('a'.repeat(72))                 → ok; 'a'.repeat(73) → password_too_long
 isExpired(t, t) === true; isExpired(t, t - 1ms) === false

@@ -22,7 +22,7 @@
       "session_expired": "Tu sesión expiró. Vuelve a entrar.",
       "session_revoked": "Esta sesión fue cerrada. Vuelve a entrar.",
       "refresh_reuse": "Por seguridad, cerramos tu sesión. Vuelve a entrar.",
-      "weak_password": "Contraseña débil. Usa al menos 12 caracteres.",
+      "weak_password": "Contraseña débil. Usa al menos 8 caracteres.",
       "password_too_long": "Contraseña demasiado larga. Usa una más corta (hasta 72 bytes).",
       "email_not_verified": "Confirma tu correo para continuar.",
       "forbidden": "No tienes permiso para hacer esto.",
@@ -150,7 +150,7 @@
     },
     "fields": {
       "name": "Tu nombre",
-      "namePlaceholder": "Claudio Soares",
+      "namePlaceholder": "María García",
       "email": "Correo",
       "emailPlaceholder": "tu@empresa.com",
       "password": "Contraseña",
@@ -163,9 +163,9 @@
       "hide": "Ocultar",
       "showLabel": "Mostrar la contraseña",
       "hideLabel": "Ocultar la contraseña",
-      "counter": "{count} de 12 caracteres como mínimo",
+      "counter": "{count} de 8 caracteres como mínimo",
       "ready": "{count} caracteres · lista",
-      "minReached": "La contraseña ya tiene el mínimo de 12 caracteres."
+      "minReached": "La contraseña ya tiene el mínimo de 8 caracteres."
     },
     "validation": {
       "nameRequired": "Escribe tu nombre.",
@@ -173,7 +173,7 @@
       "emailRequired": "Escribe el correo.",
       "emailInvalid": "Correo no válido.",
       "passwordRequired": "Escribe una contraseña.",
-      "passwordTooShort": "Usa al menos 12 caracteres.",
+      "passwordTooShort": "Usa al menos 8 caracteres.",
       "passwordTooLong": "Contraseña demasiado larga. Usa hasta 72 bytes.",
       "codeInvalid": "El código tiene 6 dígitos.",
       "recoveryCodeInvalid": "Usa el formato xxxx-xxxx.",

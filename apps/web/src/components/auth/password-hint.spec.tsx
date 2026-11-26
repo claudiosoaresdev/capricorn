@@ -17,7 +17,7 @@ function renderHint(password: string) {
 describe('PasswordHint', () => {
   it('o contador visível não é região viva (não anuncia cada tecla)', () => {
     renderHint('abc')
-    const counter = screen.getByText('3 de 12 caracteres no mínimo')
+    const counter = screen.getByText('3 de 8 caracteres no mínimo')
     expect(counter.closest('[aria-live]')).toBeNull()
   })
 
@@ -32,7 +32,7 @@ describe('PasswordHint', () => {
       </NextIntlClientProvider>,
     )
     expect(screen.getByRole('status').textContent).toBe(
-      'A senha já tem o mínimo de 12 caracteres.',
+      'A senha já tem o mínimo de 8 caracteres.',
     )
 
     // mais teclas acima do mínimo não mudam o anúncio
@@ -42,7 +42,7 @@ describe('PasswordHint', () => {
       </NextIntlClientProvider>,
     )
     expect(screen.getByRole('status').textContent).toBe(
-      'A senha já tem o mínimo de 12 caracteres.',
+      'A senha já tem o mínimo de 8 caracteres.',
     )
   })
 })

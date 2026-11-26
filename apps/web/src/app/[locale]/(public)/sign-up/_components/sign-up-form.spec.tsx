@@ -47,7 +47,7 @@ describe('SignUpForm', () => {
     expect(await screen.findByText('Informe seu nome.')).toBeDefined()
     expect(screen.getByText('Informe o e-mail.')).toBeDefined()
     expect(screen.getByText('Confirme a senha.')).toBeDefined()
-    expect(screen.getByText('Use pelo menos 12 caracteres.')).toBeDefined()
+    expect(screen.getByText('Use pelo menos 8 caracteres.')).toBeDefined()
     expect(screen.getByLabelText('Senha').getAttribute('aria-invalid')).toBe(
       'true',
     )
@@ -79,9 +79,9 @@ describe('SignUpForm', () => {
 
   it('conta os caracteres da senha', () => {
     renderWithProviders(<SignUpForm />)
-    expect(screen.getByText('0 de 12 caracteres no mínimo')).toBeDefined()
+    expect(screen.getByText('0 de 8 caracteres no mínimo')).toBeDefined()
     fill('Senha', '🔒🔒🔒')
-    expect(screen.getByText('3 de 12 caracteres no mínimo')).toBeDefined()
+    expect(screen.getByText('3 de 8 caracteres no mínimo')).toBeDefined()
     fill('Senha', 'senha-bem-longa')
     expect(screen.getByText('15 caracteres · pronta')).toBeDefined()
   })

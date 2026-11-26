@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { errorCodeOf } from '../api/errors'
 
 /** Regras de senha da API (packages/auth): code points e bytes UTF-8. */
-export const PASSWORD_MIN_CHARS = 12
+export const PASSWORD_MIN_CHARS = 8
 export const PASSWORD_MAX_BYTES = 72
 
 const utf8 = new TextEncoder()

@@ -277,7 +277,7 @@ describe('AcceptInviteView', () => {
       await screen.findByLabelText('Seu nome')
       fill()
       expect(
-        await screen.findByText('Use pelo menos 12 caracteres.'),
+        await screen.findByText('Use pelo menos 8 caracteres.'),
       ).toBeDefined()
     })
   })

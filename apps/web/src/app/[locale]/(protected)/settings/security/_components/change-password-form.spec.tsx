@@ -55,7 +55,7 @@ describe('ChangePasswordForm', () => {
     renderWithProviders(<ChangePasswordForm />)
     fill('', 'curta')
     expect(await screen.findByText('Informe a senha atual.')).toBeDefined()
-    expect(screen.getByText('Use pelo menos 12 caracteres.')).toBeDefined()
+    expect(screen.getByText('Use pelo menos 8 caracteres.')).toBeDefined()
     expect(post).not.toHaveBeenCalled()
   })
 

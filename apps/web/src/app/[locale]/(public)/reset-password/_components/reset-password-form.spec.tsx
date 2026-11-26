@@ -27,7 +27,7 @@ describe('ResetPasswordForm', () => {
     renderWithProviders(<ResetPasswordForm />, { searchParams: '?token=t1' })
     expect(screen.getByRole('heading', { name: 'Nova senha' })).toBeDefined()
     expect(screen.getByText('Link válido por 1 h')).toBeDefined()
-    expect(screen.getByText('0 de 12 caracteres no mínimo')).toBeDefined()
+    expect(screen.getByText('0 de 8 caracteres no mínimo')).toBeDefined()
     expect(post).not.toHaveBeenCalled()
   })
 
@@ -94,7 +94,7 @@ describe('ResetPasswordForm', () => {
     submitPassword('senha-bem-longa')
 
     expect(
-      await screen.findByText('Use pelo menos 12 caracteres.'),
+      await screen.findByText('Use pelo menos 8 caracteres.'),
     ).toBeDefined()
   })
 

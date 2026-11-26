@@ -37,8 +37,8 @@ const valid = {
 }
 
 describe('regras de senha', () => {
-  it('mínimo 12 code points e máximo 72 bytes (as da API)', () => {
-    expect(PASSWORD_MIN_CHARS).toBe(12)
+  it('mínimo 8 code points e máximo 72 bytes (as da API)', () => {
+    expect(PASSWORD_MIN_CHARS).toBe(8)
     expect(PASSWORD_MAX_BYTES).toBe(72)
   })
 
@@ -133,18 +133,18 @@ describe('signUpSchema', () => {
     ).toEqual(['email:emailInvalid'])
   })
 
-  it('senha: obrigatória, mínimo 12 code points, máximo 72 bytes', () => {
+  it('senha: obrigatória, mínimo 8 code points, máximo 72 bytes', () => {
     expect(
       messagesOf(signUpSchema.safeParse({ ...valid, password: '' })),
     ).toEqual(['password:passwordRequired'])
-    expect(messagesOf(signUpSchema.safeParse(both('12345678901')))).toEqual([
+    expect(messagesOf(signUpSchema.safeParse(both('1234567')))).toEqual([
       'password:passwordTooShort',
     ])
-    // 11 emojis = 44 bytes, mas só 11 code points
-    expect(messagesOf(signUpSchema.safeParse(both('🔒'.repeat(11))))).toEqual([
+    // 7 emojis = 28 bytes, mas só 7 code points
+    expect(messagesOf(signUpSchema.safeParse(both('🔒'.repeat(7))))).toEqual([
       'password:passwordTooShort',
     ])
-    expect(signUpSchema.safeParse(both('🔒'.repeat(12))).success).toBe(true)
+    expect(signUpSchema.safeParse(both('🔒'.repeat(8))).success).toBe(true)
     expect(signUpSchema.safeParse(both('a'.repeat(72))).success).toBe(true)
     expect(messagesOf(signUpSchema.safeParse(both('a'.repeat(73))))).toEqual([
       'password:passwordTooLong',

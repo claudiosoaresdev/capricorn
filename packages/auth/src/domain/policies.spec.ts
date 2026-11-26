@@ -31,14 +31,12 @@ describe('validatePassword', () => {
     expect(codeOf(() => validatePassword('curta'))).toBe('weak_password')
   })
 
-  it('conta caracteres (code points): 12 emoji passam', () => {
-    expect(() => validatePassword('😀'.repeat(12))).not.toThrow()
+  it('conta caracteres (code points): 8 emoji passam', () => {
+    expect(() => validatePassword('😀'.repeat(8))).not.toThrow()
   })
 
-  it('11 emoji são curtos demais', () => {
-    expect(codeOf(() => validatePassword('😀'.repeat(11)))).toBe(
-      'weak_password',
-    )
+  it('7 emoji são curtos demais', () => {
+    expect(codeOf(() => validatePassword('😀'.repeat(7)))).toBe('weak_password')
   })
 
   it('conta bytes no máximo: 40 "ç" (80 bytes) são longas demais', () => {
