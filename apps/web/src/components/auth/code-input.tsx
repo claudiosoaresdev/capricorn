@@ -15,8 +15,10 @@ const slotClass =
 
 type CodeInputProps = {
   id: string
-  /** Rótulo para leitores de tela (as caixas não têm texto visível). */
+  /** Rótulo do campo (por padrão só para leitores de tela: as caixas não têm texto visível). */
   label: string
+  /** Mostra o rótulo acima das caixas (texto 14/600), em vez de só para leitores de tela. */
+  showLabel?: boolean
   value: string
   onChange: (value: string) => void
   onBlur?: () => void
@@ -39,10 +41,14 @@ export function CodeInput({
   onBlur,
   error,
   autoFocus = true,
+  showLabel = false,
 }: CodeInputProps) {
   return (
     <Field data-invalid={error ? true : undefined}>
-      <FieldLabel htmlFor={id} className="sr-only">
+      <FieldLabel
+        htmlFor={id}
+        className={showLabel ? 'text-sm font-semibold text-text' : 'sr-only'}
+      >
         {label}
       </FieldLabel>
       <InputOTP

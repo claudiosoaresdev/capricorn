@@ -8,6 +8,8 @@ import {
   type OnUrlUpdateFunction,
 } from 'nuqs/adapters/testing'
 
+import { TooltipProvider } from '@/components/ui/tooltip'
+
 import messages from '../../messages/pt-BR.json'
 
 /** Cliente novo por teste, sem novas tentativas. */
@@ -57,7 +59,8 @@ export function renderWithProviders(
           onUrlUpdate={onUrlUpdate}
           hasMemory
         >
-          {ui}
+          {/* como no app (providers.tsx): Tooltip precisa do provider */}
+          <TooltipProvider>{ui}</TooltipProvider>
         </NuqsTestingAdapter>
       </QueryClientProvider>
     </NextIntlClientProvider>,

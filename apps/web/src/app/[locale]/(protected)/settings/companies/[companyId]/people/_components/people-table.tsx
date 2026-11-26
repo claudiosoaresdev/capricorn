@@ -32,6 +32,11 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import type { CompanyRole, Member } from '@/lib/api/types'
 import { initialsOf } from '@/lib/initials'
 
@@ -229,25 +234,33 @@ export function PeopleTable({
                       <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-text">
                         {t(`roles.${member.role}`)}
                         {hint ? (
-                          <span title={hint} className="inline-flex">
-                            <LockIcon
-                              role="img"
-                              aria-label={hint}
-                              className="size-3.5 text-text-muted"
-                            />
-                          </span>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              {/* focável: o motivo também aparece pelo teclado */}
+                              <span
+                                tabIndex={0}
+                                className="inline-flex rounded-xs outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                              >
+                                <LockIcon
+                                  role="img"
+                                  aria-label={hint}
+                                  className="size-3.5 text-text-muted"
+                                />
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent>{hint}</TooltipContent>
+                          </Tooltip>
                         ) : null}
                       </span>
                     )}
                     {canRemove(member) ? (
                       <Button
-                        variant="ghost"
+                        variant="destructive-ghost"
                         size="sm"
                         aria-label={t('people.removeLabel', {
                           name: member.name,
                         })}
                         onClick={() => onRemove(member)}
-                        className="font-semibold text-danger-text hover:bg-danger-bg hover:text-danger-text"
                       >
                         {t('people.remove')}
                       </Button>

@@ -19,10 +19,24 @@ const badgeVariants = cva(
         ghost:
           'hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50',
         link: 'text-primary underline-offset-4 hover:underline',
+        /** Status do design (Paper): ativo/confirmado. */
+        live: 'bg-live-bg font-semibold text-live-text',
+        /** Status do design (Paper): atenção/pendente. */
+        warn: 'bg-warn-bg font-semibold text-warn-text',
+        /** Status do design (Paper): neutro/desligado. */
+        muted: 'bg-fill-2 font-semibold text-text-muted',
+      },
+      shape: {
+        default: '',
+        /** Etiqueta compacta do design: cantos xs, sem altura fixa. */
+        tag: 'h-auto rounded-xs px-1.5 py-0',
+        /** Pílula de status. */
+        pill: 'rounded-full',
       },
     },
     defaultVariants: {
       variant: 'default',
+      shape: 'default',
     },
   },
 )
@@ -30,6 +44,7 @@ const badgeVariants = cva(
 function Badge({
   className,
   variant = 'default',
+  shape = 'default',
   asChild = false,
   ...props
 }: React.ComponentProps<'span'> &
@@ -40,7 +55,8 @@ function Badge({
     <Comp
       data-slot="badge"
       data-variant={variant}
-      className={cn(badgeVariants({ variant }), className)}
+      data-shape={shape}
+      className={cn(badgeVariants({ variant, shape }), className)}
       {...props}
     />
   )

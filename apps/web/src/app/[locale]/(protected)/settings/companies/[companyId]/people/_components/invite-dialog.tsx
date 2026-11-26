@@ -13,6 +13,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
@@ -209,7 +210,7 @@ function InviteForm({
 
       <p className="text-sm text-text-muted">{t('invite.expires')}</p>
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <DialogFooter className="mx-0 mb-0 rounded-none border-t-0 bg-transparent p-0">
         <Button type="button" variant="outline" size="xl" onClick={onClose}>
           {t('invite.cancel')}
         </Button>
@@ -223,7 +224,7 @@ function InviteForm({
             t('invite.submit')
           )}
         </Button>
-      </div>
+      </DialogFooter>
     </form>
   )
 }

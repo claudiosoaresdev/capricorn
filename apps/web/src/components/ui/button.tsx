@@ -17,8 +17,15 @@ const buttonVariants = cva(
           'bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
         ghost:
           'hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50',
+        /** Ação destrutiva sólida do design (Paper): fundo danger, texto branco. */
         destructive:
-          'bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40',
+          'bg-danger text-white hover:bg-danger/90 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40',
+        /** Ação destrutiva discreta: só texto danger, fundo danger-bg no hover. */
+        'destructive-ghost':
+          'font-semibold text-danger-text hover:bg-danger-bg hover:text-danger-text aria-expanded:bg-danger-bg',
+        /** Ação destrutiva com contorno: borda neutra, texto danger; no hover ganha o fundo danger-bg e o texto continua danger. */
+        'destructive-outline':
+          'border-border bg-background font-semibold text-danger-text hover:bg-danger-bg hover:text-danger-text aria-expanded:bg-danger-bg dark:border-input dark:bg-input/30',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {

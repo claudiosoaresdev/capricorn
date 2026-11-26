@@ -21,6 +21,7 @@ import {
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ItemMedia } from '@/components/ui/item'
 import {
   Table,
   TableBody,
@@ -169,12 +170,13 @@ export function DevicesTable({
               >
                 <TableCell className="px-4 py-3 whitespace-normal">
                   <div className="flex items-center gap-3">
-                    <span
+                    <ItemMedia
                       aria-hidden="true"
-                      className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-fill-1"
+                      variant="icon"
+                      className="size-9 rounded-sm bg-fill-1"
                     >
                       <Icon className="size-4 text-text" />
-                    </span>
+                    </ItemMedia>
                     <div className="flex min-w-0 flex-col gap-0.5">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span
@@ -184,7 +186,7 @@ export function DevicesTable({
                           {session.deviceName}
                         </span>
                         {session.current ? (
-                          <Badge className="h-auto rounded-xs bg-live-bg px-1.5 py-0 font-semibold text-live-text">
+                          <Badge variant="live" shape="tag">
                             {t('thisDevice')}
                           </Badge>
                         ) : null}

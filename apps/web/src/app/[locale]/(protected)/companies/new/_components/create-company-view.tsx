@@ -91,13 +91,10 @@ function CreateCompanyForm({
 
       {me && !me.user.emailVerified ? (
         // aviso, não erro: `status` no lugar do `alert` padrão do Alert
-        <Alert
-          role="status"
-          className="border-transparent bg-warn-bg px-3.5 py-3 text-warn-text"
-        >
+        <Alert role="status" variant="warning">
           <MailWarningIcon aria-hidden="true" strokeWidth={1.6} />
           <AlertTitle>{t('verifyTitle')}</AlertTitle>
-          <AlertDescription className="text-warn-text">
+          <AlertDescription>
             {t('verifyDescription', { email: me.user.email })}
           </AlertDescription>
         </Alert>

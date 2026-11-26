@@ -6,7 +6,12 @@ import { useTranslations } from 'next-intl'
 import { ApiErrorBanner } from '@/components/api-error-banner'
 import { FormAlert } from '@/components/form-alert'
 import { Button } from '@/components/ui/button'
-import { DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import {
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
 import { errorCodeOf } from '@/lib/api/errors'
 
@@ -21,7 +26,7 @@ export function StepHeader({
   description: string
 }) {
   return (
-    <div className="flex flex-col gap-2">
+    <DialogHeader>
       {eyebrow ? (
         <p className="font-mono text-2xs tracking-[0.12em] text-text-muted uppercase">
           {eyebrow}
@@ -33,7 +38,7 @@ export function StepHeader({
       <DialogDescription className="text-base text-text-muted">
         {description}
       </DialogDescription>
-    </div>
+    </DialogHeader>
   )
 }
 
@@ -77,7 +82,8 @@ export function StepActions({
 }) {
   const t = useTranslations('settings.twoFactor')
   return (
-    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+    // rodapé solto no corpo do passo: sem a faixa (borda/fundo) do DialogFooter
+    <DialogFooter className="mx-0 mb-0 rounded-none border-t-0 bg-transparent p-0">
       {extra}
       <Button type="button" variant="outline" size="xl" onClick={onCancel}>
         {t('cancel')}
@@ -87,10 +93,6 @@ export function StepActions({
         size="xl"
         variant={destructive ? 'destructive' : 'default'}
         disabled={pending}
-        // destrutivo do design é sólido (danger), não o tom claro do shadcn
-        className={
-          destructive ? 'bg-danger text-white hover:bg-danger/90' : undefined
-        }
       >
         {pending ? (
           <>
@@ -101,6 +103,6 @@ export function StepActions({
           submitLabel
         )}
       </Button>
-    </div>
+    </DialogFooter>
   )
 }

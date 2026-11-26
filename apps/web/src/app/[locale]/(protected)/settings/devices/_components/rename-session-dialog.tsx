@@ -12,6 +12,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
@@ -112,7 +113,7 @@ function RenameForm({
           </Field>
         )}
       />
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <DialogFooter className="mx-0 mb-0 rounded-none border-t-0 bg-transparent p-0">
         <Button type="button" variant="outline" size="xl" onClick={onClose}>
           {t('cancel')}
         </Button>
@@ -126,7 +127,7 @@ function RenameForm({
             t('submit')
           )}
         </Button>
-      </div>
+      </DialogFooter>
     </form>
   )
 }

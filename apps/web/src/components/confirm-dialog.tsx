@@ -66,8 +66,6 @@ export function ConfirmDialog({
             variant="destructive"
             onClick={onConfirm}
             disabled={pending}
-            // destrutivo do design é sólido (danger), não o tom claro do shadcn
-            className="bg-danger text-white hover:bg-danger/90"
           >
             {pending ? (
               <>

@@ -235,25 +235,21 @@ function ScanStep({
         error={enable.error}
         forbiddenMessage={t('setup.restart')}
       />
-      <div className="flex flex-col gap-1.5">
-        <p aria-hidden="true" className="text-sm font-semibold text-text">
-          {t('codeLabel')}
-        </p>
-        <Controller
-          control={form.control}
-          name="code"
-          render={({ field }) => (
-            <CodeInput
-              id={SCAN_CODE_ID}
-              label={t('codeLabel')}
-              value={field.value}
-              onChange={field.onChange}
-              onBlur={field.onBlur}
-              error={error}
-            />
-          )}
-        />
-      </div>
+      <Controller
+        control={form.control}
+        name="code"
+        render={({ field }) => (
+          <CodeInput
+            id={SCAN_CODE_ID}
+            label={t('codeLabel')}
+            showLabel
+            value={field.value}
+            onChange={field.onChange}
+            onBlur={field.onBlur}
+            error={error}
+          />
+        )}
+      />
       <StepActions
         onCancel={onCancel}
         submitLabel={t('setup.confirm')}

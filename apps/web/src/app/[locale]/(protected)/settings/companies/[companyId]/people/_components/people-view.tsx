@@ -140,13 +140,8 @@ export function PeopleView({ companyId }: { companyId: string }) {
       ) : null}
       {!can.manageMembers ? (
         // aviso informativo: sem o `alert` padrão do Alert
-        <Alert
-          role="note"
-          className="border-transparent bg-fill-1 px-3.5 py-3 text-text-muted"
-        >
-          <AlertDescription className="text-text-muted">
-            {t('people.memberNotice')}
-          </AlertDescription>
+        <Alert role="note" variant="info">
+          <AlertDescription>{t('people.memberNotice')}</AlertDescription>
         </Alert>
       ) : null}
 

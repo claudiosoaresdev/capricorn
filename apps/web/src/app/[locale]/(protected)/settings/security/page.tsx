@@ -1,5 +1,6 @@
 import { getTranslations } from 'next-intl/server'
 
+import { Separator } from '@/components/ui/separator'
 import { pageLocale } from '@/i18n/page-locale'
 
 import { SettingsHeader } from '../_components/settings-header'
@@ -25,7 +26,7 @@ export default async function SecurityPage({
     <div className="flex flex-col gap-10">
       <SettingsHeader title={t('security')} />
       <ChangePasswordForm />
-      <hr className="border-border" />
+      <Separator />
       <TwoFactorSection />
     </div>
   )

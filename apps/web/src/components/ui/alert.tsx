@@ -12,6 +12,11 @@ const alertVariants = cva(
         /** Aviso de erro do design (Paper): fundo danger-bg, texto danger-text. */
         destructive:
           'border-transparent bg-danger-bg px-3.5 py-3 text-danger-text *:data-[slot=alert-description]:text-danger-text *:[svg]:text-danger',
+        /** Aviso (não erro) do design: fundo warn-bg, texto warn-text. */
+        warning:
+          'border-transparent bg-warn-bg px-3.5 py-3 text-warn-text *:data-[slot=alert-description]:text-warn-text',
+        /** Nota informativa do design: fundo fill-1, texto muted. */
+        info: 'border-transparent bg-fill-1 px-3.5 py-3 text-text-muted *:data-[slot=alert-description]:text-text-muted',
       },
     },
     defaultVariants: {

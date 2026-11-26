@@ -21,13 +21,10 @@ export function VerifyEmailNotice({ email }: { email: string }) {
   return (
     <div className="flex flex-col gap-3">
       {/* aviso, não erro: `status` no lugar do `alert` padrão do Alert */}
-      <Alert
-        role="status"
-        className="border-transparent bg-warn-bg px-3.5 py-3 text-warn-text"
-      >
+      <Alert role="status" variant="warning">
         <MailWarningIcon aria-hidden="true" strokeWidth={1.6} />
         <AlertTitle>{t('title')}</AlertTitle>
-        <AlertDescription className="text-warn-text">
+        <AlertDescription>
           {t('description', { email })}{' '}
           <Button
             type="button"

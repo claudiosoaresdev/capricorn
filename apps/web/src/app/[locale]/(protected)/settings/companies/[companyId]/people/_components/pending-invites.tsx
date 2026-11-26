@@ -1,5 +1,6 @@
 'use client'
 
+import { Fragment } from 'react'
 import { useNow, useTranslations } from 'next-intl'
 
 import { toast } from 'sonner'
@@ -13,6 +14,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemGroup,
+  ItemSeparator,
   ItemTitle,
 } from '@/components/ui/item'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -86,8 +88,8 @@ export function PendingInvites({
           </EmptyDescription>
         </Empty>
       ) : (
-        <ItemGroup className="gap-0 divide-y divide-border rounded-md border border-border">
-          {list.map((invite) => {
+        <ItemGroup className="gap-0 rounded-md border border-border">
+          {list.map((invite, index) => {
             const days = Math.max(
               0,
               Math.floor(
@@ -96,47 +98,48 @@ export function PendingInvites({
             )
             const pending = busy(invite.email, invite.inviteId)
             return (
-              <Item
-                key={invite.inviteId}
-                role="listitem"
-                className="flex-col items-stretch gap-2 rounded-none border-0 px-4 py-3 @xl:flex-row @xl:items-center @xl:justify-between"
-              >
-                <ItemContent className="min-w-0 gap-0.5">
-                  <ItemTitle className="line-clamp-none text-base font-semibold break-all text-text">
-                    {invite.email}
-                  </ItemTitle>
-                  <ItemDescription className="text-sm text-text-muted">
-                    {t(`roles.${invite.role}`)} ·{' '}
-                    {t('invites.expiresIn', { days })}
-                  </ItemDescription>
-                </ItemContent>
-                <ItemActions className="shrink-0 gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={pending || !emailVerified}
-                    aria-label={t('invites.resendLabel', {
-                      email: invite.email,
-                    })}
-                    onClick={() => onResend(invite)}
-                    className="font-semibold"
-                  >
-                    {t('invites.resend')}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={pending}
-                    aria-label={t('invites.revokeLabel', {
-                      email: invite.email,
-                    })}
-                    onClick={() => onRevoke(invite)}
-                    className="font-semibold text-danger-text hover:bg-danger-bg hover:text-danger-text"
-                  >
-                    {t('invites.revoke')}
-                  </Button>
-                </ItemActions>
-              </Item>
+              <Fragment key={invite.inviteId}>
+                {index > 0 ? <ItemSeparator className="my-0" /> : null}
+                <Item
+                  role="listitem"
+                  className="flex-col items-stretch gap-2 rounded-none border-0 px-4 py-3 @xl:flex-row @xl:items-center @xl:justify-between"
+                >
+                  <ItemContent className="min-w-0 gap-0.5">
+                    <ItemTitle className="line-clamp-none text-base font-semibold break-all text-text">
+                      {invite.email}
+                    </ItemTitle>
+                    <ItemDescription className="text-sm text-text-muted">
+                      {t(`roles.${invite.role}`)} ·{' '}
+                      {t('invites.expiresIn', { days })}
+                    </ItemDescription>
+                  </ItemContent>
+                  <ItemActions className="shrink-0 gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={pending || !emailVerified}
+                      aria-label={t('invites.resendLabel', {
+                        email: invite.email,
+                      })}
+                      onClick={() => onResend(invite)}
+                      className="font-semibold"
+                    >
+                      {t('invites.resend')}
+                    </Button>
+                    <Button
+                      variant="destructive-ghost"
+                      size="sm"
+                      disabled={pending}
+                      aria-label={t('invites.revokeLabel', {
+                        email: invite.email,
+                      })}
+                      onClick={() => onRevoke(invite)}
+                    >
+                      {t('invites.revoke')}
+                    </Button>
+                  </ItemActions>
+                </Item>
+              </Fragment>
             )
           })}
         </ItemGroup>

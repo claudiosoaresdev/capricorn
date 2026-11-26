@@ -8,7 +8,15 @@ import { cn } from 'cn'
 import { SessionLoadError } from '@/components/session-load-error'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSession } from '@/hooks/use-session'
 
@@ -18,6 +26,9 @@ import { EnableTwoFactorDialog } from './enable-two-factor-dialog'
 import { RegenerateCodesDialog } from './regenerate-codes-dialog'
 
 type OpenDialog = 'enable' | 'regenerate' | 'disable' | null
+
+/** Ações no fluxo do cartão: sem a faixa (borda/fundo) do CardFooter. */
+const FOOTER = 'flex-wrap gap-2 rounded-none border-t-0 bg-transparent pt-0'
 
 /**
  * Configurações › Duas etapas (Paper AUTH-13). O estado vem do `/me`
@@ -39,43 +50,50 @@ export function TwoFactorSection() {
         level={2}
       />
 
-      <Card className="max-w-2xl gap-4 bg-transparent p-5 ring-border">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-md font-semibold text-text">{t('app')}</p>
+      {/* p-5 do design: o espaçamento do Card vem de --card-spacing */}
+      <Card className="max-w-2xl gap-4 bg-transparent ring-border [--card-spacing:--spacing(5)]">
+        <CardHeader className="flex flex-wrap items-center gap-x-2 gap-y-4">
+          <CardTitle className="font-sans text-md font-semibold text-text">
+            {t('app')}
+          </CardTitle>
           {twoFactor ? (
-            <Badge
-              className={cn(
-                'rounded-full font-semibold',
-                twoFactor.enabled
-                  ? 'bg-live-bg text-live-text'
-                  : 'bg-fill-2 text-text-muted',
-              )}
-            >
-              {twoFactor.enabled ? t('status.on') : t('status.off')}
-            </Badge>
+            <CardAction className="self-center">
+              <Badge
+                variant={twoFactor.enabled ? 'live' : 'muted'}
+                shape="pill"
+              >
+                {twoFactor.enabled ? t('status.on') : t('status.off')}
+              </Badge>
+            </CardAction>
           ) : null}
-        </div>
-        <p className="text-base text-text-muted">{t('appHint')}</p>
+          <CardDescription className="basis-full text-base text-text-muted">
+            {t('appHint')}
+          </CardDescription>
+        </CardHeader>
         {session.isError ? (
-          <SessionLoadError onRetry={() => void session.refetch()} />
+          <CardContent>
+            <SessionLoadError onRetry={() => void session.refetch()} />
+          </CardContent>
         ) : !twoFactor ? (
-          <div aria-busy="true">
+          <CardContent aria-busy="true">
             <span className="sr-only">{t('loading')}</span>
             <Skeleton className="h-9 w-40" />
-          </div>
+          </CardContent>
         ) : twoFactor.enabled ? (
           <>
-            <p
-              className={cn(
-                'text-sm',
-                twoFactor.recoveryCodesLeft <= 2
-                  ? 'text-warn-text'
-                  : 'text-text-muted',
-              )}
-            >
-              {t('codesLeft', { count: twoFactor.recoveryCodesLeft })}
-            </p>
-            <div className="flex flex-wrap gap-2">
+            <CardContent>
+              <p
+                className={cn(
+                  'text-sm',
+                  twoFactor.recoveryCodesLeft <= 2
+                    ? 'text-warn-text'
+                    : 'text-text-muted',
+                )}
+              >
+                {t('codesLeft', { count: twoFactor.recoveryCodesLeft })}
+              </p>
+            </CardContent>
+            <CardFooter className={FOOTER}>
               <Button
                 variant="outline"
                 size="lg"
@@ -85,17 +103,16 @@ export function TwoFactorSection() {
                 {t('regenerate')}
               </Button>
               <Button
-                variant="outline"
+                variant="destructive-outline"
                 size="lg"
                 onClick={() => setDialog('disable')}
-                className="font-semibold text-danger-text"
               >
                 {t('disable')}
               </Button>
-            </div>
+            </CardFooter>
           </>
         ) : (
-          <div>
+          <CardFooter className={FOOTER}>
             <Button
               size="lg"
               onClick={() => setDialog('enable')}
@@ -103,7 +120,7 @@ export function TwoFactorSection() {
             >
               {t('enable')}
             </Button>
-          </div>
+          </CardFooter>
         )}
       </Card>
 

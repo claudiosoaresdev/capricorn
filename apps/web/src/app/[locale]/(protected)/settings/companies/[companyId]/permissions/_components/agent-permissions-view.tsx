@@ -46,10 +46,7 @@ function CellMark({ value }: { value: AgentPermissionCell }) {
   }
   if (value === 'ask') {
     return (
-      <Badge
-        aria-hidden="true"
-        className="h-auto rounded-xs bg-warn-bg px-1.5 py-0.5 font-semibold text-warn-text"
-      >
+      <Badge aria-hidden="true" variant="warn" shape="tag" className="py-0.5">
         {t('ask')}
       </Badge>
     )
@@ -74,14 +71,9 @@ export function AgentPermissionsView() {
       <SettingsHeader title={t('title')} description={t('description')} />
 
       {/* aviso informativo: sem o `alert` padrão do Alert */}
-      <Alert
-        role="note"
-        className="border-transparent bg-fill-1 px-3.5 py-3 text-text-muted"
-      >
+      <Alert role="note" variant="info">
         <InfoIcon aria-hidden="true" />
-        <AlertDescription className="text-text-muted">
-          {t('readOnly')}
-        </AlertDescription>
+        <AlertDescription>{t('readOnly')}</AlertDescription>
       </Alert>
 
       <div className="overflow-x-auto rounded-md border border-border">

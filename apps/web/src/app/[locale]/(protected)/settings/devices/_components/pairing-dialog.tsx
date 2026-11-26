@@ -15,6 +15,8 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
@@ -45,7 +47,7 @@ export function PairingDialog({
         showCloseButton={false}
         className="gap-0 overflow-hidden p-0 sm:max-w-[560px]"
       >
-        <div className="flex items-center justify-between gap-4 border-b border-border px-6 py-5">
+        <DialogHeader className="flex-row items-center justify-between gap-4 border-b border-border px-6 py-5">
           <DialogTitle className="font-display text-xl font-bold tracking-tight">
             {t('title')}
           </DialogTitle>
@@ -54,7 +56,7 @@ export function PairingDialog({
               <XIcon />
             </Button>
           </DialogClose>
-        </div>
+        </DialogHeader>
         <DialogDescription className="sr-only">
           {t('description')}
         </DialogDescription>
@@ -185,7 +187,7 @@ function PairingSession({
           {start.isError ? <ApiErrorBanner error={start.error} /> : null}
         </div>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-fill-1 px-6 py-4">
+      <DialogFooter className="mx-0 mb-0 flex-row flex-wrap items-center justify-between gap-3 rounded-none border-border bg-fill-1 px-6 py-4 sm:justify-between">
         <p className="flex items-center gap-2 text-sm text-text-muted">
           {phase === 'waiting' ? (
             <>
@@ -199,7 +201,7 @@ function PairingSession({
           ) : null}
         </p>
         {newCode}
-      </div>
+      </DialogFooter>
     </>
   )
 }
