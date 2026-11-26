@@ -1,7 +1,8 @@
 'use client'
 
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 
+import { queryClient } from '@/lib/query-client'
 import type { ChangePasswordInput } from '@/lib/validation/account'
 import { changePassword } from '@/services/auth.service'
 
@@ -12,7 +13,6 @@ import { sessionsQueryKey } from './use-sessions'
  * e devolve quantos saíram (`{ revoked }`).
  */
 export function useChangePassword() {
-  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: ChangePasswordInput) => changePassword(input),
     onSuccess: () =>

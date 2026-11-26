@@ -2,13 +2,12 @@
 
 import { useEffect } from 'react'
 
-import { useQueryClient } from '@tanstack/react-query'
-
 import { forgetSessionData } from '@/hooks/session-cache'
 import { forgetAccountState } from '@/hooks/use-logout'
 import { usePathname, useRouter } from '@/i18n/navigation'
 import { setSessionEndedHandler } from '@/lib/api/session-ended'
 import { isPublicPath } from '@/lib/auth/paths'
+import { queryClient } from '@/lib/query-client'
 
 /**
  * Quando a sessão acaba (renovação recusada pela API ou sessão revogada),
@@ -16,7 +15,6 @@ import { isPublicPath } from '@/lib/auth/paths'
  * página, com a query) e o motivo.
  */
 export function SessionEndedListener() {
-  const queryClient = useQueryClient()
   const router = useRouter()
   const pathname = usePathname()
 
@@ -32,7 +30,7 @@ export function SessionEndedListener() {
       })
     })
     return () => setSessionEndedHandler(null)
-  }, [queryClient, router, pathname])
+  }, [router, pathname])
 
   return null
 }

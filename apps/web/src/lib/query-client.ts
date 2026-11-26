@@ -10,11 +10,14 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
   return true
 }
 
-export function makeQueryClient(): QueryClient {
-  return new QueryClient({
-    defaultOptions: {
-      queries: { staleTime: 30_000, retry: shouldRetry },
-      mutations: { retry: false },
-    },
-  })
-}
+/**
+ * Cliente global do TanStack Query: o provider e os hooks usam esta mesma
+ * instância. No servidor nada é buscado nem guardado aqui (consultas só rodam
+ * no navegador), então não há dados de uma requisição vazando para outra.
+ */
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: { staleTime: 30_000, retry: shouldRetry },
+    mutations: { retry: false },
+  },
+})

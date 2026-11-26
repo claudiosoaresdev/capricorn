@@ -1,7 +1,7 @@
-import { type ReactNode, useState } from 'react'
+import type { ReactNode } from 'react'
 import { NextIntlClientProvider } from 'next-intl'
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
 import {
   NuqsTestingAdapter,
@@ -9,19 +9,26 @@ import {
 } from 'nuqs/adapters/testing'
 
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { queryClient as globalQueryClient } from '@/lib/query-client'
 
 import messages from '../../messages/pt-BR.json'
 
-/** Cliente novo por teste, sem novas tentativas. */
+/** O cliente global, limpo a cada teste e sem novas tentativas. */
 export function testQueryClient() {
-  return new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  globalQueryClient.clear()
+  globalQueryClient.setDefaultOptions({
+    queries: { retry: false },
+    mutations: { retry: false },
   })
+  return globalQueryClient
 }
 
 export function QueryWrapper({ children }: { children: ReactNode }) {
-  const [client] = useState(testQueryClient)
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  return (
+    <QueryClientProvider client={globalQueryClient}>
+      {children}
+    </QueryClientProvider>
+  )
 }
 
 /** Wrapper de hooks com TanStack Query e as mensagens em pt-BR. */

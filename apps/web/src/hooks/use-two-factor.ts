@@ -1,12 +1,9 @@
 'use client'
 
-import {
-  type QueryClient,
-  useMutation,
-  useQueryClient,
-} from '@tanstack/react-query'
+import { type QueryClient, useMutation } from '@tanstack/react-query'
 
 import { errorCodeOf } from '@/lib/api/errors'
+import { queryClient } from '@/lib/query-client'
 import type {
   DisableTwoFactorInput,
   SetupTwoFactorInput,
@@ -37,7 +34,6 @@ function refreshOnForbidden(queryClient: QueryClient) {
 
 /** Passo 1 (`POST /auth/2fa/setup`): senha atual → URI do QR e chave. */
 export function useSetupTwoFactor() {
-  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: SetupTwoFactorInput) => setupTwoFactor(input),
     onError: refreshOnForbidden(queryClient),
@@ -47,7 +43,6 @@ export function useSetupTwoFactor() {
 
 /** Passo 2 (`POST /auth/2fa/enable`): código do app → 10 códigos (uma vez). */
 export function useEnableTwoFactor() {
-  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: { code: string }) => enableTwoFactor(input),
     onSuccess: () => refreshSession(queryClient),
@@ -58,7 +53,6 @@ export function useEnableTwoFactor() {
 
 /** Novos códigos de recuperação (invalida os antigos). */
 export function useRegenerateRecoveryCodes() {
-  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: { code: string }) => regenerateRecoveryCodes(input),
     onSuccess: () => refreshSession(queryClient),
@@ -69,7 +63,6 @@ export function useRegenerateRecoveryCodes() {
 
 /** Desligar (`POST /auth/2fa/disable`): senha atual + código do app. */
 export function useDisableTwoFactor() {
-  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: DisableTwoFactorInput) => disableTwoFactor(input),
     onSuccess: () => refreshSession(queryClient),

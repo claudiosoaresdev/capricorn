@@ -1,7 +1,8 @@
 'use client'
 
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 
+import { queryClient } from '@/lib/query-client'
 import { signOut } from '@/services/auth.service'
 import { useAuthStore } from '@/stores/auth-store'
 import { useCompanyStore } from '@/stores/company-store'
@@ -30,7 +31,6 @@ export function forgetAccountState() {
  * se a chamada falhar — a próxima pessoa no aparelho começa do zero.
  */
 export function useLogout() {
-  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () => signOut(),
     onSettled: () => {
