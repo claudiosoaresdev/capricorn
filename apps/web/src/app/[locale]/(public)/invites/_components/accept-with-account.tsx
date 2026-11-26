@@ -129,8 +129,12 @@ export function AcceptWithAccount({
   return (
     <div className="flex flex-col gap-7">
       {preview ? (
-        <Avatar aria-hidden="true" className="size-12 rounded-md after:hidden">
-          <AvatarFallback className="rounded-md bg-primary font-display text-xl font-bold text-on-primary">
+        <Avatar
+          variant="company"
+          aria-hidden="true"
+          className="size-12 rounded-md after:rounded-md"
+        >
+          <AvatarFallback className="rounded-md text-xl">
             {preview.companyName.charAt(0).toUpperCase()}
           </AvatarFallback>
         </Avatar>

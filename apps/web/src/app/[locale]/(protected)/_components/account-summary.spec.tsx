@@ -23,4 +23,12 @@ describe('AccountSummary', () => {
     renderWithProviders(<AccountSummary />)
     expect(await screen.findByText('Olá, Ana Lima')).toBeDefined()
   })
+
+  it('carregando: esqueleto com o aviso para leitor de tela', () => {
+    get.mockReturnValueOnce(new Promise(() => {}))
+    const { container } = renderWithProviders(<AccountSummary />)
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull()
+    expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull()
+    expect(screen.getByText('Carregando sua conta…')).toBeDefined()
+  })
 })

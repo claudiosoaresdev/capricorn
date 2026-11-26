@@ -2,8 +2,7 @@
 
 import { useTranslations } from 'next-intl'
 
-import { FormAlert } from '@/components/form-alert'
-import { Button } from '@/components/ui/button'
+import { LoadError } from '@/components/load-error'
 
 /**
  * Falha ao carregar a sessão (`GET /me`) numa tela da área logada:
@@ -16,11 +15,10 @@ export function SessionLoadError({ onRetry }: { onRetry: () => void }) {
   const t = useTranslations('common.session')
 
   return (
-    <div className="flex flex-col items-start gap-3">
-      <FormAlert>{t('loadError')}</FormAlert>
-      <Button variant="outline" onClick={onRetry}>
-        {t('retry')}
-      </Button>
-    </div>
+    <LoadError
+      message={t('loadError')}
+      retryLabel={t('retry')}
+      onRetry={onRetry}
+    />
   )
 }

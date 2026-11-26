@@ -152,8 +152,11 @@ describe('PeopleView', () => {
     const owner = rowOf('Claudio Soares')
     expect(owner.queryByRole('combobox')).toBeNull()
     expect(owner.getByText('Dono')).toBeDefined()
+    // o cadeado é focável (botão): o motivo também aparece pelo teclado
     expect(
-      owner.getByLabelText('Só o Dono muda o papel de outro Dono.'),
+      owner.getByRole('button', {
+        name: 'Só o Dono muda o papel de outro Dono.',
+      }),
     ).toBeDefined()
     expect(owner.queryByRole('button', { name: /Remover/ })).toBeNull()
 

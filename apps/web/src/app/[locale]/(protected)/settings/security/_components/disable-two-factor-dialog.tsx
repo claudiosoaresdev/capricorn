@@ -37,7 +37,7 @@ export function DisableTwoFactorDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent showCloseButton={false} className="gap-5 p-6 sm:max-w-md">
+      <DialogContent showCloseButton={false} className="sm:max-w-md">
         <DisableForm onClose={onClose} />
       </DialogContent>
     </Dialog>

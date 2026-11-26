@@ -29,14 +29,14 @@ export function VerifyEmailNotice({ email }: { email: string }) {
           <Button
             type="button"
             variant="link"
-            size="xs"
+            size="inline"
             disabled={resend.isPending}
             onClick={() =>
               resend.mutate(undefined, {
                 onSuccess: () => toast.success(t('sent', { email })),
               })
             }
-            className="h-auto p-0 align-baseline text-sm font-semibold text-warn-text underline underline-offset-2 hover:no-underline"
+            className="align-baseline text-warn-text underline underline-offset-2 hover:no-underline"
           >
             {resend.isPending ? t('resending') : t('resend')}
           </Button>

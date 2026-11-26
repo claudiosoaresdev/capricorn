@@ -73,6 +73,23 @@ describe('PairingDialog', () => {
     expect(get).toHaveBeenCalledWith('/auth/pairing/p1')
   })
 
+  it('gerando: o rodapé mostra o indicador junto do aviso', async () => {
+    let finish: (value: ReturnType<typeof pairing>) => void = () => {}
+    post.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    get.mockResolvedValue({ data: { status: 'pending' } })
+    renderDialog()
+
+    const starting = await screen.findByText('Gerando o código…')
+    expect(
+      starting.parentElement?.querySelector('[data-slot="spinner"]'),
+    ).not.toBeNull()
+
+    // termina de gerar: o aviso dá lugar à contagem
+    await act(async () => finish(pairing('p1', 'c0d3')))
+    expect(await screen.findByTestId('qr')).toBeDefined()
+    expect(screen.queryByText('Gerando o código…')).toBeNull()
+  })
+
   it('pareado: mostra o aparelho, avisa e recarrega a lista', async () => {
     post.mockResolvedValueOnce(pairing('p1', 'c0d3'))
     get
@@ -87,11 +104,11 @@ describe('PairingDialog', () => {
     await act(() => vi.advanceTimersByTimeAsync(2000))
 
     expect(await screen.findByText('Celular conectado')).toBeDefined()
-    expect(
-      screen.getByText(
-        'iPhone de Ana entrou na sua conta e já aparece em Aparelhos.',
-      ),
-    ).toBeDefined()
+    const status = screen.getByRole('status')
+    expect(status.textContent).toContain('Celular conectado')
+    expect(status.textContent).toContain(
+      'iPhone de Ana entrou na sua conta e já aparece em Aparelhos.',
+    )
     expect(screen.queryByTestId('qr')).toBeNull()
     expect(toast.success).toHaveBeenCalledWith('iPhone de Ana conectado')
     expect(invalidate).toHaveBeenCalledWith({ queryKey: sessionsQueryKey })
@@ -125,6 +142,7 @@ describe('PairingDialog', () => {
     renderDialog()
 
     expect(await screen.findByText('Código expirou')).toBeDefined()
+    expect(screen.getByRole('status').textContent).toContain('Código expirou')
   })
 
   it('erro ao gerar: aviso e tentar de novo', async () => {

@@ -27,9 +27,6 @@ import { RegenerateCodesDialog } from './regenerate-codes-dialog'
 
 type OpenDialog = 'enable' | 'regenerate' | 'disable' | null
 
-/** Ações no fluxo do cartão: sem a faixa (borda/fundo) do CardFooter. */
-const FOOTER = 'flex-wrap gap-2 rounded-none border-t-0 bg-transparent pt-0'
-
 /**
  * Configurações › Duas etapas (Paper AUTH-13). O estado vem do `/me`
  * (`twoFactor`); ligar, desligar e gerar códigos recarregam a sessão.
@@ -93,12 +90,11 @@ export function TwoFactorSection() {
                 {t('codesLeft', { count: twoFactor.recoveryCodesLeft })}
               </p>
             </CardContent>
-            <CardFooter className={FOOTER}>
+            <CardFooter variant="inline" className="flex-wrap gap-2">
               <Button
                 variant="outline"
                 size="lg"
                 onClick={() => setDialog('regenerate')}
-                className="font-semibold"
               >
                 {t('regenerate')}
               </Button>
@@ -112,12 +108,8 @@ export function TwoFactorSection() {
             </CardFooter>
           </>
         ) : (
-          <CardFooter className={FOOTER}>
-            <Button
-              size="lg"
-              onClick={() => setDialog('enable')}
-              className="font-semibold"
-            >
+          <CardFooter variant="inline" className="flex-wrap gap-2">
+            <Button size="lg" onClick={() => setDialog('enable')}>
               {t('enable')}
             </Button>
           </CardFooter>

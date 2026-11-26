@@ -1,5 +1,13 @@
 import type { ReactNode } from 'react'
 
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from '@/components/ui/empty'
+
 type NotFoundViewProps = {
   eyebrow: string
   title: string
@@ -8,7 +16,10 @@ type NotFoundViewProps = {
   action: ReactNode
 }
 
-/** Página 404 no shell de entrada do Capricorn (coluna de 380px). */
+/**
+ * Página 404 (e de erro) no shell de entrada do Capricorn: `Empty` do shadcn
+ * numa coluna de 380px, alinhado à esquerda como o `AuthResult`.
+ */
 export function NotFoundView({
   eyebrow,
   title,
@@ -17,18 +28,28 @@ export function NotFoundView({
 }: NotFoundViewProps) {
   return (
     <main className="flex min-h-svh items-center justify-center bg-background p-12">
-      <div className="flex w-full max-w-[380px] flex-col gap-7">
-        <div className="flex flex-col gap-2">
+      <Empty
+        variant="inline"
+        className="max-w-[380px] flex-none gap-7 text-wrap"
+      >
+        <EmptyHeader className="max-w-none items-start gap-2">
           <p className="font-mono text-2xs tracking-caps text-muted-foreground uppercase">
             {eyebrow}
           </p>
-          <h1 className="font-display text-2xl font-bold tracking-tight">
-            {title}
-          </h1>
-          <p className="text-base text-muted-foreground">{description}</p>
-        </div>
-        {action}
-      </div>
+          <EmptyTitle
+            asChild
+            className="font-display text-2xl font-bold tracking-tight"
+          >
+            <h1>{title}</h1>
+          </EmptyTitle>
+          <EmptyDescription className="text-base text-muted-foreground">
+            {description}
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent className="max-w-none items-stretch">
+          {action}
+        </EmptyContent>
+      </Empty>
     </main>
   )
 }

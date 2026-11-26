@@ -2,26 +2,75 @@
 
 import * as React from 'react'
 
+import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from 'cn'
 import { Avatar as AvatarPrimitive } from 'radix-ui'
+
+/**
+ * Visual do avatar (Paper). O `Avatar` passa a variante ao `AvatarFallback`
+ * (contexto), então quem usa escolhe uma vez só:
+ * - `initials`: iniciais da pessoa (fill-2, mono 12/700), sem contorno;
+ * - `company`: inicial da empresa num quadrado primary (display 700);
+ * - `brand`: selo da Capri (brand-ink com a letra brand-pink).
+ */
+type AvatarVariant = 'default' | 'initials' | 'company' | 'brand'
+
+const AvatarVariantContext = React.createContext<AvatarVariant>('default')
+
+const avatarVariants = cva(
+  'group/avatar relative flex size-8 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-full after:border after:border-border after:mix-blend-darken data-[size=lg]:size-10 data-[size=sm]:size-6 dark:after:mix-blend-lighten',
+  {
+    variants: {
+      variant: {
+        default: '',
+        initials: 'after:border-transparent',
+        company: 'rounded-sm after:rounded-sm after:border-transparent',
+        brand: 'after:border-transparent',
+      },
+    },
+    defaultVariants: {
+      variant: 'default',
+    },
+  },
+)
+
+const avatarFallbackVariants = cva(
+  'flex size-full items-center justify-center rounded-full bg-muted text-sm text-muted-foreground group-data-[size=sm]/avatar:text-xs',
+  {
+    variants: {
+      variant: {
+        default: '',
+        initials: 'bg-fill-2 font-mono text-xs font-bold text-text',
+        company:
+          'rounded-sm bg-primary font-display text-sm font-bold text-on-primary',
+        brand: 'bg-brand-ink font-display font-bold text-brand-pink',
+      },
+    },
+    defaultVariants: {
+      variant: 'default',
+    },
+  },
+)
 
 function Avatar({
   className,
   size = 'default',
+  variant = 'default',
   ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Root> & {
-  size?: 'default' | 'sm' | 'lg'
-}) {
+}: React.ComponentProps<typeof AvatarPrimitive.Root> &
+  VariantProps<typeof avatarVariants> & {
+    size?: 'default' | 'sm' | 'lg'
+  }) {
   return (
-    <AvatarPrimitive.Root
-      data-slot="avatar"
-      data-size={size}
-      className={cn(
-        'group/avatar relative flex size-8 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-full after:border after:border-border after:mix-blend-darken data-[size=lg]:size-10 data-[size=sm]:size-6 dark:after:mix-blend-lighten',
-        className,
-      )}
-      {...props}
-    />
+    <AvatarVariantContext.Provider value={variant ?? 'default'}>
+      <AvatarPrimitive.Root
+        data-slot="avatar"
+        data-size={size}
+        data-variant={variant}
+        className={cn(avatarVariants({ variant }), className)}
+        {...props}
+      />
+    </AvatarVariantContext.Provider>
   )
 }
 
@@ -45,13 +94,11 @@ function AvatarFallback({
   className,
   ...props
 }: React.ComponentProps<typeof AvatarPrimitive.Fallback>) {
+  const variant = React.useContext(AvatarVariantContext)
   return (
     <AvatarPrimitive.Fallback
       data-slot="avatar-fallback"
-      className={cn(
-        'flex size-full items-center justify-center rounded-full bg-muted text-sm text-muted-foreground group-data-[size=sm]/avatar:text-xs',
-        className,
-      )}
+      className={cn(avatarFallbackVariants({ variant }), className)}
       {...props}
     />
   )

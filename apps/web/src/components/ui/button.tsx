@@ -26,19 +26,27 @@ const buttonVariants = cva(
         /** Ação destrutiva com contorno: borda neutra, texto danger; no hover ganha o fundo danger-bg e o texto continua danger. */
         'destructive-outline':
           'border-border bg-background font-semibold text-danger-text hover:bg-danger-bg hover:text-danger-text aria-expanded:bg-danger-bg dark:border-input dark:bg-input/30',
-        link: 'text-primary underline-offset-4 hover:underline',
+        /** Link de texto do Paper: primary-text, sublinhado só no hover. */
+        link: 'text-primary-text underline-offset-4 hover:underline',
       },
       size: {
         default:
           'h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
         xs: "h-6 gap-1 rounded-[min(var(--radius-xs),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-sm has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-7 gap-1 rounded-[min(var(--radius-xs),12px)] px-2.5 text-[0.8rem] in-data-[slot=button-group]:rounded-sm has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
-        lg: 'h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
+        /** 28px, texto 13/600 (botões das listas e cartões do Paper). */
+        sm: "h-7 gap-1 rounded-[min(var(--radius-xs),12px)] px-2.5 text-[0.8rem] font-semibold in-data-[slot=button-group]:rounded-sm has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
+        /** 36px, texto 13/600 (ações do cabeçalho das telas do Paper). */
+        lg: 'h-9 gap-1.5 px-2.5 font-semibold has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
         /** Botões dos formulários do design (Paper): 40px, texto 14/600. */
         xl: 'h-10 gap-2 px-4 text-base font-semibold',
+        /** Ação dentro do texto (com `link`): sem altura nem respiro, 13/600. */
+        inline: 'h-auto gap-1.5 rounded-xs p-0 text-sm font-semibold',
         icon: 'size-8',
         'icon-xs':
           "size-6 rounded-[min(var(--radius-xs),10px)] in-data-[slot=button-group]:rounded-sm [&_svg:not([class*='size-'])]:size-3",
+        /** Ícone de 14px dentro de uma linha de texto (ex.: cadeado com dica). */
+        'icon-2xs':
+          "size-3.5 rounded-xs [&_svg:not([class*='size-'])]:size-3.5",
         'icon-sm':
           'size-7 rounded-[min(var(--radius-xs),12px)] in-data-[slot=button-group]:rounded-sm',
         'icon-lg': 'size-9',

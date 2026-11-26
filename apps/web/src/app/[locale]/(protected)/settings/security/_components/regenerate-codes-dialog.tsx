@@ -39,7 +39,7 @@ export function RegenerateCodesDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !codes && close()}>
-      <DialogContent showCloseButton={false} className="gap-5 p-6 sm:max-w-lg">
+      <DialogContent showCloseButton={false} className="sm:max-w-lg">
         {codes ? (
           <NewCodes codes={codes} onDone={close} />
         ) : (

@@ -19,6 +19,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty'
 import { Spinner } from '@/components/ui/spinner'
 import { usePairingStatus, useStartPairing } from '@/hooks/use-pairing'
 import { useSecondsUntil } from '@/hooks/use-seconds-until'
@@ -48,9 +56,7 @@ export function PairingDialog({
         className="gap-0 overflow-hidden p-0 sm:max-w-[560px]"
       >
         <DialogHeader className="flex-row items-center justify-between gap-4 border-b border-border px-6 py-5">
-          <DialogTitle className="font-display text-xl font-bold tracking-tight">
-            {t('title')}
-          </DialogTitle>
+          <DialogTitle>{t('title')}</DialogTitle>
           <DialogClose asChild>
             <Button variant="ghost" size="icon-sm" aria-label={t('close')}>
               <XIcon />
@@ -110,20 +116,27 @@ function PairingSession({
 
   if (phase === 'paired') {
     return (
-      <div className="flex flex-col items-start gap-4 px-6 py-8">
-        <CircleCheckIcon aria-hidden="true" className="size-8 text-live-text" />
-        <div className="flex flex-col gap-1.5" role="status">
-          <p className="font-display text-xl font-bold tracking-tight text-text">
+      <Empty variant="inline" className="px-6 py-8 text-wrap">
+        <EmptyMedia className="mb-0">
+          <CircleCheckIcon
+            aria-hidden="true"
+            className="size-8 text-live-text"
+          />
+        </EmptyMedia>
+        <EmptyHeader role="status" className="max-w-none items-start gap-1.5">
+          <EmptyTitle className="font-display text-xl font-bold tracking-tight text-text">
             {t('paired.title')}
-          </p>
-          <p className="text-base text-text-muted">
+          </EmptyTitle>
+          <EmptyDescription className="text-base text-text-muted">
             {t('paired.description', { name: deviceName })}
-          </p>
-        </div>
-        <Button size="xl" onClick={onDone}>
-          {t('paired.done')}
-        </Button>
-      </div>
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent className="max-w-none items-start">
+          <Button size="xl" onClick={onDone}>
+            {t('paired.done')}
+          </Button>
+        </EmptyContent>
+      </Empty>
     )
   }
 
@@ -133,7 +146,7 @@ function PairingSession({
       size="sm"
       onClick={() => startPairing()}
       disabled={start.isPending}
-      className="shrink-0 font-semibold"
+      className="shrink-0"
     >
       {t('newCode')}
     </Button>
@@ -163,14 +176,20 @@ function PairingSession({
         </div>
         <div className="flex flex-col gap-4">
           {phase === 'expired' ? (
-            <div className="flex flex-col gap-1.5" role="status">
-              <p className="text-md font-semibold text-text">
-                {t('expired.title')}
-              </p>
-              <p className="text-base text-text-muted">
-                {t('expired.description')}
-              </p>
-            </div>
+            // ao lado do QR: só o texto do estado (sem ícone nem botão)
+            <Empty variant="inline" className="flex-none gap-0 text-wrap">
+              <EmptyHeader
+                role="status"
+                className="max-w-none items-start gap-1.5"
+              >
+                <EmptyTitle className="font-sans text-md font-semibold tracking-normal text-text">
+                  {t('expired.title')}
+                </EmptyTitle>
+                <EmptyDescription className="text-base text-text-muted">
+                  {t('expired.description')}
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           ) : (
             <ol className="flex flex-col gap-3">
               {(['open', 'connect', 'scan'] as const).map((step, index) => (
@@ -197,7 +216,10 @@ function PairingSession({
               </span>
             </>
           ) : phase === 'starting' && start.isPending ? (
-            t('starting')
+            <>
+              <Spinner aria-hidden="true" className="size-3.5 text-info" />
+              <span>{t('starting')}</span>
+            </>
           ) : null}
         </p>
         {newCode}

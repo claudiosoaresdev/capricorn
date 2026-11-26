@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { SidebarProvider } from '@/components/ui/sidebar'
 import type { CompanyRole, Me } from '@/lib/api/types'
 import { getCurrentUser } from '@/services/session.service'
 import { useCompanyStore } from '@/stores/company-store'
@@ -24,6 +25,8 @@ vi.mock('@/i18n/navigation', () => ({
     </a>
   ),
 }))
+// jsdom não tem matchMedia; o SidebarProvider pergunta se é celular
+vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }))
 const get = vi.mocked(getCurrentUser)
 
 const me = (
@@ -49,6 +52,15 @@ function openMenu() {
   )
 }
 
+/** No app o menu fica no Sidebar (precisa do SidebarProvider). */
+function renderCompanySwitcher() {
+  return renderWithProviders(
+    <SidebarProvider>
+      <CompanySwitcher />
+    </SidebarProvider>,
+  )
+}
+
 describe('CompanySwitcher', () => {
   beforeEach(() => {
     get.mockReset()
@@ -60,7 +72,7 @@ describe('CompanySwitcher', () => {
 
   it('mostra a empresa atual com o papel e lista as outras', async () => {
     get.mockResolvedValueOnce(me(two))
-    renderWithProviders(<CompanySwitcher />)
+    renderCompanySwitcher()
 
     expect(await screen.findByText('Capricorn Labs')).toBeDefined()
     expect(screen.getByText('Dono')).toBeDefined()
@@ -83,7 +95,7 @@ describe('CompanySwitcher', () => {
     nav.pathname = '/settings/companies/c1/permissions'
     nav.params = { companyId: 'c1' }
     get.mockResolvedValueOnce(me(two))
-    renderWithProviders(<CompanySwitcher />)
+    renderCompanySwitcher()
     await screen.findByText('Capricorn Labs')
 
     const stored: (string | null)[] = []
@@ -102,7 +114,7 @@ describe('CompanySwitcher', () => {
 
   it('fora das telas de empresa só guarda a escolha', async () => {
     get.mockResolvedValueOnce(me(two))
-    renderWithProviders(<CompanySwitcher />)
+    renderCompanySwitcher()
     await screen.findByText('Capricorn Labs')
 
     openMenu()
@@ -115,7 +127,7 @@ describe('CompanySwitcher', () => {
 
   it('sem empresa: "Criar sua primeira empresa"', async () => {
     get.mockResolvedValueOnce(me([]))
-    renderWithProviders(<CompanySwitcher />)
+    renderCompanySwitcher()
     expect(await screen.findByText('Nenhuma empresa')).toBeDefined()
 
     openMenu()

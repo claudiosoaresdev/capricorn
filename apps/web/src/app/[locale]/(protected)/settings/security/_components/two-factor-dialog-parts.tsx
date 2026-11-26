@@ -32,12 +32,8 @@ export function StepHeader({
           {eyebrow}
         </p>
       ) : null}
-      <DialogTitle className="font-display text-xl font-bold tracking-tight">
-        {title}
-      </DialogTitle>
-      <DialogDescription className="text-base text-text-muted">
-        {description}
-      </DialogDescription>
+      <DialogTitle>{title}</DialogTitle>
+      <DialogDescription>{description}</DialogDescription>
     </DialogHeader>
   )
 }
@@ -83,7 +79,7 @@ export function StepActions({
   const t = useTranslations('settings.twoFactor')
   return (
     // rodapé solto no corpo do passo: sem a faixa (borda/fundo) do DialogFooter
-    <DialogFooter className="mx-0 mb-0 rounded-none border-t-0 bg-transparent p-0">
+    <DialogFooter variant="inline">
       {extra}
       <Button type="button" variant="outline" size="xl" onClick={onCancel}>
         {t('cancel')}

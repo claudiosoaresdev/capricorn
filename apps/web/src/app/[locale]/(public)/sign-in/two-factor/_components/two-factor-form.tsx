@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl'
 
 import { zodResolver } from '@hookform/resolvers/zod'
 
+import { AuthFooterLink } from '@/components/auth/auth-footer-link'
 import { AuthHeader } from '@/components/auth/auth-header'
 import { AuthResult } from '@/components/auth/auth-result'
 import { AuthTextButton } from '@/components/auth/auth-text-link'
@@ -176,12 +177,11 @@ function AppCodeStep({
           label={t('submit')}
           pendingLabel={t('submitting')}
         />
-        <p className="flex flex-wrap items-center justify-center gap-1.5 text-sm text-text-muted">
-          {t('noApp')}
-          <AuthTextButton onClick={onUseRecovery}>
-            {t('useRecovery')}
-          </AuthTextButton>
-        </p>
+        <AuthFooterLink
+          prompt={t('noApp')}
+          label={t('useRecovery')}
+          onClick={onUseRecovery}
+        />
       </div>
     </form>
   )

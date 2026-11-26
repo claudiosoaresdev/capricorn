@@ -21,7 +21,13 @@ import {
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { ItemMedia } from '@/components/ui/item'
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from '@/components/ui/item'
 import {
   Table,
   TableBody,
@@ -50,6 +56,13 @@ const columns = helper.columns([
   }),
   helper.display({ id: 'actions' }),
 ])
+
+/**
+ * Ícone do aparelho (Paper: quadrado 36 fill-1), centrado na linha mesmo com
+ * a descrição (o `ItemMedia` sobe para o topo quando há `ItemDescription`).
+ */
+const IDENTITY_MEDIA =
+  'size-9 rounded-sm bg-fill-1 group-has-data-[slot=item-description]/item:translate-y-0 group-has-data-[slot=item-description]/item:self-center'
 
 /** "Em uso agora" até 2 min sem uso; depois "usado há…". */
 const IN_USE_MS = 2 * 60_000
@@ -121,131 +134,117 @@ export function DevicesTable({
   }
 
   return (
-    <div className="overflow-hidden rounded-md border border-border">
-      <Table className="text-left">
-        <TableHeader className="bg-fill-1">
-          <TableRow className="hover:bg-transparent">
-            <TableHead
-              scope="col"
-              className="px-4 py-2 text-xs font-semibold text-text-muted"
+    <Table variant="outline" className="text-left">
+      <TableHeader>
+        <TableRow>
+          <TableHead scope="col">{t('columns.device')}</TableHead>
+          <TableHead
+            scope="col"
+            aria-sort={sort === 'recentes' ? 'descending' : 'ascending'}
+            className="hidden @xl:table-cell"
+          >
+            <span className="sr-only">{t('columns.lastUsed')}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              aria-label={t('sortBy')}
+              onClick={() => lastUsed?.toggleSorting()}
+              className="-mx-2 font-semibold text-text-muted hover:bg-transparent hover:text-text"
             >
-              {t('columns.device')}
-            </TableHead>
-            <TableHead
-              scope="col"
-              aria-sort={sort === 'recentes' ? 'descending' : 'ascending'}
-              className="hidden px-4 py-2 text-xs font-semibold text-text-muted @xl:table-cell"
-            >
-              <span className="sr-only">{t('columns.lastUsed')}</span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                aria-label={t('sortBy')}
-                onClick={() => lastUsed?.toggleSorting()}
-                className="-mx-2 font-semibold text-text-muted hover:bg-transparent hover:text-text"
-              >
-                <span aria-hidden="true">{t('columns.lastUsed')}</span>
-                {sort === 'recentes' ? (
-                  <ArrowDownIcon aria-hidden="true" className="size-3.5" />
-                ) : (
-                  <ArrowUpIcon aria-hidden="true" className="size-3.5" />
-                )}
-              </Button>
-            </TableHead>
-            <TableHead scope="col" className="px-4 py-2 text-right">
-              <span className="sr-only">{t('columns.actions')}</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {table.getRowModel().rows.map((row) => {
-            const session = row.original
-            const Icon =
-              session.deviceKind === 'mobile' ? SmartphoneIcon : LaptopIcon
-            return (
-              <TableRow
-                key={row.id}
-                className="align-middle hover:bg-transparent"
-              >
-                <TableCell className="px-4 py-3 whitespace-normal">
-                  <div className="flex items-center gap-3">
-                    <ItemMedia
-                      aria-hidden="true"
-                      variant="icon"
-                      className="size-9 rounded-sm bg-fill-1"
-                    >
-                      <Icon className="size-4 text-text" />
-                    </ItemMedia>
-                    <div className="flex min-w-0 flex-col gap-0.5">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span
-                          data-testid="device-name"
-                          className="text-base font-semibold break-words text-text"
-                        >
-                          {session.deviceName}
-                        </span>
-                        {session.current ? (
-                          <Badge variant="live" shape="tag">
-                            {t('thisDevice')}
-                          </Badge>
-                        ) : null}
-                        <Button
-                          type="button"
-                          variant="link"
-                          size="xs"
-                          aria-label={t('renameLabel', {
-                            name: session.deviceName,
-                          })}
-                          onClick={() => onRename(session)}
-                          className="h-auto px-0 font-semibold text-primary-text"
-                        >
-                          {t('rename')}
-                        </Button>
-                      </div>
-                      <span className="font-mono text-2xs text-text-muted">
-                        {t(`kind.${session.deviceKind}`)} · {usage(session)}
+              <span aria-hidden="true">{t('columns.lastUsed')}</span>
+              {sort === 'recentes' ? (
+                <ArrowDownIcon aria-hidden="true" className="size-3.5" />
+              ) : (
+                <ArrowUpIcon aria-hidden="true" className="size-3.5" />
+              )}
+            </Button>
+          </TableHead>
+          <TableHead scope="col" className="text-right">
+            <span className="sr-only">{t('columns.actions')}</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {table.getRowModel().rows.map((row) => {
+          const session = row.original
+          const Icon =
+            session.deviceKind === 'mobile' ? SmartphoneIcon : LaptopIcon
+          return (
+            <TableRow key={row.id} className="align-middle">
+              <TableCell className="whitespace-normal">
+                <Item size="sm" className="flex-nowrap gap-3">
+                  <ItemMedia
+                    aria-hidden="true"
+                    variant="icon"
+                    className={IDENTITY_MEDIA}
+                  >
+                    <Icon className="size-4 text-text" />
+                  </ItemMedia>
+                  <ItemContent className="min-w-0 gap-0.5">
+                    <ItemTitle className="line-clamp-none flex flex-wrap gap-x-2 gap-y-1 text-base font-semibold text-text">
+                      <span data-testid="device-name" className="break-words">
+                        {session.deviceName}
                       </span>
-                    </div>
-                  </div>
-                </TableCell>
-                <TableCell className="hidden px-4 py-3 text-sm whitespace-nowrap text-text-muted @xl:table-cell">
-                  <time dateTime={session.lastUsedAt}>
-                    {format.dateTime(new Date(session.lastUsedAt), {
-                      dateStyle: 'short',
-                      timeStyle: 'short',
+                      {session.current ? (
+                        <Badge variant="live" shape="tag">
+                          {t('thisDevice')}
+                        </Badge>
+                      ) : null}
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="inline"
+                        aria-label={t('renameLabel', {
+                          name: session.deviceName,
+                        })}
+                        onClick={() => onRename(session)}
+                        className="text-xs"
+                      >
+                        {t('rename')}
+                      </Button>
+                    </ItemTitle>
+                    <ItemDescription className="line-clamp-none font-mono text-2xs text-text-muted">
+                      {t(`kind.${session.deviceKind}`)} · {usage(session)}
+                    </ItemDescription>
+                  </ItemContent>
+                </Item>
+              </TableCell>
+              <TableCell className="hidden text-sm whitespace-nowrap text-text-muted @xl:table-cell">
+                <time dateTime={session.lastUsedAt}>
+                  {format.dateTime(new Date(session.lastUsedAt), {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  })}
+                </time>
+              </TableCell>
+              <TableCell className="text-right">
+                {session.current ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={onSignOut}
+                    className="text-text-muted"
+                  >
+                    {t('signOut')}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={t('revokeLabel', {
+                      name: session.deviceName,
                     })}
-                  </time>
-                </TableCell>
-                <TableCell className="px-4 py-3 text-right">
-                  {session.current ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={onSignOut}
-                      className="font-semibold text-text-muted"
-                    >
-                      {t('signOut')}
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={t('revokeLabel', {
-                        name: session.deviceName,
-                      })}
-                      onClick={() => onRevoke(session)}
-                      className="font-semibold"
-                    >
-                      {t('revoke')}
-                    </Button>
-                  )}
-                </TableCell>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
-    </div>
+                    onClick={() => onRevoke(session)}
+                  >
+                    {t('revoke')}
+                  </Button>
+                )}
+              </TableCell>
+            </TableRow>
+          )
+        })}
+      </TableBody>
+    </Table>
   )
 }

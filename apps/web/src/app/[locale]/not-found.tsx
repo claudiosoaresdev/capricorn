@@ -13,7 +13,8 @@ export default function LocaleNotFound() {
       title={t('title')}
       description={t('description')}
       action={
-        <Button asChild size="lg">
+        // mantém o peso 500 desta tela (o `lg` já vem 600)
+        <Button asChild size="lg" className="font-medium">
           <Link href="/">{t('back')}</Link>
         </Button>
       }

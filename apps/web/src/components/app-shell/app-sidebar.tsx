@@ -74,8 +74,9 @@ export function AppSidebar() {
                     <SidebarMenuItem key={key}>
                       <SidebarMenuButton
                         asChild
+                        variant="nav"
                         isActive={active}
-                        className="h-8 rounded-sm px-3 text-sm font-medium text-text hover:bg-tint-hover hover:text-text active:bg-tint-pressed data-active:bg-tint-selected data-active:font-semibold data-active:text-text [&_svg]:text-text-muted"
+                        className="font-medium"
                       >
                         <Link
                           href={href}

@@ -1,14 +1,38 @@
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from 'cn'
+import { Slot } from 'radix-ui'
 
-function Empty({ className, ...props }: React.ComponentProps<'div'>) {
+const emptyVariants = cva(
+  'group/empty flex w-full min-w-0 flex-1 flex-col gap-4 rounded-md border-dashed text-balance',
+  {
+    variants: {
+      variant: {
+        default: 'items-center justify-center p-6 text-center',
+        /**
+         * Vazio dentro do fluxo da tela (Paper): alinhado à esquerda, sem
+         * respiro, texto 14 text-muted. Outro tamanho de texto vem pelo
+         * `className` (ex.: `*:data-[slot=empty-description]:text-sm`).
+         */
+        inline:
+          'items-start justify-start p-0 text-left *:data-[slot=empty-description]:text-base *:data-[slot=empty-description]:text-text-muted',
+      },
+    },
+    defaultVariants: {
+      variant: 'default',
+    },
+  },
+)
+
+function Empty({
+  className,
+  variant = 'default',
+  ...props
+}: React.ComponentProps<'div'> & VariantProps<typeof emptyVariants>) {
   return (
     <div
       data-slot="empty"
-      className={cn(
-        'flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 rounded-md border-dashed p-6 text-center text-balance',
-        className,
-      )}
+      data-variant={variant}
+      className={cn(emptyVariants({ variant }), className)}
       {...props}
     />
   )
@@ -54,9 +78,14 @@ function EmptyMedia({
   )
 }
 
-function EmptyTitle({ className, ...props }: React.ComponentProps<'div'>) {
+function EmptyTitle({
+  className,
+  asChild = false,
+  ...props
+}: React.ComponentProps<'div'> & { asChild?: boolean }) {
+  const Comp = asChild ? Slot.Root : 'div'
   return (
-    <div
+    <Comp
       data-slot="empty-title"
       className={cn(
         'font-heading text-sm font-medium tracking-tight',

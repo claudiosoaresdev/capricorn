@@ -148,13 +148,8 @@ function CreateCompanyForm({
         className="flex-nowrap gap-3 rounded-md bg-fill-1 px-4 py-3"
       >
         <ItemMedia>
-          <Avatar
-            aria-hidden="true"
-            className="size-10 after:border-transparent"
-          >
-            <AvatarFallback className="bg-brand-ink font-display text-base font-bold text-brand-pink">
-              C
-            </AvatarFallback>
+          <Avatar variant="brand" aria-hidden="true" className="size-10">
+            <AvatarFallback className="text-base">C</AvatarFallback>
           </Avatar>
         </ItemMedia>
         <ItemContent className="min-w-0 gap-0.5">

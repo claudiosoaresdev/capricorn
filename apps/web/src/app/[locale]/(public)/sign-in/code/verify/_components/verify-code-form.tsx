@@ -7,8 +7,8 @@ import { useTranslations } from 'next-intl'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 
+import { AuthFooterLink } from '@/components/auth/auth-footer-link'
 import { AuthHeader } from '@/components/auth/auth-header'
-import { AuthTextButton } from '@/components/auth/auth-text-link'
 import { CodeInput } from '@/components/auth/code-input'
 import { LoginCodeErrorBanner } from '@/components/auth/login-code-error-banner'
 import { Button } from '@/components/ui/button'
@@ -140,20 +140,22 @@ function CodeStep({ email, next }: { email: string; next: string | null }) {
             t('submit')
           )}
         </Button>
-        <p className="flex flex-wrap items-center justify-center gap-1.5 text-sm text-text-muted">
-          {t('notArrived')}
-          {cooldown.secondsLeft > 0 ? (
+        {cooldown.secondsLeft > 0 ? (
+          <AuthFooterLink prompt={t('notArrived')}>
             <span className="font-semibold tabular-nums">
               {t('resendIn', {
                 time: formatCountdown(cooldown.secondsLeft),
               })}
             </span>
-          ) : (
-            <AuthTextButton disabled={requestCode.isPending} onClick={resend}>
-              {requestCode.isPending ? t('resending') : t('resend')}
-            </AuthTextButton>
-          )}
-        </p>
+          </AuthFooterLink>
+        ) : (
+          <AuthFooterLink
+            prompt={t('notArrived')}
+            label={requestCode.isPending ? t('resending') : t('resend')}
+            disabled={requestCode.isPending}
+            onClick={resend}
+          />
+        )}
       </div>
     </form>
   )

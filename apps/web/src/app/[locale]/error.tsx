@@ -32,10 +32,11 @@ export default function LocaleError({ error, retry }: ErrorProps) {
       description={t('description')}
       action={
         <div className="flex flex-col gap-3">
-          <Button size="lg" onClick={() => retry()}>
+          {/* mantém o peso 500 desta tela (o `lg` já vem 600) */}
+          <Button size="lg" onClick={() => retry()} className="font-medium">
             {t('retry')}
           </Button>
-          <Button asChild size="lg" variant="outline">
+          <Button asChild size="lg" variant="outline" className="font-medium">
             <Link href="/">{t('back')}</Link>
           </Button>
         </div>

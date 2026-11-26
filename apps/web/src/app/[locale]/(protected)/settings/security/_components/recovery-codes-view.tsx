@@ -71,12 +71,7 @@ export function RecoveryCodesView({
         </CardContent>
       </Card>
       <div className="flex flex-wrap gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void copy()}
-          className="font-semibold"
-        >
+        <Button variant="outline" size="sm" onClick={() => void copy()}>
           <CopyIcon aria-hidden="true" />
           {t('copy')}
         </Button>
@@ -84,7 +79,6 @@ export function RecoveryCodesView({
           variant="outline"
           size="sm"
           onClick={() => downloadText(t('fileName'), text())}
-          className="font-semibold"
         >
           <DownloadIcon aria-hidden="true" />
           {t('download')}

@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 
+import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from 'cn'
 import { XIcon } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
@@ -62,7 +63,7 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-md bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-5 rounded-md bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
           className,
         )}
         {...props}
@@ -95,21 +96,38 @@ function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
   )
 }
 
+const dialogFooterVariants = cva(
+  'flex flex-col-reverse gap-2 sm:flex-row sm:justify-end',
+  {
+    variants: {
+      variant: {
+        /** Faixa colada nas bordas da janela, com borda e fundo. */
+        default: '-mx-6 -mb-6 rounded-b-md border-t bg-muted/50 px-6 py-4',
+        /** Botões soltos no fim do corpo (Paper): sem a faixa. */
+        inline: '',
+      },
+    },
+    defaultVariants: {
+      variant: 'default',
+    },
+  },
+)
+
 function DialogFooter({
   className,
+  variant = 'default',
   showCloseButton = false,
   children,
   ...props
-}: React.ComponentProps<'div'> & {
-  showCloseButton?: boolean
-}) {
+}: React.ComponentProps<'div'> &
+  VariantProps<typeof dialogFooterVariants> & {
+    showCloseButton?: boolean
+  }) {
   return (
     <div
       data-slot="dialog-footer"
-      className={cn(
-        '-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-md border-t bg-muted/50 p-4 sm:flex-row sm:justify-end',
-        className,
-      )}
+      data-variant={variant}
+      className={cn(dialogFooterVariants({ variant }), className)}
       {...props}
     >
       {children}
@@ -129,10 +147,7 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn(
-        'font-heading text-base leading-none font-medium',
-        className,
-      )}
+      className={cn('font-display text-xl font-bold tracking-tight', className)}
       {...props}
     />
   )
@@ -146,7 +161,7 @@ function DialogDescription({
     <DialogPrimitive.Description
       data-slot="dialog-description"
       className={cn(
-        'text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground',
+        'text-base text-text-muted *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground',
         className,
       )}
       {...props}

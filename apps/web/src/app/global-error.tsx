@@ -3,6 +3,13 @@
 import { useEffect } from 'react'
 
 import { Button } from '@/components/ui/button'
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from '@/components/ui/empty'
 
 import { fontVariables } from './fonts'
 
@@ -15,24 +22,33 @@ type GlobalErrorProps = {
 
 /**
  * Conteúdo do erro do layout raiz: aqui não há next-intl nem tema, então o
- * texto fica no idioma padrão (pt-BR) e as cores seguem o sistema.
+ * texto fica no idioma padrão (pt-BR) e as cores seguem o sistema. Usa só
+ * componentes sem provider (`Empty`, `Button`).
  */
 export function GlobalErrorContent({ retry }: Pick<GlobalErrorProps, 'retry'>) {
   return (
     <main className="flex min-h-svh items-center justify-center bg-background p-12 text-foreground">
-      <div className="flex w-full max-w-[380px] flex-col gap-7">
-        <div className="flex flex-col gap-2">
-          <h1 className="font-display text-2xl font-bold tracking-tight">
-            Algo deu errado
-          </h1>
-          <p className="text-base text-muted-foreground">
+      <Empty
+        variant="inline"
+        className="max-w-[380px] flex-none gap-7 text-wrap"
+      >
+        <EmptyHeader className="max-w-none items-start gap-2">
+          <EmptyTitle
+            asChild
+            className="font-display text-2xl font-bold tracking-tight"
+          >
+            <h1>Algo deu errado</h1>
+          </EmptyTitle>
+          <EmptyDescription className="text-base text-muted-foreground">
             Não deu para carregar o Capricorn agora. Tente de novo em instantes.
-          </p>
-        </div>
-        <Button type="button" size="xl" onClick={() => retry()}>
-          Tentar de novo
-        </Button>
-      </div>
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent className="max-w-none items-stretch">
+          <Button type="button" size="xl" onClick={() => retry()}>
+            Tentar de novo
+          </Button>
+        </EmptyContent>
+      </Empty>
     </main>
   )
 }

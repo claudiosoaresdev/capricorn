@@ -62,7 +62,7 @@ export function EnableTwoFactorDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !locked && close()}>
-      <DialogContent showCloseButton={false} className="gap-5 p-6 sm:max-w-lg">
+      <DialogContent showCloseButton={false} className="sm:max-w-lg">
         {step.name === 'password' ? (
           <PasswordStep
             restarted={step.restarted ?? false}
@@ -225,7 +225,6 @@ function ScanStep({
             variant="outline"
             size="sm"
             onClick={() => void copyKey()}
-            className="font-semibold"
           >
             {t('setup.copyKey')}
           </Button>

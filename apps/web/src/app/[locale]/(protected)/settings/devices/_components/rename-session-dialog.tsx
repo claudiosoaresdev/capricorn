@@ -42,14 +42,10 @@ export function RenameSessionDialog({
 
   return (
     <Dialog open={session !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent showCloseButton={false} className="gap-5 p-6 sm:max-w-md">
+      <DialogContent showCloseButton={false} className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="font-display text-xl font-bold tracking-tight">
-            {t('title')}
-          </DialogTitle>
-          <DialogDescription className="text-base text-text-muted">
-            {t('description')}
-          </DialogDescription>
+          <DialogTitle>{t('title')}</DialogTitle>
+          <DialogDescription>{t('description')}</DialogDescription>
         </DialogHeader>
         {session ? (
           <RenameForm key={session.id} session={session} onClose={onClose} />
@@ -113,7 +109,7 @@ function RenameForm({
           </Field>
         )}
       />
-      <DialogFooter className="mx-0 mb-0 rounded-none border-t-0 bg-transparent p-0">
+      <DialogFooter variant="inline">
         <Button type="button" variant="outline" size="xl" onClick={onClose}>
           {t('cancel')}
         </Button>

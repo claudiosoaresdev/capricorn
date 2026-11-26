@@ -31,6 +31,8 @@ const tabsListVariants = cva(
       variant: {
         default: 'bg-muted',
         line: 'gap-1 bg-transparent',
+        /** Abas de navegação do Paper (mesmo visual do menu): sem trilho. */
+        nav: 'w-auto justify-start gap-1 rounded-none bg-transparent p-0 group-data-horizontal/tabs:h-auto',
       },
     },
     defaultVariants: {
@@ -66,6 +68,8 @@ function TabsTrigger({
         "relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-xs border border-transparent px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 dark:text-muted-foreground dark:hover:text-foreground group-data-[variant=default]/tabs-list:data-active:shadow-sm group-data-[variant=line]/tabs-list:data-active:shadow-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         'group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-active:bg-transparent dark:group-data-[variant=line]/tabs-list:data-active:border-transparent dark:group-data-[variant=line]/tabs-list:data-active:bg-transparent',
         'data-active:bg-background data-active:text-foreground dark:data-active:border-input dark:data-active:bg-input/30 dark:data-active:text-foreground',
+        // nav: linha do menu do Paper (text, tint no mouse, tint-selected + 600 na atual)
+        'group-data-[variant=nav]/tabs-list:flex-none group-data-[variant=nav]/tabs-list:justify-start group-data-[variant=nav]/tabs-list:rounded-sm group-data-[variant=nav]/tabs-list:border-0 group-data-[variant=nav]/tabs-list:px-3 group-data-[variant=nav]/tabs-list:py-0 group-data-[variant=nav]/tabs-list:font-normal group-data-[variant=nav]/tabs-list:text-text group-data-[variant=nav]/tabs-list:transition-none group-data-[variant=nav]/tabs-list:hover:bg-tint-hover group-data-[variant=nav]/tabs-list:hover:text-text group-data-[variant=nav]/tabs-list:focus-visible:border-transparent group-data-[variant=nav]/tabs-list:focus-visible:ring-2 group-data-[variant=nav]/tabs-list:focus-visible:ring-focus group-data-[variant=nav]/tabs-list:focus-visible:outline-none group-data-[variant=nav]/tabs-list:data-active:bg-tint-selected group-data-[variant=nav]/tabs-list:data-active:font-semibold group-data-[variant=nav]/tabs-list:data-active:text-text group-data-[variant=nav]/tabs-list:data-active:shadow-none dark:group-data-[variant=nav]/tabs-list:text-text dark:group-data-[variant=nav]/tabs-list:hover:text-text dark:group-data-[variant=nav]/tabs-list:data-active:border-transparent dark:group-data-[variant=nav]/tabs-list:data-active:bg-tint-selected dark:group-data-[variant=nav]/tabs-list:data-active:text-text',
         'after:absolute after:bg-foreground after:opacity-0 after:transition-opacity group-data-horizontal/tabs:after:inset-x-0 group-data-horizontal/tabs:after:bottom-[-5px] group-data-horizontal/tabs:after:h-0.5 group-data-vertical/tabs:after:inset-y-0 group-data-vertical/tabs:after:-right-1 group-data-vertical/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-active:after:opacity-100',
         className,
       )}

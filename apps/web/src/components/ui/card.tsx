@@ -79,12 +79,20 @@ function CardContent({ className, ...props }: React.ComponentProps<'div'>) {
   )
 }
 
-function CardFooter({ className, ...props }: React.ComponentProps<'div'>) {
+function CardFooter({
+  className,
+  variant = 'default',
+  ...props
+}: React.ComponentProps<'div'> & { variant?: 'default' | 'inline' }) {
   return (
     <div
       data-slot="card-footer"
+      data-variant={variant}
       className={cn(
-        'flex items-center rounded-b-md border-t bg-muted/50 p-(--card-spacing)',
+        'flex items-center p-(--card-spacing)',
+        variant === 'default' && 'rounded-b-md border-t bg-muted/50',
+        // ações no fluxo do cartão (Paper): sem a faixa e sem respiro no topo
+        variant === 'inline' && 'pt-0',
         className,
       )}
       {...props}

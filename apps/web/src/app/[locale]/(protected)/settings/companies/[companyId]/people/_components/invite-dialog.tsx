@@ -69,12 +69,10 @@ export function InviteDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false} className="gap-5 p-6 sm:max-w-md">
+      <DialogContent showCloseButton={false} className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="font-display text-xl font-bold tracking-tight">
-            {t('title')}
-          </DialogTitle>
-          <DialogDescription className="text-base text-text-muted">
+          <DialogTitle>{t('title')}</DialogTitle>
+          <DialogDescription>
             {t('description', { company: props.companyName })}
           </DialogDescription>
         </DialogHeader>
@@ -210,7 +208,7 @@ function InviteForm({
 
       <p className="text-sm text-text-muted">{t('invite.expires')}</p>
 
-      <DialogFooter className="mx-0 mb-0 rounded-none border-t-0 bg-transparent p-0">
+      <DialogFooter variant="inline">
         <Button type="button" variant="outline" size="xl" onClick={onClose}>
           {t('invite.cancel')}
         </Button>

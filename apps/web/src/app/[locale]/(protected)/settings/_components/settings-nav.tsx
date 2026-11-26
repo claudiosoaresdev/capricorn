@@ -29,13 +29,8 @@ type NavEntry = { href: string; key: NavKey }
 const GROUP_LABEL =
   'h-auto rounded-none px-0 font-mono text-2xs font-normal tracking-[0.12em] text-text-muted uppercase'
 
-/** Linha do menu (Paper): 36px, texto 15, tint no hover e na selecionada. */
-const MENU_BUTTON =
-  'h-9 rounded-sm px-3 py-0 text-base whitespace-nowrap text-text ring-focus hover:bg-tint-hover hover:text-text active:bg-tint-hover active:text-text data-active:bg-tint-selected data-active:font-semibold data-active:text-text'
-
-/** A mesma linha como aba (abaixo de 1024px), sem o visual padrão do Tabs. */
-const TAB_TRIGGER =
-  'h-9 flex-none shrink-0 justify-start rounded-sm border-0 px-3 py-0 text-base font-normal text-text transition-none hover:bg-tint-hover hover:text-text focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none data-active:bg-tint-selected data-active:font-semibold data-active:text-text group-data-[variant=default]/tabs-list:data-active:shadow-none dark:text-text dark:hover:text-text dark:data-active:bg-tint-selected dark:data-active:text-text'
+/** Linha do menu (Paper): 36px e texto 14 (o visual vem da variante `nav`). */
+const NAV_ROW = 'h-9 py-0 text-base'
 
 /**
  * Navegação das Configurações (Paper): "CONTA" (Perfil, Aparelhos,
@@ -102,8 +97,12 @@ export function SettingsNav() {
                   <SidebarMenuItem key={key}>
                     <SidebarMenuButton
                       asChild
+                      variant="nav"
                       isActive={active}
-                      className={MENU_BUTTON}
+                      className={cn(
+                        NAV_ROW,
+                        'whitespace-nowrap ring-focus active:bg-tint-hover',
+                      )}
                     >
                       <Link
                         href={href}
@@ -126,13 +125,16 @@ export function SettingsNav() {
         value={activeKey}
         className="md:hidden"
       >
-        <TabsList className="-mx-1 flex w-auto justify-start gap-1 overflow-x-auto rounded-none bg-transparent px-1 pt-0 pb-1 group-data-horizontal/tabs:h-auto">
+        <TabsList
+          variant="nav"
+          className="-mx-1 flex overflow-x-auto px-1 pb-1"
+        >
           {all.map(({ href, key }) => (
             <TabsTrigger
               key={key}
               value={key}
               asChild
-              className={TAB_TRIGGER}
+              className={NAV_ROW}
               // são links de página: sem painel (aria-controls) nem type=button
               aria-controls={undefined}
               type={undefined}

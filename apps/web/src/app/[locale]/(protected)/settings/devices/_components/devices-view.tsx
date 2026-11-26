@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 
 import { ApiErrorBanner } from '@/components/api-error-banner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { FormAlert } from '@/components/form-alert'
+import { LoadError } from '@/components/load-error'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -91,15 +91,10 @@ export function DevicesView({ pairingApiUrl }: { pairingApiUrl: string }) {
               }}
               size="lg"
               disabled={!hasOthers}
-              className="font-semibold"
             >
               {t('revokeOthers')}
             </Button>
-            <Button
-              size="lg"
-              onClick={() => void setPairing(true)}
-              className="font-semibold"
-            >
+            <Button size="lg" onClick={() => void setPairing(true)}>
               {t('pair')}
             </Button>
           </>
@@ -113,17 +108,14 @@ export function DevicesView({ pairingApiUrl }: { pairingApiUrl: string }) {
           <Skeleton className="h-16 w-full" />
         </div>
       ) : sessions.isError ? (
-        <div className="flex flex-col items-start gap-3">
-          <FormAlert>{t('loadError')}</FormAlert>
-          <Button variant="outline" onClick={() => void sessions.refetch()}>
-            {t('retry')}
-          </Button>
-        </div>
+        <LoadError
+          message={t('loadError')}
+          retryLabel={t('retry')}
+          onRetry={() => void sessions.refetch()}
+        />
       ) : list.length === 0 ? (
-        <Empty className="items-start p-0 text-left">
-          <EmptyDescription className="text-base text-text-muted">
-            {t('empty')}
-          </EmptyDescription>
+        <Empty variant="inline">
+          <EmptyDescription>{t('empty')}</EmptyDescription>
         </Empty>
       ) : (
         <DevicesTable

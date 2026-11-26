@@ -11,7 +11,6 @@ import {
 } from 'lucide-react'
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,13 +22,19 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import {
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from '@/components/ui/sidebar'
 import { useCurrentCompany } from '@/hooks/use-current-company'
 import { Link, usePathname, useRouter } from '@/i18n/navigation'
 import { companyHref, samePageInCompany } from '@/lib/company/paths'
 import { useCompanyStore } from '@/stores/company-store'
 
 /**
- * Seletor de empresa (Paper: cartão da empresa na barra lateral). Lista as
+ * Seletor de empresa (Paper: cartão da empresa na barra lateral), no padrão
+ * "team switcher" do shadcn (`SidebarMenuButton` abrindo o menu). Lista as
  * empresas do `/me`; escolher numa tela de empresa abre a mesma tela da
  * outra. A escolha fica guardada (zustand + localStorage) para a próxima vez.
  */
@@ -63,91 +68,92 @@ export function CompanySwitcher({ onNavigate }: { onNavigate?: () => void }) {
   const initial = (company?.name ?? '').charAt(0).toUpperCase()
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="outline"
-          data-slot="company-switcher"
-          aria-label={t('switch')}
-          className="h-auto w-full justify-start gap-3 rounded-md bg-surface px-3 py-2.5 text-left font-normal hover:border-border-hover hover:bg-surface"
-        >
-          <Avatar
-            aria-hidden="true"
-            className="size-8 rounded-sm after:rounded-sm after:border-transparent"
-          >
-            <AvatarFallback className="rounded-sm bg-primary font-display text-sm font-bold text-on-primary">
-              {initial || <PlusIcon className="size-4" />}
-            </AvatarFallback>
-          </Avatar>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-base font-semibold text-text">
-              {company?.name ?? t('none')}
-            </span>
-            <span className="truncate text-xs text-text-muted">
-              {company ? tRoles(company.role) : t('createFirst')}
-            </span>
-          </span>
-          <ChevronsUpDownIcon
-            aria-hidden="true"
-            className="size-4 shrink-0 text-text-muted"
-          />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64">
-        {company ? (
-          <>
-            <DropdownMenuLabel className="text-xs text-text-muted">
-              {t('companies')}
-            </DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={company.companyId}
-              onValueChange={choose}
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <SidebarMenuButton
+              size="lg"
+              data-slot="company-switcher"
+              aria-label={t('switch')}
+              className="h-auto gap-3 rounded-md border border-border bg-surface px-3 py-2.5 hover:border-border-hover hover:bg-surface active:bg-surface data-open:hover:bg-surface"
             >
-              {companies.map((item) => (
-                <DropdownMenuRadioItem
-                  key={item.companyId}
-                  value={item.companyId}
+              <Avatar variant="company" aria-hidden="true">
+                <AvatarFallback>
+                  {initial || <PlusIcon className="size-4" />}
+                </AvatarFallback>
+              </Avatar>
+              <span className="grid min-w-0 flex-1">
+                <span className="truncate text-base font-semibold text-text">
+                  {company?.name ?? t('none')}
+                </span>
+                <span className="truncate text-xs text-text-muted">
+                  {company ? tRoles(company.role) : t('createFirst')}
+                </span>
+              </span>
+              <ChevronsUpDownIcon
+                aria-hidden="true"
+                className="size-4 shrink-0 text-text-muted"
+              />
+            </SidebarMenuButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-64">
+            {company ? (
+              <>
+                <DropdownMenuLabel className="text-xs text-text-muted">
+                  {t('companies')}
+                </DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={company.companyId}
+                  onValueChange={choose}
                 >
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate">{item.name}</span>
-                    <span className="text-xs text-text-muted">
-                      {tRoles(item.role)}
-                    </span>
-                  </span>
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem asChild>
-                <Link
-                  href={companyHref(company.companyId, 'people')}
-                  onClick={onNavigate}
-                >
-                  <UsersIcon />
-                  {t('people')}
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link
-                  href={companyHref(company.companyId, 'permissions')}
-                  onClick={onNavigate}
-                >
-                  <ShieldCheckIcon />
-                  {t('permissions')}
-                </Link>
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-          </>
-        ) : null}
-        <DropdownMenuItem asChild>
-          <Link href="/companies/new" onClick={onNavigate}>
-            <PlusIcon />
-            {company ? t('create') : t('createFirst')}
-          </Link>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+                  {companies.map((item) => (
+                    <DropdownMenuRadioItem
+                      key={item.companyId}
+                      value={item.companyId}
+                    >
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate">{item.name}</span>
+                        <span className="text-xs text-text-muted">
+                          {tRoles(item.role)}
+                        </span>
+                      </span>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuItem asChild>
+                    <Link
+                      href={companyHref(company.companyId, 'people')}
+                      onClick={onNavigate}
+                    >
+                      <UsersIcon />
+                      {t('people')}
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link
+                      href={companyHref(company.companyId, 'permissions')}
+                      onClick={onNavigate}
+                    >
+                      <ShieldCheckIcon />
+                      {t('permissions')}
+                    </Link>
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
+            <DropdownMenuItem asChild>
+              <Link href="/companies/new" onClick={onNavigate}>
+                <PlusIcon />
+                {company ? t('create') : t('createFirst')}
+              </Link>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    </SidebarMenu>
   )
 }

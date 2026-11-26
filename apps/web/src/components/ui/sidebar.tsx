@@ -486,6 +486,11 @@ const sidebarMenuButtonVariants = cva(
         default: 'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
         outline:
           'bg-background shadow-[0_0_0_1px_var(--sidebar-border)] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:shadow-[0_0_0_1px_var(--sidebar-accent)]',
+        /**
+         * Item de navegação do Paper: texto text, ícone text-muted, tint no
+         * mouse e no clique, tint-selected + 600 no atual.
+         */
+        nav: 'rounded-sm px-3 text-text hover:bg-tint-hover hover:text-text active:bg-tint-pressed active:text-text data-active:bg-tint-selected data-active:font-semibold data-active:text-text [&_svg]:text-text-muted',
       },
       size: {
         default: 'h-8 text-sm',

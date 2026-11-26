@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { ApiErrorBanner } from '@/components/api-error-banner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormAlert } from '@/components/form-alert'
+import { LoadError } from '@/components/load-error'
 import { SessionLoadError } from '@/components/session-load-error'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -127,7 +128,6 @@ export function PeopleView({ companyId }: { companyId: string }) {
               size="lg"
               onClick={() => setInviting(true)}
               disabled={!emailVerified}
-              className="font-semibold"
             >
               {t('people.invite')}
             </Button>
@@ -201,12 +201,11 @@ export function PeopleView({ companyId }: { companyId: string }) {
           <Skeleton className="h-16 w-full" />
         </div>
       ) : members.isError ? (
-        <div className="flex flex-col items-start gap-3">
-          <FormAlert>{t('people.loadError')}</FormAlert>
-          <Button variant="outline" onClick={() => void members.refetch()}>
-            {t('people.retry')}
-          </Button>
-        </div>
+        <LoadError
+          message={t('people.loadError')}
+          retryLabel={t('people.retry')}
+          onRetry={() => void members.refetch()}
+        />
       ) : (
         <PeopleTable
           members={members.data}

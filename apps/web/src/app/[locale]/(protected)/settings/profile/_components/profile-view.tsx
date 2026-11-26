@@ -21,7 +21,7 @@ import { SettingsHeader } from '../../_components/settings-header'
 
 /** Linha "rótulo · valor": empilhada no celular, lado a lado a partir de `sm`. */
 const FIELD_ROW =
-  'flex-col items-stretch gap-1 rounded-none border-0 px-4 py-3 sm:flex-row sm:items-center sm:gap-6'
+  'flex-col items-stretch gap-1 sm:flex-row sm:items-center sm:gap-6'
 const FIELD_LABEL = 'w-24 shrink-0 text-sm font-semibold text-text-muted'
 
 /** Perfil só leitura: nome, e-mail (confirmado ou não) e empresas do `/me`. */
@@ -43,14 +43,14 @@ export function ProfileView() {
         </div>
       ) : (
         <>
-          <ItemGroup className="max-w-xl gap-0 rounded-md border border-border">
+          <ItemGroup variant="outline" className="max-w-xl">
             <Item role="listitem" className={FIELD_ROW}>
               <ItemTitle className={FIELD_LABEL}>{t('name')}</ItemTitle>
               <ItemContent className="text-base text-text">
                 {me.user.name}
               </ItemContent>
             </Item>
-            <ItemSeparator className="my-0" />
+            <ItemSeparator />
             <Item role="listitem" className={FIELD_ROW}>
               <ItemTitle className={FIELD_LABEL}>{t('email')}</ItemTitle>
               <ItemContent className="flex-row flex-wrap items-center gap-2 text-base break-all text-text">
@@ -70,19 +70,17 @@ export function ProfileView() {
               {t('companies')}
             </h2>
             {me.companies.length === 0 ? (
-              <Empty className="items-start p-0 text-left">
-                <EmptyDescription className="text-base text-text-muted">
-                  {t('noCompanies')}
-                </EmptyDescription>
+              <Empty variant="inline">
+                <EmptyDescription>{t('noCompanies')}</EmptyDescription>
               </Empty>
             ) : (
-              <ItemGroup className="gap-0 rounded-md border border-border">
+              <ItemGroup variant="outline">
                 {me.companies.map((company, index) => (
                   <Fragment key={company.companyId}>
-                    {index > 0 ? <ItemSeparator className="my-0" /> : null}
+                    {index > 0 ? <ItemSeparator /> : null}
                     <Item
                       role="listitem"
-                      className="flex-nowrap justify-between gap-3 rounded-none border-0 px-4 py-3"
+                      className="flex-nowrap justify-between gap-3"
                     >
                       <ItemContent className="min-w-0">
                         <ItemTitle className="block truncate text-base font-normal text-text">

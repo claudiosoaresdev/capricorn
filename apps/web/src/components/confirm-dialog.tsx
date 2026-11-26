@@ -47,17 +47,13 @@ export function ConfirmDialog({
       open={open}
       onOpenChange={(next) => !pending && onOpenChange(next)}
     >
-      <AlertDialogContent className="gap-5 p-6 sm:max-w-md">
+      <AlertDialogContent className="sm:max-w-md">
         <AlertDialogHeader className="text-left">
-          <AlertDialogTitle className="font-display text-xl font-bold tracking-tight">
-            {title}
-          </AlertDialogTitle>
-          <AlertDialogDescription className="text-base text-text-muted">
-            {description}
-          </AlertDialogDescription>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         {error}
-        <AlertDialogFooter className="-mx-6 -mb-6 px-6 py-4">
+        <AlertDialogFooter>
           <AlertDialogCancel size="xl" disabled={pending}>
             {cancelLabel}
           </AlertDialogCancel>

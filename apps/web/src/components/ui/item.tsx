@@ -6,15 +6,34 @@ import { Slot } from 'radix-ui'
 
 import { Separator } from '@/components/ui/separator'
 
-function ItemGroup({ className, ...props }: React.ComponentProps<'div'>) {
+const itemGroupVariants = cva('group/item-group flex w-full flex-col', {
+  variants: {
+    variant: {
+      default: 'gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2',
+      /**
+       * Lista emoldurada do Paper: uma borda arredondada em volta, linhas
+       * coladas (px-4 py-3, sem borda própria) e separadores sem margem.
+       */
+      outline:
+        'gap-0 rounded-md border border-border *:data-[slot=item]:rounded-none *:data-[slot=item]:border-0 *:data-[slot=item]:px-4 *:data-[slot=item]:py-3 *:data-[slot=item-separator]:my-0',
+    },
+  },
+  defaultVariants: {
+    variant: 'default',
+  },
+})
+
+function ItemGroup({
+  className,
+  variant = 'default',
+  ...props
+}: React.ComponentProps<'div'> & VariantProps<typeof itemGroupVariants>) {
   return (
     <div
       role="list"
       data-slot="item-group"
-      className={cn(
-        'group/item-group flex w-full flex-col gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2',
-        className,
-      )}
+      data-variant={variant}
+      className={cn(itemGroupVariants({ variant }), className)}
       {...props}
     />
   )
@@ -35,7 +54,8 @@ function ItemSeparator({
 }
 
 const itemVariants = cva(
-  'group/item flex w-full flex-wrap items-center rounded-sm border text-sm transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [a]:transition-colors [a]:hover:bg-muted',
+  // numa célula de tabela o respiro é o da célula (sem borda nem padding)
+  'group/item flex w-full flex-wrap items-center rounded-sm border text-sm transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 in-data-[slot=table-cell]:border-0 in-data-[slot=table-cell]:p-0 [a]:transition-colors [a]:hover:bg-muted',
   {
     variants: {
       variant: {

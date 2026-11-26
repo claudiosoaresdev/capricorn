@@ -82,13 +82,14 @@ export function PendingInvites({
       ) : invites.isError ? (
         <FormAlert>{t('invites.loadError')}</FormAlert>
       ) : list.length === 0 ? (
-        <Empty className="items-start p-0 text-left">
-          <EmptyDescription className="text-sm text-text-muted">
-            {t('invites.empty')}
-          </EmptyDescription>
+        <Empty
+          variant="inline"
+          className="*:data-[slot=empty-description]:text-sm"
+        >
+          <EmptyDescription>{t('invites.empty')}</EmptyDescription>
         </Empty>
       ) : (
-        <ItemGroup className="gap-0 rounded-md border border-border">
+        <ItemGroup variant="outline">
           {list.map((invite, index) => {
             const days = Math.max(
               0,
@@ -99,10 +100,10 @@ export function PendingInvites({
             const pending = busy(invite.email, invite.inviteId)
             return (
               <Fragment key={invite.inviteId}>
-                {index > 0 ? <ItemSeparator className="my-0" /> : null}
+                {index > 0 ? <ItemSeparator /> : null}
                 <Item
                   role="listitem"
-                  className="flex-col items-stretch gap-2 rounded-none border-0 px-4 py-3 @xl:flex-row @xl:items-center @xl:justify-between"
+                  className="flex-col items-stretch gap-2 @xl:flex-row @xl:items-center @xl:justify-between"
                 >
                   <ItemContent className="min-w-0 gap-0.5">
                     <ItemTitle className="line-clamp-none text-base font-semibold break-all text-text">
@@ -122,7 +123,6 @@ export function PendingInvites({
                         email: invite.email,
                       })}
                       onClick={() => onResend(invite)}
-                      className="font-semibold"
                     >
                       {t('invites.resend')}
                     </Button>

@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl'
 
+import { Skeleton } from '@/components/ui/skeleton'
 import { useSession } from '@/hooks/use-session'
 
 /** Placeholder do início: cumprimenta pelo nome da conta (useSession). */
@@ -10,12 +11,20 @@ export function AccountSummary() {
   const session = useSession()
 
   return (
-    <p className="text-lg text-text" aria-live="polite">
-      {session.data
-        ? t('greeting', { name: session.data.user.name })
-        : session.isError
-          ? t('loadError')
-          : t('loading')}
-    </p>
+    <div aria-live="polite">
+      {session.data ? (
+        <p className="text-lg text-text">
+          {t('greeting', { name: session.data.user.name })}
+        </p>
+      ) : session.isError ? (
+        <p className="text-lg text-text">{t('loadError')}</p>
+      ) : (
+        // carregando: esqueleto como nas Configurações
+        <div aria-busy="true">
+          <span className="sr-only">{t('loading')}</span>
+          <Skeleton className="h-6 w-48" />
+        </div>
+      )}
+    </div>
   )
 }

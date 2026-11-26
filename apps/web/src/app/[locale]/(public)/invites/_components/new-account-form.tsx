@@ -5,9 +5,9 @@ import { useTranslations } from 'next-intl'
 
 import { zodResolver } from '@hookform/resolvers/zod'
 
+import { AuthFooterLink } from '@/components/auth/auth-footer-link'
 import { AuthHeader } from '@/components/auth/auth-header'
 import { AuthResult } from '@/components/auth/auth-result'
-import { AuthTextButton } from '@/components/auth/auth-text-link'
 import { PasswordHint } from '@/components/auth/password-hint'
 import { PasswordInput } from '@/components/auth/password-input'
 import { FormAlert } from '@/components/form-alert'
@@ -223,12 +223,11 @@ export function NewAccountForm({
             t('newAccount.submit')
           )}
         </Button>
-        <p className="flex flex-wrap items-center justify-center gap-1.5 text-sm text-text-muted">
-          {t('newAccount.haveAccount')}
-          <AuthTextButton onClick={signInToAccept}>
-            {t('newAccount.signIn')}
-          </AuthTextButton>
-        </p>
+        <AuthFooterLink
+          prompt={t('newAccount.haveAccount')}
+          label={t('newAccount.signIn')}
+          onClick={signInToAccept}
+        />
       </div>
     </form>
   )
