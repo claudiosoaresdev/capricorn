@@ -2,10 +2,21 @@
 
 import { useTranslations } from 'next-intl'
 
-import { cn } from 'cn'
 import { HomeIcon, SettingsIcon } from 'lucide-react'
 
 import { CapricornLogo } from '@/components/auth/capricorn-logo'
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  useSidebar,
+} from '@/components/ui/sidebar'
 import { Link, usePathname } from '@/i18n/navigation'
 
 import { CompanySwitcher } from './company-switcher'
@@ -26,47 +37,67 @@ const items = [
   },
 ] as const
 
-/** Conteúdo da barra lateral: marca, empresa, navegação e a conta. */
-export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
+/**
+ * Barra lateral (Paper "Menu lateral"): Sidebar do shadcn com fundo fill-1,
+ * marca e empresa no topo, navegação (item 32, ícone 16 text-muted; mouse
+ * tint-hover, atual tint-selected) e a conta no rodapé. No celular o próprio
+ * Sidebar vira gaveta; navegar fecha a gaveta.
+ */
+export function AppSidebar() {
   const t = useTranslations('shell')
   const pathname = usePathname()
+  const { isMobile, setOpenMobile } = useSidebar()
+  const closeMobile = () => {
+    if (isMobile) setOpenMobile(false)
+  }
 
   return (
-    <div className="flex h-full w-full flex-col gap-6 p-4">
-      <div className="flex items-center gap-3 px-2 pt-1">
-        <CapricornLogo className="h-6 w-7 shrink-0" />
-        <span className="font-display text-base font-extrabold tracking-[0.04em] text-text">
-          CAPRICORN
-        </span>
-      </div>
+    <Sidebar mobileTitle={t('nav.label')}>
+      <SidebarHeader className="gap-6 p-4 pb-2">
+        <div className="flex items-center gap-3 px-2 pt-1">
+          <CapricornLogo className="h-6 w-7 shrink-0" />
+          <span className="font-display text-base font-extrabold tracking-[0.04em] text-text">
+            CAPRICORN
+          </span>
+        </div>
+        <CompanySwitcher onNavigate={closeMobile} />
+      </SidebarHeader>
 
-      <CompanySwitcher onNavigate={onNavigate} />
+      <SidebarContent className="px-2">
+        <SidebarGroup>
+          <SidebarGroupContent>
+            <nav aria-label={t('nav.label')}>
+              <SidebarMenu className="gap-0.5">
+                {items.map(({ href, key, icon: Icon, match }) => {
+                  const active = match(pathname)
+                  return (
+                    <SidebarMenuItem key={key}>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={active}
+                        className="h-8 rounded-sm px-3 text-sm font-medium text-text hover:bg-tint-hover hover:text-text active:bg-tint-pressed data-active:bg-tint-selected data-active:font-semibold data-active:text-text [&_svg]:text-text-muted"
+                      >
+                        <Link
+                          href={href}
+                          onClick={closeMobile}
+                          aria-current={active ? 'page' : undefined}
+                        >
+                          <Icon aria-hidden="true" />
+                          <span>{t(`nav.${key}`)}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )
+                })}
+              </SidebarMenu>
+            </nav>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
 
-      <nav aria-label={t('nav.label')} className="flex-1">
-        <ul className="flex flex-col gap-0.5">
-          {items.map(({ href, key, icon: Icon, match }) => {
-            const active = match(pathname)
-            return (
-              <li key={key}>
-                <Link
-                  href={href}
-                  onClick={onNavigate}
-                  aria-current={active ? 'page' : undefined}
-                  className={cn(
-                    'flex h-9 items-center gap-3 rounded-sm px-3 text-base text-text outline-none hover:bg-tint-hover focus-visible:ring-2 focus-visible:ring-focus',
-                    active && 'bg-tint-selected font-semibold',
-                  )}
-                >
-                  <Icon aria-hidden="true" className="size-4 text-text-muted" />
-                  {t(`nav.${key}`)}
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
-      </nav>
-
-      <UserMenu onNavigate={onNavigate} />
-    </div>
+      <SidebarFooter className="p-4">
+        <UserMenu onNavigate={closeMobile} />
+      </SidebarFooter>
+    </Sidebar>
   )
 }

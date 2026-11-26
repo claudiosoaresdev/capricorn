@@ -1,6 +1,7 @@
 import * as React from 'react'
 
-const MOBILE_BREAKPOINT = 768
+// igual ao `md` dos tokens (--breakpoint-md: 1024px), que o Sidebar usa para mostrar a barra fixa
+const MOBILE_BREAKPOINT = 1024
 const query = `(max-width: ${MOBILE_BREAKPOINT - 1}px)`
 
 function subscribe(onChange: () => void) {
