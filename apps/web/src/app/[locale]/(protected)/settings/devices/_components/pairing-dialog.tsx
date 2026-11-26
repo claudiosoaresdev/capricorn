@@ -3,7 +3,6 @@
 import { useEffect, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 
-import { useQueryClient } from '@tanstack/react-query'
 import { CircleCheckIcon, TimerOffIcon, XIcon } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { toast } from 'sonner'
@@ -33,6 +32,7 @@ import { useSecondsUntil } from '@/hooks/use-seconds-until'
 import { sessionsQueryKey } from '@/hooks/use-sessions'
 import { formatCountdown } from '@/lib/countdown'
 import { pairingPhase, pairingQrPayload } from '@/lib/pairing'
+import { queryClient } from '@/lib/query-client'
 
 type PairingDialogProps = {
   open: boolean
@@ -83,7 +83,6 @@ function PairingSession({
   onDone: () => void
 }) {
   const t = useTranslations('settings.pairing')
-  const queryClient = useQueryClient()
   const start = useStartPairing()
   const startPairing = start.mutate
 
@@ -112,7 +111,7 @@ function PairingSession({
     announced.current = pairing.pairingId
     toast.success(t('toast', { name: deviceName }))
     void queryClient.invalidateQueries({ queryKey: sessionsQueryKey })
-  }, [phase, pairing, deviceName, queryClient, t])
+  }, [phase, pairing, deviceName, t])
 
   if (phase === 'paired') {
     return (

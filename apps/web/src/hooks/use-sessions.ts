@@ -1,7 +1,8 @@
 'use client'
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 
+import { queryClient } from '@/lib/query-client'
 import {
   listSessions,
   renameSession,
@@ -20,7 +21,6 @@ export function useSessions() {
 }
 
 function useInvalidateSessions() {
-  const queryClient = useQueryClient()
   return () => queryClient.invalidateQueries({ queryKey: sessionsQueryKey })
 }
 

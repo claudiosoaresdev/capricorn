@@ -1,8 +1,9 @@
 'use client'
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 
 import type { CompanyRole } from '@/lib/api/types'
+import { queryClient } from '@/lib/query-client'
 import {
   changeMemberRole,
   createInvite,
@@ -40,7 +41,6 @@ export function useInvites(companyId: string) {
 
 /** Trocar o papel (`PATCH …/memberships/:id`); 403 e 409 `last_owner` vêm da API. */
 export function useChangeMemberRole(companyId: string) {
-  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: { membershipId: string; role: CompanyRole }) =>
       changeMemberRole(companyId, input),
@@ -55,7 +55,6 @@ export function useChangeMemberRole(companyId: string) {
 
 /** Remover alguém da empresa (`DELETE …/memberships/:id`). */
 export function useRemoveMember(companyId: string) {
-  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (membershipId: string) => removeMember(companyId, membershipId),
     onSuccess: () =>
@@ -74,7 +73,6 @@ export type CreateInviteInput = {
  * para o mesmo e-mail invalida o anterior na API.
  */
 export function useCreateInvite(companyId: string) {
-  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ email, role, projectIds = [] }: CreateInviteInput) =>
       createInvite(companyId, { email, role, projectIds }),
@@ -85,7 +83,6 @@ export function useCreateInvite(companyId: string) {
 
 /** Revogar um convite pendente (`DELETE …/invites/:id`). */
 export function useRevokeInvite(companyId: string) {
-  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (inviteId: string) => revokeInvite(companyId, inviteId),
     onSuccess: () =>

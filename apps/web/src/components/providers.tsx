@@ -1,6 +1,5 @@
 'use client'
 
-import { useState } from 'react'
 import { type AbstractIntlMessages, NextIntlClientProvider } from 'next-intl'
 import { ThemeProvider } from 'next-themes'
 
@@ -13,7 +12,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Locale } from '@/i18n/routing'
 import { setApiBaseUrl } from '@/lib/api/client'
-import { makeQueryClient } from '@/lib/query-client'
+import { queryClient } from '@/lib/query-client'
 
 type ProvidersProps = {
   children: React.ReactNode
@@ -31,8 +30,6 @@ export function Providers({
   messages,
   timeZone,
 }: ProvidersProps) {
-  // um cliente por montagem: nunca compartilhado entre requisições no servidor
-  const [queryClient] = useState(makeQueryClient)
   // antes de qualquer consulta dos filhos
   setApiBaseUrl(apiUrl)
 

@@ -1,7 +1,8 @@
 'use client'
 
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 
+import { queryClient } from '@/lib/query-client'
 import { verifyLoginCode } from '@/services/auth.service'
 
 import { applySignIn, type SignInOutcome } from './apply-sign-in'
@@ -15,7 +16,6 @@ export type VerifyLoginCodeInput = { email: string; code: string }
  * login com senha: `signed-in` ou `mfa-required`.
  */
 export function useVerifyLoginCode() {
-  const queryClient = useQueryClient()
   const deviceName = useDeviceName()
   return useMutation({
     // o código vai nas variáveis: não guardar a mutação depois de usada

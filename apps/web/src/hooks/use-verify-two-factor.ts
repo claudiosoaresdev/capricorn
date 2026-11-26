@@ -1,8 +1,9 @@
 'use client'
 
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 
 import { SignInError } from '@/lib/api/errors'
+import { queryClient } from '@/lib/query-client'
 import type {
   RecoveryCodeInput,
   TwoFactorCodeInput,
@@ -22,7 +23,6 @@ export type TwoFactorInput = TwoFactorCodeInput | RecoveryCodeInput
  * (página recarregada, 5 min passados) → `invalid_token`.
  */
 export function useVerifyTwoFactor() {
-  const queryClient = useQueryClient()
   const deviceName = useDeviceName()
   return useMutation({
     gcTime: 0,

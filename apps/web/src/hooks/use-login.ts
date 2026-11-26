@@ -1,7 +1,8 @@
 'use client'
 
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 
+import { queryClient } from '@/lib/query-client'
 import type { LoginInput } from '@/lib/validation/auth'
 import { signIn } from '@/services/auth.service'
 
@@ -17,7 +18,6 @@ export type { SignInOutcome } from './apply-sign-in'
  * para as duas etapas com o desafio em memória).
  */
 export function useLogin() {
-  const queryClient = useQueryClient()
   const deviceName = useDeviceName()
   return useMutation({
     // a senha vai nas variáveis: não guardar a mutação depois de usada

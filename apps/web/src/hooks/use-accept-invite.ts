@@ -1,7 +1,8 @@
 'use client'
 
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 
+import { queryClient } from '@/lib/query-client'
 import type { AcceptInviteInput } from '@/lib/validation/auth'
 import {
   acceptInvite,
@@ -22,7 +23,6 @@ export type AcceptInviteVariables =
  * memória, refresh no cookie httpOnly).
  */
 export function useAcceptInvite() {
-  const queryClient = useQueryClient()
   const deviceName = useDeviceName()
   return useMutation({
     // a senha (conta nova) vai nas variáveis: não guardar a mutação
