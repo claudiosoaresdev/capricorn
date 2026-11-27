@@ -344,3 +344,226 @@ describe('rotas de contratação', () => {
     expect(response.statusCode).toBe(404)
   })
 })
+
+describe('rotas da ficha do agente', () => {
+  let userId: string
+
+  async function signedIn(role: Role, projectIds: string[] = []) {
+    t = await buildTestApp()
+    userId = await seedUser(t.deps, { email: 'ana@exemplo.com' })
+    await t.deps.memberships.create({
+      id: 'm-ana',
+      userId,
+      companyId: 'acme',
+      role,
+      projectIds,
+    })
+    seedSquad(t.agents, { id: 'sq-1', name: 'Core', sector: 'technology' })
+    seedAgent(t.agents, {
+      id: 'agent-1',
+      name: 'Iara',
+      iconFace: 4,
+      iconScheme: 'a',
+      roleId: 'technology.qa',
+      sector: 'technology',
+      personality,
+      modelId: 'haiku-5.5',
+      workModelId: 'haiku-5.5',
+      squadId: 'sq-1',
+      hiredAt: new Date('2026-11-27T12:00:00Z'),
+      hiredByUserId: userId,
+    })
+    seedAgent(t.agents, {
+      id: 'capri-1',
+      name: 'Capri',
+      rank: 'legend',
+      roleId: 'board.director',
+      sector: 'board',
+    })
+    seedAgent(t.agents, { id: 'agent-beta', name: 'Beta', companyId: 'beta' })
+    return (await seedSession(t.deps, { userId })).accessToken
+  }
+
+  const AGENT = `${BASE}/agents/agent-1`
+
+  it('member get → 200 with canEdit false', async () => {
+    const token = await signedIn('member')
+
+    const response = await t.call({ method: 'GET', url: AGENT, token })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({
+      id: 'agent-1',
+      name: 'Iara',
+      iconFace: 4,
+      iconScheme: 'a',
+      rank: 'recruit',
+      rankLocked: false,
+      role: expect.objectContaining({
+        id: 'technology.qa',
+        sector: 'technology',
+      }),
+      squad: { id: 'sq-1', name: 'Core' },
+      personality,
+      modelId: 'haiku-5.5',
+      workModelId: 'haiku-5.5',
+      models: [
+        expect.objectContaining({ id: 'haiku-5.5', locked: false }),
+        expect.objectContaining({ id: 'sonnet-5.5', locked: true }),
+        expect.objectContaining({ id: 'opus-5.5', locked: true }),
+      ],
+      score: null,
+      tasksDone: 0,
+      hiredAt: '2026-11-27T12:00:00.000Z',
+      hiredBy: { name: 'Ana' },
+      memory: {
+        profile: { company: [], people: [], work: [] },
+        updatedAt: null,
+      },
+      canEdit: false,
+    })
+  })
+
+  it('get agent of another company → 404 not_found', async () => {
+    const token = await signedIn('owner')
+
+    const response = await t.call({
+      method: 'GET',
+      url: `${BASE}/agents/agent-beta`,
+      token,
+    })
+
+    expect(response.statusCode).toBe(404)
+    expect(response.json()).toEqual({
+      code: 'not_found',
+      message: 'Agente não encontrado.',
+    })
+  })
+
+  it('member patch → 403 forbidden', async () => {
+    const token = await signedIn('member')
+
+    const response = await t.call({
+      method: 'PATCH',
+      url: AGENT,
+      token,
+      payload: { name: 'Lia' },
+    })
+
+    expect(response.statusCode).toBe(403)
+    expect(response.json()).toEqual({
+      code: 'forbidden',
+      message: 'Só Dono e Admin editam esta ficha.',
+    })
+  })
+
+  it('admin patch returns the new detail and the events list it', async () => {
+    const token = await signedIn('admin')
+
+    const patched = await t.call({
+      method: 'PATCH',
+      url: AGENT,
+      token,
+      payload: {
+        name: ' Iara  Lima ',
+        personality: { ...personality, tone: 'warm' },
+      },
+    })
+    const events = await t.call({
+      method: 'GET',
+      url: `${AGENT}/events`,
+      token,
+    })
+
+    expect(patched.statusCode).toBe(200)
+    expect(patched.json()).toMatchObject({
+      name: 'Iara Lima',
+      personality: { tone: 'warm' },
+      canEdit: true,
+    })
+    expect(events.statusCode).toBe(200)
+    expect(events.json()).toEqual({
+      items: [
+        {
+          action: 'agent.personality_changed',
+          actorName: 'Ana',
+          at: expect.any(String),
+          metadata: { from: personality, to: { ...personality, tone: 'warm' } },
+        },
+        {
+          action: 'agent.renamed',
+          actorName: 'Ana',
+          at: expect.any(String),
+          metadata: { from: 'Iara', to: 'Iara Lima' },
+        },
+      ],
+    })
+  })
+
+  it('patch errors: 409 name_taken, 422 name_fixed, 422 model_above_rank, 422 invalid_request', async () => {
+    const token = await signedIn('owner')
+    const patch = (url: string, payload: object) =>
+      t.call({ method: 'PATCH', url, token, payload })
+
+    const taken = await patch(AGENT, { name: 'CAPRI' })
+    const fixed = await patch(`${BASE}/agents/capri-1`, { name: 'Caprinha' })
+    const above = await patch(AGENT, { modelId: 'opus-5.5' })
+    const unknown = await patch(AGENT, { modelId: 'gpt-9' })
+
+    expect(taken.statusCode).toBe(409)
+    expect(taken.json()).toMatchObject({ code: 'name_taken' })
+    expect(fixed.statusCode).toBe(422)
+    expect(fixed.json()).toMatchObject({ code: 'name_fixed' })
+    expect(above.statusCode).toBe(422)
+    expect(above.json()).toEqual({
+      code: 'model_above_rank',
+      message: 'Modelo acima do rank de Iara.',
+    })
+    expect(unknown.statusCode).toBe(422)
+    expect(unknown.json()).toMatchObject({ code: 'invalid_request' })
+  })
+
+  it('history hides chats of projects the member is not in', async () => {
+    const token = await signedIn('member', ['p1'])
+    for (const [id, name] of [
+      ['p1', 'Site'],
+      ['p2', 'App'],
+    ] as const) {
+      await t.agents.projects.create({ id, companyId: 'acme', name })
+      const chat = await t.agents.chats.findOrCreate({
+        companyId: 'acme',
+        projectId: id,
+        agentId: 'agent-1',
+        userId,
+      })
+      await t.agents.chatMessages.create({
+        chatId: chat.id,
+        role: 'agent',
+        text: `olá do ${name}`,
+        status: 'done',
+        createdAt: new Date('2026-11-27T12:00:00Z'),
+      })
+    }
+    t.agents.data.userNames.set(userId, 'Ana')
+
+    const response = await t.call({
+      method: 'GET',
+      url: `${AGENT}/history?limit=5`,
+      token,
+    })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({
+      items: [
+        {
+          chatId: expect.any(String),
+          projectId: 'p1',
+          projectName: 'Site',
+          personName: 'Ana',
+          lastMessage: 'olá do Site',
+          at: '2026-11-27T12:00:00.000Z',
+        },
+      ],
+    })
+  })
+})

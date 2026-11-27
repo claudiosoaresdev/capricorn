@@ -8,6 +8,14 @@ export type RoleView = AgentRole & { origin: 'catalog' | 'company' }
 
 export const HIRE_FORBIDDEN_MESSAGE = 'Só Dono e Admin contratam agentes.'
 
+export const NAME_TAKEN_MESSAGE = 'Já existe um agente ativo com esse nome.'
+
+/** Nome reservado: a Capri tem nome fixo e é única na empresa. */
+export const RESERVED_NAME_KEYS: ReadonlySet<string> = new Set(['capri'])
+
+/** Sem pontas e com um espaço só entre as palavras, igual ao que o `nameKey` compara. */
+export const tidyName = (name: string) => name.trim().replace(/\s+/g, ' ')
+
 /** Contratar, sortear e criar função são de Dono e Admin (`hire Agent`). */
 export function assertCanHire(ability: PersonAbility): void {
   if (!ability.can('hire', 'Agent')) {

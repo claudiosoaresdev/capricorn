@@ -53,7 +53,7 @@ export async function buildTestApp(
   )
   const transport = new InMemoryTransport()
   const deps = createTestAuthDeps(transport, config.appUrl)
-  const agents = createInMemoryAgentRepositories()
+  const agents = createInMemoryAgentRepositories({ audit: deps.audit })
   const container = await createContainer(config, { authDeps: deps, agents })
   const app = await buildApp({ config, container, ...options })
   const responses: LightMyRequestResponse[] = []

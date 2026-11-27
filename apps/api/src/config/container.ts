@@ -75,7 +75,10 @@ import { CancelRun } from '../application/use-cases/cancel-run.use-case.js'
 import { CreateProject } from '../application/use-cases/create-project.use-case.js'
 import { CreateRole } from '../application/use-cases/create-role.use-case.js'
 import { DrawHire } from '../application/use-cases/draw-hire.use-case.js'
+import { GetAgent } from '../application/use-cases/get-agent.use-case.js'
 import { HireAgent } from '../application/use-cases/hire-agent.use-case.js'
+import { ListAgentEvents } from '../application/use-cases/list-agent-events.use-case.js'
+import { ListAgentHistory } from '../application/use-cases/list-agent-history.use-case.js'
 import { ListChatMessages } from '../application/use-cases/list-chat-messages.use-case.js'
 import { ListRoles } from '../application/use-cases/list-roles.use-case.js'
 import { ListTeams } from '../application/use-cases/list-teams.use-case.js'
@@ -83,6 +86,7 @@ import { RecordRunnerEvent } from '../application/use-cases/record-runner-event.
 import { RegisterRunner } from '../application/use-cases/register-runner.use-case.js'
 import { SendChatMessage } from '../application/use-cases/send-chat-message.use-case.js'
 import { StreamRunEvents } from '../application/use-cases/stream-run-events.use-case.js'
+import { UpdateAgent } from '../application/use-cases/update-agent.use-case.js'
 
 /** Casos de uso de `@capricorn/auth` que as rotas HTTP chamam. */
 export interface AuthUseCases {
@@ -122,7 +126,7 @@ export interface AuthUseCases {
   readonly previewInvite: PreviewInvite
 }
 
-/** Projetos, contratação, gateway dos runners, chat com os agentes e o hub das execuções ao vivo. */
+/** Projetos, contratação, ficha do agente, gateway dos runners, chat com os agentes e o hub das execuções ao vivo. */
 export interface AgentUseCases {
   readonly runHub: RunHub
   readonly createProject: CreateProject
@@ -131,6 +135,10 @@ export interface AgentUseCases {
   readonly drawHire: DrawHire
   readonly listTeams: ListTeams
   readonly hireAgent: HireAgent
+  readonly getAgent: GetAgent
+  readonly updateAgent: UpdateAgent
+  readonly listAgentHistory: ListAgentHistory
+  readonly listAgentEvents: ListAgentEvents
   readonly registerRunner: RegisterRunner
   readonly recordRunnerEvent: RecordRunnerEvent
   readonly sendChatMessage: SendChatMessage
@@ -233,6 +241,14 @@ function createAgentUseCases(
       clock,
       ids,
     }),
+    getAgent: new GetAgent({ ...agents, users: authDeps.users }),
+    updateAgent: new UpdateAgent({
+      ...agents,
+      users: authDeps.users,
+      audit: authDeps.audit,
+    }),
+    listAgentHistory: new ListAgentHistory(agents),
+    listAgentEvents: new ListAgentEvents({ ...agents, users: authDeps.users }),
     registerRunner: new RegisterRunner({
       ...agents,
       memberships: authDeps.memberships,

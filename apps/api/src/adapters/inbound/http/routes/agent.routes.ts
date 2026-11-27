@@ -4,15 +4,21 @@ import { z } from 'zod'
 import {
   AGENT_MODELS,
   HIRING_SECTORS,
+  memoryProfileSchema,
   personalitySchema,
   type Sector,
 } from '@capricorn/agents'
 
+import type { AgentDetail } from '../../../../application/use-cases/agent-detail.js'
 import type { CreateRole } from '../../../../application/use-cases/create-role.use-case.js'
 import type { DrawHire } from '../../../../application/use-cases/draw-hire.use-case.js'
+import type { GetAgent } from '../../../../application/use-cases/get-agent.use-case.js'
 import type { HireAgent } from '../../../../application/use-cases/hire-agent.use-case.js'
+import type { ListAgentEvents } from '../../../../application/use-cases/list-agent-events.use-case.js'
+import type { ListAgentHistory } from '../../../../application/use-cases/list-agent-history.use-case.js'
 import type { ListRoles } from '../../../../application/use-cases/list-roles.use-case.js'
 import type { ListTeams } from '../../../../application/use-cases/list-teams.use-case.js'
+import type { UpdateAgent } from '../../../../application/use-cases/update-agent.use-case.js'
 import { bearerSecurity, idParam } from './schemas.js'
 
 const tags = ['agents']
@@ -51,6 +57,13 @@ const roleView = z.object({
   hireable: z.boolean(),
   origin: z.enum(['catalog', 'company']),
 })
+
+const modelId = z.enum(AGENT_MODELS.map((m) => m.id) as [string, ...string[]])
+
+const agentParams = z.object({ companyId: idParam, agentId: idParam })
+
+const errorBody = <Code extends string>(codes: [Code, ...Code[]]) =>
+  z.object({ code: z.enum(codes), message: z.string() })
 
 const iconFace = z.number().int().min(1).max(16)
 const iconScheme = z.enum(['a', 'b'])
@@ -108,22 +121,95 @@ const hireBody = z.object({
     .optional(),
 })
 
+const agentDetail = z.object({
+  id: z.string(),
+  name: z.string(),
+  iconFace,
+  iconScheme,
+  rank,
+  rankLocked: z.boolean(),
+  role: z
+    .object({
+      id: z.string(),
+      title: z.string(),
+      sector: z.enum(SECTORS),
+      summary: z.string(),
+      responsibilities: z.array(z.string()),
+      canLeadSquad: z.boolean(),
+    })
+    .nullable(),
+  squad: z.object({ id: z.string(), name: z.string() }).nullable(),
+  personality: personalitySchema.nullable(),
+  modelId,
+  workModelId: modelId,
+  models: z.array(
+    z.object({
+      id: z.string(),
+      label: z.string(),
+      cliAlias: z.enum(['haiku', 'sonnet', 'opus']),
+      minRank: rank,
+      locked: z.boolean(),
+    }),
+  ),
+  score: z.null(),
+  tasksDone: z.literal(0),
+  hiredAt: z.string(),
+  hiredBy: z.object({ name: z.string() }).nullable(),
+  memory: z.object({
+    profile: memoryProfileSchema,
+    updatedAt: z.string().nullable(),
+  }),
+  canEdit: z.boolean(),
+})
+
+/** Datas da ficha em ISO, como o resto da API. */
+const detailJson = (detail: AgentDetail) => ({
+  ...detail,
+  hiredAt: detail.hiredAt.toISOString(),
+  memory: {
+    profile: detail.memory.profile,
+    updatedAt: detail.memory.updatedAt?.toISOString() ?? null,
+  },
+})
+
+const agentPatchBody = z.object({
+  name: text('o nome', 40).optional(),
+  personality: personalitySchema.optional(),
+  modelId: modelId.optional(),
+  workModelId: modelId.optional(),
+})
+
 export interface AgentRoutesOptions {
   readonly listRoles: Pick<ListRoles, 'execute'>
   readonly createRole: Pick<CreateRole, 'execute'>
   readonly drawHire: Pick<DrawHire, 'execute'>
   readonly listTeams: Pick<ListTeams, 'execute'>
   readonly hireAgent: Pick<HireAgent, 'execute'>
+  readonly getAgent: Pick<GetAgent, 'execute'>
+  readonly updateAgent: Pick<UpdateAgent, 'execute'>
+  readonly listAgentHistory: Pick<ListAgentHistory, 'execute'>
+  readonly listAgentEvents: Pick<ListAgentEvents, 'execute'>
 }
 
 /**
  * Contratação de agentes: funções (catálogo + da empresa), sorteio de nome/rosto/personalidade
- * (não grava nada), equipes com squads e líderes, e a contratação. Ler é de qualquer vínculo;
- * criar, sortear e contratar são de Dono e Admin.
+ * (não grava nada), equipes com squads e líderes, a contratação e a ficha do agente (com o
+ * histórico de chats e a linha do tempo). Ler é de qualquer vínculo; criar, sortear, contratar e
+ * editar a ficha são de Dono e Admin.
  */
 export const agentRoutes: FastifyPluginAsyncZod<AgentRoutesOptions> = async (
   app,
-  { listRoles, createRole, drawHire, listTeams, hireAgent },
+  {
+    listRoles,
+    createRole,
+    drawHire,
+    listTeams,
+    hireAgent,
+    getAgent,
+    updateAgent,
+    listAgentHistory,
+    listAgentEvents,
+  },
 ) => {
   app.get(
     '/companies/:companyId/roles',
@@ -181,9 +267,7 @@ export const agentRoutes: FastifyPluginAsyncZod<AgentRoutesOptions> = async (
             iconScheme,
             personality: personalitySchema,
             reportSample: z.string(),
-            modelId: z.enum(
-              AGENT_MODELS.map((m) => m.id) as [string, ...string[]],
-            ),
+            modelId,
           }),
         },
       },
@@ -251,6 +335,139 @@ export const agentRoutes: FastifyPluginAsyncZod<AgentRoutesOptions> = async (
         ...request.body,
       })
       return reply.code(201).send({ agent })
+    },
+  )
+
+  app.get(
+    '/companies/:companyId/agents/:agentId',
+    {
+      schema: {
+        tags,
+        security: bearerSecurity,
+        summary: 'Ficha do agente (`canEdit` diz se a pessoa edita)',
+        params: agentParams,
+        response: { 200: agentDetail },
+      },
+    },
+    async (request) =>
+      detailJson(
+        await getAgent.execute({
+          ability: request.ability,
+          companyId: request.params.companyId,
+          agentId: request.params.agentId,
+        }),
+      ),
+  )
+
+  app.patch(
+    '/companies/:companyId/agents/:agentId',
+    {
+      schema: {
+        tags,
+        security: bearerSecurity,
+        summary:
+          'Edita nome, personalidade e modelos do agente (Dono/Admin); devolve a ficha nova',
+        description:
+          'Erros: 403 `forbidden` (membro), 409 `name_taken`, 422 `name_fixed` (renomear a Capri), 422 `model_above_rank`.',
+        params: agentParams,
+        body: agentPatchBody,
+        response: {
+          200: agentDetail,
+          409: errorBody(['name_taken']).describe(
+            'Nome de agente em uso ou reservado.',
+          ),
+        },
+      },
+    },
+    async (request) =>
+      detailJson(
+        await updateAgent.execute({
+          ability: request.ability,
+          companyId: request.params.companyId,
+          userId: request.person.userId,
+          agentId: request.params.agentId,
+          patch: request.body,
+        }),
+      ),
+  )
+
+  app.get(
+    '/companies/:companyId/agents/:agentId/history',
+    {
+      schema: {
+        tags,
+        security: bearerSecurity,
+        summary:
+          'Chats do agente, do mais recente ao mais antigo (membro: só dos projetos dele)',
+        params: agentParams,
+        querystring: z.object({
+          limit: z.coerce.number().int().min(1).max(50).default(20),
+        }),
+        response: {
+          200: z.object({
+            items: z.array(
+              z.object({
+                chatId: z.string(),
+                projectId: z.string(),
+                projectName: z.string(),
+                personName: z.string(),
+                lastMessage: z.string(),
+                at: z.string(),
+              }),
+            ),
+          }),
+        },
+      },
+    },
+    async (request) => {
+      const items = await listAgentHistory.execute({
+        ability: request.ability,
+        projectIds: request.person.projectIds,
+        companyId: request.params.companyId,
+        agentId: request.params.agentId,
+        limit: request.query.limit,
+      })
+      return {
+        items: items.map((item) => ({ ...item, at: item.at.toISOString() })),
+      }
+    },
+  )
+
+  app.get(
+    '/companies/:companyId/agents/:agentId/events',
+    {
+      schema: {
+        tags,
+        security: bearerSecurity,
+        summary:
+          'Linha do tempo do agente (eventos de auditoria), do mais novo ao mais antigo',
+        params: agentParams,
+        querystring: z.object({
+          limit: z.coerce.number().int().min(1).max(100).default(50),
+        }),
+        response: {
+          200: z.object({
+            items: z.array(
+              z.object({
+                action: z.string(),
+                actorName: z.string().nullable(),
+                at: z.string(),
+                metadata: z.record(z.string(), z.unknown()).nullable(),
+              }),
+            ),
+          }),
+        },
+      },
+    },
+    async (request) => {
+      const items = await listAgentEvents.execute({
+        companyId: request.params.companyId,
+        agentId: request.params.agentId,
+        limit: request.query.limit,
+      })
+      return {
+        items: items.map((item) => ({ ...item, at: item.at.toISOString() })),
+      }
     },
   )
 }

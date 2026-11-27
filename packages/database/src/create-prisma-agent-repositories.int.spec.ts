@@ -12,6 +12,7 @@ describe('createPrismaAgentRepositories', () => {
     expect(Object.keys(createPrismaAgentRepositories(prisma)).sort()).toEqual([
       'agentRoles',
       'agents',
+      'auditEvents',
       'chatMessages',
       'chats',
       'cloudCommands',

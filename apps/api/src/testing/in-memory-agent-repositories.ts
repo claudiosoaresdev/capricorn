@@ -1,5 +1,13 @@
-import { nameKey, type Sector } from '@capricorn/agents'
 import {
+  type MemoryProfile,
+  nameKey,
+  type Personality,
+  type Sector,
+} from '@capricorn/agents'
+import type { RecordingAuditLog } from '@capricorn/auth/testing'
+import {
+  type AgentChatSummary,
+  type AgentDetailRecord,
   type AgentRankName,
   type AgentRecord,
   type AgentRoleRecord,
@@ -33,6 +41,9 @@ export type InMemoryAgent = AgentRecord & {
   squadId?: string | null
   hiredAt?: Date
   hiredByUserId?: string | null
+  rankLocked?: boolean
+  memoryProfile?: MemoryProfile | null
+  memoryProfileUpdatedAt?: Date | null
 }
 
 export type InMemoryTeam = {
@@ -53,8 +64,14 @@ export type InMemorySquad = {
 const byCreatedAt = <T extends { createdAt: Date }>(a: T, b: T) =>
   a.createdAt.getTime() - b.createdAt.getTime()
 
-/** Repositórios dos agentes em memória, com os dados expostos para os specs conferirem. */
-export function createInMemoryAgentRepositories() {
+/**
+ * Repositórios dos agentes em memória, com os dados expostos para os specs conferirem.
+ * `audit`: a auditoria gravada (a mesma do auth) que `auditEvents` lê; sem ela, uma vazia.
+ */
+export function createInMemoryAgentRepositories(
+  options: { audit?: Pick<RecordingAuditLog, 'events'> } = {},
+) {
+  const audit = options.audit ?? { events: [] }
   let sequence = 0
   const nextId = (prefix: string) => `${prefix}-${++sequence}`
   const data = {
@@ -70,6 +87,8 @@ export function createInMemoryAgentRepositories() {
     messages: [] as ChatMessageRecord[],
     runs: new Map<string, RunRecord>(),
     runEvents: new Map<string, RunEventRecord>(),
+    /** Nome de cada pessoa nos chats (no banco vem da tabela de usuários). */
+    userNames: new Map<string, string>(),
   }
 
   // transações em série; erro restaura a cópia tirada no começo (tudo ou nada)
@@ -192,6 +211,49 @@ export function createInMemoryAgentRepositories() {
           hiredByUserId: input.hiredByUserId,
         })
         return { id: input.id, name, squadId }
+      },
+      async findDetail(id): Promise<AgentDetailRecord | null> {
+        const agent = data.agents.get(id)
+        if (!agent) return null
+        const squad = agent.squadId ? data.squads.get(agent.squadId) : undefined
+        return {
+          id: agent.id,
+          companyId: agent.companyId,
+          name: agent.name,
+          nameKey: nameKey(agent.name),
+          rank: agent.rank ?? 'recruit',
+          rankLocked: agent.rankLocked ?? false,
+          iconFace: agent.iconFace ?? null,
+          iconScheme: agent.iconScheme ?? null,
+          sector: agent.sector ?? null,
+          roleId: agent.roleId ?? null,
+          personality: (agent.personality as Personality | undefined) ?? null,
+          modelId: agent.modelId ?? null,
+          workModelId: agent.workModelId ?? null,
+          squadId: squad?.id ?? null,
+          squadName: squad?.name ?? null,
+          teamSector: squad ? data.teams.get(squad.teamId)!.sector : null,
+          hiredAt: agent.hiredAt ?? EPOCH,
+          hiredByUserId: agent.hiredByUserId ?? null,
+          memoryProfile: agent.memoryProfile ?? null,
+          memoryProfileUpdatedAt: agent.memoryProfileUpdatedAt ?? null,
+        }
+      },
+      async update(id, patch) {
+        const agent = data.agents.get(id)
+        if (!agent) throw new Error(`agente ${id} não existe`)
+        const { name, ...rest } = patch
+        if (name !== undefined) {
+          const clash = [...data.agents.values()].some(
+            (a) =>
+              a.id !== id &&
+              a.companyId === agent.companyId &&
+              nameKey(a.name) === nameKey(name),
+          )
+          if (clash) throw new NameTakenError()
+          agent.name = name.trim()
+        }
+        Object.assign(agent, rest)
       },
     },
     teams: {
@@ -336,6 +398,33 @@ export function createInMemoryAgentRepositories() {
         )
         return found ? { ...found } : null
       },
+      async listByAgent(agentId, { projectIds, limit }) {
+        return [...data.chats.values()]
+          .filter(
+            (c) =>
+              c.agentId === agentId &&
+              (projectIds === undefined || projectIds.includes(c.projectId)),
+          )
+          .flatMap((chat): AgentChatSummary[] => {
+            const last = data.messages
+              .filter((m) => m.chatId === chat.id)
+              .at(-1)
+            if (!last) return []
+            return [
+              {
+                chatId: chat.id,
+                projectId: chat.projectId,
+                projectName: data.projects.get(chat.projectId)!.name,
+                userId: chat.userId,
+                userName: data.userNames.get(chat.userId) ?? chat.userId,
+                lastMessage: last.text,
+                at: last.createdAt,
+              },
+            ]
+          })
+          .sort((a, b) => b.at.getTime() - a.at.getTime())
+          .slice(0, limit)
+      },
     },
     chatMessages: {
       async create(message) {
@@ -403,6 +492,30 @@ export function createInMemoryAgentRepositories() {
         if (!run || !from.includes(run.status)) return false
         Object.assign(run, patch)
         return true
+      },
+    },
+    auditEvents: {
+      // os eventos gravados não têm id nem data: o índice faz as vezes dos dois (mais novo = maior)
+      async listBySubject(companyId, subjectType, subjectId, limit) {
+        return audit.events
+          .map((event, index) => ({ event, index }))
+          .filter(
+            ({ event }) =>
+              event.companyId === companyId &&
+              event.subjectType === subjectType &&
+              event.subjectId === subjectId,
+          )
+          .reverse()
+          .slice(0, limit)
+          .map(({ event, index }) => ({
+            id: `audit-${index}`,
+            actorType: event.actorType,
+            actorId: event.actorId ?? null,
+            action: event.action,
+            outcome: event.outcome,
+            metadata: event.metadata ?? null,
+            createdAt: new Date(EPOCH.getTime() + index * 60_000),
+          }))
       },
     },
     runEvents: {

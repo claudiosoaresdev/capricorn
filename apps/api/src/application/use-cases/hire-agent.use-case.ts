@@ -17,7 +17,13 @@ import {
 import { ConflictError, UnprocessableError } from '../errors.js'
 import type { ClockPort } from '../ports/outbound/clock.port.js'
 import type { IdGeneratorPort } from '../ports/outbound/id-generator.port.js'
-import { assertCanHire, findHireableRole } from './agent-roles.js'
+import {
+  assertCanHire,
+  findHireableRole,
+  NAME_TAKEN_MESSAGE as NAME_TAKEN,
+  RESERVED_NAME_KEYS,
+  tidyName,
+} from './agent-roles.js'
 
 export interface HireAgentDeps {
   readonly agents: Pick<AgentRepository, 'listNameKeys' | 'hire'>
@@ -41,15 +47,8 @@ export interface HireAgentInput {
   readonly squad?: { id: string } | { newName: string } | undefined
 }
 
-const NAME_TAKEN = 'Já existe um agente ativo com esse nome.'
 const SQUAD_NAME_TAKEN = 'Já existe um squad com esse nome.'
 const SQUAD_REQUIRED = 'Escolha um squad da equipe da função.'
-
-/** Nome reservado: a Capri tem nome fixo e é única na empresa. */
-const RESERVED_NAME_KEYS: ReadonlySet<string> = new Set(['capri'])
-
-/** Sem pontas e com um espaço só entre as palavras, igual ao que o `nameKey` compara. */
-const tidyName = (name: string) => name.trim().replace(/\s+/g, ' ')
 
 /**
  * Contrata o agente (Dono ou Admin): nasce recruta, com o modelo padrão do rank, no squad

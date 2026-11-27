@@ -55,3 +55,78 @@ describe('PrismaAuditLog', () => {
     })
   })
 })
+
+describe('PrismaAuditLog.listBySubject', () => {
+  const event = (overrides: Partial<Parameters<typeof audit.record>[0]> = {}) =>
+    audit.record({
+      companyId: 'company-acme',
+      actorType: 'person',
+      actorId: 'user-ana',
+      action: 'agent.renamed',
+      subjectType: 'Agent',
+      subjectId: 'agent-1',
+      outcome: 'success',
+      ...overrides,
+    })
+
+  it('lists the events of the subject in the company, newest first, up to limit', async () => {
+    await prisma.auditEvent.create({
+      data: {
+        companyId: 'company-acme',
+        actorType: 'person',
+        actorId: 'user-ana',
+        action: 'agent.hired',
+        subjectType: 'Agent',
+        subjectId: 'agent-1',
+        outcome: 'success',
+        metadata: { roleId: 'technology.qa' },
+        createdAt: new Date('2026-11-01T00:00:00Z'),
+      },
+    })
+    await prisma.auditEvent.create({
+      data: {
+        companyId: 'company-acme',
+        actorType: 'person',
+        actorId: 'user-ana',
+        action: 'agent.renamed',
+        subjectType: 'Agent',
+        subjectId: 'agent-1',
+        outcome: 'success',
+        createdAt: new Date('2026-11-02T00:00:00Z'),
+      },
+    })
+    await event({ subjectId: 'agent-2' })
+    await event({ companyId: 'company-beta' })
+    await event({ subjectType: 'Project' })
+
+    const all = await audit.listBySubject(
+      'company-acme',
+      'Agent',
+      'agent-1',
+      10,
+    )
+    const one = await audit.listBySubject('company-acme', 'Agent', 'agent-1', 1)
+
+    expect(all).toStrictEqual([
+      {
+        id: expect.any(String),
+        actorType: 'person',
+        actorId: 'user-ana',
+        action: 'agent.renamed',
+        outcome: 'success',
+        metadata: null,
+        createdAt: new Date('2026-11-02T00:00:00Z'),
+      },
+      {
+        id: expect.any(String),
+        actorType: 'person',
+        actorId: 'user-ana',
+        action: 'agent.hired',
+        outcome: 'success',
+        metadata: { roleId: 'technology.qa' },
+        createdAt: new Date('2026-11-01T00:00:00Z'),
+      },
+    ])
+    expect(one.map((e) => e.action)).toStrictEqual(['agent.renamed'])
+  })
+})

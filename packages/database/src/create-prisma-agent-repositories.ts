@@ -8,6 +8,10 @@ import {
   type PrismaAgentRoleRepository,
 } from './repositories/prisma-agent-role.repository.ts'
 import {
+  type AuditEventRepository,
+  PrismaAuditLog,
+} from './repositories/prisma-audit-log.repository.ts'
+import {
   createPrismaChatRepositories,
   type PrismaChatRepositories,
 } from './repositories/prisma-chat.repository.ts'
@@ -43,6 +47,8 @@ export type PrismaAgentRepositories = PrismaRunnerRepositories &
   PrismaAgentRepository &
   PrismaTeamRepository &
   PrismaAgentRoleRepository & {
+    /** Leitura da auditoria (linha do tempo do agente na ficha). */
+    auditEvents: AuditEventRepository
     /**
      * Unidade de trabalho: tudo o que `work` grava pelos repositórios recebidos entra numa
      * transação só (tudo ou nada). Erro dentro de `work` desfaz e é relançado.
@@ -64,6 +70,7 @@ export function createPrismaAgentRepositories(
     ...createPrismaAgentRepository(prisma),
     ...createPrismaTeamRepository(prisma),
     ...createPrismaAgentRoleRepository(prisma),
+    auditEvents: new PrismaAuditLog(prisma),
     transaction: (work) =>
       prisma.$transaction(
         (tx) =>

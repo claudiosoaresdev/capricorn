@@ -1,6 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 
-import { minutesFrom, NOW, seedAgentWorld } from '../testing/fixtures.ts'
+import {
+  minutesFrom,
+  NOW,
+  seedAgentWorld,
+  seedUser,
+} from '../testing/fixtures.ts'
 import { createTestPrisma, truncateAll } from '../testing/test-database.ts'
 import { createPrismaChatRepositories } from './prisma-chat.repository.ts'
 
@@ -149,5 +154,96 @@ describe('chatMessages', () => {
     expect(byId.get(person.id)?.status).toBe('delivered')
     expect(byId.get(other.id)?.status).toBe('queued')
     expect(byId.get(agent.id)?.status).toBe('done')
+  })
+})
+
+describe('chats.listByAgent', () => {
+  async function chatWith(
+    projectId: string,
+    userId: string,
+    messages: { text: string; minutes: number }[],
+  ) {
+    const chat = await chats.findOrCreate({
+      companyId: world.companyId,
+      projectId,
+      agentId: world.agentId,
+      userId,
+    })
+    for (const { text, minutes } of messages) {
+      await chatMessages.create({
+        chatId: chat.id,
+        role: 'person',
+        text,
+        status: 'done',
+        createdAt: minutesFrom(NOW, minutes),
+      })
+    }
+    return chat
+  }
+
+  beforeEach(async () => {
+    await prisma.project.create({
+      data: { id: 'project-2', companyId: world.companyId, name: 'App' },
+    })
+    await seedUser(prisma, {
+      id: 'user-bia',
+      email: 'bia@exemplo.com',
+      name: 'Bia',
+    })
+  })
+
+  it('lists chats with their last message, most recent first, up to limit', async () => {
+    const site = await chatWith(world.projectId, world.userId, [
+      { text: 'primeira', minutes: 1 },
+      { text: 'última do site', minutes: 5 },
+    ])
+    const app = await chatWith('project-2', 'user-bia', [
+      { text: 'do app', minutes: 9 },
+    ])
+    await chatWith('project-2', world.userId, [{ text: 'antiga', minutes: 0 }])
+
+    const list = await chats.listByAgent(world.agentId, { limit: 2 })
+
+    expect(list).toStrictEqual([
+      {
+        chatId: app.id,
+        projectId: 'project-2',
+        projectName: 'App',
+        userId: 'user-bia',
+        userName: 'Bia',
+        lastMessage: 'do app',
+        at: minutesFrom(NOW, 9),
+      },
+      {
+        chatId: site.id,
+        projectId: world.projectId,
+        projectName: 'Site',
+        userId: world.userId,
+        userName: 'Ana',
+        lastMessage: 'última do site',
+        at: minutesFrom(NOW, 5),
+      },
+    ])
+  })
+
+  it('keeps only the given projects and skips chats without messages', async () => {
+    await chatWith(world.projectId, world.userId, [
+      { text: 'site', minutes: 1 },
+    ])
+    await chatWith('project-2', world.userId, [{ text: 'app', minutes: 2 }])
+    await chatWith('project-2', 'user-bia', [])
+
+    const list = await chats.listByAgent(world.agentId, {
+      projectIds: [world.projectId],
+      limit: 10,
+    })
+    const app = await chats.listByAgent(world.agentId, {
+      projectIds: ['project-2'],
+      limit: 10,
+    })
+
+    expect(list.map((c) => c.lastMessage)).toStrictEqual(['site'])
+    expect(app.map((c) => c.lastMessage)).toStrictEqual(['app'])
+    expect(await chats.listByAgent('outro', { limit: 10 })).toStrictEqual([])
   })
 })

@@ -116,6 +116,10 @@ export async function buildApp({
       drawHire: container.agents.drawHire,
       listTeams: container.agents.listTeams,
       hireAgent: container.agents.hireAgent,
+      getAgent: container.agents.getAgent,
+      updateAgent: container.agents.updateAgent,
+      listAgentHistory: container.agents.listAgentHistory,
+      listAgentEvents: container.agents.listAgentEvents,
     })
     await api.register(chatRoutes, {
       sendChatMessage: container.agents.sendChatMessage,
