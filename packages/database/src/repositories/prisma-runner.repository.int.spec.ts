@@ -1,0 +1,160 @@
+import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+
+import { minutesFrom, NOW, seedAgentWorld } from '../testing/fixtures.ts'
+import { createTestPrisma, truncateAll } from '../testing/test-database.ts'
+import { createPrismaRunnerRepositories } from './prisma-runner.repository.ts'
+
+const prisma = createTestPrisma()
+const { runners, projectRunners, cloudCommands } =
+  createPrismaRunnerRepositories(prisma)
+
+let world: Awaited<ReturnType<typeof seedAgentWorld>>
+
+function aRunner(overrides = {}) {
+  return {
+    id: 'runner-1',
+    companyId: world.companyId,
+    userId: world.userId,
+    sessionId: world.sessionId,
+    name: 'MacBook da Ana',
+    lastSeenAt: NOW,
+    connectedAt: NOW,
+    ...overrides,
+  }
+}
+
+beforeEach(async () => {
+  await truncateAll(prisma)
+  world = await seedAgentWorld(prisma)
+})
+afterAll(() => prisma.$disconnect())
+
+describe('runners', () => {
+  it('upsert creates, then updates the runner of the same session', async () => {
+    expect(await runners.upsert(aRunner())).toStrictEqual(aRunner())
+
+    const again = await runners.upsert(
+      aRunner({ id: 'outro-id', name: 'Renomeado', connectedAt: null }),
+    )
+
+    expect(again).toStrictEqual(
+      aRunner({ name: 'Renomeado', connectedAt: null }),
+    )
+  })
+
+  it('markSeen updates lastSeenAt and connectedAt', async () => {
+    await runners.upsert(aRunner({ connectedAt: null }))
+
+    await runners.markSeen('runner-1', minutesFrom(NOW, 5), NOW)
+
+    const row = await prisma.runner.findUnique({ where: { id: 'runner-1' } })
+    expect(row?.lastSeenAt).toEqual(minutesFrom(NOW, 5))
+    expect(row?.connectedAt).toEqual(NOW)
+  })
+
+  it('markSeen keeps connectedAt when it is not given', async () => {
+    await runners.upsert(aRunner())
+
+    await runners.markSeen('runner-1', minutesFrom(NOW, 5))
+
+    const row = await prisma.runner.findUnique({ where: { id: 'runner-1' } })
+    expect(row?.connectedAt).toEqual(NOW)
+  })
+})
+
+describe('projectRunners', () => {
+  it('upsertMany moves a project to the new runner', async () => {
+    await runners.upsert(aRunner())
+    await prisma.session.create({
+      data: {
+        id: 'session-2',
+        userId: world.userId,
+        deviceName: 'Outro',
+        deviceKind: 'DESKTOP',
+        lastUsedAt: NOW,
+        absoluteExpiresAt: minutesFrom(NOW, 60),
+      },
+    })
+    await runners.upsert(aRunner({ id: 'runner-2', sessionId: 'session-2' }))
+
+    await projectRunners.upsertMany('runner-1', [
+      { projectId: world.projectId, path: '/a' },
+    ])
+    expect(await projectRunners.findByProject(world.projectId)).toStrictEqual({
+      projectId: world.projectId,
+      runnerId: 'runner-1',
+      path: '/a',
+    })
+
+    await projectRunners.upsertMany('runner-2', [
+      { projectId: world.projectId, path: '/b' },
+    ])
+
+    expect(await projectRunners.findByProject(world.projectId)).toStrictEqual({
+      projectId: world.projectId,
+      runnerId: 'runner-2',
+      path: '/b',
+    })
+    expect(await prisma.projectRunner.count()).toBe(1)
+  })
+
+  it('findByProject returns null when no runner has the project', async () => {
+    expect(await projectRunners.findByProject('nada')).toBeNull()
+  })
+})
+
+describe('cloudCommands', () => {
+  it('listPending excludes acked, oldest first', async () => {
+    await runners.upsert(aRunner())
+    await cloudCommands.enqueue({
+      id: 'c2',
+      runnerId: 'runner-1',
+      type: 'run.start',
+      payload: { n: 2 },
+      createdAt: minutesFrom(NOW, 2),
+    })
+    await cloudCommands.enqueue({
+      id: 'c1',
+      runnerId: 'runner-1',
+      type: 'run.start',
+      payload: { n: 1 },
+      createdAt: NOW,
+    })
+    await cloudCommands.enqueue({
+      id: 'c3',
+      runnerId: 'runner-1',
+      type: 'run.cancel',
+      payload: {},
+      createdAt: minutesFrom(NOW, 3),
+    })
+
+    await cloudCommands.ack('c3', minutesFrom(NOW, 4))
+
+    const pending = await cloudCommands.listPending('runner-1')
+    expect(pending.map((c) => c.id)).toStrictEqual(['c1', 'c2'])
+    expect(pending[0]).toStrictEqual({
+      id: 'c1',
+      runnerId: 'runner-1',
+      type: 'run.start',
+      payload: { n: 1 },
+      createdAt: NOW,
+    })
+  })
+
+  it('ack ignores unknown ids and does not ack twice', async () => {
+    await runners.upsert(aRunner())
+    await cloudCommands.enqueue({
+      id: 'c1',
+      runnerId: 'runner-1',
+      type: 'run.start',
+      payload: {},
+    })
+
+    await cloudCommands.ack('nada', NOW)
+    await cloudCommands.ack('c1', NOW)
+    await cloudCommands.ack('c1', minutesFrom(NOW, 9))
+
+    const row = await prisma.cloudCommand.findUnique({ where: { id: 'c1' } })
+    expect(row?.ackedAt).toEqual(NOW)
+  })
+})

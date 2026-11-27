@@ -1,0 +1,119 @@
+import type { Prisma, PrismaClient } from '../generated/client.ts'
+
+export type RunnerRecord = {
+  id: string
+  companyId: string
+  userId: string
+  sessionId: string
+  name: string
+  lastSeenAt: Date
+  connectedAt: Date | null
+}
+
+export type ProjectRunnerRecord = {
+  projectId: string
+  runnerId: string
+  path: string
+}
+
+export type CloudCommandRecord = {
+  id: string
+  runnerId: string
+  type: string
+  payload: unknown
+  createdAt: Date
+}
+
+export type NewCloudCommand = {
+  id: string
+  runnerId: string
+  type: string
+  payload: Prisma.InputJsonValue
+  createdAt?: Date
+}
+
+export interface RunnerRepository {
+  /** Um runner por sessão desktop: reconectar a mesma sessão atualiza o runner existente. */
+  upsert(runner: RunnerRecord): Promise<RunnerRecord>
+  markSeen(id: string, at: Date, connectedAt?: Date): Promise<void>
+}
+
+export interface ProjectRunnerRepository {
+  /** Cada projeto tem um runner só: um projeto já ligado a outro runner passa para este. */
+  upsertMany(
+    runnerId: string,
+    items: { projectId: string; path: string }[],
+  ): Promise<void>
+  findByProject(projectId: string): Promise<ProjectRunnerRecord | null>
+}
+
+export interface CloudCommandRepository {
+  enqueue(command: NewCloudCommand): Promise<void>
+  /** Comandos sem `ack`, do mais antigo para o mais novo. */
+  listPending(runnerId: string): Promise<CloudCommandRecord[]>
+  ack(id: string, at: Date): Promise<void>
+}
+
+export type PrismaRunnerRepositories = {
+  runners: RunnerRepository
+  projectRunners: ProjectRunnerRepository
+  cloudCommands: CloudCommandRepository
+}
+
+export function createPrismaRunnerRepositories(
+  prisma: PrismaClient,
+): PrismaRunnerRepositories {
+  return {
+    runners: {
+      async upsert(runner) {
+        const { id: _id, sessionId, ...fields } = runner
+        const row = await prisma.runner.upsert({
+          where: { sessionId },
+          create: runner,
+          update: fields,
+        })
+        return row
+      },
+      async markSeen(id, at, connectedAt) {
+        await prisma.runner.update({
+          where: { id },
+          data: { lastSeenAt: at, ...(connectedAt && { connectedAt }) },
+        })
+      },
+    },
+    projectRunners: {
+      async upsertMany(runnerId, items) {
+        await prisma.$transaction(
+          items.map(({ projectId, path }) =>
+            prisma.projectRunner.upsert({
+              where: { projectId },
+              create: { projectId, runnerId, path },
+              update: { runnerId, path },
+            }),
+          ),
+        )
+      },
+      async findByProject(projectId) {
+        return prisma.projectRunner.findUnique({ where: { projectId } })
+      },
+    },
+    cloudCommands: {
+      async enqueue(command) {
+        await prisma.cloudCommand.create({ data: command })
+      },
+      async listPending(runnerId) {
+        const rows = await prisma.cloudCommand.findMany({
+          where: { runnerId, ackedAt: null },
+          orderBy: { createdAt: 'asc' },
+        })
+        return rows.map(({ ackedAt: _ackedAt, ...command }) => command)
+      },
+      async ack(id, at) {
+        await prisma.cloudCommand.updateMany({
+          where: { id, ackedAt: null },
+          data: { ackedAt: at },
+        })
+      },
+    },
+  }
+}
