@@ -225,6 +225,16 @@ grande. O builder deve começar com um spike; se o adapter custar demais, a alte
 LibSQL local por runner + sincronização do perfil e do histórico com a API (a busca semântica do passado passa a
 valer só naquele computador).
 
+**Decisão do marco 2 (27/11/2026):** o modelo do pensamento é o Claude Code pelo
+`ai-sdk-provider-claude-code`, que não executa tools do AI SDK; por isso o working memory do Mastra (que depende de
+uma tool chamada pelo modelo) não serve. No lugar:
+
+- **Perfil:** guardado no `Agent` (`memoryProfile`: listas "Sobre a empresa", "Sobre as pessoas", "Sobre o meu
+  trabalho"), entra nas instruções e é atualizado pelo próprio agente com a tool `update_profile`, que chega ao
+  cérebro pela mesma ponte MCP da `claude_code` e vira o evento `agent.profile` para a API.
+- **Histórico:** as mensagens do chat que a API já manda no `chat.message`; a ficha lista os chats do agente.
+- **Busca no passado (semantic recall):** vai para o marco 7, junto com o pgvector e os embeddings do RAG.
+
 ### 6.7 Modelo do agente
 
 **Pensamento sem chave de API (decidido pelo Claudio em 27/11/2026):** o agente continua no Mastra (`Agent`),
@@ -405,6 +415,8 @@ Definidos no handoff do Paper (26/11/2026). Seguem o padrão `{ code, message }`
 | 402  | `spending_limit_reached`   | Limite do mês em 100%: execuções e gastos pausam                         |
 | 422  | `limit_above_company`      | Limite do squad maior que o da empresa                                   |
 | 401  | `connector_expired`        | Token do conector de anúncio expirou; reconectar no computador           |
+| 422  | `model_above_rank`         | Modelo escolhido na ficha acima do rank do agente                        |
+| 422  | `name_fixed`               | Tentativa de renomear a Capri (nome fixo)                                |
 
 ## 15. Escopo dos clientes, Sua vez e limites
 
@@ -433,7 +445,7 @@ Cada marco vira um plano próprio (`superpowers:writing-plans`):
 4. **Permissões no fluxo real:** mapa ferramenta → ação, `--permission-prompt-tool`.
 5. **Equipes, squads, Capri e feed:** planos, tarefas, líder, feed.
 6. **Skills:** criar, versionar, feedback, biblioteca, materialização.
-7. **RAG por projeto.**
+7. **RAG por projeto** e busca no passado da memória do agente (semantic recall).
 8. **Marketing B:** conectores Meta/Google Ads, `PUBLISH`/`SPEND`, verba no limite.
 
 ## 17. O que fica com o builder
