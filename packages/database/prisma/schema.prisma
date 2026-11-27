@@ -333,10 +333,12 @@ model AgentRole {
 }
 
 model ProjectRankRestriction {
-  projectId     String
-  rank          Rank
-  deniedActions AgentAction[]
-  project       Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId       String
+  rank            Rank
+  deniedActions   AgentAction[]
+  // ações que pedem "Sua vez" (aprovação) mesmo sem estar negadas
+  approvalActions AgentAction[] @default([])
+  project         Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@id([projectId, rank])
 }
@@ -408,9 +410,31 @@ model Runner {
   session     Session         @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   projects    ProjectRunner[]
   commands    CloudCommand[]
+  requests    RunnerRequest[]
 
   @@index([companyId])
   @@index([userId])
+}
+
+// Pedido da nuvem ao runner que espera resposta (escolher pasta, ler pasta, ligar projeto).
+// Não é um CloudCommand: não é reenviado no `runner.hello`; vence pelo `expiresAt`.
+model RunnerRequest {
+  id           String    @id @default(uuid())
+  runnerId     String
+  userId       String
+  companyId    String
+  kind         String // folder.pick | folder.inspect | project.link
+  status       String    @default("pending") // pending | done | failed
+  payload      Json
+  result       Json?
+  errorCode    String?
+  errorMessage String?
+  createdAt    DateTime
+  expiresAt    DateTime
+  completedAt  DateTime?
+  runner       Runner    @relation(fields: [runnerId], references: [id], onDelete: Cascade)
+
+  @@index([runnerId, status])
 }
 
 // um runner por projeto

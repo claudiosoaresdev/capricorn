@@ -28,6 +28,7 @@ export { PrismaRecoveryCodeRepository } from './repositories/prisma-recovery-cod
 export { PrismaRefreshTokenRepository } from './repositories/prisma-refresh-token.repository.ts'
 export * from './repositories/prisma-run.repository.ts'
 export * from './repositories/prisma-runner.repository.ts'
+export * from './repositories/prisma-runner-request.repository.ts'
 export { PrismaSessionRepository } from './repositories/prisma-session.repository.ts'
 export * from './repositories/prisma-spending.repository.ts'
 export * from './repositories/prisma-team.repository.ts'

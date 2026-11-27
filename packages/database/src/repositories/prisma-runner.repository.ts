@@ -36,6 +36,14 @@ export interface RunnerRepository {
   /** Um runner por sessão desktop: reconectar a mesma sessão atualiza o runner existente. */
   upsert(runner: RunnerRecord): Promise<RunnerRecord>
   markSeen(id: string, at: Date, connectedAt?: Date): Promise<void>
+  /**
+   * Runners da pessoa nas empresas dadas, do visto há menos tempo para o mais antigo
+   * (`lastSeenAt desc`). Quem decide quais estão ligados é o chamador (o `RunHub`).
+   */
+  findLatestByUser(
+    userId: string,
+    companyIds: readonly string[],
+  ): Promise<RunnerRecord[]>
 }
 
 export interface ProjectRunnerRepository {
@@ -45,6 +53,14 @@ export interface ProjectRunnerRepository {
     items: { projectId: string; path: string }[],
   ): Promise<void>
   findByProject(projectId: string): Promise<ProjectRunnerRecord | null>
+  /** O projeto ligado a este runner nesta pasta (caminho exato). */
+  findByRunnerAndPath(
+    runnerId: string,
+    path: string,
+  ): Promise<ProjectRunnerRecord | null>
+  listByRunner(runnerId: string): Promise<ProjectRunnerRecord[]>
+  /** Desliga o projeto do runner; sem ligação, não faz nada. */
+  deleteByProject(projectId: string): Promise<void>
 }
 
 export interface CloudCommandRepository {
@@ -90,6 +106,12 @@ export function createPrismaRunnerRepositories(
           data: { lastSeenAt: at, ...(connectedAt && { connectedAt }) },
         })
       },
+      async findLatestByUser(userId, companyIds) {
+        return prisma.runner.findMany({
+          where: { userId, companyId: { in: [...companyIds] } },
+          orderBy: { lastSeenAt: 'desc' },
+        })
+      },
     },
     projectRunners: {
       async upsertMany(runnerId, items) {
@@ -105,6 +127,15 @@ export function createPrismaRunnerRepositories(
       },
       async findByProject(projectId) {
         return prisma.projectRunner.findUnique({ where: { projectId } })
+      },
+      async findByRunnerAndPath(runnerId, path) {
+        return prisma.projectRunner.findFirst({ where: { runnerId, path } })
+      },
+      async listByRunner(runnerId) {
+        return prisma.projectRunner.findMany({ where: { runnerId } })
+      },
+      async deleteByProject(projectId) {
+        await prisma.projectRunner.deleteMany({ where: { projectId } })
       },
     },
     ...createPrismaCloudCommandRepository(prisma),
