@@ -418,13 +418,14 @@ model Runner {
 
 // Pedido da nuvem ao runner que espera resposta (escolher pasta, ler pasta, ligar projeto).
 // Não é um CloudCommand: não é reenviado no `runner.hello`; vence pelo `expiresAt`.
+// O vencido continua `pending` no banco; quem lê mostra `expired` ao comparar com `expiresAt`.
 model RunnerRequest {
   id           String    @id @default(uuid())
   runnerId     String
   userId       String
   companyId    String
-  kind         String // folder.pick | folder.inspect | project.link
-  status       String    @default("pending") // pending | done | failed
+  kind         String // pick | inspect | link
+  status       String    @default("pending") // pending | done | failed (expired só na leitura)
   payload      Json
   result       Json?
   errorCode    String?

@@ -15,7 +15,7 @@ function aRequest(overrides = {}) {
     runnerId: 'runner-1',
     userId: world.userId,
     companyId: world.companyId,
-    kind: 'folder.pick',
+    kind: 'pick',
     payload: { hint: 'x' },
     createdAt: NOW,
     expiresAt: minutesFrom(NOW, 5),

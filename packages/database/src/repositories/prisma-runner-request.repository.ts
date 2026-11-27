@@ -5,9 +5,12 @@ export type RunnerRequestRecord = {
   runnerId: string
   userId: string
   companyId: string
-  /** `folder.pick` | `folder.inspect` | `project.link`. */
+  /** `pick` | `inspect` | `link` (o comando ao runner é `folder.pick`, `folder.inspect`, `project.link`). */
   kind: string
-  /** `pending` | `done` | `failed` (o vencido continua `pending`; quem lê compara com `expiresAt`). */
+  /**
+   * `pending` | `done` | `failed` no banco. O vencido continua `pending`; quem lê compara com
+   * `expiresAt` e mostra `expired`.
+   */
   status: string
   payload: Prisma.JsonValue
   result: Prisma.JsonValue | null
