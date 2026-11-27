@@ -19,15 +19,16 @@ export function assertCanOpenProject(ability: PersonAbility): void {
 }
 
 /**
- * O runner **da própria pessoa** nesta empresa que está ligado agora; com vários, o de
- * `lastSeenAt` mais recente. `null` se nenhum está ligado.
+ * O runner **da própria pessoa** que está ligado agora; com vários, o de `lastSeenAt` mais
+ * recente. `null` se nenhum está ligado. Não olha a empresa: um runner atende todas as
+ * empresas da pessoa (`Runner.companyId` é só a principal) e quem autoriza abrir na empresa
+ * de destino é `assertCanOpenProject`.
  */
 export async function findOnlineRunner(
   deps: OnlineRunnerDeps,
   userId: string,
-  companyId: string,
 ): Promise<RunnerRecord | null> {
-  const runners = await deps.runners.findLatestByUser(userId, [companyId])
+  const runners = await deps.runners.findLatestByUser(userId)
   return runners.find((runner) => deps.hub.isOnline(runner.id)) ?? null
 }
 
@@ -41,11 +42,7 @@ export class GetMyRunner {
     companyId: string
   }): Promise<MyRunner | null> {
     assertCanOpenProject(input.ability)
-    const runner = await findOnlineRunner(
-      this.deps,
-      input.userId,
-      input.companyId,
-    )
+    const runner = await findOnlineRunner(this.deps, input.userId)
     return runner && { id: runner.id, name: runner.name, online: true }
   }
 }

@@ -117,7 +117,7 @@ export class CreateRunnerRequest {
   }): Promise<{ id: string }> {
     assertCanOpenProject(input.ability)
     const { userId, companyId, request } = input
-    const runner = await findOnlineRunner(this.deps, userId, companyId)
+    const runner = await findOnlineRunner(this.deps, userId)
     if (!runner) {
       throw new ConflictError('runner_offline', RUNNER_OFFLINE_MESSAGE)
     }

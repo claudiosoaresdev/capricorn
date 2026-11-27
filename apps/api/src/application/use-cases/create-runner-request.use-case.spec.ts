@@ -111,6 +111,25 @@ describe('CreateRunnerRequest', () => {
     ])
   })
 
+  it('o runner com outra empresa principal recebe o pedido desta empresa', async () => {
+    await repos.runners.upsert({
+      id: 'runner-1',
+      companyId: 'beta',
+      userId: 'user-ana',
+      sessionId: 'session-1',
+      name: 'Mac da Ana',
+      lastSeenAt: NOW,
+      connectedAt: NOW,
+    })
+    online()
+
+    expect(await useCase.execute(input())).toEqual({ id: 'req-1' })
+    expect(repos.data.runnerRequests.get('req-1')).toMatchObject({
+      runnerId: 'runner-1',
+      companyId: 'acme',
+    })
+  })
+
   it('sem runner ligado: 409 runner_offline e nenhum pedido gravado', async () => {
     await expect(useCase.execute(input())).rejects.toEqual(offline)
     await expect(useCase.execute(input())).rejects.toMatchObject({

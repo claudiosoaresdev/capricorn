@@ -56,17 +56,26 @@ describe('GetMyRunner', () => {
     })
   })
 
-  it('runners ligados de outra pessoa ou de outra empresa não contam', async () => {
+  it('runners ligados de outra pessoa não contam', async () => {
     await seedRunner('runner-bia', '2026-11-27T10:00:00Z', {
       userId: 'user-bia',
     })
+    online('runner-bia')
+
+    expect(await useCase.execute(input('admin'))).toBeNull()
+  })
+
+  it('o runner da pessoa com outra empresa principal atende esta empresa também', async () => {
     await seedRunner('runner-beta', '2026-11-27T10:00:00Z', {
       companyId: 'beta',
     })
-    online('runner-bia')
     online('runner-beta')
 
-    expect(await useCase.execute(input('admin'))).toBeNull()
+    expect(await useCase.execute(input('admin'))).toEqual({
+      id: 'runner-beta',
+      name: 'Mac runner-beta',
+      online: true,
+    })
   })
 
   it('sem runner ligado → null', async () => {

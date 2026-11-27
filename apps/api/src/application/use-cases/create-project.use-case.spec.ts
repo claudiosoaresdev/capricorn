@@ -174,6 +174,26 @@ describe('CreateProject (abrir pasta)', () => {
     ])
   })
 
+  it('o runner com outra empresa principal abre pasta nesta empresa (pessoa em várias empresas)', async () => {
+    await repos.runners.upsert({
+      id: 'runner-1',
+      companyId: 'beta',
+      userId: 'user-ana',
+      sessionId: 'session-1',
+      name: 'Mac da Ana',
+      lastSeenAt: NOW,
+      connectedAt: NOW,
+    })
+    online()
+
+    const created = await create('admin', OPEN)
+
+    expect(created).toEqual({ id: 'id-1', name: 'Site', linkRequestId: 'id-2' })
+    expect(repos.data.projects.get('id-1')?.companyId).toBe('acme')
+    expect(repos.data.projectRunners.get('id-1')?.runnerId).toBe('runner-1')
+    expect(sent[0]?.payload).toMatchObject({ companyId: 'acme' })
+  })
+
   it('a matriz escolhida vira as restrições de cada rank', async () => {
     online()
     const permissions: ProjectPermissions = {

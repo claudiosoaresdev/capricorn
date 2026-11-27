@@ -101,7 +101,7 @@ export class CreateProject {
     { path, permissions }: NonNullable<CreateProjectInput['open']>,
   ): Promise<CreatedProject> {
     const { userId, companyId } = input
-    const runner = await findOnlineRunner(this.deps, userId, companyId)
+    const runner = await findOnlineRunner(this.deps, userId)
     if (!runner) {
       throw new ConflictError('runner_offline', RUNNER_OFFLINE_MESSAGE)
     }

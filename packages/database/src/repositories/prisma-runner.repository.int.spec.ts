@@ -173,17 +173,10 @@ describe('runners lookups', () => {
       }),
     )
 
-    const found = await runners.findLatestByUser(world.userId, [
-      world.companyId,
-    ])
+    const found = await runners.findLatestByUser(world.userId)
 
     expect(found.map((r) => r.id)).toStrictEqual(['runner-2', 'runner-1'])
-    expect(
-      await runners.findLatestByUser(world.userId, ['outra']),
-    ).toStrictEqual([])
-    expect(
-      await runners.findLatestByUser('outra', [world.companyId]),
-    ).toStrictEqual([])
+    expect(await runners.findLatestByUser('outra')).toStrictEqual([])
   })
 })
 

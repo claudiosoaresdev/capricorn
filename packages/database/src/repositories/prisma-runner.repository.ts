@@ -37,13 +37,11 @@ export interface RunnerRepository {
   upsert(runner: RunnerRecord): Promise<RunnerRecord>
   markSeen(id: string, at: Date, connectedAt?: Date): Promise<void>
   /**
-   * Runners da pessoa nas empresas dadas, do visto há menos tempo para o mais antigo
-   * (`lastSeenAt desc`). Quem decide quais estão ligados é o chamador (o `RunHub`).
+   * Runners da pessoa, do visto há menos tempo para o mais antigo (`lastSeenAt desc`).
+   * Não filtra por empresa: `Runner.companyId` é só a empresa principal e um runner atende
+   * todas as empresas da pessoa. Quem decide quais estão ligados é o chamador (o `RunHub`).
    */
-  findLatestByUser(
-    userId: string,
-    companyIds: readonly string[],
-  ): Promise<RunnerRecord[]>
+  findLatestByUser(userId: string): Promise<RunnerRecord[]>
 }
 
 export interface ProjectRunnerRepository {
@@ -106,9 +104,9 @@ export function createPrismaRunnerRepositories(
           data: { lastSeenAt: at, ...(connectedAt && { connectedAt }) },
         })
       },
-      async findLatestByUser(userId, companyIds) {
+      async findLatestByUser(userId) {
         return prisma.runner.findMany({
-          where: { userId, companyId: { in: [...companyIds] } },
+          where: { userId },
           orderBy: { lastSeenAt: 'desc' },
         })
       },

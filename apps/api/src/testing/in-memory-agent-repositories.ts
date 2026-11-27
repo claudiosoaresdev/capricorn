@@ -392,11 +392,9 @@ export function createInMemoryAgentRepositories(
         runner.lastSeenAt = at
         if (connectedAt) runner.connectedAt = connectedAt
       },
-      async findLatestByUser(userId, companyIds) {
+      async findLatestByUser(userId) {
         return [...data.runners.values()]
-          .filter(
-            (r) => r.userId === userId && companyIds.includes(r.companyId),
-          )
+          .filter((r) => r.userId === userId)
           .sort((a, b) => b.lastSeenAt.getTime() - a.lastSeenAt.getTime())
           .map((r) => ({ ...r }))
       },
