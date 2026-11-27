@@ -312,10 +312,20 @@ describe('AgentChat', () => {
     )
     expect(document.querySelector('[data-live]')).not.toBeNull()
     stream.push({ type: 'run.delta', seq: 2, payload: { text: ' i\n```' } })
+    stream.push({ type: 'run.delta', seq: 3, payload: { text: '\n\nPronto.' } })
+    // o valor adiado alcança o texto inteiro; o cursor fica fora da leitura
     await waitFor(() =>
-      expect(
-        document.querySelector('[data-slot=code-block]')?.textContent,
-      ).toBe('npm i'),
+      expect(document.querySelector('[data-slot=markdown]')?.textContent).toBe(
+        'Rode:\nnpm i\nPronto.',
+      ),
+    )
+    expect(document.querySelector('[data-slot=code-block]')?.textContent).toBe(
+      'npm i',
+    )
+    const cursor = screen.getByText('▍')
+    expect(cursor.getAttribute('aria-hidden')).toBe('true')
+    expect(cursor.previousElementSibling?.getAttribute('data-slot')).toBe(
+      'markdown',
     )
   })
 

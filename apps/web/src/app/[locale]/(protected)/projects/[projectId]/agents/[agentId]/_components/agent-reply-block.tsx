@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useDeferredValue, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { Check, CircleAlert } from 'lucide-react'
@@ -147,24 +147,27 @@ function ToolLines({
 }
 
 /**
- * A resposta em markdown. Respondendo, o cursor vai no fim do último bloco
- * (CSS), ou sozinho enquanto nada chegou.
+ * A resposta em markdown. Respondendo, o texto passa por `useDeferredValue`:
+ * cada `run.delta` reparsearia a mensagem inteira, e assim os parses se
+ * juntam quando chegam rápido. O cursor é um span à parte, fora da árvore
+ * de acessibilidade (cai na própria linha depois de bloco, lista ou tabela).
  */
 function ReplyText({ text, live }: { text: string; live: boolean }) {
+  const deferred = useDeferredValue(text)
+  const shown = live ? deferred : text
   if (text === '' && !live) return null
   return (
     <Bubble variant="ghost" className="w-full">
       <BubbleContent
         data-live={live || undefined}
-        className="w-full text-md leading-lg text-text max-md:leading-md data-live:[&_[data-slot=markdown]>:last-child]:after:text-primary data-live:[&_[data-slot=markdown]>:last-child]:after:content-['_▍']"
+        className="w-full text-md leading-lg text-text max-md:leading-md"
       >
-        {text === '' ? (
+        {shown === '' ? null : <Markdown>{shown}</Markdown>}
+        {live ? (
           <span aria-hidden="true" className="text-primary">
             ▍
           </span>
-        ) : (
-          <Markdown>{text}</Markdown>
-        )}
+        ) : null}
       </BubbleContent>
     </Bubble>
   )
