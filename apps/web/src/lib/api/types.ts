@@ -290,3 +290,62 @@ export type AgentEventItem = {
   at: string
   metadata: Record<string, unknown> | null
 }
+
+/** Tipos de pedido do Sua vez (`@capricorn/agents`). */
+export type ApprovalType =
+  'permission' | 'hire' | 'skill_share' | 'publish' | 'spend'
+
+/** Estados de um pedido do Sua vez (`@capricorn/agents`). */
+export type ApprovalStatus =
+  'pending' | 'approved' | 'rejected' | 'expired' | 'executed' | 'failed'
+
+/** Quem pode decidir: Dono e Admins da empresa e os Membros do projeto. */
+export type ApprovalApprover = {
+  userId: string
+  name: string
+  role: CompanyRole
+}
+
+/** Um pedido do Sua vez (`GET /companies/:id/approvals`); datas em ISO. */
+export type ApprovalItem = {
+  id: string
+  type: ApprovalType
+  status: ApprovalStatus
+  optional: boolean
+  project: { id: string; name: string }
+  requestedBy: {
+    agentId: string
+    name: string
+    iconFace: number
+    iconScheme: AgentIconScheme
+    rank: AgentRank
+    roleTitle: string
+  }
+  /** Só nos pedidos de contratação: o candidato, a função, o squad e o motivo. */
+  hire?: {
+    name: string
+    iconFace: number
+    iconScheme: AgentIconScheme
+    roleTitle: string
+    sector: Sector
+    squadName: string
+    personality: Personality
+    reportSample: string
+    reason: string
+    modelId: string
+  }
+  createdAt: string
+  expiresAt: string
+  decidedBy?: { userId: string; name: string }
+  decidedAt?: string
+  undoUntil?: string
+  rejectReason?: string
+  failureReason?: string
+  approvers: ApprovalApprover[]
+}
+
+/** Pendentes e os decididos nas últimas 24 h, pendentes primeiro. */
+export type ApprovalListView = {
+  items: ApprovalItem[]
+  pendingCount: number
+}

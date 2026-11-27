@@ -1,0 +1,45 @@
+import type { ApprovalItem } from '@/lib/api/types'
+
+/** Dados de teste do Sua vez: pedido de contratação da Capri. */
+export const hireApproval = (
+  over: Partial<ApprovalItem> = {},
+): ApprovalItem => ({
+  id: 'ap1',
+  type: 'hire',
+  status: 'pending',
+  optional: true,
+  project: { id: 'p1', name: 'web-app' },
+  requestedBy: {
+    agentId: 'capri',
+    name: 'Capri',
+    iconFace: 1,
+    iconScheme: 'a',
+    rank: 'legend',
+    roleTitle: 'Diretoria',
+  },
+  hire: {
+    name: 'Iara',
+    iconFace: 3,
+    iconScheme: 'b',
+    roleTitle: 'Estrategista de campanha',
+    sector: 'marketing',
+    squadName: 'Squad Lançamentos',
+    personality: {
+      tone: 'warm',
+      pace: 'concise',
+      stance: 'cautious',
+      reporting: 'bullets',
+      blurb: 'Fala com calma e manda o resumo em tópicos.',
+    },
+    reportSample: '• Feito: briefing.',
+    reason: 'O plano de dezembro precisa de alguém no briefing.',
+    modelId: 'haiku-5.5',
+  },
+  createdAt: '2026-11-27T21:32:00.000Z',
+  expiresAt: '2026-11-28T21:32:00.000Z',
+  approvers: [
+    { userId: 'u1', name: 'Ana', role: 'owner' },
+    { userId: 'u2', name: 'Bruno Lima', role: 'member' },
+  ],
+  ...over,
+})

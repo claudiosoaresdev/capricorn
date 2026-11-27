@@ -39,7 +39,10 @@
       "name_taken": "Ya existe un agente activo con ese nombre.",
       "squad_name_taken": "Ya existe un squad con ese nombre.",
       "model_above_rank": "Modelo por encima del rango del agente.",
-      "name_fixed": "Capri tiene nombre fijo."
+      "name_fixed": "Capri tiene nombre fijo.",
+      "approval_already_decided": "Otra persona ya decidió esta solicitud.",
+      "approval_expired": "Esta solicitud expiró.",
+      "approval_undo_closed": "Ya no se puede deshacer."
     },
     "rateLimited": {
       "title": "Demasiados intentos",
@@ -322,7 +325,9 @@
     "nav": {
       "label": "Navegación principal",
       "home": "Inicio",
-      "settings": "Configuración"
+      "settings": "Configuración",
+      "approvals": "Tu turno",
+      "pending": "{count, plural, one {# solicitud esperando} other {# solicitudes esperando}}"
     },
     "company": {
       "switch": "Cambiar de empresa",
@@ -970,6 +975,89 @@
       "personality": "Personalidad cambiada por {actor}",
       "model": "Modelo cambiado a {to} por {actor}",
       "other": "{action} por {actor}"
+    }
+  },
+  "approvals": {
+    "title": "Tu turno",
+    "count": "{count, plural, =0 {ninguna solicitud} one {# solicitud} other {# solicitudes}}",
+    "waiting": "{count, plural, =0 {Ninguna solicitud esperando} one {# solicitud esperando a alguien} other {# solicitudes esperando a alguien}}",
+    "description": "Van a todos los que pueden aprobar en este proyecto. El primero que decide lo resuelve.",
+    "mobileDescription": "Agentes detenidos esperándote, en todos los proyectos.",
+    "loading": "Cargando las solicitudes…",
+    "loadError": "No se pudieron cargar las solicitudes.",
+    "retry": "Intentar de nuevo",
+    "empty": {
+      "title": "Nada te espera ahora.",
+      "description": "Cuando un agente necesite a alguien, la solicitud aparece aquí."
+    },
+    "types": {
+      "permission": "Permiso",
+      "hire": "Contratación",
+      "skill_share": "Skill compartida",
+      "publish": "Publicación · PUBLISH",
+      "spend": "Gasto · SPEND"
+    },
+    "time": "{hour}:{minute}",
+    "day": {
+      "today": "hoy {time}",
+      "tomorrow": "mañana {time}",
+      "yesterday": "ayer {time}",
+      "other": "{date} {time}"
+    },
+    "expiresIn": "expira en {hours} h",
+    "open": "Abrir",
+    "card": {
+      "wantsToHire": "quiere contratar",
+      "hireSubtitle": "{role} · {sector} · {squad}",
+      "quote": "“{text}”",
+      "personality": "Personalidad sorteada",
+      "hire": "Contratar",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "rejectReason": "Motivo (opcional)",
+      "rejectHint": "El motivo vuelve a {agent}.",
+      "confirmReject": "Confirmar rechazo",
+      "cancel": "Cancelar",
+      "asks": "{agent} pide: {type}"
+    },
+    "summary": {
+      "hire": "Contratar a {name}, {role}, para {squad}",
+      "hireMeta": "empieza como Recluta · {model} · {expiry}"
+    },
+    "states": {
+      "youApproved": "Aprobaste",
+      "startsIn": "La contratación empieza en {seconds} s",
+      "undoHint": "Puedes deshacer hasta entonces.",
+      "undo": "Deshacer",
+      "approved": "Aprobado",
+      "rejected": "Rechazado",
+      "approvedBy": "{name} aprobó a las {time}. Nada que hacer aquí.",
+      "rejectedBy": "{name} rechazó a las {time}. Nada que hacer aquí.",
+      "expired": "Expiró",
+      "expiredHire": "Capri sigue sin esta contratación.",
+      "executed": "Contratado",
+      "seeProfile": "Ver la ficha de {name}",
+      "failed": "No se pudo contratar: {reason}",
+      "notHired": "No contratado"
+    },
+    "detail": {
+      "eyebrow": "Solicitud · {type}",
+      "requestedBy": "Pedido por",
+      "requester": "{name} · {role}",
+      "project": "Proyecto",
+      "approvers": "Quién puede aprobar · {count}",
+      "you": "{name} (tú)",
+      "roles": {
+        "owner": "Dueño",
+        "admin": "Admin",
+        "member": "Miembro del proyecto"
+      },
+      "firstWins": "El primero que decide lo resuelve para todos.",
+      "deadline": "Plazo",
+      "requested": "Solicitud",
+      "warnAt": "Aviso a las 20 h",
+      "expires": "Expira",
+      "undoNote": "Después de aprobar, puedes Deshacer durante 30 s."
     }
   }
 }

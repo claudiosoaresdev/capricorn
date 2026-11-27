@@ -2,6 +2,9 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
+import { listApprovals } from '@/services/approvals.service'
+import { getCurrentUser } from '@/services/session.service'
+import { sessionAs } from '@/testing/hire-fixtures'
 import { renderWithProviders } from '@/testing/providers'
 
 import { AppSidebar } from './app-sidebar'
@@ -18,6 +21,9 @@ vi.mock('@/i18n/navigation', () => ({
 vi.mock('./company-switcher', () => ({
   CompanySwitcher: () => <div>empresa</div>,
 }))
+vi.mock('next/navigation', () => ({ useParams: () => ({}) }))
+vi.mock('@/services/session.service', () => ({ getCurrentUser: vi.fn() }))
+vi.mock('@/services/approvals.service', () => ({ listApprovals: vi.fn() }))
 vi.mock('./user-menu', () => ({ UserMenu: () => <div>conta</div> }))
 vi.mock('./company-tree', () => ({
   CompanyTree: ({ onNavigate }: { onNavigate: () => void }) => (
@@ -42,6 +48,8 @@ describe('AppSidebar', () => {
   beforeEach(() => {
     pathname = '/'
     device.mobile = false
+    vi.mocked(getCurrentUser).mockResolvedValue(sessionAs('owner'))
+    vi.mocked(listApprovals).mockResolvedValue({ items: [], pendingCount: 0 })
   })
 
   it('monta o Sidebar do shadcn com marca, empresa, navegação e conta', () => {
@@ -85,5 +93,29 @@ describe('AppSidebar', () => {
       await screen.findByRole('button', { name: 'árvore da empresa' }),
     )
     await waitFor(() => expect(screen.queryByText('conta')).toBeNull())
+  })
+
+  it('barra lateral mostra o número de pendentes', async () => {
+    vi.mocked(listApprovals).mockResolvedValue({ items: [], pendingCount: 3 })
+    pathname = '/approvals'
+    renderSidebar()
+    const link = screen.getByRole('link', { name: /Sua vez/ })
+    expect(link.getAttribute('href')).toBe('/approvals')
+    expect(link.getAttribute('aria-current')).toBe('page')
+    expect(
+      await screen.findByText('3', {
+        selector: '[data-slot="sidebar-menu-badge"] *',
+      }),
+    ).toBeDefined()
+    expect(screen.getByText('3 pedidos esperando')).toBeDefined()
+    expect(listApprovals).toHaveBeenCalledWith('c1', undefined)
+  })
+
+  it('sem pendentes o número some', async () => {
+    renderSidebar()
+    await waitFor(() => expect(listApprovals).toHaveBeenCalled())
+    expect(
+      document.querySelector('[data-slot="sidebar-menu-badge"]'),
+    ).toBeNull()
   })
 })

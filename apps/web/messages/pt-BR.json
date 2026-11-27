@@ -39,7 +39,10 @@
       "name_taken": "Já existe um agente ativo com esse nome.",
       "squad_name_taken": "Já existe um squad com esse nome.",
       "model_above_rank": "Modelo acima do rank do agente.",
-      "name_fixed": "A Capri tem nome fixo."
+      "name_fixed": "A Capri tem nome fixo.",
+      "approval_already_decided": "Outra pessoa já decidiu este pedido.",
+      "approval_expired": "Este pedido expirou.",
+      "approval_undo_closed": "Não dá mais para desfazer."
     },
     "rateLimited": {
       "title": "Muitas tentativas",
@@ -322,7 +325,9 @@
     "nav": {
       "label": "Navegação principal",
       "home": "Início",
-      "settings": "Configurações"
+      "settings": "Configurações",
+      "approvals": "Sua vez",
+      "pending": "{count, plural, one {# pedido esperando} other {# pedidos esperando}}"
     },
     "company": {
       "switch": "Trocar de empresa",
@@ -970,6 +975,89 @@
       "personality": "Personalidade alterada por {actor}",
       "model": "Modelo trocado para {to} por {actor}",
       "other": "{action} por {actor}"
+    }
+  },
+  "approvals": {
+    "title": "Sua vez",
+    "count": "{count, plural, =0 {nenhum pedido} one {# pedido} other {# pedidos}}",
+    "waiting": "{count, plural, =0 {Nenhum pedido esperando alguém} one {# pedido esperando alguém} other {# pedidos esperando alguém}}",
+    "description": "Vão para todos que podem aprovar neste projeto. O primeiro que decidir resolve.",
+    "mobileDescription": "Agentes parados esperando você, em todos os projetos.",
+    "loading": "Carregando os pedidos…",
+    "loadError": "Não deu para carregar os pedidos.",
+    "retry": "Tentar de novo",
+    "empty": {
+      "title": "Nada esperando você agora.",
+      "description": "Quando um agente precisar de alguém, o pedido aparece aqui."
+    },
+    "types": {
+      "permission": "Permissão",
+      "hire": "Contratação",
+      "skill_share": "Skill compartilhada",
+      "publish": "Publicação · PUBLISH",
+      "spend": "Gasto · SPEND"
+    },
+    "time": "{hour}h{minute}",
+    "day": {
+      "today": "hoje {time}",
+      "tomorrow": "amanhã {time}",
+      "yesterday": "ontem {time}",
+      "other": "{date} {time}"
+    },
+    "expiresIn": "expira em {hours} h",
+    "open": "Abrir",
+    "card": {
+      "wantsToHire": "quer contratar",
+      "hireSubtitle": "{role} · {sector} · {squad}",
+      "quote": "“{text}”",
+      "personality": "Personalidade sorteada",
+      "hire": "Contratar",
+      "approve": "Aprovar",
+      "reject": "Recusar",
+      "rejectReason": "Motivo (opcional)",
+      "rejectHint": "O motivo volta para {agent}.",
+      "confirmReject": "Confirmar recusa",
+      "cancel": "Cancelar",
+      "asks": "{agent} pede: {type}"
+    },
+    "summary": {
+      "hire": "Contratar {name}, {role}, para o {squad}",
+      "hireMeta": "nasce Recruta · {model} · {expiry}"
+    },
+    "states": {
+      "youApproved": "Você aprovou",
+      "startsIn": "A contratação começa em {seconds} s",
+      "undoHint": "Desfazer vale até lá.",
+      "undo": "Desfazer",
+      "approved": "Aprovado",
+      "rejected": "Recusado",
+      "approvedBy": "{name} aprovou às {time}. Nada para fazer aqui.",
+      "rejectedBy": "{name} recusou às {time}. Nada para fazer aqui.",
+      "expired": "Expirou",
+      "expiredHire": "A Capri segue sem essa contratação.",
+      "executed": "Contratado",
+      "seeProfile": "Ver a ficha de {name}",
+      "failed": "Não deu para contratar: {reason}",
+      "notHired": "Não contratado"
+    },
+    "detail": {
+      "eyebrow": "Pedido · {type}",
+      "requestedBy": "Pedido por",
+      "requester": "{name} · {role}",
+      "project": "Projeto",
+      "approvers": "Quem pode aprovar · {count}",
+      "you": "{name} (você)",
+      "roles": {
+        "owner": "Dono",
+        "admin": "Admin",
+        "member": "Membro do projeto"
+      },
+      "firstWins": "O primeiro que decidir resolve para todos.",
+      "deadline": "Prazo",
+      "requested": "Pedido",
+      "warnAt": "Aviso em 20 h",
+      "expires": "Expira",
+      "undoNote": "Depois de aprovar, dá para Desfazer por 30 s."
     }
   }
 }

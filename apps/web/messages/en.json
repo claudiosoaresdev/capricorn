@@ -39,7 +39,10 @@
       "name_taken": "There is already an active agent with this name.",
       "squad_name_taken": "There is already a squad with this name.",
       "model_above_rank": "Model above the agent's rank.",
-      "name_fixed": "Capri's name is fixed."
+      "name_fixed": "Capri's name is fixed.",
+      "approval_already_decided": "Someone else already decided this request.",
+      "approval_expired": "This request expired.",
+      "approval_undo_closed": "It can no longer be undone."
     },
     "rateLimited": {
       "title": "Too many attempts",
@@ -322,7 +325,9 @@
     "nav": {
       "label": "Main navigation",
       "home": "Home",
-      "settings": "Settings"
+      "settings": "Settings",
+      "approvals": "Your turn",
+      "pending": "{count, plural, one {# request waiting} other {# requests waiting}}"
     },
     "company": {
       "switch": "Switch company",
@@ -970,6 +975,89 @@
       "personality": "Personality changed by {actor}",
       "model": "Model changed to {to} by {actor}",
       "other": "{action} by {actor}"
+    }
+  },
+  "approvals": {
+    "title": "Your turn",
+    "count": "{count, plural, =0 {no requests} one {# request} other {# requests}}",
+    "waiting": "{count, plural, =0 {No requests waiting for anyone} one {# request waiting for someone} other {# requests waiting for someone}}",
+    "description": "They go to everyone who can approve in this project. The first to decide settles it.",
+    "mobileDescription": "Agents stopped waiting for you, across all projects.",
+    "loading": "Loading requests…",
+    "loadError": "Couldn’t load the requests.",
+    "retry": "Try again",
+    "empty": {
+      "title": "Nothing waiting for you right now.",
+      "description": "When an agent needs someone, the request shows up here."
+    },
+    "types": {
+      "permission": "Permission",
+      "hire": "Hiring",
+      "skill_share": "Shared skill",
+      "publish": "Publishing · PUBLISH",
+      "spend": "Spend · SPEND"
+    },
+    "time": "{hour}:{minute}",
+    "day": {
+      "today": "today {time}",
+      "tomorrow": "tomorrow {time}",
+      "yesterday": "yesterday {time}",
+      "other": "{date} {time}"
+    },
+    "expiresIn": "expires in {hours} h",
+    "open": "Open",
+    "card": {
+      "wantsToHire": "wants to hire",
+      "hireSubtitle": "{role} · {sector} · {squad}",
+      "quote": "“{text}”",
+      "personality": "Drawn personality",
+      "hire": "Hire",
+      "approve": "Approve",
+      "reject": "Decline",
+      "rejectReason": "Reason (optional)",
+      "rejectHint": "The reason goes back to {agent}.",
+      "confirmReject": "Confirm decline",
+      "cancel": "Cancel",
+      "asks": "{agent} asks: {type}"
+    },
+    "summary": {
+      "hire": "Hire {name}, {role}, for {squad}",
+      "hireMeta": "starts as Recruit · {model} · {expiry}"
+    },
+    "states": {
+      "youApproved": "You approved",
+      "startsIn": "Hiring starts in {seconds} s",
+      "undoHint": "You can undo until then.",
+      "undo": "Undo",
+      "approved": "Approved",
+      "rejected": "Declined",
+      "approvedBy": "{name} approved at {time}. Nothing to do here.",
+      "rejectedBy": "{name} declined at {time}. Nothing to do here.",
+      "expired": "Expired",
+      "expiredHire": "Capri goes on without this hire.",
+      "executed": "Hired",
+      "seeProfile": "See {name}’s profile",
+      "failed": "Couldn’t hire: {reason}",
+      "notHired": "Not hired"
+    },
+    "detail": {
+      "eyebrow": "Request · {type}",
+      "requestedBy": "Requested by",
+      "requester": "{name} · {role}",
+      "project": "Project",
+      "approvers": "Who can approve · {count}",
+      "you": "{name} (you)",
+      "roles": {
+        "owner": "Owner",
+        "admin": "Admin",
+        "member": "Project member"
+      },
+      "firstWins": "The first to decide settles it for everyone.",
+      "deadline": "Deadline",
+      "requested": "Requested",
+      "warnAt": "Reminder at 20 h",
+      "expires": "Expires",
+      "undoNote": "After approving, you can Undo for 30 s."
     }
   }
 }
