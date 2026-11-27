@@ -190,7 +190,16 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (
       const stream = new PassThrough()
       let heartbeat: NodeJS.Timeout | undefined
       let ended = false
-      const stop = await streamRunEvents.execute(
+      // `let` (não `const`): o `close` pode chegar antes do `execute` devolver
+      let stop: (() => void) | undefined = undefined
+      let closed = false
+      // ouvido antes do `execute`: o cliente pode sair enquanto ele assina e lê o banco
+      reply.raw.once('close', () => {
+        closed = true
+        clearInterval(heartbeat)
+        stop?.()
+      })
+      stop = await streamRunEvents.execute(
         {
           ...chatOf(request),
           runId: request.params.runId,
@@ -205,14 +214,15 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (
           },
         },
       )
+      if (closed) {
+        // saiu durante o `execute`: o `close` já passou sem o `stop`
+        stop()
+        stream.destroy()
+        return reply.hijack()
+      }
       if (!ended) {
         heartbeat = setInterval(() => stream.write(SSE_HEARTBEAT), heartbeatMs)
       }
-      // cliente saiu antes do fim: para de assinar e de bater o ping
-      reply.raw.once('close', () => {
-        clearInterval(heartbeat)
-        stop()
-      })
       // `send` (não `hijack`): os hooks de resposta (CORS, helmet) seguem valendo
       return reply
         .header('content-type', 'text/event-stream')

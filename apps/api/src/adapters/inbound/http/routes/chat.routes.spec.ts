@@ -444,6 +444,54 @@ describe('GET …/runs/:runId/events (SSE)', () => {
     // depois de sair, publicar não escreve em resposta fechada
     t.container.agents.runHub.publish(runId, delta(runId, 0, 'tarde'))
   })
+  it('client leaving while the replay is still reading: no subscription nor heartbeat left', async () => {
+    const { token } = await ana('owner', [], { sseHeartbeatMs: 5 })
+    const runId = await runningRun(token)
+    const hub = t.container.agents.runHub
+    const listeners = () =>
+      (
+        hub as unknown as { listeners: Map<string, Set<unknown>> }
+      ).listeners.get(runId)?.size ?? 0
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const listAfter = t.agents.runEvents.listAfter.bind(t.agents.runEvents)
+    const reading = vi.fn()
+    vi.spyOn(t.agents.runEvents, 'listAfter').mockImplementation(
+      async (id, seq) => {
+        reading()
+        await gate
+        return listAfter(id, seq)
+      },
+    )
+    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval')
+    const address = await t.app.listen({ host: '127.0.0.1', port: 0 })
+    const controller = new AbortController()
+
+    const request = fetch(`${address}${CHAT}/runs/${runId}/events`, {
+      headers: { authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    }).catch(() => undefined)
+    await vi.waitFor(() => expect(reading).toHaveBeenCalled())
+    expect(listeners()).toBe(1)
+    controller.abort()
+    await request
+    await vi.waitFor(async () => {
+      const open = await new Promise<number>((resolve, reject) =>
+        t.app.server.getConnections((error, count) =>
+          error ? reject(error) : resolve(count),
+        ),
+      )
+      expect(open).toBe(0)
+    })
+    release()
+
+    await vi.waitFor(() => expect(listeners()).toBe(0))
+    expect(setIntervalSpy.mock.calls.filter(([, ms]) => ms === 5)).toHaveLength(
+      0,
+    )
+    // publicar depois não escreve em resposta fechada
+    hub.publish(runId, delta(runId, 0, 'tarde'))
+  })
 })
 
 describe('POST …/runs/:runId/cancel', () => {
