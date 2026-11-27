@@ -418,6 +418,10 @@ Definidos no handoff do Paper (26/11/2026). Seguem o padrão `{ code, message }`
 | 401  | `connector_expired`        | Token do conector de anúncio expirou; reconectar no computador           |
 | 422  | `model_above_rank`         | Modelo escolhido na ficha acima do rank do agente                        |
 | 422  | `name_fixed`               | Tentativa de renomear a Capri (nome fixo)                                |
+| 409  | `runner_offline`           | Abrir pasta sem o runner deste computador ligado                         |
+| 409  | `project_exists`           | A pasta escolhida já é um projeto da empresa (`project.exists`)          |
+| 422  | `folder_not_found`         | Caminho que não existe ou não é pasta no computador                      |
+| 403  | `FS_PERMISSION`            | O runner não tem permissão de leitura na pasta (`EACCES`)                |
 
 ## 15. Escopo dos clientes, Sua vez e limites
 
@@ -458,6 +462,34 @@ Definidos no handoff do Paper (26/11/2026). Seguem o padrão `{ code, message }`
   agentes; squad: só os agentes dele; a Capri, sem squad, só pelo limite da empresa). O que já está rodando
   termina. Baixar o limite da empresa abaixo do de um squad é permitido: vale o primeiro que bater.
 
+**Decisões do marco 3.5 · Abrir projeto (27/11/2026):**
+
+- **Por que entra antes do marco 4:** sem projeto não há chat, e hoje só o CLI do runner (`projects add`) cria um.
+  O Claudio pediu abrir pela interface, no escopo completo do Paper (página "Projetos": seletor de projeto e
+  janela "Abrir projeto" em 3 passos).
+- **O runner faz a parte local, a pedido da web [decisão do Claude]:** o navegador não sabe caminhos do disco. A
+  web pede à API, a API manda um comando ao runner **desta pessoa** que estiver ligado, e o runner responde com o
+  evento `runner.reply`. São três pedidos: `folder.pick` (abre o seletor de pastas do sistema), `folder.inspect`
+  (lê a pasta) e `project.link` (grava a pasta no `runner.json`). Esses comandos **não ficam na fila**: com o
+  runner desligado a API devolve 409 `runner_offline` na hora (abrir um seletor horas depois não faz sentido). A
+  resposta fica num `RunnerRequest`, que a web consulta a cada 1 s; vence em 5 min (`pick`) ou 30 s (os outros).
+- **Detecção (passo 2):** git (branch, remoto, alterados), stack pelo `package.json` e arquivos de monorepo,
+  comandos (`scripts`, até 8), regras dos agentes (`AGENTS.md`, `CLAUDE.md`, `DESIGN.md`, `.cursor/rules`),
+  fichas de funcionalidade (`docs/funcionalidades`) e arquivos `.env*` (menos `.example`, `.sample`,
+  `.template`). Pasta sem git abre com aviso. As linhas não abrem para corrigir nesta versão.
+- **`.env` de verdade fora do alcance:** o aviso do Paper diz que os agentes não leem `.env`. Para ser verdade, o
+  runner passa ao `claude -p` regras de negação de leitura para `.env` e `.env.*` (`--disallowedTools`).
+- **Permissões (passo 3):** matriz rank × (Ler, Editar, Rodar, Push) com ✓ pode, ! pede Sua vez, — não pode;
+  padrão do Paper (Recruta só lê; Operador edita e pede para rodar; Especialista roda e pede para dar push; Elite e
+  Lenda fazem tudo). Grava em `ProjectRankRestriction`: "—" em `deniedActions` e "!" na coluna nova
+  `approvalActions`. Fazer valer no fluxo real é do marco 4 (hoje o Claude Code dos agentes só lê).
+- **Fora desta versão:** "Criar" fichas e "a Capri lê o projeto e propõe as primeiras fichas" (chegam com as
+  fichas de funcionalidade); arrastar a pasta para a janela (o navegador não entrega o caminho); branch e
+  "Alterados fora" no seletor (o seletor mostra Sua vez > Trabalhando > Em dia > Parado > Sem computador);
+  editar as permissões depois de abrir; transferir o projeto para outro computador.
+- **Quem abre:** Dono e Admin (`ability.can('create', 'Project')`). Quem cria entra como membro do projeto
+  (`ProjectMember`), para o projeto aparecer no `/me` dele.
+
 ## 16. Marcos sugeridos
 
 Cada marco vira um plano próprio (`superpowers:writing-plans`):
@@ -465,6 +497,7 @@ Cada marco vira um plano próprio (`superpowers:writing-plans`):
 1. **Runner + um agente:** `apps/runner`, protocolo, tool `claude_code` em stream, chat direto com stream.
 2. **Contratação:** catálogo, nome, rosto, personalidade, instruções, memória.
 3. **Sua vez e limites:** `ApprovalRequest`, `SpendingLimit`.
+   3.5. **Abrir projeto:** seletor de projeto e janela de 3 passos pela web, com o runner escolhendo e lendo a pasta.
 4. **Permissões no fluxo real:** mapa ferramenta → ação, `--permission-prompt-tool`.
 5. **Equipes, squads, Capri e feed:** planos, tarefas, líder, feed.
 6. **Skills:** criar, versionar, feedback, biblioteca, materialização.
