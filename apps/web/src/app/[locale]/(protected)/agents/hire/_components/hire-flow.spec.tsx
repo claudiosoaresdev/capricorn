@@ -67,9 +67,9 @@ function mockApi() {
   })
 }
 
-function renderHire(projectIds: string[] = []) {
+function renderHire(projectIds: string[] = [], searchParams?: string) {
   session.mockResolvedValue(sessionAs('owner', projectIds))
-  return renderWithProviders(<HireView />)
+  return renderWithProviders(<HireView />, { searchParams })
 }
 
 async function toMarketing() {
@@ -94,6 +94,60 @@ describe('HireView · caminhos', () => {
     session.mockReset()
     nav.params = {}
     useCompanyStore.setState({ lastCompanyId: null })
+  })
+
+  it.each(['?step=meet', '?step=squad'])(
+    'recarregar em %s volta para Função e a escolha seguinte sorteia',
+    async (searchParams) => {
+      mockApi()
+      const onUrlUpdate = vi.fn()
+      session.mockResolvedValue(sessionAs('owner'))
+      renderWithProviders(<HireView />, { searchParams, onUrlUpdate })
+
+      expect(
+        await screen.findByRole('heading', {
+          name: 'Que função você precisa?',
+        }),
+      ).toBeDefined()
+      await waitFor(() =>
+        expect(onUrlUpdate).toHaveBeenCalledWith(
+          expect.objectContaining({ queryString: '' }),
+        ),
+      )
+      await toMarketing()
+      fireEvent.click(screen.getByRole('radio', { name: /Estrategista/ }))
+      // ainda em Função até continuar
+      expect(
+        screen.getByRole('heading', { name: 'Que função você precisa?' }),
+      ).toBeDefined()
+      fireEvent.click(screen.getByRole('button', { name: 'Continuar' }))
+
+      expect(await screen.findByRole('heading', { name: /Iara/ })).toBeDefined()
+      expect(post).toHaveBeenCalledWith('/companies/c1/hires/draw', {
+        roleId: strategist.id,
+      })
+      expect(
+        screen.getByRole('heading', { name: 'Conheça quem vai chegar' }),
+      ).toBeDefined()
+    },
+  )
+
+  it('sortear de novo que falha mantém o sorteio e avisa', async () => {
+    mockApi()
+    renderHire()
+    await toMarketing()
+    fireEvent.click(screen.getByRole('radio', { name: /Estrategista/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }))
+    await screen.findByRole('heading', { name: /Iara/ })
+
+    post.mockRejectedValueOnce(apiError(500, 'x'))
+    fireEvent.click(screen.getByRole('button', { name: 'Sortear de novo' }))
+    expect(
+      await screen.findByText(
+        'Não deu para sortear de novo. O sorteio anterior continua valendo.',
+      ),
+    ).toBeDefined()
+    expect(screen.getByRole('heading', { name: /Iara/ })).toBeDefined()
   })
 
   it('falha ao carregar as funções e tenta de novo', async () => {

@@ -825,7 +825,8 @@
       "face": "Rosto",
       "faceValue": "fica para sempre",
       "continue": "Continuar",
-      "back": "Voltar"
+      "back": "Voltar",
+      "redrawError": "Não deu para sortear de novo. O sorteio anterior continua valendo."
     },
     "squad": {
       "title": "Em qual squad {name} entra?",

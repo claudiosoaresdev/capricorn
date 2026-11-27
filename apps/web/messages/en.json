@@ -825,7 +825,8 @@
       "face": "Face",
       "faceValue": "stays forever",
       "continue": "Continue",
-      "back": "Back"
+      "back": "Back",
+      "redrawError": "Could not draw again. The previous draw still stands."
     },
     "squad": {
       "title": "Which squad does {name} join?",

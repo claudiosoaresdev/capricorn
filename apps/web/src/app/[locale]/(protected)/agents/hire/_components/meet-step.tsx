@@ -6,6 +6,7 @@ import { RefreshCwIcon } from 'lucide-react'
 
 import { RankBadge } from '@/components/agent-rank'
 import { ApiErrorBanner } from '@/components/api-error-banner'
+import { FormAlert } from '@/components/form-alert'
 import { LoadError } from '@/components/load-error'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -13,6 +14,7 @@ import { Card } from '@/components/ui/card'
 import { ItemGroup, ItemSeparator } from '@/components/ui/item'
 import { Separator } from '@/components/ui/separator'
 import { Spinner } from '@/components/ui/spinner'
+import { errorCodeOf } from '@/lib/api/errors'
 import type { HireDraw, HireRole, Personality } from '@/lib/api/types'
 
 import { DrawnFace, SummaryRow } from './agent-summary'
@@ -57,6 +59,8 @@ export function MeetStep({
 }) {
   const t = useTranslations('hire')
   const sector = t(`sectors.${role.sector}`)
+  // o nome sorteado já foi usado: só segue depois de sortear de novo
+  const nameTaken = errorCodeOf(hireError) === 'name_taken'
 
   return (
     <HireFrame
@@ -68,7 +72,7 @@ export function MeetStep({
           <>
             <Button
               className={panelButton}
-              disabled={!draw || drawing}
+              disabled={!draw || drawing || nameTaken}
               onClick={onContinue}
             >
               {t('meet.continue')}
@@ -85,6 +89,9 @@ export function MeetStep({
         description={t('meet.description')}
       />
       {hireError ? <ApiErrorBanner error={hireError} /> : null}
+      {draw && drawError ? (
+        <FormAlert>{t('meet.redrawError')}</FormAlert>
+      ) : null}
       {draw ? (
         <Card className="gap-0 rounded-lg py-0 ring-border">
           <div className="flex flex-wrap items-center gap-5 p-6">

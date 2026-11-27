@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 
@@ -71,11 +71,22 @@ function HireFlow({ company }: { company: CompanyMembership }) {
   const drawer = useHireDraw(companyId)
   const [roleId, setRoleId] = useState<string | null>(null)
   const [draw, setDraw] = useState<HireDraw | null>(null)
+  /** Já pediu um sorteio nesta visita (some ao recarregar). */
+  const [drawStarted, setDrawStarted] = useState(false)
   const [hireError, setHireError] = useState<unknown>(null)
   const [hired, setHired] = useState<{
     agent: HiredAgent
     squadName: string
   } | null>(null)
+
+  // sem o estado em memória (recarregou em ?step=meet|squad), o passo da URL
+  // não vale: volta para "Função"
+  const stepValid =
+    stepParam === 'role' ||
+    (roleId !== null && (stepParam === 'meet' ? drawStarted : draw !== null))
+  useEffect(() => {
+    if (!stepValid) void setStep('role')
+  }, [stepValid, setStep])
 
   if (roles.isPending) return <Loading />
   if (roles.isError) {
@@ -94,6 +105,7 @@ function HireFlow({ company }: { company: CompanyMembership }) {
     roles.data.find((candidate) => candidate.id === roleId) ?? null
 
   const drawFor = (id: string) => {
+    setDrawStarted(true)
     setHireError(null)
     drawer.mutate(id, { onSuccess: setDraw })
   }
@@ -101,6 +113,7 @@ function HireFlow({ company }: { company: CompanyMembership }) {
   const restart = () => {
     setRoleId(null)
     setDraw(null)
+    setDrawStarted(false)
     setHireError(null)
     setHired(null)
     void setStep('role')
@@ -122,7 +135,7 @@ function HireFlow({ company }: { company: CompanyMembership }) {
     )
   }
 
-  if (!role || stepParam === 'role') {
+  if (!role || !stepValid || stepParam === 'role') {
     return (
       <RoleStep
         companyId={companyId}

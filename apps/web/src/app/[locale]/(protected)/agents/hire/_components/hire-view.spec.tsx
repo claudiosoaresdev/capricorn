@@ -162,7 +162,7 @@ describe('HireView', () => {
   })
 
   it('name_taken returns to meet step with API message', async () => {
-    mockApi([draw('Iara')])
+    mockApi([draw('Iara'), draw('Bento', 5)])
     renderHire()
     await pickRole('Marketing', 'Estrategista de campanha')
     await screen.findByRole('heading', { name: /Iara/ })
@@ -180,6 +180,14 @@ describe('HireView', () => {
     ).toBeDefined()
     const redraw = screen.getByRole('button', { name: 'Sortear de novo' })
     expect(redraw.getAttribute('data-variant')).toBe('default')
+    // só segue depois de sortear de novo
+    const next = screen.getByRole('button', { name: 'Continuar' })
+    expect(next.hasAttribute('disabled')).toBe(true)
+    fireEvent.click(redraw)
+    await waitFor(() => expect(next.hasAttribute('disabled')).toBe(false))
+    expect(
+      screen.queryByText('Já existe um agente ativo com esse nome.'),
+    ).toBeNull()
   })
 
   it('member sees forbidden entry and no hire button in tree', async () => {

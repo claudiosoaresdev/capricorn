@@ -62,9 +62,13 @@ describe('SquadStep', () => {
     get.mockRejectedValueOnce(apiError(500, 'x'))
     get.mockResolvedValueOnce({ data: { teams: noLeader } })
     renderStep()
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Tentar de novo' }),
-    )
+    const retry = await screen.findByRole('button', { name: 'Tentar de novo' })
+    expect(
+      screen
+        .getByRole('button', { name: /Contratar|Criar squad/ })
+        .hasAttribute('disabled'),
+    ).toBe(true)
+    fireEvent.click(retry)
     expect(
       await screen.findByRole('radio', { name: /Squad Conteúdo/ }),
     ).toBeDefined()

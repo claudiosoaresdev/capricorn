@@ -145,7 +145,7 @@ export function SquadStep({
           <>
             <Button
               className={panelButton}
-              disabled={hire.isPending || teams.isPending}
+              disabled={hire.isPending || teams.isPending || teams.isError}
               onClick={submit}
             >
               {hire.isPending ? (
