@@ -1,4 +1,4 @@
-import type { AgentBrief, MemoryProfile } from '@capricorn/agents'
+import type { AgentBrief, HireProposal, MemoryProfile } from '@capricorn/agents'
 
 /** Pedaço da resposta do agente, na ordem em que sai. `done` é sempre o último e vem uma vez só. */
 export type BrainChunk =
@@ -6,6 +6,8 @@ export type BrainChunk =
   | { kind: 'tool'; name: string; summary: string }
   /** O agente atualizou o perfil da memória (`update_profile`): o perfil inteiro, já validado. */
   | { kind: 'profile'; profile: MemoryProfile }
+  /** A Capri pediu uma contratação (`propose_hire`): a proposta já validada, que vai para o Sua vez. */
+  | { kind: 'approval'; proposal: HireProposal }
   | {
       kind: 'done'
       text: string

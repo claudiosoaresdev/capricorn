@@ -10,11 +10,13 @@ import { FakeClaudeCode } from '../../../testing/fake-claude-code.js'
 import {
   AGENT_CLAUDE_CODE_TOOL,
   AGENT_MCP_SERVER,
+  AGENT_PROPOSE_HIRE_TOOL,
   AGENT_UPDATE_PROFILE_TOOL,
   agentModel,
   agentModelSettings,
 } from './agent-model.js'
 import { createClaudeCodeTool } from './claude-code.tool.js'
+import { createProposeHireTool } from './propose-hire.tool.js'
 import { createUpdateProfileTool } from './update-profile.tool.js'
 
 // o provider confere que a pasta existe
@@ -46,6 +48,7 @@ describe('agentModelSettings', () => {
       mcpServers: mcpServers as never,
       env,
       systemPrompt: 'Você é a Iara.',
+      canProposeHire: false,
     })
 
     expect(AGENT_CLAUDE_CODE_TOOL).toBe('mcp__capricorn__claude_code')
@@ -71,12 +74,24 @@ describe('agentModelSettings', () => {
     expect(settings).not.toHaveProperty('allowDangerouslySkipPermissions')
   })
 
+  it('only an agent that can hire gets propose_hire in allowedTools', () => {
+    const base = { cwd, mcpServers: {}, env: {}, systemPrompt: '' }
+    expect(AGENT_PROPOSE_HIRE_TOOL).toBe('mcp__capricorn__propose_hire')
+    expect(
+      agentModelSettings({ ...base, canProposeHire: true }).allowedTools,
+    ).toContain(AGENT_PROPOSE_HIRE_TOOL)
+    expect(
+      agentModelSettings({ ...base, canProposeHire: false }).allowedTools,
+    ).not.toContain(AGENT_PROPOSE_HIRE_TOOL)
+  })
+
   it('leaves the executable to the provider when claude is not on PATH', () => {
     const settings = agentModelSettings({
       cwd,
       mcpServers: {},
       env: {},
       systemPrompt: '',
+      canProposeHire: false,
     })
     expect(settings).not.toHaveProperty('pathToClaudeCodeExecutable')
   })
@@ -149,6 +164,37 @@ describe('agentModel', () => {
       type: 'sdk',
       name: AGENT_MCP_SERVER,
     })
+  })
+
+  it('puts propose_hire on the MCP server and allowedTools only for a brief with hiring', () => {
+    const hiring = { roles: [], squads: [] }
+    const withTool = {
+      ...request(),
+      tools: { ...tools(), propose_hire: createProposeHireTool(() => {}) },
+    }
+    const capri = agentModel(
+      {},
+      () => undefined,
+    )({
+      ...withTool,
+      brief: { ...CAPRI_BRIEF, hiring },
+    }) as ClaudeCodeLanguageModel
+    expect(capri.settings.allowedTools).toContain(AGENT_PROPOSE_HIRE_TOOL)
+    // sem hiring no brief, mesmo com a tool no pedido, ela fica de fora
+    const recruit = agentModel(
+      {},
+      () => undefined,
+    )(withTool) as ClaudeCodeLanguageModel
+    expect(recruit.settings.allowedTools).not.toContain(AGENT_PROPOSE_HIRE_TOOL)
+    // com hiring mas sem a tool no pedido, também
+    const noTool = agentModel(
+      {},
+      () => undefined,
+    )({
+      ...request(),
+      brief: { ...CAPRI_BRIEF, hiring },
+    }) as ClaudeCodeLanguageModel
+    expect(noTool.settings.allowedTools).not.toContain(AGENT_PROPOSE_HIRE_TOOL)
   })
 
   it('falls back to the bundled binary when claude is not on PATH', () => {
