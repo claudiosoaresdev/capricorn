@@ -1,2 +1,7 @@
 export * from './claude-stream.ts'
+export * from './models.ts'
+export * from './names.ts'
+export * from './personality.ts'
 export * from './protocol.ts'
+export * from './roles.ts'
+export * from './sectors.ts'

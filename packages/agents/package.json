@@ -17,6 +17,8 @@
     "test:cov": "vitest run --coverage"
   },
   "dependencies": {
+    "@capricorn/authz": "*",
+    "@capricorn/design-tokens": "*",
     "zod": "^4.6.7"
   },
   "devDependencies": {
