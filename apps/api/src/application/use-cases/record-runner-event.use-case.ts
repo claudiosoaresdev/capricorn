@@ -1,12 +1,19 @@
+import { z } from 'zod'
+
 import {
   type AgentProfileEvent,
   APPROVAL_TTL_MS,
   type ApprovalRequestedEvent,
+  folderInspectionSchema,
   type HireProposal,
   hireProposalSchema,
+  linkResultSchema,
   memoryProfileSchema,
+  pickResultSchema,
   type RunEvent,
   type RunnerEvent,
+  type RunnerReplyEvent,
+  type RunnerRequestKind,
   type Sector,
 } from '@capricorn/agents'
 import type { AuditLog } from '@capricorn/auth'
@@ -17,7 +24,10 @@ import type {
   AgentTransactionRepositories,
   ChatMessageStatusName,
   CloudCommandRepository,
+  Prisma,
   ProjectRunnerRepository,
+  RunnerRequestOutcome,
+  RunnerRequestRepository,
   RunRecord,
   RunRepository,
   RunStatusName,
@@ -45,7 +55,8 @@ export type RecordableRunnerEvent = Exclude<
  * - `duplicate`: o `id` já tinha chegado; nada muda.
  * - `ignored`: execução desconhecida, de projeto de outro runner ou já terminada; ou um
  *   `agent.profile` / `approval.requested` recusado (execução de outro agente ou runner, fora
- *   do schema, agente sem a ação `hire`, função ou squad que não valem).
+ *   do schema, agente sem a ação `hire`, função ou squad que não valem); ou um `runner.reply`
+ *   a pedido desconhecido, de outro runner ou vencido.
  *
  * Nos três casos o gateway confirma (`ack`): o runner para de reenviar.
  */
@@ -53,7 +64,15 @@ export type RecordOutcome = 'applied' | 'duplicate' | 'ignored'
 
 export interface RecordRunnerEventDeps {
   readonly runs: Pick<RunRepository, 'findById'>
-  readonly projectRunners: Pick<ProjectRunnerRepository, 'findByProject'>
+  readonly projectRunners: Pick<
+    ProjectRunnerRepository,
+    'findByProject' | 'deleteByProject'
+  >
+  /** Pedidos ao runner (escolher pasta, ler pasta, ligar projeto) que o `runner.reply` conclui. */
+  readonly runnerRequests: Pick<
+    RunnerRequestRepository,
+    'findById' | 'complete'
+  >
   /** Gravar o evento e aplicá-lo (execução e mensagens) é uma unidade só. */
   readonly transaction: AgentRepositories['transaction']
   readonly cloudCommands: Pick<CloudCommandRepository, 'ack'>
@@ -75,6 +94,16 @@ const ACTIVE: readonly RunStatusName[] = ['queued', 'running']
  */
 const OFF_STREAM_SEQ = -1
 const CANCELLED_TEXT = 'Execução cancelada.'
+const INVALID_REPLY_MESSAGE = 'O runner respondeu num formato inesperado.'
+
+/** O `data` de um `runner.reply` com `ok: true`, conforme o `kind` do pedido. */
+const REPLY_SCHEMAS: Record<RunnerRequestKind, z.ZodType> = {
+  pick: pickResultSchema,
+  inspect: folderInspectionSchema,
+  link: linkResultSchema,
+}
+
+const linkPayloadSchema = z.object({ projectId: z.string() })
 
 type Finished = Extract<RunEvent, { type: 'run.finished' }>['payload']
 
@@ -111,6 +140,9 @@ export class RecordRunnerEvent {
     }
     if (event.type === 'approval.requested') {
       return this.recordApprovalRequest(runnerId, event)
+    }
+    if (event.type === 'runner.reply') {
+      return this.recordReply(runnerId, event)
     }
     const { runId, seq } = event.payload
     const run = await this.deps.runs.findById(runId)
@@ -266,6 +298,39 @@ export class RecordRunnerEvent {
     return 'applied'
   }
 
+  /**
+   * Resposta do runner a um pedido (`folder.pick`, `folder.inspect`, `project.link`): só vale
+   * para pedido deste runner, ainda `pending` e no prazo. O `data` passa pelo schema do `kind`
+   * (fora dele, o pedido termina `failed` com `invalid_reply`). Pedido já concluído conta como
+   * reenvio (`duplicate`). Um `project.link` que falhou desliga o projeto do runner: ele fica
+   * sem computador em vez de apontar para uma pasta que o runner não gravou.
+   */
+  private async recordReply(
+    runnerId: string,
+    event: RunnerReplyEvent,
+  ): Promise<RecordOutcome> {
+    const reply = event.payload
+    const request = await this.deps.runnerRequests.findById(reply.requestId)
+    if (request?.runnerId !== runnerId) return 'ignored'
+    if (request.status !== 'pending') return 'duplicate'
+    const now = this.deps.clock.now()
+    if (request.expiresAt <= now) return 'ignored'
+
+    const completed = await this.deps.runnerRequests.complete(
+      request.id,
+      runnerId,
+      replyOutcome(request.kind as RunnerRequestKind, reply),
+      now,
+    )
+    // outra entrega concluiu o pedido entre a leitura e a gravação
+    if (!completed) return 'duplicate'
+    if (request.kind === 'link' && !reply.ok) {
+      const { projectId } = linkPayloadSchema.parse(request.payload)
+      await this.deps.projectRunners.deleteByProject(projectId)
+    }
+    return 'applied'
+  }
+
   /** A execução, se é do agente e de um projeto atendido por este runner; senão `null`. */
   private async runOfAgent(
     runnerId: string,
@@ -324,6 +389,29 @@ export class RecordRunnerEvent {
     })
     await tx.chatMessages.updateStatusByRun(finished.runId, 'person', status)
   }
+}
+
+function replyOutcome(
+  kind: RunnerRequestKind,
+  reply: RunnerReplyEvent['payload'],
+): RunnerRequestOutcome {
+  if (!reply.ok) {
+    return {
+      status: 'failed',
+      errorCode: reply.code,
+      errorMessage: reply.message,
+    }
+  }
+  const parsed = REPLY_SCHEMAS[kind].safeParse(reply.data)
+  if (!parsed.success) {
+    return {
+      status: 'failed',
+      errorCode: 'invalid_reply',
+      errorMessage: INVALID_REPLY_MESSAGE,
+    }
+  }
+  // os schemas de resultado só produzem JSON (objetos, textos, números, booleanos e null)
+  return { status: 'done', result: parsed.data as Prisma.InputJsonValue }
 }
 
 function agentText(finished: Finished): string {

@@ -28,6 +28,7 @@ import { companyRoutes } from './routes/company.routes.js'
 import { healthRoutes } from './routes/health.routes.js'
 import { inviteRoutes } from './routes/invite.routes.js'
 import { projectRoutes } from './routes/project.routes.js'
+import { runnerRequestRoutes } from './routes/runner-request.routes.js'
 import { spendingRoutes } from './routes/spending.routes.js'
 
 // Mensagens padrão do Zod (campos sem texto próprio) em pt-BR nos 422. A configuração é global
@@ -111,6 +112,11 @@ export async function buildApp({
     await api.register(inviteRoutes, { auth: container.auth, cookies })
     await api.register(projectRoutes, {
       createProject: container.agents.createProject,
+    })
+    await api.register(runnerRequestRoutes, {
+      getMyRunner: container.agents.getMyRunner,
+      createRunnerRequest: container.agents.createRunnerRequest,
+      getRunnerRequest: container.agents.getRunnerRequest,
     })
     await api.register(agentRoutes, {
       listRoles: container.agents.listRoles,

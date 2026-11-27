@@ -45,6 +45,13 @@ describe('createContainer', () => {
     expect(container.agents.runHub.isOnline('nada')).toBe(false)
     expect(container.agents.registerRunner).toBeDefined()
     expect(container.agents.recordRunnerEvent).toBeDefined()
+    expect(
+      await container.agents.getMyRunner.execute({
+        ability,
+        userId: 'u1',
+        companyId: 'c1',
+      }),
+    ).toBeNull()
   })
 
   it('o sorteio da contratação usa o gerador recebido', async () => {

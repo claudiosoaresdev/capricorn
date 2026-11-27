@@ -52,6 +52,7 @@ import {
   createPrismaAgentRepositories,
   createPrismaAuthRepositories,
   createPrismaClient,
+  createPrismaRunnerRequestRepositories,
   type PrismaClient,
 } from '@capricorn/database'
 import type { ApiConfig as AppConfig } from '@capricorn/env/api'
@@ -74,9 +75,12 @@ import { RunHub } from '../application/services/run-hub.js'
 import { CancelRun } from '../application/use-cases/cancel-run.use-case.js'
 import { CreateProject } from '../application/use-cases/create-project.use-case.js'
 import { CreateRole } from '../application/use-cases/create-role.use-case.js'
+import { CreateRunnerRequest } from '../application/use-cases/create-runner-request.use-case.js'
 import { DecideApproval } from '../application/use-cases/decide-approval.use-case.js'
 import { DrawHire } from '../application/use-cases/draw-hire.use-case.js'
 import { GetAgent } from '../application/use-cases/get-agent.use-case.js'
+import { GetMyRunner } from '../application/use-cases/get-my-runner.use-case.js'
+import { GetRunnerRequest } from '../application/use-cases/get-runner-request.use-case.js'
 import { GetSpending } from '../application/use-cases/get-spending.use-case.js'
 import { HireAgent } from '../application/use-cases/hire-agent.use-case.js'
 import { ListAgentEvents } from '../application/use-cases/list-agent-events.use-case.js'
@@ -147,6 +151,10 @@ export interface AgentUseCases {
   readonly listAgentEvents: ListAgentEvents
   readonly registerRunner: RegisterRunner
   readonly recordRunnerEvent: RecordRunnerEvent
+  /** Janela "Abrir projeto": o runner ligado da pessoa e os pedidos a ele (escolher e ler pasta). */
+  readonly getMyRunner: GetMyRunner
+  readonly createRunnerRequest: CreateRunnerRequest
+  readonly getRunnerRequest: GetRunnerRequest
   readonly sendChatMessage: SendChatMessage
   readonly listChatMessages: ListChatMessages
   readonly cancelRun: CancelRun
@@ -276,6 +284,14 @@ function createAgentUseCases(
       audit: authDeps.audit,
       clock,
     }),
+    getMyRunner: new GetMyRunner({ ...agents, hub: runHub }),
+    createRunnerRequest: new CreateRunnerRequest({
+      ...agents,
+      hub: runHub,
+      clock,
+      ids,
+    }),
+    getRunnerRequest: new GetRunnerRequest({ ...agents, clock }),
     sendChatMessage: new SendChatMessage({
       ...agents,
       // o fuso da empresa fecha o mês do limite de gasto
@@ -381,7 +397,10 @@ export async function createContainer(
   const db = () => (prisma ??= createPrismaClient(config.databaseUrl))
   const authDeps =
     overrides.authDeps ?? (await createAuthDeps(config, overrides, db()))
-  const agents = overrides.agents ?? createPrismaAgentRepositories(db())
+  const agents = overrides.agents ?? {
+    ...createPrismaAgentRepositories(db()),
+    ...createPrismaRunnerRequestRepositories(db()),
+  }
 
   return {
     auth: createAuthUseCases(authDeps),

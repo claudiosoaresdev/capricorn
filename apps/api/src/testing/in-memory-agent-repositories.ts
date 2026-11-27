@@ -19,8 +19,10 @@ import {
   NameTakenError,
   type ProjectRecord,
   type ProjectRunnerRecord,
+  type RankRestrictionInput,
   type RunEventRecord,
   type RunnerRecord,
+  type RunnerRequestRecord,
   type RunRecord,
   type SpendingLimitRecord,
   SquadNameTakenError,
@@ -91,6 +93,12 @@ export function createInMemoryAgentRepositories(
     runs: new Map<string, RunRecord>(),
     runEvents: new Map<string, RunEventRecord>(),
     approvals: new Map<string, ApprovalRecord>(),
+    /** Pedidos da nuvem ao runner (escolher pasta, ler pasta, ligar projeto). */
+    runnerRequests: new Map<string, RunnerRequestRecord>(),
+    /** Membros de cada projeto (id do vínculo com a empresa). */
+    projectMembers: [] as { projectId: string; membershipId: string }[],
+    /** Restrições por rank de cada projeto aberto pela interface. */
+    rankRestrictions: new Map<string, RankRestrictionInput[]>(),
     /** Limites de gasto, com o dono da gravação (no banco há uma linha por empresa e squad). */
     limits: [] as (SpendingLimitRecord & { companyId: string })[],
     /** Nome de cada pessoa nos chats e nos pedidos (no banco vem da tabela de usuários). */
@@ -142,6 +150,12 @@ export function createInMemoryAgentRepositories(
           createdAt: project.createdAt ?? EPOCH,
         }
         data.projects.set(record.id, record)
+        if (project.membershipId) {
+          data.projectMembers.push({
+            projectId: record.id,
+            membershipId: project.membershipId,
+          })
+        }
         return { ...record }
       },
       async findManyByIds(ids) {
@@ -149,6 +163,46 @@ export function createInMemoryAgentRepositories(
           const project = data.projects.get(id)
           return project ? [{ ...project }] : []
         })
+      },
+      async createOpened(input) {
+        const { id, companyId, name, createdAt, membershipId } = input
+        data.projects.set(id, { id, companyId, name, createdAt })
+        data.projectMembers.push({ projectId: id, membershipId })
+        data.projectRunners.set(id, {
+          projectId: id,
+          runnerId: input.runnerId,
+          path: input.path,
+        })
+        data.rankRestrictions.set(id, structuredClone(input.restrictions))
+        return { id, name }
+      },
+      async listForCompany(companyId, projectIds) {
+        return [...data.projects.values()]
+          .filter(
+            (p) =>
+              p.companyId === companyId &&
+              (projectIds === 'all' || projectIds.includes(p.id)),
+          )
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((p) => {
+            const link = data.projectRunners.get(p.id)
+            const runner = link ? data.runners.get(link.runnerId) : undefined
+            return {
+              id: p.id,
+              name: p.name,
+              path: link?.path ?? null,
+              runnerId: link?.runnerId ?? null,
+              runnerLastSeenAt: runner?.lastSeenAt ?? null,
+              runningRuns: [...data.runs.values()].filter(
+                (r) =>
+                  r.projectId === p.id &&
+                  (r.status === 'queued' || r.status === 'running'),
+              ).length,
+              pendingApprovals: [...data.approvals.values()].filter(
+                (a) => a.projectId === p.id && a.status === 'pending',
+              ).length,
+            }
+          })
       },
     },
     agents: {
@@ -338,6 +392,14 @@ export function createInMemoryAgentRepositories(
         runner.lastSeenAt = at
         if (connectedAt) runner.connectedAt = connectedAt
       },
+      async findLatestByUser(userId, companyIds) {
+        return [...data.runners.values()]
+          .filter(
+            (r) => r.userId === userId && companyIds.includes(r.companyId),
+          )
+          .sort((a, b) => b.lastSeenAt.getTime() - a.lastSeenAt.getTime())
+          .map((r) => ({ ...r }))
+      },
     },
     projectRunners: {
       async upsertMany(runnerId, items) {
@@ -348,6 +410,62 @@ export function createInMemoryAgentRepositories(
       async findByProject(projectId) {
         const found = data.projectRunners.get(projectId)
         return found ? { ...found } : null
+      },
+      async findByRunnerAndPath(runnerId, path) {
+        const found = [...data.projectRunners.values()].find(
+          (l) => l.runnerId === runnerId && l.path === path,
+        )
+        return found ? { ...found } : null
+      },
+      async listByRunner(runnerId) {
+        return [...data.projectRunners.values()]
+          .filter((l) => l.runnerId === runnerId)
+          .map((l) => ({ ...l }))
+      },
+      async deleteByProject(projectId) {
+        data.projectRunners.delete(projectId)
+      },
+    },
+    runnerRequests: {
+      async create(request) {
+        const record: RunnerRequestRecord = {
+          ...request,
+          payload: structuredClone(
+            request.payload,
+          ) as RunnerRequestRecord['payload'],
+          status: 'pending',
+          result: null,
+          errorCode: null,
+          errorMessage: null,
+          completedAt: null,
+        }
+        data.runnerRequests.set(record.id, record)
+        return structuredClone(record)
+      },
+      async findById(id) {
+        const found = data.runnerRequests.get(id)
+        return found ? structuredClone(found) : null
+      },
+      async complete(id, runnerId, outcome, at) {
+        const found = data.runnerRequests.get(id)
+        if (
+          found?.runnerId !== runnerId ||
+          found.status !== 'pending' ||
+          found.expiresAt <= at
+        ) {
+          return false
+        }
+        if (outcome.status === 'done') {
+          found.result = structuredClone(
+            outcome.result,
+          ) as RunnerRequestRecord['result']
+        } else {
+          found.errorCode = outcome.errorCode
+          found.errorMessage = outcome.errorMessage
+        }
+        found.status = outcome.status
+        found.completedAt = at
+        return true
       },
     },
     cloudCommands: {

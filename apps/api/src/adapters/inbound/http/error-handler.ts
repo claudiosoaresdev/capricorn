@@ -118,7 +118,9 @@ export function errorHandler(
     return reply.code(422).send({ code: error.code, message: error.message })
   }
   if (error instanceof ConflictError) {
-    return reply.code(409).send({ code: error.code, message: error.message })
+    return reply
+      .code(409)
+      .send({ ...error.details, code: error.code, message: error.message })
   }
   if (error instanceof PaymentRequiredError) {
     return reply.code(402).send({ code: error.code, message: error.message })

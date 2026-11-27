@@ -725,3 +725,206 @@ describe('RecordRunnerEvent', () => {
     expect(repos.data.commands.get('c1')?.ackedAt).toEqual(NOW)
   })
 })
+
+describe('runner.reply', () => {
+  const seedRequest = (
+    id: string,
+    kind: 'pick' | 'inspect' | 'link',
+    payload: Record<string, string> = {},
+    expiresAt = new Date(NOW.getTime() + 30_000),
+  ) =>
+    repos.runnerRequests.create({
+      id,
+      runnerId: 'runner-1',
+      userId: 'user-ana',
+      companyId: 'acme',
+      kind,
+      payload,
+      createdAt: NOW,
+      expiresAt,
+    })
+
+  const okReply = (
+    requestId: string,
+    data: unknown,
+    id = `reply-${requestId}`,
+  ): RecordableRunnerEvent => ({
+    id,
+    type: 'runner.reply',
+    payload: { type: 'runner.reply', requestId, ok: true, data },
+  })
+
+  const failedReply = (
+    requestId: string,
+    code: string,
+    message: string,
+  ): RecordableRunnerEvent => ({
+    id: `reply-${requestId}`,
+    type: 'runner.reply',
+    payload: { type: 'runner.reply', requestId, ok: false, code, message },
+  })
+
+  const inspection = {
+    path: '/code/site',
+    name: 'site',
+    readable: true,
+    git: { branch: 'main', remote: null, changed: 0 },
+    stack: ['Next.js'],
+    monorepo: null,
+    commands: ['dev'],
+    rules: ['AGENTS.md'],
+    featureDocs: false,
+    secrets: ['.env'],
+    existingProjectId: null,
+  }
+
+  const request = (id: string) => repos.data.runnerRequests.get(id)
+
+  it('pick respondido: o pedido termina done com o caminho', async () => {
+    await seedRequest('req-1', 'pick')
+
+    expect(
+      await useCase.execute('runner-1', okReply('req-1', { path: '/code/x' })),
+    ).toBe('applied')
+
+    expect(request('req-1')).toMatchObject({
+      status: 'done',
+      result: { path: '/code/x' },
+      completedAt: NOW,
+    })
+  })
+
+  it('pick fechado sem escolher: done com path null', async () => {
+    await seedRequest('req-1', 'pick')
+
+    await useCase.execute('runner-1', okReply('req-1', { path: null }))
+
+    expect(request('req-1')).toMatchObject({
+      status: 'done',
+      result: { path: null },
+    })
+  })
+
+  it('inspect válido guarda o que o runner leu', async () => {
+    await seedRequest('req-1', 'inspect', { path: '/code/site' })
+
+    await useCase.execute('runner-1', okReply('req-1', inspection))
+
+    expect(request('req-1')).toMatchObject({
+      status: 'done',
+      result: inspection,
+    })
+  })
+
+  it('inspect com data fora do schema: failed/invalid_reply', async () => {
+    await seedRequest('req-1', 'inspect', { path: '/code/site' })
+
+    expect(
+      await useCase.execute(
+        'runner-1',
+        okReply('req-1', { ...inspection, readable: 'sim' }),
+      ),
+    ).toBe('applied')
+
+    expect(request('req-1')).toMatchObject({
+      status: 'failed',
+      result: null,
+      errorCode: 'invalid_reply',
+      errorMessage: 'O runner respondeu num formato inesperado.',
+    })
+  })
+
+  it('resposta com erro do runner guarda o código e a mensagem dele', async () => {
+    await seedRequest('req-1', 'inspect', { path: '/code/site' })
+
+    await useCase.execute(
+      'runner-1',
+      failedReply('req-1', 'FS_PERMISSION', 'Sem acesso à pasta.'),
+    )
+
+    expect(request('req-1')).toMatchObject({
+      status: 'failed',
+      errorCode: 'FS_PERMISSION',
+      errorMessage: 'Sem acesso à pasta.',
+    })
+  })
+
+  it('link com ok: false apaga a ligação do projeto (fica sem computador)', async () => {
+    await seedRequest('req-1', 'link', {
+      projectId: 'p1',
+      companyId: 'acme',
+      path: '/code/p1',
+    })
+
+    expect(
+      await useCase.execute(
+        'runner-1',
+        failedReply('req-1', 'link_failed', 'Não deu para gravar.'),
+      ),
+    ).toBe('applied')
+
+    expect(request('req-1')?.status).toBe('failed')
+    expect(await repos.projectRunners.findByProject('p1')).toBeNull()
+  })
+
+  it('link com ok: true mantém a ligação', async () => {
+    await seedRequest('req-1', 'link', {
+      projectId: 'p1',
+      companyId: 'acme',
+      path: '/code/p1',
+    })
+
+    await useCase.execute('runner-1', okReply('req-1', {}))
+
+    expect(request('req-1')).toMatchObject({ status: 'done', result: {} })
+    expect(await repos.projectRunners.findByProject('p1')).not.toBeNull()
+  })
+
+  it('resposta de outro runner é ignorada e o pedido continua pending', async () => {
+    await seedRequest('req-1', 'pick')
+
+    expect(
+      await useCase.execute('runner-2', okReply('req-1', { path: '/etc' })),
+    ).toBe('ignored')
+
+    expect(request('req-1')).toMatchObject({ status: 'pending', result: null })
+  })
+
+  it('pedido desconhecido é ignorado', async () => {
+    expect(
+      await useCase.execute('runner-1', okReply('req-9', { path: '/x' })),
+    ).toBe('ignored')
+  })
+
+  it('pedido vencido é ignorado (continua pending, a leitura mostra expired)', async () => {
+    await seedRequest('req-1', 'pick', {}, NOW)
+
+    expect(
+      await useCase.execute('runner-1', okReply('req-1', { path: '/x' })),
+    ).toBe('ignored')
+
+    expect(request('req-1')?.status).toBe('pending')
+  })
+
+  it('runner.reply repetido (mesmo envelope) → duplicate, sem mudar o resultado', async () => {
+    await seedRequest('req-1', 'pick')
+    await useCase.execute('runner-1', okReply('req-1', { path: '/code/x' }))
+
+    expect(
+      await useCase.execute('runner-1', okReply('req-1', { path: '/code/x' })),
+    ).toBe('duplicate')
+    expect(request('req-1')?.result).toEqual({ path: '/code/x' })
+  })
+
+  it('duas respostas ao mesmo tempo: só a primeira vale', async () => {
+    await seedRequest('req-1', 'pick')
+
+    const outcomes = await Promise.all([
+      useCase.execute('runner-1', okReply('req-1', { path: '/a' }, 'r-a')),
+      useCase.execute('runner-1', okReply('req-1', { path: '/b' }, 'r-b')),
+    ])
+
+    expect(outcomes).toEqual(['applied', 'duplicate'])
+    expect(request('req-1')?.result).toEqual({ path: '/a' })
+  })
+})

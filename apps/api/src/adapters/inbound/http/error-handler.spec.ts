@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { AuthError, type AuthErrorCode } from '@capricorn/auth'
 
 import {
+  ConflictError,
   GoneError,
   PaymentRequiredError,
   UnprocessableError,
@@ -141,6 +142,23 @@ describe('errorHandler', () => {
     expect(response.json()).toEqual({
       code: 'squad_required',
       message: 'Escolha um squad.',
+    })
+  })
+
+  it('ConflictError → 409 com o código, a mensagem e os detalhes', async () => {
+    setup(
+      () =>
+        new ConflictError('project_exists', 'Site já está aberto.', {
+          projectId: 'p1',
+          code: 'não sobrescreve',
+        }),
+    )
+    const response = await app.inject({ method: 'GET', url: '/boom' })
+    expect(response.statusCode).toBe(409)
+    expect(response.json()).toEqual({
+      code: 'project_exists',
+      message: 'Site já está aberto.',
+      projectId: 'p1',
     })
   })
 
