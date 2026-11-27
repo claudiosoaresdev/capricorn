@@ -99,7 +99,8 @@ Cada projeto tem uma lista de **membros**. Dono e Admin veem todos os projetos.
 ## Terminais
 
 "Neste projeto › Terminais" lista as sessões de linha de comando dos agentes no projeto (CLI, branch, status).
-Você pode abrir uma sessão para assistir ou digitar; **digitar pausa o agente** até você devolver o controle.
+Você abre uma sessão para **assistir** ao vivo (só leitura: os agentes rodam o `claude -p`, sem terminal
+interativo). Para intervir, use **Intervir**: a orientação vai para o chat do agente e entra no próximo turno dele.
 
 ## Histórico da empresa
 

@@ -370,6 +370,30 @@ Seguindo o Paper e o shadcn. Se a tela ainda não existir no Paper, desenhar lá
 - **Skills:** biblioteca da empresa, versões e diferenças, feedback ligado.
 - **Conhecimento do projeto:** fontes indexadas, status da indexação, busca de teste.
 
+O handoff de cada fluxo está no Paper, arquivo **Capricorn**, nas páginas "Agentes - …" (AGT-01 a AGT-12, abaixo
+do último divisor). Lá ficam telas, estados, textos exatos e lacunas.
+
+### 14.1 Códigos de erro
+
+Definidos no handoff do Paper (26/11/2026). Seguem o padrão `{ code, message }` da API.
+
+| HTTP | Código                     | Quando                                                                   |
+| ---- | -------------------------- | ------------------------------------------------------------------------ |
+| 409  | `project_without_runner`   | Projeto sem computador: chat, indexação, busca e métricas não rodam      |
+| —    | `CLAUDE_LOGIN_REQUIRED`    | Claude Code sem login no terminal; a execução termina `failed`           |
+| 403  | `forbidden`                | Papel sem permissão (contratar, editar ficha, mudar limite, mover Capri) |
+| 422  | `squad_required`           | Contratação sem squad                                                    |
+| 410  | `approval_expired`         | Sua vez expirou (24 h)                                                   |
+| 409  | `approval_already_decided` | Outra pessoa já decidiu o pedido                                         |
+| 409  | `name_taken`               | Nome de agente já usado na empresa                                       |
+| 409  | `team_exists`              | A empresa já tem equipe desse setor                                      |
+| 409  | `squad_name_taken`         | Nome de squad já usado                                                   |
+| 422  | `role_cannot_lead`         | Líder escolhido com função que não pode liderar                          |
+| 413  | `file_too_large`           | Documento enviado ao conhecimento acima do limite                        |
+| 402  | `spending_limit_reached`   | Limite do mês em 100%: execuções e gastos pausam                         |
+| 422  | `limit_above_company`      | Limite do squad maior que o da empresa                                   |
+| 401  | `connector_expired`        | Token do conector de anúncio expirou; reconectar no computador           |
+
 ## 15. Escopo dos clientes, Sua vez e limites
 
 - **Clientes [decisão do Claude]:** este design entrega o **runner rodando sozinho** (Node) e as telas no
@@ -382,8 +406,7 @@ Seguindo o Paper e o shadcn. Se a tela ainda não existir no Paper, desenhar lá
   push ficam com os apps.
 - **Terminais [decisão do Claude]:** com `claude -p` não há terminal interativo. Na v1, "Neste projeto ›
   Terminais" vira **só leitura** do stream ao vivo de cada execução (CLI, branch, status). Intervir é mandar uma
-  orientação no chat do agente, que entra no próximo turno dele. O produto.md deve ser atualizado no mesmo PR que
-  implementar a tela.
+  orientação no chat do agente, que entra no próximo turno dele. O produto.md já foi atualizado (26/11/2026).
 - **Limites mensais entram aqui [decisão do Claude]:** modelo `SpendingLimit` (empresa e squad) em **USD**, que é
   a moeda em que os fornecedores cobram. Contam: chamadas de LLM do Mastra, custo informado pelo `claude -p` e
   verba de mídia. 80% avisa, 100% o runner pausa as execuções do squad/empresa com "Sem crédito".
