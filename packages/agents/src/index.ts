@@ -1,2 +1,2 @@
-export * from './claude-stream'
-export * from './protocol'
+export * from './claude-stream.ts'
+export * from './protocol.ts'

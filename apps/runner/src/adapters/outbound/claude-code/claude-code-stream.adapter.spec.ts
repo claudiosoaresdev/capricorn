@@ -1,0 +1,180 @@
+import { fileURLToPath } from 'node:url'
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import type { ClaudeEvent } from '@capricorn/agents'
+
+import { ClaudeRunError } from '../../../application/claude-errors.js'
+import type { ClaudeRunRequest } from '../../../application/ports/outbound/claude-code.port.js'
+import { ClaudeCodeStream } from './claude-code-stream.adapter.js'
+
+const fake = fileURLToPath(
+  new URL('../../../testing/fake-claude.mjs', import.meta.url),
+)
+
+const adapter = (killTimeoutMs?: number) =>
+  new ClaudeCodeStream({
+    binary: process.execPath,
+    prefixArgs: [fake],
+    ...(killTimeoutMs === undefined ? {} : { killTimeoutMs }),
+  })
+
+const request = (
+  prompt: string,
+  overrides: Partial<ClaudeRunRequest> = {},
+): ClaudeRunRequest => ({
+  prompt,
+  cwd: process.cwd(),
+  allowedTools: ['Read', 'Grep', 'Glob'],
+  signal: new AbortController().signal,
+  ...overrides,
+})
+
+const collect = async (iterable: AsyncIterable<ClaudeEvent>) => {
+  const events: ClaudeEvent[] = []
+  for await (const event of iterable) events.push(event)
+  return events
+}
+
+describe('ClaudeCodeStream', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('yields text deltas before result', async () => {
+    const events = await collect(adapter().run(request('text')))
+
+    expect(events.map((event) => event.kind)).toEqual([
+      'init',
+      'text-delta',
+      'text-delta',
+      'result',
+    ])
+    expect(events[1]).toEqual({ kind: 'text-delta', text: 'Olá, ' })
+  })
+
+  it('passes read-only flags and never --dangerously-skip-permissions', async () => {
+    const [delta] = await collect(adapter().run(request('echo-args')))
+    const args = JSON.parse((delta as { text: string }).text) as string[]
+
+    expect(args).toEqual([
+      '-p',
+      'echo-args',
+      '--output-format',
+      'stream-json',
+      '--verbose',
+      '--include-partial-messages',
+      '--permission-mode',
+      'dontAsk',
+      '--allowedTools',
+      'Read,Grep,Glob',
+    ])
+    expect(args).not.toContain('--dangerously-skip-permissions')
+  })
+
+  it('adds --model and --resume only when given', async () => {
+    const [delta] = await collect(
+      adapter().run(
+        request('echo-args', { model: 'sonnet', resumeSessionId: 'abc' }),
+      ),
+    )
+    const args = JSON.parse((delta as { text: string }).text) as string[]
+
+    expect(args.slice(-4)).toEqual(['--model', 'sonnet', '--resume', 'abc'])
+  })
+
+  it('decodes multibyte characters split across stdout chunks', async () => {
+    const events = await collect(adapter().run(request('split-utf8')))
+
+    expect(events[0]).toEqual({ kind: 'text-delta', text: 'á😀' })
+  })
+
+  it('does not throw on non-zero exit when result was delivered', async () => {
+    const events = await collect(adapter().run(request('fail-after-result')))
+
+    expect(events.at(-1)?.kind).toBe('result')
+  })
+
+  it('throws ClaudeRunError with stderr on non-zero exit without result', async () => {
+    const error = await collect(adapter().run(request('fail'))).catch(
+      (e: unknown) => e,
+    )
+
+    expect(error).toBeInstanceOf(ClaudeRunError)
+    expect((error as Error).message).toBe('boom: sem rede')
+  })
+
+  it('falls back to the exit code when stderr is empty', async () => {
+    const error = await collect(adapter().run(request('fail-silent'))).catch(
+      (e: unknown) => e,
+    )
+
+    expect((error as Error).message).toBe('claude saiu com código 4')
+  })
+
+  it('throws ClaudeRunError when the binary cannot be started', async () => {
+    const missing = new ClaudeCodeStream({ binary: '/nao/existe/claude' })
+    const error = await collect(missing.run(request('x'))).catch(
+      (e: unknown) => e,
+    )
+
+    expect(error).toBeInstanceOf(ClaudeRunError)
+    expect((error as Error).message).toContain('/nao/existe/claude')
+  })
+
+  it('abort kills the process and ends the iterator', async () => {
+    const controller = new AbortController()
+    const events: ClaudeEvent[] = []
+
+    for await (const event of adapter().run(
+      request('hang', { signal: controller.signal }),
+    )) {
+      events.push(event)
+      controller.abort()
+    }
+
+    expect(events).toEqual([{ kind: 'init', sessionId: 's1', model: 'm1' }])
+  })
+
+  it('escalates to SIGKILL when the process ignores SIGTERM', async () => {
+    const controller = new AbortController()
+    const events: ClaudeEvent[] = []
+
+    for await (const event of adapter(50).run(
+      request('hang-ignore-term', { signal: controller.signal }),
+    )) {
+      events.push(event)
+      controller.abort()
+    }
+
+    expect(events).toHaveLength(1)
+  })
+
+  it('does not spawn when the signal is already aborted', async () => {
+    const controller = new AbortController()
+    controller.abort()
+
+    const events = await collect(
+      new ClaudeCodeStream({ binary: '/nao/existe/claude' }).run(
+        request('x', { signal: controller.signal }),
+      ),
+    )
+
+    expect(events).toEqual([])
+  })
+
+  it('kills the process when the consumer stops iterating early', async () => {
+    for await (const event of adapter().run(request('hang'))) {
+      expect(event.kind).toBe('init')
+      break
+    }
+  })
+
+  it('uses the claude binary from PATH by default', async () => {
+    vi.stubEnv('PATH', '')
+    const error = await collect(new ClaudeCodeStream().run(request('x'))).catch(
+      (e: unknown) => e,
+    )
+
+    expect(error).toBeInstanceOf(ClaudeRunError)
+    expect((error as Error).message).toContain('claude')
+  })
+})

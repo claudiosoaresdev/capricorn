@@ -147,4 +147,4 @@ Specs ficam ao lado do código (`*.spec.ts`). Portas (só tipos), `main.ts` e
 - Repositório persistente (Prisma) no lugar do `InMemoryTaskRepository` (auth já usa Prisma).
 - Notificador real (Telegram/Slack) no lugar do `LogNotifier`.
 - Adapter inbound de cron (`adapters/inbound/cron/`) para a proatividade.
-- Rodar o Claude Code dentro do container de `sandbox/`.
+- Rodar o Claude Code dentro do container de `apps/runner/sandbox/`.

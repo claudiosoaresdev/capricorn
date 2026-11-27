@@ -1,0 +1,71 @@
+// Dublê do binário `claude` para os specs. Roda com `node fake-claude.mjs ...`.
+// `--auth=<modo>` simula `claude auth status --json`; fora isso o prompt (`-p`)
+// escolhe o cenário do stream.
+const args = process.argv.slice(2)
+const out = (value) => process.stdout.write(`${JSON.stringify(value)}\n`)
+
+const init = { type: 'system', subtype: 'init', session_id: 's1', model: 'm1' }
+const delta = (text) => ({
+  type: 'stream_event',
+  event: { type: 'content_block_delta', delta: { type: 'text_delta', text } },
+})
+const result = {
+  type: 'result',
+  subtype: 'success',
+  is_error: false,
+  result: 'olá',
+  session_id: 's1',
+  total_cost_usd: 0.01,
+  usage: { input_tokens: 1, output_tokens: 2 },
+}
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+if (args[0]?.startsWith('--auth=')) {
+  const mode = args[0].slice('--auth='.length)
+  if (args.slice(1).join(' ') !== 'auth status --json') process.exit(2)
+  if (mode === 'in') out({ loggedIn: true })
+  else if (mode === 'out') out({ loggedIn: false })
+  else if (mode === 'out-exit1') {
+    out({ loggedIn: false })
+    process.exit(1)
+  } else if (mode === 'missing-field') out({ authMethod: 'none' })
+  else process.stdout.write('isto não é json')
+  process.exit(0)
+}
+
+const scenario = args[args.indexOf('-p') + 1]
+
+if (scenario === 'text') {
+  out(init)
+  out(delta('Olá, '))
+  await sleep(20)
+  out(delta('mundo'))
+  await sleep(20)
+  out(result)
+} else if (scenario === 'echo-args') {
+  out(delta(JSON.stringify(args)))
+  out(result)
+} else if (scenario === 'split-utf8') {
+  const bytes = Buffer.from(`${JSON.stringify(delta('á😀'))}\n`)
+  // corta no meio dos caracteres multibyte (á = 2 bytes, 😀 = 4 bytes)
+  const at = bytes.indexOf(0xc3) + 1
+  process.stdout.write(bytes.subarray(0, at))
+  await sleep(30)
+  const emoji = bytes.indexOf(0xf0) + 2
+  process.stdout.write(bytes.subarray(at, emoji))
+  await sleep(30)
+  process.stdout.write(bytes.subarray(emoji))
+  out(result)
+} else if (scenario === 'fail') {
+  process.stderr.write('  boom: sem rede \n')
+  process.exit(3)
+} else if (scenario === 'fail-silent') {
+  process.exit(4)
+} else if (scenario === 'fail-after-result') {
+  out(result)
+  process.exit(1)
+} else if (scenario === 'hang' || scenario === 'hang-ignore-term') {
+  if (scenario === 'hang-ignore-term') process.on('SIGTERM', () => {})
+  out(init)
+  setInterval(() => {}, 1000)
+}
