@@ -3,6 +3,8 @@ import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod'
 
 import { AuthError, type AuthErrorCode } from '@capricorn/auth'
 
+import { ConflictError } from '../../../application/errors.js'
+
 const AUTH_ERROR_STATUS: Record<AuthErrorCode, number> = {
   invalid_credentials: 401,
   invalid_token: 401,
@@ -73,7 +75,8 @@ export function mapAuthErrorToStatus(code: AuthErrorCode): number {
 }
 
 /**
- * Traduz erros em respostas HTTP `{ code, message }`: auth (tabela acima), validação do schema
+ * Traduz erros em respostas HTTP `{ code, message }`: auth (tabela acima), conflito com o estado
+ * (409, ex.: `project_without_runner`), validação do schema
  * (422 `invalid_request`, com os campos) e limite de tentativas (429 `rate_limited`). Erros 4xx
  * do Fastify (ex.: corpo malformado) seguem o padrão dele; 5xx saem genéricos
  * (`internal_error`), com o detalhe só no log.
@@ -103,6 +106,9 @@ export function errorHandler(
       .code(429)
       .header('retry-after', error.retryAfterSeconds)
       .send({ code: 'rate_limited', message: error.message })
+  }
+  if (error instanceof ConflictError) {
+    return reply.code(409).send({ code: error.code, message: error.message })
   }
   if (error instanceof AuthError) {
     return reply

@@ -21,6 +21,11 @@ export const OPENAPI_TAGS = [
       'Projetos da empresa (Dono/Admin criam). A pasta de cada um fica no computador, ligada pelo runner.',
   },
   {
+    name: 'chat',
+    description:
+      'Chat direto com um agente num projeto: mensagens, eventos da execução ao vivo (SSE) e cancelamento. A execução roda no runner, no computador da pessoa.',
+  },
+  {
     name: 'invites',
     description:
       'Prévia e aceite de convite (logado só com o token; sem conta, cria a conta e devolve a sessão).',

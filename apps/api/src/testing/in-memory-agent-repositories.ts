@@ -1,4 +1,5 @@
 import type {
+  AgentRecord,
   ChatMessageRecord,
   ChatRecord,
   CloudCommandRecord,
@@ -19,6 +20,7 @@ export function createInMemoryAgentRepositories() {
   const nextId = (prefix: string) => `${prefix}-${++sequence}`
   const data = {
     projects: new Map<string, ProjectRecord>(),
+    agents: new Map<string, AgentRecord>(),
     runners: new Map<string, RunnerRecord>(),
     projectRunners: new Map<string, ProjectRunnerRecord>(),
     commands: new Map<string, CloudCommandRecord & { ackedAt: Date | null }>(),
@@ -73,6 +75,17 @@ export function createInMemoryAgentRepositories() {
           const project = data.projects.get(id)
           return project ? [{ ...project }] : []
         })
+      },
+    },
+    agents: {
+      async findById(id) {
+        const agent = data.agents.get(id)
+        return agent ? { ...agent } : null
+      },
+      async countByCompany(companyId) {
+        return [...data.agents.values()].filter(
+          (a) => a.companyId === companyId,
+        ).length
       },
     },
     runners: {
@@ -159,6 +172,15 @@ export function createInMemoryAgentRepositories() {
         const chat = { id: nextId('chat'), ...key, createdAt: EPOCH }
         data.chats.set(chat.id, chat)
         return { ...chat }
+      },
+      async findByKey(key) {
+        const found = [...data.chats.values()].find(
+          (c) =>
+            c.projectId === key.projectId &&
+            c.agentId === key.agentId &&
+            c.userId === key.userId,
+        )
+        return found ? { ...found } : null
       },
     },
     chatMessages: {

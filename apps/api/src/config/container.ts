@@ -70,9 +70,13 @@ import { SystemClock } from '../adapters/outbound/system/system-clock.adapter.js
 import { UuidIdGenerator } from '../adapters/outbound/system/uuid-id-generator.adapter.js'
 import type { AgentRepositories } from '../application/ports/outbound/agent-repositories.port.js'
 import { RunHub } from '../application/services/run-hub.js'
+import { CancelRun } from '../application/use-cases/cancel-run.use-case.js'
 import { CreateProject } from '../application/use-cases/create-project.use-case.js'
+import { ListChatMessages } from '../application/use-cases/list-chat-messages.use-case.js'
 import { RecordRunnerEvent } from '../application/use-cases/record-runner-event.use-case.js'
 import { RegisterRunner } from '../application/use-cases/register-runner.use-case.js'
+import { SendChatMessage } from '../application/use-cases/send-chat-message.use-case.js'
+import { StreamRunEvents } from '../application/use-cases/stream-run-events.use-case.js'
 
 /** Casos de uso de `@capricorn/auth` que as rotas HTTP chamam. */
 export interface AuthUseCases {
@@ -112,12 +116,16 @@ export interface AuthUseCases {
   readonly previewInvite: PreviewInvite
 }
 
-/** Projetos, gateway dos runners e o hub das execuções ao vivo. */
+/** Projetos, gateway dos runners, chat com os agentes e o hub das execuções ao vivo. */
 export interface AgentUseCases {
   readonly runHub: RunHub
   readonly createProject: CreateProject
   readonly registerRunner: RegisterRunner
   readonly recordRunnerEvent: RecordRunnerEvent
+  readonly sendChatMessage: SendChatMessage
+  readonly listChatMessages: ListChatMessages
+  readonly cancelRun: CancelRun
+  readonly streamRunEvents: StreamRunEvents
 }
 
 export interface Container {
@@ -213,6 +221,15 @@ function createAgentUseCases(
       hub: runHub,
       clock,
     }),
+    sendChatMessage: new SendChatMessage({
+      ...agents,
+      hub: runHub,
+      clock,
+      ids,
+    }),
+    listChatMessages: new ListChatMessages({ ...agents, hub: runHub }),
+    cancelRun: new CancelRun({ ...agents, hub: runHub, clock, ids }),
+    streamRunEvents: new StreamRunEvents({ ...agents, hub: runHub }),
   }
 }
 

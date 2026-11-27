@@ -21,6 +21,7 @@ import { registerDocs } from './openapi.js'
 import { authenticate } from './plugins/authenticate.js'
 import { authorize } from './plugins/authorize.js'
 import { authRoutes } from './routes/auth.routes.js'
+import { chatRoutes } from './routes/chat.routes.js'
 import { companyRoutes } from './routes/company.routes.js'
 import { healthRoutes } from './routes/health.routes.js'
 import { inviteRoutes } from './routes/invite.routes.js'
@@ -33,11 +34,14 @@ z.config(z.locales.ptBR())
 export interface BuildAppOptions {
   readonly config: AppConfig
   readonly container: Container
+  /** Intervalo do heartbeat do SSE do chat (padrão 15 s); os testes usam um menor. */
+  readonly sseHeartbeatMs?: number
 }
 
 export async function buildApp({
   config,
   container,
+  sseHeartbeatMs,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: {
@@ -104,6 +108,13 @@ export async function buildApp({
     await api.register(inviteRoutes, { auth: container.auth, cookies })
     await api.register(projectRoutes, {
       createProject: container.agents.createProject,
+    })
+    await api.register(chatRoutes, {
+      sendChatMessage: container.agents.sendChatMessage,
+      listChatMessages: container.agents.listChatMessages,
+      cancelRun: container.agents.cancelRun,
+      streamRunEvents: container.agents.streamRunEvents,
+      heartbeatMs: sseHeartbeatMs,
     })
   })
 

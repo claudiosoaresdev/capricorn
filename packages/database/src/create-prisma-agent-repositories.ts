@@ -1,5 +1,9 @@
 import type { PrismaClient } from './generated/client.ts'
 import {
+  createPrismaAgentRepository,
+  type PrismaAgentRepository,
+} from './repositories/prisma-agent.repository.ts'
+import {
   createPrismaChatRepositories,
   type PrismaChatRepositories,
 } from './repositories/prisma-chat.repository.ts'
@@ -12,19 +16,23 @@ import {
   type PrismaRunRepositories,
 } from './repositories/prisma-run.repository.ts'
 import {
+  createPrismaCloudCommandRepository,
   createPrismaRunnerRepositories,
+  type PrismaCloudCommandRepository,
   type PrismaRunnerRepositories,
 } from './repositories/prisma-runner.repository.ts'
 import { INTERACTIVE_TRANSACTION } from './repositories/transaction-options.ts'
 
-/** Repositórios disponíveis dentro de `transaction`: execuções, eventos e mensagens. */
+/** Repositórios disponíveis dentro de `transaction`: execuções, eventos, mensagens e a fila de comandos. */
 export type AgentTransactionRepositories = PrismaChatRepositories &
-  PrismaRunRepositories
+  PrismaRunRepositories &
+  PrismaCloudCommandRepository
 
 export type PrismaAgentRepositories = PrismaRunnerRepositories &
   PrismaChatRepositories &
   PrismaRunRepositories &
-  PrismaProjectRepositories & {
+  PrismaProjectRepositories &
+  PrismaAgentRepository & {
     /**
      * Unidade de trabalho: tudo o que `work` grava pelos repositórios recebidos entra numa
      * transação só (tudo ou nada). Erro dentro de `work` desfaz e é relançado.
@@ -43,12 +51,14 @@ export function createPrismaAgentRepositories(
     ...createPrismaChatRepositories(prisma),
     ...createPrismaRunRepositories(prisma),
     ...createPrismaProjectRepositories(prisma),
+    ...createPrismaAgentRepository(prisma),
     transaction: (work) =>
       prisma.$transaction(
         (tx) =>
           work({
             ...createPrismaChatRepositories(tx),
             ...createPrismaRunRepositories(tx),
+            ...createPrismaCloudCommandRepository(tx),
           }),
         INTERACTIVE_TRANSACTION,
       ),

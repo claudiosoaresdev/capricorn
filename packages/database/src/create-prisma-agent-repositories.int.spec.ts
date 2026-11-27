@@ -10,6 +10,7 @@ afterAll(() => prisma.$disconnect())
 describe('createPrismaAgentRepositories', () => {
   it('exposes every agent repository', () => {
     expect(Object.keys(createPrismaAgentRepositories(prisma)).sort()).toEqual([
+      'agents',
       'chatMessages',
       'chats',
       'cloudCommands',
@@ -84,5 +85,40 @@ describe('transaction', () => {
     expect((await repos.runs.findById('run-1'))?.status).toBe('queued')
     expect(await prisma.runEvent.count()).toBe(0)
     expect(await prisma.chatMessage.count()).toBe(0)
+  })
+
+  it('enqueues cloud commands inside the transaction (rolled back with the rest)', async () => {
+    await prisma.runner.create({
+      data: {
+        id: 'runner-1',
+        companyId: world.companyId,
+        userId: world.userId,
+        sessionId: world.sessionId,
+        name: 'Mac',
+        lastSeenAt: new Date(),
+      },
+    })
+    const enqueue = (
+      tx: Parameters<Parameters<typeof repos.transaction>[0]>[0],
+      id: string,
+    ) =>
+      tx.cloudCommands.enqueue({
+        id,
+        runnerId: 'runner-1',
+        type: 'run.cancel',
+        payload: { type: 'run.cancel', runId: 'run-1' },
+      })
+
+    const failed = repos.transaction(async (tx) => {
+      await enqueue(tx, 'cmd-1')
+      throw new Error('falhou no meio')
+    })
+    await expect(failed).rejects.toThrow('falhou no meio')
+    expect(await repos.cloudCommands.listPending('runner-1')).toEqual([])
+
+    await repos.transaction((tx) => enqueue(tx, 'cmd-2'))
+    expect(
+      (await repos.cloudCommands.listPending('runner-1')).map((c) => c.id),
+    ).toEqual(['cmd-2'])
   })
 })

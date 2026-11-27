@@ -1,0 +1,225 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { CloudCommand } from '@capricorn/agents'
+import { AuthError } from '@capricorn/auth'
+
+import { seedAgentWorld } from '../../testing/agent-world.js'
+import { createInMemoryAgentRepositories } from '../../testing/in-memory-agent-repositories.js'
+import { abilityOf } from '../../testing/people.js'
+import { ConflictError } from '../errors.js'
+import { RunHub } from '../services/run-hub.js'
+import { SendChatMessage } from './send-chat-message.use-case.js'
+
+const NOW = new Date('2026-11-27T12:00:00Z')
+
+let repos: ReturnType<typeof createInMemoryAgentRepositories>
+let hub: RunHub
+let useCase: SendChatMessage
+
+beforeEach(async () => {
+  repos = createInMemoryAgentRepositories()
+  hub = new RunHub()
+  let id = 0
+  useCase = new SendChatMessage({
+    ...repos,
+    hub,
+    clock: { now: () => NOW },
+    ids: { next: () => `id-${++id}` },
+  })
+  await seedAgentWorld(repos)
+})
+
+const input = (
+  overrides: Partial<Parameters<SendChatMessage['execute']>[0]> = {},
+) => ({
+  ability: abilityOf('owner'),
+  userId: 'user-ana',
+  companyId: 'acme',
+  projectId: 'p1',
+  agentId: 'agent-1',
+  text: 'Qual framework o site usa?',
+  ...overrides,
+})
+
+const nothingStored = () => {
+  expect(repos.data.chats.size).toBe(0)
+  expect(repos.data.messages).toEqual([])
+  expect(repos.data.runs.size).toBe(0)
+  expect(repos.data.commands.size).toBe(0)
+}
+
+describe('SendChatMessage', () => {
+  it('offline runner: message queued, 202 with runner offline', async () => {
+    const result = await useCase.execute(input())
+
+    expect(result).toEqual({
+      messageId: expect.any(String),
+      runId: expect.any(String),
+      runner: 'offline',
+    })
+    const [chat] = [...repos.data.chats.values()]
+    expect(chat).toMatchObject({
+      companyId: 'acme',
+      projectId: 'p1',
+      agentId: 'agent-1',
+      userId: 'user-ana',
+    })
+    expect(repos.data.messages).toEqual([
+      {
+        id: result.messageId,
+        chatId: chat!.id,
+        role: 'person',
+        text: 'Qual framework o site usa?',
+        status: 'queued',
+        runId: result.runId,
+        createdAt: NOW,
+      },
+    ])
+    expect(repos.data.runs.get(result.runId)).toMatchObject({
+      status: 'queued',
+      companyId: 'acme',
+      projectId: 'p1',
+      agentId: 'agent-1',
+      chatId: chat!.id,
+    })
+    const pending = await repos.cloudCommands.listPending('runner-1')
+    expect(pending).toEqual([
+      {
+        id: expect.any(String),
+        runnerId: 'runner-1',
+        type: 'chat.message',
+        payload: {
+          type: 'chat.message',
+          runId: result.runId,
+          projectId: 'p1',
+          agentId: 'agent-1',
+          chatId: chat!.id,
+          text: 'Qual framework o site usa?',
+          history: [],
+        },
+        createdAt: NOW,
+      },
+    ])
+  })
+
+  it('online runner: enqueues first, then sends the same command', async () => {
+    const sent: CloudCommand[] = []
+    let pendingAtSend: unknown[] = []
+    hub.attach('runner-1', {
+      send: (command) => {
+        sent.push(command)
+        pendingAtSend = [...repos.data.commands.keys()]
+      },
+    })
+
+    const result = await useCase.execute(input())
+
+    expect(result.runner).toBe('online')
+    expect(sent).toHaveLength(1)
+    expect(pendingAtSend).toEqual([sent[0]!.id])
+    expect(sent[0]).toMatchObject({
+      type: 'chat.message',
+      payload: { runId: result.runId, text: 'Qual framework o site usa?' },
+    })
+  })
+
+  it('runner that drops while sending counts as offline (the command stays queued)', async () => {
+    hub.attach('runner-1', {
+      send: () => {
+        throw new Error('socket fechado')
+      },
+    })
+
+    const result = await useCase.execute(input())
+
+    expect(result.runner).toBe('offline')
+    expect(repos.data.commands.size).toBe(1)
+  })
+
+  it('history has at most 20 messages, oldest first', async () => {
+    const chat = await repos.chats.findOrCreate({
+      companyId: 'acme',
+      projectId: 'p1',
+      agentId: 'agent-1',
+      userId: 'user-ana',
+    })
+    for (let i = 1; i <= 25; i++) {
+      await repos.chatMessages.create({
+        chatId: chat.id,
+        role: i % 2 ? 'person' : 'agent',
+        text: `msg ${i}`,
+        status: 'done',
+      })
+    }
+
+    await useCase.execute(input({ text: 'e agora?' }))
+
+    const [command] = await repos.cloudCommands.listPending('runner-1')
+    const payload = command!.payload as Extract<
+      CloudCommand,
+      { type: 'chat.message' }
+    >['payload']
+    expect(payload.text).toBe('e agora?')
+    expect(payload.history).toHaveLength(20)
+    expect(payload.history[0]).toEqual({ role: 'agent', text: 'msg 6' })
+    expect(payload.history.at(-1)).toEqual({ role: 'person', text: 'msg 25' })
+  })
+
+  it('project without runner returns 409 with pt-BR message, nothing stored', async () => {
+    const attempt = useCase.execute(input({ projectId: 'p2' }))
+
+    await expect(attempt).rejects.toThrow(ConflictError)
+    await expect(attempt).rejects.toMatchObject({
+      code: 'project_without_runner',
+      message: 'Abra este projeto no Capricorn de um computador.',
+    })
+    nothingStored()
+  })
+
+  it('a failure while enqueueing rolls back the chat message and the run', async () => {
+    vi.spyOn(repos.cloudCommands, 'enqueue').mockRejectedValueOnce(
+      new Error('banco caiu'),
+    )
+
+    await expect(useCase.execute(input())).rejects.toThrow('banco caiu')
+
+    expect(repos.data.messages).toEqual([])
+    expect(repos.data.runs.size).toBe(0)
+  })
+
+  it.each([
+    ['member outside project', { ability: abilityOf('member', ['p2']) }],
+    ['project of another company', { projectId: 'p-beta' }],
+    ['project that does not exist', { projectId: 'nada' }],
+  ])('%s gets 404 (project not found)', async (_name, overrides) => {
+    const attempt = useCase.execute(input(overrides))
+
+    await expect(attempt).rejects.toThrow(AuthError)
+    await expect(attempt).rejects.toMatchObject({
+      code: 'not_found',
+      message: 'Projeto não encontrado.',
+    })
+    nothingStored()
+  })
+
+  it.each([['agent-beta'], ['nada']])(
+    'agent %s outside the company gets 404',
+    async (agentId) => {
+      const attempt = useCase.execute(input({ agentId }))
+
+      await expect(attempt).rejects.toMatchObject({
+        code: 'not_found',
+        message: 'Agente não encontrado.',
+      })
+      nothingStored()
+    },
+  )
+
+  it('member of the project can talk to the agent', async () => {
+    const result = await useCase.execute(
+      input({ ability: abilityOf('member', ['p1']) }),
+    )
+
+    expect(result.runner).toBe('offline')
+  })
+})

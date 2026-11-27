@@ -39,6 +39,7 @@ describe('OpenAPI (/docs)', () => {
       'auth',
       'companies',
       'projects',
+      'chat',
       'invites',
       'health',
     ])
@@ -68,6 +69,33 @@ describe('OpenAPI (/docs)', () => {
       '429',
       '500',
     ])
+  })
+
+  it('documenta as rotas do chat com o agente (mensagens, SSE e cancelamento)', async () => {
+    const doc = (await openapi()).json<Document>()
+    const chat = '/companies/{companyId}/projects/{projectId}/agents/{agentId}'
+
+    const send = doc.paths[`${chat}/messages`]!.post!
+    expect(send.tags).toEqual(['chat'])
+    expect(send.security).toEqual([{ bearerAuth: [] }])
+    expect(Object.keys(send.responses).sort()).toEqual([
+      '202',
+      '401',
+      '403',
+      '404',
+      '409',
+      '422',
+      '429',
+      '500',
+    ])
+    expect(
+      Object.keys(doc.paths[`${chat}/messages`]!.get!.responses),
+    ).toContain('200')
+    const events = doc.paths[`${chat}/runs/{runId}/events`]!.get!
+    expect(events.tags).toEqual(['chat'])
+    expect(Object.keys(events.responses)).toContain('200')
+    const cancel = doc.paths[`${chat}/runs/{runId}/cancel`]!.post!
+    expect(Object.keys(cancel.responses)).toContain('202')
   })
 
   it('a UI abre em /docs', async () => {

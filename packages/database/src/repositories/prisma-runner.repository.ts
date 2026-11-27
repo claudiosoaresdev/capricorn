@@ -61,10 +61,13 @@ export interface CloudCommandRepository {
   retarget(runnerId: string, projectIds: readonly string[]): Promise<number>
 }
 
-export type PrismaRunnerRepositories = {
+export type PrismaCloudCommandRepository = {
+  cloudCommands: CloudCommandRepository
+}
+
+export type PrismaRunnerRepositories = PrismaCloudCommandRepository & {
   runners: RunnerRepository
   projectRunners: ProjectRunnerRepository
-  cloudCommands: CloudCommandRepository
 }
 
 export function createPrismaRunnerRepositories(
@@ -104,6 +107,15 @@ export function createPrismaRunnerRepositories(
         return prisma.projectRunner.findUnique({ where: { projectId } })
       },
     },
+    ...createPrismaCloudCommandRepository(prisma),
+  }
+}
+
+/** A fila de comandos aceita o cliente de uma transação: enfileirar entra junto com o resto. */
+export function createPrismaCloudCommandRepository(
+  prisma: Prisma.TransactionClient,
+): PrismaCloudCommandRepository {
+  return {
     cloudCommands: {
       async enqueue(command) {
         await prisma.cloudCommand.create({ data: command })

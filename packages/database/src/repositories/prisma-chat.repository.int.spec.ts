@@ -34,6 +34,17 @@ describe('chats', () => {
     expect(a).toMatchObject(key())
     expect(await prisma.chat.count()).toBe(1)
   })
+
+  it('findByKey finds the chat of (project, agent, person) without creating one', async () => {
+    const { companyId: _companyId, ...unique } = key()
+    expect(await chats.findByKey(unique)).toBeNull()
+    expect(await prisma.chat.count()).toBe(0)
+
+    const created = await chats.findOrCreate(key())
+
+    expect(await chats.findByKey(unique)).toStrictEqual(created)
+    expect(await chats.findByKey({ ...unique, userId: 'outra' })).toBeNull()
+  })
 })
 
 describe('chatMessages', () => {

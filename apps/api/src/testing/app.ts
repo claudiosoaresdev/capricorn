@@ -46,6 +46,7 @@ export interface TestApp {
 /** App completo com repositórios em memória e e-mails renderizados de verdade (transporte em memória). */
 export async function buildTestApp(
   env: Record<string, string> = {},
+  options: { sseHeartbeatMs?: number } = {},
 ): Promise<TestApp> {
   const config = loadConfig(
     testEnv({ NODE_ENV: 'test', LOG_LEVEL: 'silent', ...env }),
@@ -54,7 +55,7 @@ export async function buildTestApp(
   const deps = createTestAuthDeps(transport, config.appUrl)
   const agents = createInMemoryAgentRepositories()
   const container = await createContainer(config, { authDeps: deps, agents })
-  const app = await buildApp({ config, container })
+  const app = await buildApp({ config, container, ...options })
   const responses: LightMyRequestResponse[] = []
   return {
     app,

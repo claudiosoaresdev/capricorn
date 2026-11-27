@@ -9,6 +9,7 @@ export {
   type PrismaAuthRepositories,
 } from './create-prisma-auth-repositories.ts'
 export * from './generated/client.ts'
+export * from './repositories/prisma-agent.repository.ts'
 export { PrismaAuditLog } from './repositories/prisma-audit-log.repository.ts'
 export * from './repositories/prisma-chat.repository.ts'
 export { PrismaCompanyRepository } from './repositories/prisma-company.repository.ts'

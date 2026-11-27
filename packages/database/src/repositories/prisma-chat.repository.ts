@@ -36,13 +36,16 @@ export type NewChatMessage = {
   createdAt?: Date
 }
 
+export type ChatKey = {
+  projectId: string
+  agentId: string
+  userId: string
+}
+
 export interface ChatRepository {
-  findOrCreate(key: {
-    companyId: string
-    projectId: string
-    agentId: string
-    userId: string
-  }): Promise<ChatRecord>
+  findOrCreate(key: ChatKey & { companyId: string }): Promise<ChatRecord>
+  /** O chat de (projeto, agente, pessoa), sem criar; `null` se a pessoa nunca escreveu. */
+  findByKey(key: ChatKey): Promise<ChatRecord | null>
 }
 
 export interface ChatMessageRepository {
@@ -91,6 +94,11 @@ export function createPrismaChatRepositories(
           create: key,
           // no-op: só para o upsert devolver a linha existente sem corrida
           update: { companyId },
+        })
+      },
+      async findByKey(key) {
+        return prisma.chat.findUnique({
+          where: { projectId_agentId_userId: key },
         })
       },
     },
