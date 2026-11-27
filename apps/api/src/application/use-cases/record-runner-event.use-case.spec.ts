@@ -108,11 +108,32 @@ describe('RecordRunnerEvent', () => {
     expect(published).toHaveLength(2)
   })
 
-  it('run.started repetido com id novo (runner reiniciou) não volta o status', async () => {
+  it('run.started com id novo numa execução em andamento recomeça os eventos (runner reiniciou)', async () => {
     await useCase.execute('runner-1', started())
-    await useCase.execute('runner-1', started('ev-start-2'))
+    await useCase.execute('runner-1', delta('ev-1', 1))
+    await useCase.execute('runner-1', delta('ev-2', 2))
+
+    expect(await useCase.execute('runner-1', started('ev-start-2'))).toBe(
+      'applied',
+    )
 
     expect((await repos.runs.findById('run-1'))?.status).toBe('running')
+    expect([...repos.data.runEvents.keys()]).toEqual(['ev-start-2'])
+    expect(published.at(-1)).toEqual(started('ev-start-2'))
+    // depois do recomeço os seqs voltam a contar do zero sem colidir
+    expect(await useCase.execute('runner-1', delta('ev-1b', 1))).toBe('applied')
+    expect(
+      (await repos.runEvents.listAfter('run-1', -1)).map((e) => e.id),
+    ).toEqual(['ev-start-2', 'ev-1b'])
+  })
+
+  it('run.started repetido com o mesmo id não recomeça os eventos', async () => {
+    await useCase.execute('runner-1', started())
+    await useCase.execute('runner-1', delta('ev-1', 1))
+
+    expect(await useCase.execute('runner-1', started())).toBe('duplicate')
+
+    expect(repos.data.runEvents.size).toBe(2)
   })
 
   it('duplicate event id is acked but not applied twice', async () => {

@@ -75,6 +75,8 @@ export interface RunEventRepository {
   /** Atômico contra repetição pelo `id` do envelope; devolve `true` só se inseriu. */
   insertIgnoringDuplicate(event: NewRunEvent): Promise<boolean>
   listAfter(runId: string, seq: number): Promise<RunEventRecord[]>
+  /** Apaga os eventos da execução, menos o `keepId`; devolve quantos apagou. */
+  deleteByRun(runId: string, keepId: string): Promise<number>
 }
 
 export type PrismaRunRepositories = {
@@ -143,6 +145,12 @@ export function createPrismaRunRepositories(
           where: { runId, seq: { gt: seq } },
           orderBy: { seq: 'asc' },
         })
+      },
+      async deleteByRun(runId, keepId) {
+        const { count } = await prisma.runEvent.deleteMany({
+          where: { runId, id: { not: keepId } },
+        })
+        return count
       },
     },
   }

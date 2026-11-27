@@ -227,6 +227,19 @@ describe('GET …/agents/:agentId/messages', () => {
     expect(body.runner).toEqual({ online: true, stoppedAgents: 0 })
   })
 
+  it('project without runner: runner null', async () => {
+    const { token } = await ana()
+
+    const response = await t.call({
+      method: 'GET',
+      url: '/companies/acme/projects/p2/agents/agent-1/messages',
+      token,
+    })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ messages: [], runner: null })
+  })
+
   it('no chat yet: empty list', async () => {
     const { token } = await ana()
 

@@ -50,6 +50,10 @@ class SupersededFinish extends Error {}
  * projetos atendidos por este runner e ainda não terminadas — um runner que caiu e rodou de
  * novo um `chat.message` reenviado manda um `run.*` novo para uma execução já terminada, e
  * isso é ignorado (o chat termina com uma mensagem só).
+ *
+ * Um `run.started` (id novo) para uma execução já em andamento é um recomeço: o runner caiu
+ * no meio e rodou de novo do `seq` 0. Os eventos gravados da tentativa anterior são apagados
+ * na mesma transação e o `run.started` é publicado — quem acompanha zera o que montou.
  */
 export class RecordRunnerEvent {
   constructor(private readonly deps: RecordRunnerEventDeps) {}
@@ -86,7 +90,12 @@ export class RecordRunnerEvent {
         })
         if (!inserted) return 'duplicate'
         if (event.type === 'run.started') {
-          await tx.runs.transition(runId, ['queued'], { status: 'running' })
+          const began = await tx.runs.transition(runId, ['queued'], {
+            status: 'running',
+          })
+          // já estava em andamento: o runner caiu e rodou de novo (seq volta a 0) — o que
+          // ficou gravado da tentativa anterior sai, para não misturar dois streams
+          if (!began) await tx.runEvents.deleteByRun(runId, event.id)
           await tx.chatMessages.updateStatusByRun(runId, 'person', 'delivered')
         } else if (event.type === 'run.finished') {
           await this.finish(tx, run.chatId, event.payload)

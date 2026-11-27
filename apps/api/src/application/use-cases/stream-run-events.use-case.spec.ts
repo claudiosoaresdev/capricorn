@@ -122,6 +122,67 @@ describe('StreamRunEvents', () => {
     expect(listenerCount()).toBe(0)
   })
 
+  it('a live run.started with a new id restarts the seq tracking (runner restarted)', async () => {
+    const started: RunEventPayload = {
+      type: 'run.started',
+      runId: 'run-1',
+      seq: 0,
+    }
+    await store(started)
+    await store(delta(1))
+    await store(delta(2))
+
+    await useCase.execute(input(), sink)
+    publish(started) // id novo (live-0): recomeço
+    publish(delta(1, 'de novo'))
+    publish(started) // o mesmo recomeço repetido: nada
+    publish(delta(1, 'de novo'))
+    publish(finished(2))
+
+    expect(sent).toEqual([
+      started,
+      delta(1),
+      delta(2),
+      started,
+      delta(1, 'de novo'),
+      finished(2),
+    ])
+    expect(ended).toBe(1)
+  })
+
+  it('a restart reaches a client that reconnected after the first run.started', async () => {
+    const started: RunEventPayload = {
+      type: 'run.started',
+      runId: 'run-1',
+      seq: 0,
+    }
+    await store(started)
+    await store(delta(1))
+    await store(delta(2))
+
+    await useCase.execute(input({ after: 2 }), sink)
+    publish(started)
+    publish(delta(1, 'de novo'))
+
+    expect(sent).toEqual([started, delta(1, 'de novo')])
+  })
+
+  it('the stored run.started arriving again live does not restart', async () => {
+    const started: RunEventPayload = {
+      type: 'run.started',
+      runId: 'run-1',
+      seq: 0,
+    }
+    await store(started, 'live-0')
+    await store(delta(1))
+
+    await useCase.execute(input(), sink)
+    publish(started)
+    publish(delta(1))
+
+    expect(sent).toEqual([started, delta(1)])
+  })
+
   it('live events that arrive while replaying are held and sent once, in order', async () => {
     await store(delta(0))
     const listAfter = repos.runEvents.listAfter.bind(repos.runEvents)

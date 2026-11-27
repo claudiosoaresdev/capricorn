@@ -1,6 +1,8 @@
 export interface AccessTokenClaims {
   userId: string
   sessionId: string
+  /** Quando o token vence (`verify`); ausente se o assinador não expira tokens. */
+  expiresAt?: Date
 }
 
 export interface AccessTokenSigner {

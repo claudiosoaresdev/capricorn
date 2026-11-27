@@ -88,9 +88,16 @@ describe('OpenAPI (/docs)', () => {
       '429',
       '500',
     ])
+    const list = doc.paths[`${chat}/messages`]!.get!.responses['200'] as {
+      content: Record<
+        string,
+        { schema: { properties: Record<string, { nullable?: boolean }> } }
+      >
+    }
+    // projeto sem computador: `runner` vem `null`
     expect(
-      Object.keys(doc.paths[`${chat}/messages`]!.get!.responses),
-    ).toContain('200')
+      list.content['application/json']!.schema.properties.runner!.nullable,
+    ).toBe(true)
     const events = doc.paths[`${chat}/runs/{runId}/events`]!.get!
     expect(events.tags).toEqual(['chat'])
     expect(Object.keys(events.responses)).toContain('200')

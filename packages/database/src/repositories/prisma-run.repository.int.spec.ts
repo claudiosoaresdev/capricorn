@@ -183,4 +183,24 @@ describe('runEvents', () => {
     )
     expect(await runEvents.listAfter('run-1', 0)).toHaveLength(3)
   })
+
+  it('deleteByRun removes the run events except the kept id', async () => {
+    await runs.create(aRun({ id: 'run-2' }))
+    for (const seq of [0, 1, 2]) {
+      await runEvents.insertIgnoringDuplicate(anEvent({ id: `ev-${seq}`, seq }))
+    }
+    await runEvents.insertIgnoringDuplicate(
+      anEvent({ id: 'ev-new', seq: 0, type: 'run.started' }),
+    )
+    await runEvents.insertIgnoringDuplicate(
+      anEvent({ id: 'other', runId: 'run-2', seq: 1 }),
+    )
+
+    expect(await runEvents.deleteByRun('run-1', 'ev-new')).toBe(3)
+
+    expect((await runEvents.listAfter('run-1', -1)).map((e) => e.id)).toEqual([
+      'ev-new',
+    ])
+    expect(await runEvents.listAfter('run-2', 0)).toHaveLength(1)
+  })
 })

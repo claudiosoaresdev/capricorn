@@ -144,10 +144,13 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (
         response: {
           200: z.object({
             messages: z.array(messageView),
-            runner: z.object({
-              online: z.boolean(),
-              stoppedAgents: z.number().int(),
-            }),
+            // `null`: projeto sem computador
+            runner: z
+              .object({
+                online: z.boolean(),
+                stoppedAgents: z.number().int(),
+              })
+              .nullable(),
           }),
         },
       },

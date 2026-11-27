@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
 
 import type { CloudCommand, RunnerEvent } from '@capricorn/agents'
+import { AuthError } from '@capricorn/auth'
 import type { Role } from '@capricorn/authz'
 
 import { buildTestApp, type TestApp } from '../../../testing/app.js'
@@ -164,6 +165,87 @@ describe('GET /runners/connect', () => {
     const { closed } = await connect(token)
 
     expect((await closed).code).toBe(1011)
+  })
+
+  it('fecha com 4401 quando o access token vence', async () => {
+    t = await buildTestApp()
+    const token = await ana()
+    const verify = t.deps.accessTokens.verify.bind(t.deps.accessTokens)
+    vi.spyOn(t.deps.accessTokens, 'verify').mockImplementation((raw) => ({
+      ...verify(raw),
+      expiresAt: new Date(Date.now() + 150),
+    }))
+
+    const { runnerId, closed } = await helloed(token)
+
+    expect(await closed).toEqual({
+      code: 4401,
+      reason: 'Acesso vencido. Renove a sessão.',
+    })
+    await vi.waitFor(() =>
+      expect(t.container.agents.runHub.isOnline(runnerId)).toBe(false),
+    )
+  })
+
+  it('token que já venceu fecha logo com 4401', async () => {
+    t = await buildTestApp()
+    const token = await ana()
+    const verify = t.deps.accessTokens.verify.bind(t.deps.accessTokens)
+    vi.spyOn(t.deps.accessTokens, 'verify').mockImplementation((raw) => ({
+      ...verify(raw),
+      expiresAt: new Date(Date.now() - 1000),
+    }))
+
+    const { closed } = await connect(token)
+
+    expect((await closed).code).toBe(4401)
+  })
+
+  it('fechar antes do vencimento cancela o timer', async () => {
+    t = await buildTestApp()
+    const token = await ana()
+    const verify = t.deps.accessTokens.verify.bind(t.deps.accessTokens)
+    vi.spyOn(t.deps.accessTokens, 'verify').mockImplementation((raw) => ({
+      ...verify(raw),
+      expiresAt: new Date(Date.now() + 60_000),
+    }))
+    const clear = vi.spyOn(globalThis, 'clearTimeout')
+    const { ws, closed } = await helloed(token)
+
+    ws.close()
+
+    expect((await closed).code).toBe(1005)
+    await vi.waitFor(() => expect(clear).toHaveBeenCalled())
+  })
+
+  it('sessão revogada depois de conectar: o hello fecha com 4401', async () => {
+    t = await buildTestApp()
+    const token = await ana()
+    const sessionId = token.split(':')[2]!
+    const { send, closed } = await connect(token)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await t.deps.sessions.revoke(sessionId, 'logout', new Date())
+
+    send(hello())
+
+    expect(await closed).toEqual({
+      code: 4401,
+      reason: 'Sessão encerrada. Entre de novo.',
+    })
+    expect(runnerIds()).toEqual([])
+  })
+
+  it('motivo de fechamento longo é cortado em 123 bytes sem quebrar caractere', async () => {
+    t = await buildTestApp()
+    vi.spyOn(t.deps.accessTokens, 'verify').mockImplementation(() => {
+      throw new AuthError('invalid_token', 'ã'.repeat(100))
+    })
+
+    const { closed } = await connect('qualquer')
+
+    const { code, reason } = await closed
+    expect(code).toBe(4401)
+    expect(reason).toBe('ã'.repeat(61))
   })
 
   it('hello moves project to this runner', async () => {

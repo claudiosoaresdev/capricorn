@@ -34,6 +34,21 @@ describe('AuthenticateAccessToken', () => {
     })
   })
 
+  it('repassa quando o access token vence', async () => {
+    const { deps, pair, useCase } = await setup()
+    const expiresAt = new Date('2026-11-27T12:15:00Z')
+    const verify = deps.accessTokens.verify.bind(deps.accessTokens)
+    deps.accessTokens.verify = (token) => ({ ...verify(token), expiresAt })
+
+    await expect(
+      useCase.execute({ accessToken: pair.accessToken }),
+    ).resolves.toEqual({
+      userId: 'id-1',
+      sessionId: pair.sessionId,
+      expiresAt,
+    })
+  })
+
   it('JWT inválido → invalid_token', async () => {
     const { useCase } = await setup()
 

@@ -265,6 +265,16 @@ export function createInMemoryAgentRepositories() {
           .filter((e) => e.runId === runId && e.seq > seq)
           .sort((a, b) => a.seq - b.seq)
       },
+      async deleteByRun(runId, keepId) {
+        let count = 0
+        for (const [id, event] of data.runEvents) {
+          if (event.runId === runId && id !== keepId) {
+            data.runEvents.delete(id)
+            count++
+          }
+        }
+        return count
+      },
     },
   }
 

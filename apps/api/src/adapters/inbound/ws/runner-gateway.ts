@@ -23,6 +23,11 @@ export const FORBIDDEN_CLOSE = 4403
 export const INTERNAL_ERROR_CLOSE = 1011
 
 const DESKTOP_REQUIRED = 'Entre pelo computador para ligar o runner.'
+const ACCESS_EXPIRED = 'Acesso vencido. Renove a sessão.'
+/** O `ws` lança se o motivo do `close` passar de 123 bytes (UTF-8). */
+const MAX_CLOSE_REASON_BYTES = 123
+/** Maior espera aceita pelo `setTimeout` (~24,8 dias). */
+const MAX_TIMER_MS = 2 ** 31 - 1
 
 export interface RunnerGatewayOptions {
   readonly authenticateAccessToken: Pick<AuthenticateAccessToken, 'execute'>
@@ -53,7 +58,9 @@ class CloseError extends Error {
 /**
  * `GET /runners/connect` (WebSocket): a ligação de saída do runner com a nuvem (spec 5.2).
  *
- * - Autentica o `Authorization: Bearer` e exige sessão DESKTOP; senão fecha com 4401.
+ * - Autentica o `Authorization: Bearer` e exige sessão DESKTOP; senão fecha com 4401. Fecha
+ *   com 4401 também quando o access token vence (o runner renova e reconecta) e confere a
+ *   sessão de novo a cada `runner.hello` (revogada → 4401).
  * - Mensagens tratadas uma de cada vez, na ordem: primeiro o `runner.hello` (grava o runner,
  *   liga os projetos, puxa para ele os comandos pendentes desses projetos, registra no
  *   `RunHub` e só então reenvia os comandos sem `ack`), depois os eventos.
@@ -75,10 +82,11 @@ export const runnerGateway: FastifyPluginAsync<RunnerGatewayOptions> = async (
       let caller: Caller | undefined
       let runnerId: string | undefined
       let detach: (() => void) | undefined
+      let expiry: NodeJS.Timeout | undefined
 
       const close = (error: unknown) => {
         if (error instanceof CloseError) {
-          socket.close(error.code, error.message)
+          socket.close(error.code, closeReason(error.message))
           return
         }
         log.error({ err: error }, 'falha no gateway dos runners')
@@ -98,12 +106,30 @@ export const runnerGateway: FastifyPluginAsync<RunnerGatewayOptions> = async (
           if (session?.deviceKind !== 'desktop') {
             throw new CloseError(AUTH_REJECTED_CLOSE, DESKTOP_REQUIRED)
           }
-          caller = { ...auth, deviceName: session.deviceName }
+          caller = {
+            userId: auth.userId,
+            sessionId: auth.sessionId,
+            deviceName: session.deviceName,
+          }
+          if (auth.expiresAt) expireAt(auth.expiresAt)
         } catch (error) {
           throw error instanceof AuthError
             ? new CloseError(AUTH_REJECTED_CLOSE, error.message)
             : error
         }
+      }
+
+      // access vencido: fecha com 4401 e o runner renova o token e reconecta
+      const expireAt = (expiresAt: Date) => {
+        clearTimeout(expiry)
+        const delay = Math.min(
+          MAX_TIMER_MS,
+          Math.max(0, expiresAt.getTime() - Date.now()),
+        )
+        expiry = setTimeout(
+          () => close(new CloseError(AUTH_REJECTED_CLOSE, ACCESS_EXPIRED)),
+          delay,
+        )
       }
 
       const hello = async (
@@ -150,6 +176,8 @@ export const runnerGateway: FastifyPluginAsync<RunnerGatewayOptions> = async (
         }
         const event = parsed.data
         if (event.type === 'runner.hello') {
+          // a sessão pode ter sido revogada depois de conectar: confere de novo
+          await authenticate()
           await hello(caller, event.payload)
           return
         }
@@ -170,6 +198,7 @@ export const runnerGateway: FastifyPluginAsync<RunnerGatewayOptions> = async (
         queue = queue.then(() => handle(String(data))).catch(close)
       })
       socket.on('close', () => {
+        clearTimeout(expiry)
         detach?.()
         if (runnerId !== undefined) {
           options.registerRunner
@@ -189,6 +218,18 @@ function parseJson(raw: string): unknown {
   } catch {
     return undefined
   }
+}
+
+/** Corta o motivo em até 123 bytes (UTF-8) sem partir um caractere. */
+function closeReason(reason: string): string {
+  let bytes = 0
+  let cut = ''
+  for (const char of reason) {
+    bytes += Buffer.byteLength(char, 'utf8')
+    if (bytes > MAX_CLOSE_REASON_BYTES) break
+    cut += char
+  }
+  return cut
 }
 
 function sendAck(socket: WebSocket, eventId: string): void {

@@ -165,6 +165,40 @@ describe('SendChatMessage', () => {
     expect(payload.history.at(-1)).toEqual({ role: 'person', text: 'msg 25' })
   })
 
+  it('history leaves out failed messages (errors are not context for the model)', async () => {
+    const chat = await repos.chats.findOrCreate({
+      companyId: 'acme',
+      projectId: 'p1',
+      agentId: 'agent-1',
+      userId: 'user-ana',
+    })
+    const messages = [
+      ['person', 'oi', 'done'],
+      ['agent', 'olá', 'done'],
+      ['person', 'e o site?', 'failed'],
+      ['agent', 'Faça login no Claude Code pelo terminal.', 'failed'],
+      ['person', 'e agora?', 'done'],
+      ['agent', 'Next.', 'done'],
+    ] as const
+    for (const [role, text, status] of messages) {
+      await repos.chatMessages.create({ chatId: chat.id, role, text, status })
+    }
+
+    await useCase.execute(input({ text: 'valeu' }))
+
+    const [command] = await repos.cloudCommands.listPending('runner-1')
+    const payload = command!.payload as Extract<
+      CloudCommand,
+      { type: 'chat.message' }
+    >['payload']
+    expect(payload.history).toEqual([
+      { role: 'person', text: 'oi' },
+      { role: 'agent', text: 'olá' },
+      { role: 'person', text: 'e agora?' },
+      { role: 'agent', text: 'Next.' },
+    ])
+  })
+
   it('project without runner returns 409 with pt-BR message, nothing stored', async () => {
     const attempt = useCase.execute(input({ projectId: 'p2' }))
 

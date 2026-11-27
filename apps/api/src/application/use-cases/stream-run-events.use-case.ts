@@ -32,6 +32,8 @@ const ACTIVE: readonly (RunStatusName | undefined)[] = ['queued', 'running']
  *   vivo até o replay acabar; cada `seq` sai uma vez só, em ordem crescente.
  * - O replay para no primeiro `run.finished` (pode haver outro gravado, de um fim que perdeu).
  * - Execução já terminada sem nada novo: termina logo depois do replay.
+ * - Um `run.started` com `id` novo (o runner caiu e recomeçou do seq 0) zera o `seq`
+ *   acompanhado: o cliente recebe o recomeço e zera o que montou.
  *
  * Devolve o `stop` para quando o cliente sai antes do fim.
  */
@@ -45,13 +47,20 @@ export class StreamRunEvents {
     const run = await findOwnRun(this.deps, input)
     let last = input.after
     let done = false
-    let held: RunEventPayload[] | null = []
+    // `id` do envelope do último `run.started`: um outro é recomeço (o runner caiu e rodou
+    // de novo do seq 0) e o acompanhamento de seq volta a zero
+    let startedId: string | undefined
+    let held: { id: string; payload: RunEventPayload }[] | null = []
 
     const stop = () => {
       done = true
       unsubscribe()
     }
-    const deliver = (event: RunEventPayload) => {
+    const deliver = (id: string, event: RunEventPayload) => {
+      if (event.type === 'run.started' && id !== startedId) {
+        last = -1
+        startedId = id
+      }
       if (done || event.seq <= last) return
       last = event.seq
       sink.send(event)
@@ -62,13 +71,13 @@ export class StreamRunEvents {
     }
     const replay = async () => {
       for (const stored of await this.deps.runEvents.listAfter(run.id, last)) {
-        deliver(stored.payload as RunEventPayload)
+        deliver(stored.id, stored.payload as RunEventPayload)
       }
     }
     const unsubscribe = this.deps.hub.subscribe(run.id, (event) => {
       const payload = event.payload as RunEventPayload
-      if (held) held.push(payload)
-      else deliver(payload)
+      if (held) held.push({ id: event.id, payload })
+      else deliver(event.id, payload)
     })
 
     try {
@@ -90,7 +99,7 @@ export class StreamRunEvents {
     }
     const pending = held
     held = null
-    for (const event of pending) deliver(event)
+    for (const { id, payload } of pending) deliver(id, payload)
     return stop
   }
 }

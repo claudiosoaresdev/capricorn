@@ -95,7 +95,10 @@ export class SendChatMessage {
           agentId: agent.id,
           chatId: chat.id,
           text: input.text,
-          history: previous.map(({ role, text }) => ({ role, text })),
+          // mensagens que falharam (ex.: "Faça login no Claude Code…") não são contexto
+          history: previous
+            .filter(({ status }) => status !== 'failed')
+            .map(({ role, text }) => ({ role, text })),
         },
       }
       // na fila antes de enviar: se o runner cair no meio, ele recebe de novo ao reconectar

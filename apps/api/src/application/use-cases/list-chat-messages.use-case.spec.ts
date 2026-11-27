@@ -89,12 +89,12 @@ describe('ListChatMessages', () => {
     expect(result.runner).toEqual({ online: true, stoppedAgents: 0 })
   })
 
-  it('project without runner: offline, every agent of the company stopped', async () => {
+  it('project without runner: runner is null (not an offline computer)', async () => {
     hub.attach('runner-1', { send: () => undefined })
 
     const result = await useCase.execute(input({ projectId: 'p2' }))
 
-    expect(result.runner).toEqual({ online: false, stoppedAgents: 2 })
+    expect(result.runner).toBeNull()
   })
 
   it('member outside project gets 404', async () => {

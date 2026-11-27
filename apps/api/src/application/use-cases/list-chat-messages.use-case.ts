@@ -31,16 +31,18 @@ export interface ChatMessageView {
 
 export interface ListChatMessagesResult {
   readonly messages: ChatMessageView[]
+  /** `null`: o projeto ainda não tem computador ligado a ele. */
   readonly runner: {
     readonly online: boolean
     /** Agentes da empresa parados com o computador do projeto desligado (0 se ligado). */
     readonly stoppedAgents: number
-  }
+  } | null
 }
 
 /**
  * As últimas `limit` mensagens do chat da pessoa com o agente, da mais antiga para a mais
- * nova, e o estado do computador do projeto ("Computador desligado · N agentes parados").
+ * nova, e o estado do computador do projeto ("Computador desligado · N agentes parados";
+ * `null` se o projeto não tem computador).
  * Não cria o chat: sem mensagens ainda, a lista vem vazia.
  */
 export class ListChatMessages {
@@ -58,10 +60,16 @@ export class ListChatMessages {
     const records = chat
       ? await this.deps.chatMessages.listByChat(chat.id, input.limit)
       : []
-    const { online } = await runnerOfProject(this.deps, project.id)
-    const stoppedAgents = online
-      ? 0
-      : await this.deps.agents.countByCompany(project.companyId)
+    const { runnerId, online } = await runnerOfProject(this.deps, project.id)
+    const runner =
+      runnerId === null
+        ? null
+        : {
+            online,
+            stoppedAgents: online
+              ? 0
+              : await this.deps.agents.countByCompany(project.companyId),
+          }
     return {
       messages: records.map(({ id, role, text, status, runId, createdAt }) => ({
         id,
@@ -71,7 +79,7 @@ export class ListChatMessages {
         ...(runId !== null && { runId }),
         createdAt,
       })),
-      runner: { online, stoppedAgents },
+      runner,
     }
   }
 }
