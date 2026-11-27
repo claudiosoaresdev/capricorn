@@ -16,18 +16,19 @@ export const OPENAPI_TAGS = [
       'Empresa da pessoa logada: pessoas, papéis e convites. Exige vínculo com a empresa da URL.',
   },
   {
+    name: 'projects',
+    description:
+      'Projetos da empresa (Dono/Admin criam). A pasta de cada um fica no computador, ligada pelo runner.',
+  },
+  {
+    name: 'chat',
+    description:
+      'Chat direto com um agente num projeto: mensagens, eventos da execução ao vivo (SSE) e cancelamento. A execução roda no runner, no computador da pessoa.',
+  },
+  {
     name: 'invites',
     description:
       'Prévia e aceite de convite (logado só com o token; sem conta, cria a conta e devolve a sessão).',
-  },
-  {
-    name: 'messages',
-    description: 'Conversa com o agente (só e-mails liberados e confirmados).',
-  },
-  {
-    name: 'tasks',
-    description:
-      'Tarefas de código e aprovação de ações (só e-mails liberados e confirmados).',
   },
   { name: 'health', description: 'Saúde do serviço.' },
 ] as const
@@ -79,12 +80,12 @@ const ERRORS = {
 
 type DocumentedSchema = FastifySchema & { security?: unknown }
 
-/** Rotas que passam pelo `authorize` ou pela lista dos agentes: podem responder 403. */
-const MAY_FORBID = /^\/(companies\/:companyId|tasks|messages)(\/|$)/
+/** Rotas que passam pelo `authorize` (empresa da URL): podem responder 403. */
+const MAY_FORBID = /^\/companies\/:companyId(\/|$)/
 
 /**
  * Códigos de erro de cada rota, pelo que ela tem: token (401), corpo/parâmetros (422),
- * parâmetro na URL (404), empresa ou agentes (403). Toda rota tem o limite global (429) e 500.
+ * parâmetro na URL (404), empresa (403). Toda rota tem o limite global (429) e 500.
  */
 export function errorStatusesFor(
   url: string,

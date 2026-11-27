@@ -38,9 +38,9 @@ describe('OpenAPI (/docs)', () => {
     expect(doc.tags.map((tag) => tag.name)).toEqual([
       'auth',
       'companies',
+      'projects',
+      'chat',
       'invites',
-      'messages',
-      'tasks',
       'health',
     ])
 
@@ -71,6 +71,40 @@ describe('OpenAPI (/docs)', () => {
     ])
   })
 
+  it('documenta as rotas do chat com o agente (mensagens, SSE e cancelamento)', async () => {
+    const doc = (await openapi()).json<Document>()
+    const chat = '/companies/{companyId}/projects/{projectId}/agents/{agentId}'
+
+    const send = doc.paths[`${chat}/messages`]!.post!
+    expect(send.tags).toEqual(['chat'])
+    expect(send.security).toEqual([{ bearerAuth: [] }])
+    expect(Object.keys(send.responses).sort()).toEqual([
+      '202',
+      '401',
+      '403',
+      '404',
+      '409',
+      '422',
+      '429',
+      '500',
+    ])
+    const list = doc.paths[`${chat}/messages`]!.get!.responses['200'] as {
+      content: Record<
+        string,
+        { schema: { properties: Record<string, { nullable?: boolean }> } }
+      >
+    }
+    // projeto sem computador: `runner` vem `null`
+    expect(
+      list.content['application/json']!.schema.properties.runner!.nullable,
+    ).toBe(true)
+    const events = doc.paths[`${chat}/runs/{runId}/events`]!.get!
+    expect(events.tags).toEqual(['chat'])
+    expect(Object.keys(events.responses)).toContain('200')
+    const cancel = doc.paths[`${chat}/runs/{runId}/cancel`]!.post!
+    expect(Object.keys(cancel.responses)).toContain('202')
+  })
+
   it('a UI abre em /docs', async () => {
     await openapi()
     const ui = await app.inject({ method: 'GET', url: '/docs/' })
@@ -92,13 +126,19 @@ describe('errorStatusesFor', () => {
     expect(errorStatusesFor('/health', undefined)).toEqual([429, 500])
   })
 
-  it('agentes podem recusar (403)', () => {
+  it('rotas da empresa podem recusar (403)', () => {
     expect(
-      errorStatusesFor('/tasks/:id/approval', {
+      errorStatusesFor('/companies/:companyId/projects', {
         security: [{ bearerAuth: [] }],
         params: {},
         body: {},
       }),
     ).toEqual([401, 403, 404, 422, 429, 500])
+  })
+
+  it('rotas fora da empresa não respondem 403', () => {
+    expect(
+      errorStatusesFor('/tasks', { security: [{ bearerAuth: [] }] }),
+    ).toEqual([401, 429, 500])
   })
 })

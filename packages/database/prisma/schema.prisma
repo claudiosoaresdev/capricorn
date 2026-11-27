@@ -70,6 +70,8 @@ model User {
   mfaChallenges      MfaChallenge[]
   verificationTokens VerificationToken[]
   pairingCodes       PairingCode[]
+  runners            Runner[]
+  chats              Chat[]
 }
 
 model Company {
@@ -80,6 +82,9 @@ model Company {
   projects    Project[]
   invites     Invite[]
   agents      Agent[]
+  runners     Runner[]
+  chats       Chat[]
+  runs        Run[]
 }
 
 model Membership {
@@ -98,13 +103,17 @@ model Membership {
 
 // mínimo para autorização; o resto do projeto vem depois
 model Project {
-  id                     String                     @id @default(uuid())
-  companyId              String
-  name                   String
-  company                Company                    @relation(fields: [companyId], references: [id])
-  members                ProjectMember[]
-  rankRestrictions       ProjectRankRestriction[]
-  permissionExceptions   AgentPermissionException[]
+  id                   String                     @id @default(uuid())
+  companyId            String
+  name                 String
+  createdAt            DateTime                   @default(now())
+  company              Company                    @relation(fields: [companyId], references: [id])
+  members              ProjectMember[]
+  rankRestrictions     ProjectRankRestriction[]
+  permissionExceptions AgentPermissionException[]
+  runner               ProjectRunner?
+  chats                Chat[]
+  runs                 Run[]
 
   @@index([companyId])
 }
@@ -148,6 +157,7 @@ model Session {
   revokedReason     String? // logout | device_removed | others_removed | password_reset | password_change | refresh_reuse
   user              User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   refreshTokens     RefreshToken[]
+  runners           Runner[]
 
   @@index([userId])
 }
@@ -244,6 +254,8 @@ model Agent {
   rankLocked           Boolean                    @default(false)
   company              Company                    @relation(fields: [companyId], references: [id])
   permissionExceptions AgentPermissionException[]
+  chats                Chat[]
+  runs                 Run[]
 
   @@index([companyId])
 }
@@ -288,4 +300,134 @@ model AuditEvent {
   createdAt   DateTime @default(now())
 
   @@index([companyId, createdAt])
+}
+
+enum ChatMessageRole {
+  PERSON
+  AGENT
+}
+
+enum ChatMessageStatus {
+  QUEUED
+  DELIVERED
+  DONE
+  FAILED
+}
+
+enum RunStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+// Runner = o app desktop de uma pessoa, ligado à sessão DESKTOP dela (spec de agentes, 5.2).
+model Runner {
+  id          String          @id @default(uuid())
+  companyId   String
+  userId      String
+  sessionId   String          @unique
+  name        String
+  lastSeenAt  DateTime
+  connectedAt DateTime?
+  company     Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session     Session         @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  projects    ProjectRunner[]
+  commands    CloudCommand[]
+
+  @@index([companyId])
+  @@index([userId])
+}
+
+// um runner por projeto
+model ProjectRunner {
+  projectId String  @id
+  runnerId  String
+  path      String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  runner    Runner  @relation(fields: [runnerId], references: [id], onDelete: Cascade)
+
+  @@index([runnerId])
+}
+
+model Chat {
+  id        String        @id @default(uuid())
+  companyId String
+  projectId String
+  agentId   String
+  userId    String
+  createdAt DateTime      @default(now())
+  company   Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project   Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  agent     Agent         @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  ChatMessage[]
+  runs      Run[]
+
+  @@unique([projectId, agentId, userId])
+}
+
+model ChatMessage {
+  id        String            @id @default(uuid())
+  chatId    String
+  role      ChatMessageRole
+  text      String
+  status    ChatMessageStatus
+  runId     String?
+  createdAt DateTime          @default(now())
+  chat      Chat              @relation(fields: [chatId], references: [id], onDelete: Cascade)
+
+  @@index([chatId, createdAt])
+}
+
+model Run {
+  id           String     @id @default(uuid())
+  companyId    String
+  projectId    String
+  agentId      String
+  chatId       String
+  status       RunStatus  @default(QUEUED)
+  error        String?
+  sessionId    String? // id da sessão do Claude Code, para --resume
+  costUsd      Decimal    @default(0) @db.Decimal(12, 6)
+  inputTokens  Int        @default(0)
+  outputTokens Int        @default(0)
+  createdAt    DateTime   @default(now())
+  finishedAt   DateTime?
+  company      Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project      Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  agent        Agent      @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  chat         Chat       @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  events       RunEvent[]
+
+  @@index([chatId, createdAt])
+  @@index([projectId])
+}
+
+// Stream de eventos da execução, para replay e auditoria (o RunLog da spec). O id é o do envelope.
+model RunEvent {
+  id        String   @id
+  runId     String
+  seq       Int
+  type      String
+  payload   Json
+  createdAt DateTime @default(now())
+  run       Run      @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId, seq])
+}
+
+// Fila de comandos da nuvem para o runner, até o `ack`.
+model CloudCommand {
+  id        String    @id
+  runnerId  String
+  type      String
+  payload   Json
+  createdAt DateTime  @default(now())
+  ackedAt   DateTime?
+  runner    Runner    @relation(fields: [runnerId], references: [id], onDelete: Cascade)
+
+  @@index([runnerId, ackedAt])
 }

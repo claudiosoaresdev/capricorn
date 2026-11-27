@@ -25,8 +25,12 @@ function invalid(token: string): void {
 describe('JwtAccessTokenSigner', () => {
   it('assina e verifica', () => {
     const token = signer.sign({ userId: 'u', sessionId: 's' })
-    expect(signer.verify(token)).toEqual({ userId: 'u', sessionId: 's' })
     const payload = jwt.decode(token) as jwt.JwtPayload
+    expect(signer.verify(token)).toEqual({
+      userId: 'u',
+      sessionId: 's',
+      expiresAt: new Date(payload.exp! * 1000),
+    })
     expect(payload.exp! - payload.iat!).toBe(900)
   })
 
@@ -62,6 +66,10 @@ describe('JwtAccessTokenSigner', () => {
         SECRET,
       ),
     )
+  })
+
+  it('recusa token sem exp', () => {
+    invalid(jwt.sign({ ...base, sub: 'u', sid: 's' }, SECRET))
   })
 
   it('recusa token sem sub ou sid', () => {

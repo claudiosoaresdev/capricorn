@@ -1,0 +1,118 @@
+import type { ChatMessageCommand } from '@capricorn/agents'
+
+import { ConflictError } from '../errors.js'
+import type { AgentRepositories } from '../ports/outbound/agent-repositories.port.js'
+import type { ClockPort } from '../ports/outbound/clock.port.js'
+import type { IdGeneratorPort } from '../ports/outbound/id-generator.port.js'
+import type { RunHub } from '../services/run-hub.js'
+import {
+  type AgentChatAccessDeps,
+  type AgentChatInput,
+  openAgentChat,
+  runnerOfProject,
+  type RunnerOfProjectDeps,
+} from './agent-chat-access.js'
+
+/** Quantas mensagens anteriores vão no `history` do `chat.message`. */
+export const CHAT_HISTORY_SIZE = 20
+
+export const PROJECT_WITHOUT_RUNNER_MESSAGE =
+  'Abra este projeto no Capricorn de um computador.'
+
+export interface SendChatMessageDeps
+  extends AgentChatAccessDeps, RunnerOfProjectDeps {
+  readonly transaction: AgentRepositories['transaction']
+  readonly hub: Pick<RunHub, 'isOnline' | 'send'>
+  readonly clock: ClockPort
+  readonly ids: IdGeneratorPort
+}
+
+export interface SendChatMessageResult {
+  readonly messageId: string
+  readonly runId: string
+  /** `online`: o runner recebeu agora; `offline`: fica na fila até ele voltar. */
+  readonly runner: 'online' | 'offline'
+}
+
+/**
+ * Mensagem da pessoa para um agente (spec 9.1). Grava a mensagem (`queued`), a execução
+ * (`queued`) e o `chat.message` na fila do runner numa transação só; depois entrega na hora se
+ * o runner está ligado. Com o computador desligado a mensagem espera na fila: o runner recebe
+ * os comandos pendentes ao reconectar. Projeto sem computador → 409, sem gravar nada.
+ */
+export class SendChatMessage {
+  constructor(private readonly deps: SendChatMessageDeps) {}
+
+  async execute(
+    input: AgentChatInput & { readonly text: string },
+  ): Promise<SendChatMessageResult> {
+    const { project, agent } = await openAgentChat(this.deps, input)
+    const { runnerId } = await runnerOfProject(this.deps, project.id)
+    if (runnerId === null) {
+      throw new ConflictError(
+        'project_without_runner',
+        PROJECT_WITHOUT_RUNNER_MESSAGE,
+      )
+    }
+    const now = this.deps.clock.now()
+    const runId = this.deps.ids.next()
+
+    const { messageId, command } = await this.deps.transaction(async (tx) => {
+      const chat = await tx.chats.findOrCreate({
+        companyId: project.companyId,
+        projectId: project.id,
+        agentId: agent.id,
+        userId: input.userId,
+      })
+      // as anteriores, sem a nova (ela vai no `text`)
+      const previous = await tx.chatMessages.listByChat(
+        chat.id,
+        CHAT_HISTORY_SIZE,
+      )
+      await tx.runs.create({
+        id: runId,
+        companyId: project.companyId,
+        projectId: project.id,
+        agentId: agent.id,
+        chatId: chat.id,
+      })
+      const message = await tx.chatMessages.create({
+        id: this.deps.ids.next(),
+        chatId: chat.id,
+        role: 'person',
+        text: input.text,
+        status: 'queued',
+        runId,
+        createdAt: now,
+      })
+      const command: ChatMessageCommand = {
+        id: this.deps.ids.next(),
+        type: 'chat.message',
+        payload: {
+          type: 'chat.message',
+          runId,
+          projectId: project.id,
+          agentId: agent.id,
+          chatId: chat.id,
+          text: input.text,
+          // mensagens que falharam (ex.: "Faça login no Claude Code…") não são contexto
+          history: previous
+            .filter(({ status }) => status !== 'failed')
+            .map(({ role, text }) => ({ role, text })),
+        },
+      }
+      // na fila antes de enviar: se o runner cair no meio, ele recebe de novo ao reconectar
+      await tx.cloudCommands.enqueue({
+        id: command.id,
+        runnerId,
+        type: command.type,
+        payload: command.payload,
+        createdAt: now,
+      })
+      return { messageId: message.id, command }
+    })
+
+    const sent = this.deps.hub.send(runnerId, command)
+    return { messageId, runId, runner: sent ? 'online' : 'offline' }
+  }
+}

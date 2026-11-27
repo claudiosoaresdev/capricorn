@@ -1,0 +1,10 @@
+/** O pedido não cabe no estado atual (409), com o código da spec de agentes (14.1). */
+export class ConflictError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'ConflictError'
+  }
+}

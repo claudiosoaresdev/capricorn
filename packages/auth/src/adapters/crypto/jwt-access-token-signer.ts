@@ -50,10 +50,15 @@ export class JwtAccessTokenSigner implements AccessTokenSigner {
     if (
       typeof payload === 'string' ||
       typeof payload.sub !== 'string' ||
-      typeof payload.sid !== 'string'
+      typeof payload.sid !== 'string' ||
+      typeof payload.exp !== 'number'
     ) {
       throw new AuthError('invalid_token', INVALID_TOKEN_MESSAGE)
     }
-    return { userId: payload.sub, sessionId: payload.sid }
+    return {
+      userId: payload.sub,
+      sessionId: payload.sid,
+      expiresAt: new Date(payload.exp * 1000),
+    }
   }
 }

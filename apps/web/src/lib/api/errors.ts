@@ -18,6 +18,7 @@ export const apiErrorCodes = [
   'already_member',
   'invalid_request',
   'rate_limited',
+  'project_without_runner',
 ] as const
 
 export type ApiErrorCode = (typeof apiErrorCodes)[number]

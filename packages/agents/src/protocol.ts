@@ -1,0 +1,121 @@
+import { z } from 'zod'
+
+export type Envelope<T extends { type: string }> = {
+  id: string
+  type: T['type']
+  payload: T
+}
+
+type Matching = { type: string; payload: { type: string } }
+
+const envelope = <T extends z.ZodObject<{ type: z.ZodLiteral<string> }>>(
+  payload: T,
+) =>
+  z
+    .object({
+      id: z.string().min(1),
+      // sem o cast o TS usa o limite genérico (`string`) e os `Extract` por `type` viram `never`
+      type: payload.shape.type as T['shape']['type'],
+      payload,
+    })
+    .refine(
+      (value) => (value as Matching).type === (value as Matching).payload.type,
+      {
+        message: 'type do envelope diferente do type do payload',
+      },
+    )
+
+const seq = z.number().int().nonnegative()
+
+const chatMessagePayload = z.object({
+  type: z.literal('chat.message'),
+  runId: z.string(),
+  projectId: z.string(),
+  agentId: z.string(),
+  chatId: z.string(),
+  text: z.string(),
+  history: z.array(
+    z.object({ role: z.enum(['person', 'agent']), text: z.string() }),
+  ),
+})
+
+const runCancelPayload = z.object({
+  type: z.literal('run.cancel'),
+  runId: z.string(),
+})
+
+const runnerHelloPayload = z.object({
+  type: z.literal('runner.hello'),
+  runnerId: z.string(),
+  projects: z.array(z.object({ projectId: z.string(), path: z.string() })),
+  claudeLoggedIn: z.boolean(),
+})
+
+const runStartedPayload = z.object({
+  type: z.literal('run.started'),
+  runId: z.string(),
+  seq,
+})
+
+const runDeltaPayload = z.object({
+  type: z.literal('run.delta'),
+  runId: z.string(),
+  seq,
+  text: z.string(),
+})
+
+const runToolPayload = z.object({
+  type: z.literal('run.tool'),
+  runId: z.string(),
+  seq,
+  name: z.string(),
+  summary: z.string(),
+})
+
+const runFinishedPayload = z.object({
+  type: z.literal('run.finished'),
+  runId: z.string(),
+  seq,
+  status: z.enum(['completed', 'failed', 'cancelled']),
+  text: z.string(),
+  error: z.string().optional(),
+  sessionId: z.string().optional(),
+  costUsd: z.number(),
+  inputTokens: z.number(),
+  outputTokens: z.number(),
+})
+
+const ackPayload = z.object({ type: z.literal('ack'), id: z.string() })
+
+/** Comandos nuvem → runner. */
+export const cloudCommandSchema = z.discriminatedUnion('type', [
+  envelope(chatMessagePayload),
+  envelope(runCancelPayload),
+])
+
+/**
+ * Confirmação nuvem → runner de um evento recebido: `payload.id` é o `id` do envelope do
+ * evento. O runner tira o evento do outbox (para de reenviar). Não é comando: não tem `ack`
+ * de volta. É o mesmo formato do `ack` runner → nuvem.
+ */
+export const cloudAckSchema = envelope(ackPayload)
+
+/** Eventos runner → nuvem. */
+export const runnerEventSchema = z.discriminatedUnion('type', [
+  envelope(runnerHelloPayload),
+  envelope(runStartedPayload),
+  envelope(runDeltaPayload),
+  envelope(runToolPayload),
+  envelope(runFinishedPayload),
+  envelope(ackPayload),
+])
+
+export type CloudCommand = z.infer<typeof cloudCommandSchema>
+export type ChatMessageCommand = Extract<CloudCommand, { type: 'chat.message' }>
+export type RunCancelCommand = Extract<CloudCommand, { type: 'run.cancel' }>
+export type CloudAck = z.infer<typeof cloudAckSchema>
+export type RunnerEvent = z.infer<typeof runnerEventSchema>
+export type RunEvent = Extract<
+  RunnerEvent,
+  { type: 'run.started' | 'run.delta' | 'run.tool' | 'run.finished' }
+>

@@ -22,6 +22,18 @@ describe('createWebEnv', () => {
       'Variáveis de ambiente inválidas: PUBLIC_API_URL',
     )
   })
+
+  it('com `window` (jsdom nos testes do web) ainda valida como servidor', () => {
+    vi.stubGlobal('window', {})
+    try {
+      expect(
+        createWebEnv({ NODE_ENV: 'test', PUBLIC_API_URL: 'http://api.test' })
+          .PUBLIC_API_URL,
+      ).toBe('http://api.test')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })
 
 describe('serverEnv', () => {

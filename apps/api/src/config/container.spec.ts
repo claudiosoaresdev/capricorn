@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { createInMemoryAuthDeps } from '@capricorn/auth/testing'
+import { defineAbilityForPerson } from '@capricorn/authz'
 import { PrismaClient } from '@capricorn/database'
 import { loadApiConfig as loadConfig } from '@capricorn/env/api'
 import { InMemoryTransport } from '@capricorn/mailer'
 
 import { testEnv } from '../testing/env.js'
-import { FakeCodeExecutor } from '../testing/fakes.js'
+import { createInMemoryAgentRepositories } from '../testing/in-memory-agent-repositories.js'
 import {
   createContainer,
   logEmailFailure,
@@ -20,31 +21,30 @@ function inMemoryAuthDeps() {
 }
 
 describe('createContainer', () => {
-  it('liga os adapters padrão e notifica pelo log', async () => {
-    const write = vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+  it('liga os casos de uso dos agentes aos repositórios recebidos', async () => {
+    const agents = createInMemoryAgentRepositories()
     const container = await createContainer(loadConfig(testEnv()), {
-      executor: new FakeCodeExecutor(),
       authDeps: inMemoryAuthDeps(),
+      agents,
     })
 
-    const task = await container.delegateCodeTask.execute({
-      prompt: 'x',
-      allowedTools: ['Read'],
+    const ability = defineAbilityForPerson({
+      kind: 'person',
+      userId: 'u1',
+      companyId: 'c1',
+      role: 'owner',
+      projectIds: [],
     })
-    const reply = await container.handleMessage.execute({ text: 'oi' })
+    const created = await container.agents.createProject.execute({
+      ability,
+      companyId: 'c1',
+      name: 'Site',
+    })
 
-    expect(task.status).toBe('completed')
-    expect(reply).toBe('Recebi: oi')
-    expect(write).toHaveBeenCalledWith(expect.stringContaining('[notify]'))
-    write.mockRestore()
-  })
-
-  it('cria o executor real do Claude Code quando não há override', async () => {
-    const container = await createContainer(
-      loadConfig(testEnv({ CLAUDE_BIN: 'meu-claude' })),
-      { authDeps: inMemoryAuthDeps() },
-    )
-    expect(container.approveAction).toBeDefined()
+    expect(agents.data.projects.get(created.id)?.name).toBe('Site')
+    expect(container.agents.runHub.isOnline('nada')).toBe(false)
+    expect(container.agents.registerRunner).toBeDefined()
+    expect(container.agents.recordRunnerEvent).toBeDefined()
   })
 
   it('casos de uso de auth usam as dependências recebidas', async () => {
@@ -59,7 +59,7 @@ describe('createContainer', () => {
     })
     expect(await authDeps.users.findByEmail('ana@exemplo.com')).toBeTruthy()
     expect(container.memberships).toBe(authDeps.memberships)
-    expect(container.users).toBe(authDeps.users)
+    expect(container.sessions).toBe(authDeps.sessions)
   })
 
   it('sem authDeps monta Prisma, cripto real e o mailer com o transporte dado', async () => {
@@ -72,7 +72,7 @@ describe('createContainer', () => {
     const tokens = container.auth
     expect(tokens.login).toBeDefined()
     expect(container.memberships).toBeDefined()
-    expect(container.users).toBeDefined()
+    expect(container.agents.createProject).toBeDefined()
     write.mockRestore()
   })
 
@@ -86,10 +86,11 @@ describe('createContainer', () => {
     disconnect.mockRestore()
   })
 
-  it('close com authDeps dados não mexe no Prisma', async () => {
+  it('close com authDeps e agents dados não mexe no Prisma', async () => {
     const disconnect = vi.spyOn(PrismaClient.prototype, '$disconnect')
     const container = await createContainer(loadConfig(testEnv()), {
       authDeps: inMemoryAuthDeps(),
+      agents: createInMemoryAgentRepositories(),
     })
     await container.close()
     expect(disconnect).not.toHaveBeenCalled()

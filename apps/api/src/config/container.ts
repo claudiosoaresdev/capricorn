@@ -29,10 +29,10 @@ import {
   RevokeInvite,
   RevokeOtherSessions,
   RevokeSession,
+  type SessionRepository,
   SetupTwoFactor,
   SignUp,
   StartPairing,
-  type UserRepository,
   VerifyEmail,
   VerifyLoginCode,
   VerifyTwoFactor,
@@ -49,8 +49,10 @@ import {
   Sha256TokenDigest,
 } from '@capricorn/auth/node'
 import {
+  createPrismaAgentRepositories,
   createPrismaAuthRepositories,
   createPrismaClient,
+  type PrismaClient,
 } from '@capricorn/database'
 import type { ApiConfig as AppConfig } from '@capricorn/env/api'
 import {
@@ -59,26 +61,22 @@ import {
   type MailTransport,
 } from '@capricorn/mailer'
 
-import { LogNotifier } from '../adapters/outbound/chat/log-notifier.adapter.js'
-import { ClaudeCodeExecutor } from '../adapters/outbound/claude-code/claude-code-executor.adapter.js'
 import { BackgroundAuthEmailSender } from '../adapters/outbound/email/background-auth-email-sender.adapter.js'
 import {
   MailerAuthEmailSender,
   type SentEmailEvent,
 } from '../adapters/outbound/email/mailer-auth-email-sender.adapter.js'
-import { EchoAgentBrain } from '../adapters/outbound/mastra/echo-agent-brain.adapter.js'
-import { InMemoryTaskRepository } from '../adapters/outbound/persistence/in-memory/in-memory-task.repository.js'
 import { SystemClock } from '../adapters/outbound/system/system-clock.adapter.js'
 import { UuidIdGenerator } from '../adapters/outbound/system/uuid-id-generator.adapter.js'
-import type { ApproveActionPort } from '../application/ports/inbound/approve-action.port.js'
-import type { DelegateCodeTaskPort } from '../application/ports/inbound/delegate-code-task.port.js'
-import type { HandleMessagePort } from '../application/ports/inbound/handle-message.port.js'
-import type { AgentBrainPort } from '../application/ports/outbound/agent-brain.port.js'
-import type { ChatNotifierPort } from '../application/ports/outbound/chat-notifier.port.js'
-import type { CodeExecutorPort } from '../application/ports/outbound/code-executor.port.js'
-import { ApproveAction } from '../application/use-cases/approve-action.use-case.js'
-import { DelegateCodeTask } from '../application/use-cases/delegate-code-task.use-case.js'
-import { HandleMessage } from '../application/use-cases/handle-message.use-case.js'
+import type { AgentRepositories } from '../application/ports/outbound/agent-repositories.port.js'
+import { RunHub } from '../application/services/run-hub.js'
+import { CancelRun } from '../application/use-cases/cancel-run.use-case.js'
+import { CreateProject } from '../application/use-cases/create-project.use-case.js'
+import { ListChatMessages } from '../application/use-cases/list-chat-messages.use-case.js'
+import { RecordRunnerEvent } from '../application/use-cases/record-runner-event.use-case.js'
+import { RegisterRunner } from '../application/use-cases/register-runner.use-case.js'
+import { SendChatMessage } from '../application/use-cases/send-chat-message.use-case.js'
+import { StreamRunEvents } from '../application/use-cases/stream-run-events.use-case.js'
 
 /** Casos de uso de `@capricorn/auth` que as rotas HTTP chamam. */
 export interface AuthUseCases {
@@ -118,24 +116,33 @@ export interface AuthUseCases {
   readonly previewInvite: PreviewInvite
 }
 
+/** Projetos, gateway dos runners, chat com os agentes e o hub das execuções ao vivo. */
+export interface AgentUseCases {
+  readonly runHub: RunHub
+  readonly createProject: CreateProject
+  readonly registerRunner: RegisterRunner
+  readonly recordRunnerEvent: RecordRunnerEvent
+  readonly sendChatMessage: SendChatMessage
+  readonly listChatMessages: ListChatMessages
+  readonly cancelRun: CancelRun
+  readonly streamRunEvents: StreamRunEvents
+}
+
 export interface Container {
-  readonly handleMessage: HandleMessagePort
-  readonly delegateCodeTask: DelegateCodeTaskPort
-  readonly approveAction: ApproveActionPort
   readonly auth: AuthUseCases
+  readonly agents: AgentUseCases
   /** Lido pelo plugin `authorize` a cada requisição de `/companies/:companyId/*`. */
   readonly memberships: Pick<MembershipRepository, 'findByUserAndCompany'>
-  /** Lido pelo plugin `agentAccess` a cada requisição de `/tasks*` e `/messages*`. */
-  readonly users: Pick<UserRepository, 'findById'>
+  /** Lido pelo gateway dos runners: a sessão precisa ser DESKTOP. */
+  readonly sessions: Pick<SessionRepository, 'findById'>
   /** Libera o que o container abriu (conexões do Prisma). Chamado no `onClose` do app. */
   close(): Promise<void>
 }
 
 /** Substituições pontuais (testes, ou trocar um adapter por outro). */
 export interface ContainerOverrides {
-  readonly executor?: CodeExecutorPort
-  readonly notifier?: ChatNotifierPort
-  readonly brain?: AgentBrainPort
+  /** Repositórios dos agentes prontos (ex.: em memória nos testes); dispensa o Prisma deles. */
+  readonly agents?: AgentRepositories
   /** Todas as dependências de auth prontas (ex.: em memória nos testes); dispensa Prisma e mailer. */
   readonly authDeps?: AuthDeps
   /** Transporte de e-mail no lugar do escolhido por `MAIL_TRANSPORT`. */
@@ -161,19 +168,14 @@ export function logEmailFailure(
   }
 }
 
-interface OwnedAuthDeps {
-  readonly deps: AuthDeps
-  readonly close: () => Promise<void>
-}
-
 async function createAuthDeps(
   config: AppConfig,
   overrides: ContainerOverrides,
-): Promise<OwnedAuthDeps> {
+  prisma: PrismaClient,
+): Promise<AuthDeps> {
   const transport =
     overrides.mailTransport ?? (await createTransport(config.mail))
-  const prisma = createPrismaClient(config.databaseUrl)
-  const deps: AuthDeps = {
+  return {
     ...createPrismaAuthRepositories(prisma),
     passwords: new BcryptPasswordHasher(),
     accessTokens: new JwtAccessTokenSigner(config.jwtAccessSecret),
@@ -195,7 +197,40 @@ async function createAuthDeps(
     clock: new SystemClock(),
     ids: new UuidIdGenerator(),
   }
-  return { deps, close: () => prisma.$disconnect() }
+}
+
+function createAgentUseCases(
+  agents: AgentRepositories,
+  authDeps: AuthDeps,
+): AgentUseCases {
+  const runHub = new RunHub()
+  const clock = new SystemClock()
+  const ids = new UuidIdGenerator()
+  return {
+    runHub,
+    createProject: new CreateProject({ projects: agents.projects, clock, ids }),
+    registerRunner: new RegisterRunner({
+      ...agents,
+      memberships: authDeps.memberships,
+      audit: authDeps.audit,
+      clock,
+      ids,
+    }),
+    recordRunnerEvent: new RecordRunnerEvent({
+      ...agents,
+      hub: runHub,
+      clock,
+    }),
+    sendChatMessage: new SendChatMessage({
+      ...agents,
+      hub: runHub,
+      clock,
+      ids,
+    }),
+    listChatMessages: new ListChatMessages({ ...agents, hub: runHub }),
+    cancelRun: new CancelRun({ ...agents, hub: runHub, clock, ids }),
+    streamRunEvents: new StreamRunEvents({ ...agents, hub: runHub }),
+  }
 }
 
 function createAuthUseCases(deps: AuthDeps): AuthUseCases {
@@ -245,35 +280,21 @@ export async function createContainer(
   config: AppConfig,
   overrides: ContainerOverrides = {},
 ): Promise<Container> {
-  const executor =
-    overrides.executor ??
-    new ClaudeCodeExecutor({
-      binary: config.claudeBin,
-      cwd: config.claudeWorkdir,
-    })
-  const notifier =
-    overrides.notifier ??
-    new LogNotifier((line) => process.stdout.write(`${line}\n`))
-  const brain = overrides.brain ?? new EchoAgentBrain()
-  const tasks = new InMemoryTaskRepository()
-  // authDeps dados (testes) pertencem a quem os passou: o container não fecha nada.
-  const { deps: authDeps, close } = overrides.authDeps
-    ? { deps: overrides.authDeps, close: async () => {} }
-    : await createAuthDeps(config, overrides)
-
-  const runDeps = { executor, tasks, notifier }
+  // Um Prisma só, criado se alguma parte não veio pronta; dependências dadas (testes)
+  // pertencem a quem as passou: o container não fecha nada delas.
+  let prisma: PrismaClient | undefined
+  const db = () => (prisma ??= createPrismaClient(config.databaseUrl))
+  const authDeps =
+    overrides.authDeps ?? (await createAuthDeps(config, overrides, db()))
+  const agents = overrides.agents ?? createPrismaAgentRepositories(db())
 
   return {
-    handleMessage: new HandleMessage({ brain, notifier }),
-    delegateCodeTask: new DelegateCodeTask({
-      ...runDeps,
-      clock: new SystemClock(),
-      ids: new UuidIdGenerator(),
-    }),
-    approveAction: new ApproveAction(runDeps),
     auth: createAuthUseCases(authDeps),
+    agents: createAgentUseCases(agents, authDeps),
     memberships: authDeps.memberships,
-    users: authDeps.users,
-    close,
+    sessions: authDeps.sessions,
+    close: async () => {
+      await prisma?.$disconnect()
+    },
   }
 }

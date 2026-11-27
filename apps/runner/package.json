@@ -1,0 +1,39 @@
+{
+  "name": "@capricorn/runner",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Runner local dos agentes (arquitetura hexagonal): roda o Claude Code e o Mastra no computador do usuário.",
+  "bin": {
+    "capricorn-runner": "dist/adapters/inbound/cli/main.js"
+  },
+  "scripts": {
+    "dev": "tsx watch src/adapters/inbound/cli/main.ts start",
+    "cli": "tsx src/adapters/inbound/cli/main.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/adapters/inbound/cli/main.js",
+    "lint": "eslint .",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@capricorn/eslint-config": "*",
+    "@capricorn/typescript-config": "*",
+    "@capricorn/vitest-config": "*",
+    "@types/node": "^24.19.2",
+    "@types/ws": "^8.18.2",
+    "@vitest/coverage-v8": "^5.1.1",
+    "ai": "^7.0.183",
+    "tsx": "^4.23.15",
+    "vitest": "^5.1.1"
+  },
+  "dependencies": {
+    "@capricorn/agents": "*",
+    "@mastra/core": "^1.86.0",
+    "@napi-rs/keyring": "^2.1.2",
+    "ai-sdk-provider-claude-code": "^4.4.1",
+    "ws": "^8.23.0",
+    "zod": "^4.6.7"
+  }
+}

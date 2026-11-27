@@ -33,7 +33,8 @@
       "invalid_request": "Check the fields and try again.",
       "rate_limited": "Too many attempts. Wait a moment and try again.",
       "network": "Can't reach the server. Try again.",
-      "unknown": "Something went wrong. Try again."
+      "unknown": "Something went wrong. Try again.",
+      "project_without_runner": "Open this project in Capricorn on a computer."
     },
     "rateLimited": {
       "title": "Too many attempts",
@@ -659,5 +660,47 @@
       }
     },
     "notMember": "You are not part of this company."
+  },
+  "chat": {
+    "title": "Chat with {agent}",
+    "messagesLabel": "Messages with {agent}",
+    "placeholder": "Message {agent}",
+    "send": "Send",
+    "stop": "Stop",
+    "sendHint": "enter to send",
+    "stopHint": "esc to stop",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "time": "{hour}:{minute}",
+    "replying": "replying",
+    "failed": "failed",
+    "stopped": "stopped",
+    "status": {
+      "replying": "Replying"
+    },
+    "queued": "Queued · delivered when the computer is back",
+    "offline": {
+      "title": "Computer offline · {count, plural, one {# agent stopped} other {# agents stopped}}",
+      "hint": "The message waits in the queue"
+    },
+    "stoppedNote": "You stopped it · what had arrived stays",
+    "stoppedAt": "Stopped at",
+    "streamLost": "Couldn't follow the reply.",
+    "loadError": "Couldn't load the conversation.",
+    "retry": "Try again",
+    "login": {
+      "title": "Log in to Claude Code from the terminal",
+      "description": "{agent} needs Claude Code to read the project. Open the computer's terminal, run the command below and send the message again.",
+      "command": "claude auth login",
+      "copy": "Copy",
+      "copied": "Copied",
+      "retry": "Try again"
+    },
+    "noRunner": {
+      "title": "This project isn't on any computer",
+      "description": "Open this project in Capricorn on a computer.",
+      "detail": "Agents work in the folder there.",
+      "placeholder": "Open the project on a computer to chat"
+    }
   }
 }

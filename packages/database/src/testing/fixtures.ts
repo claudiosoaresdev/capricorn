@@ -83,3 +83,29 @@ export async function seedSession(
   })
   return session
 }
+
+/** Empresa, pessoa, sessão desktop, projeto e agente: as chaves estrangeiras dos specs de agentes. */
+export async function seedAgentWorld(prisma: PrismaClient): Promise<{
+  companyId: string
+  userId: string
+  sessionId: string
+  projectId: string
+  agentId: string
+}> {
+  const company = await seedCompany(prisma)
+  const user = await seedUser(prisma)
+  const session = await seedSession(prisma)
+  await prisma.project.create({
+    data: { id: 'project-1', companyId: company.id, name: 'Site' },
+  })
+  await prisma.agent.create({
+    data: { id: 'agent-1', companyId: company.id, name: 'Zé' },
+  })
+  return {
+    companyId: company.id,
+    userId: user.id,
+    sessionId: session.id,
+    projectId: 'project-1',
+    agentId: 'agent-1',
+  }
+}

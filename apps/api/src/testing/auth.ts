@@ -5,7 +5,11 @@ const DAY_MS = 24 * 60 * 60 * 1000
 /** Cria uma sessão ativa para `userId` e devolve o token de acesso dela. */
 export async function seedSession(
   deps: AuthDeps,
-  input: { userId: string; sessionId?: string },
+  input: {
+    userId: string
+    sessionId?: string
+    deviceKind?: 'desktop' | 'mobile'
+  },
 ): Promise<{ sessionId: string; accessToken: string }> {
   const now = deps.clock.now()
   const sessionId = input.sessionId ?? deps.ids.next()
@@ -13,7 +17,7 @@ export async function seedSession(
     id: sessionId,
     userId: input.userId,
     deviceName: 'Mac',
-    deviceKind: 'desktop',
+    deviceKind: input.deviceKind ?? 'desktop',
     createdAt: now,
     lastUsedAt: now,
     absoluteExpiresAt: new Date(now.getTime() + 90 * DAY_MS),

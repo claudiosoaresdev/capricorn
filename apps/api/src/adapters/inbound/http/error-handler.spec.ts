@@ -10,10 +10,6 @@ import { z } from 'zod'
 import { AuthError, type AuthErrorCode } from '@capricorn/auth'
 
 import {
-  DomainError,
-  TaskNotFoundError,
-} from '../../../domain/errors/domain-error.js'
-import {
   errorHandler,
   InvalidRequestError,
   mapAuthErrorToStatus,
@@ -107,20 +103,6 @@ describe('errorHandler', () => {
       expect(message.length).toBeGreaterThan(0)
     },
   )
-
-  it('tarefa inexistente → 404', async () => {
-    setup(() => new TaskNotFoundError('t1'))
-    const response = await app.inject({ method: 'GET', url: '/boom' })
-    expect(response.statusCode).toBe(404)
-    expect(response.json()).toEqual({ message: 'Tarefa não encontrada: t1' })
-  })
-
-  it('erro de domínio → 422', async () => {
-    setup(() => new DomainError('regra quebrada'))
-    const response = await app.inject({ method: 'GET', url: '/boom' })
-    expect(response.statusCode).toBe(422)
-    expect(response.json()).toEqual({ message: 'regra quebrada' })
-  })
 
   it('corpo inválido → 422 invalid_request com os campos', async () => {
     setup(() => new Error('não usado'))

@@ -11,7 +11,7 @@ export class AuthenticateAccessToken {
 
   async execute(input: {
     accessToken: string
-  }): Promise<{ userId: string; sessionId: string }> {
+  }): Promise<{ userId: string; sessionId: string; expiresAt?: Date }> {
     const claims = this.deps.accessTokens.verify(input.accessToken)
     const session = await this.deps.sessions.findById(claims.sessionId)
     if (!session || session.userId !== claims.userId) {
@@ -23,6 +23,10 @@ export class AuthenticateAccessToken {
     if (isExpired(session.absoluteExpiresAt, this.deps.clock.now())) {
       throw new AuthError('session_expired', 'Sessão expirada. Entre de novo.')
     }
-    return { userId: session.userId, sessionId: session.id }
+    return {
+      userId: session.userId,
+      sessionId: session.id,
+      ...(claims.expiresAt && { expiresAt: claims.expiresAt }),
+    }
   }
 }

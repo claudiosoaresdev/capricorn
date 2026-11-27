@@ -33,7 +33,8 @@
       "invalid_request": "Revisa los campos e inténtalo de nuevo.",
       "rate_limited": "Demasiados intentos. Espera un poco e inténtalo de nuevo.",
       "network": "No hay conexión con el servidor. Inténtalo de nuevo.",
-      "unknown": "Algo salió mal. Inténtalo de nuevo."
+      "unknown": "Algo salió mal. Inténtalo de nuevo.",
+      "project_without_runner": "Abre este proyecto en Capricorn desde una computadora."
     },
     "rateLimited": {
       "title": "Demasiados intentos",
@@ -659,5 +660,47 @@
       }
     },
     "notMember": "No formas parte de esta empresa."
+  },
+  "chat": {
+    "title": "Conversación con {agent}",
+    "messagesLabel": "Mensajes con {agent}",
+    "placeholder": "Mensaje para {agent}",
+    "send": "Enviar",
+    "stop": "Detener",
+    "sendHint": "enter enviar",
+    "stopHint": "esc detener",
+    "today": "Hoy",
+    "yesterday": "Ayer",
+    "time": "{hour}:{minute}",
+    "replying": "respondiendo",
+    "failed": "falló",
+    "stopped": "detenida",
+    "status": {
+      "replying": "Respondiendo"
+    },
+    "queued": "En cola · se entrega cuando la computadora vuelva",
+    "offline": {
+      "title": "Computadora apagada · {count, plural, one {# agente detenido} other {# agentes detenidos}}",
+      "hint": "El mensaje espera en la cola"
+    },
+    "stoppedNote": "Lo detuviste · queda lo que ya había llegado",
+    "stoppedAt": "Se detuvo en",
+    "streamLost": "No se pudo seguir la respuesta.",
+    "loadError": "No se pudo cargar la conversación.",
+    "retry": "Intentar de nuevo",
+    "login": {
+      "title": "Inicia sesión en Claude Code desde la terminal",
+      "description": "{agent} necesita Claude Code para leer el proyecto. Abre la terminal de la computadora, ejecuta el comando de abajo y envía el mensaje de nuevo.",
+      "command": "claude auth login",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "retry": "Intentar de nuevo"
+    },
+    "noRunner": {
+      "title": "Este proyecto no está en ninguna computadora",
+      "description": "Abre este proyecto en Capricorn desde una computadora.",
+      "detail": "Los agentes trabajan en la carpeta de allí.",
+      "placeholder": "Abre el proyecto en una computadora para conversar"
+    }
   }
 }

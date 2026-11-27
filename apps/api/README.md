@@ -1,8 +1,8 @@
 # @capricorn/api
 
-API do agente pessoal em arquitetura hexagonal (ports & adapters). Fastify na
-borda; Claude Code (modo não interativo) como executor de tarefas; o cérebro
-conversacional é um stub (`EchoAgentBrain`) até o Mastra entrar.
+API do Capricorn em arquitetura hexagonal (ports & adapters). Fastify na borda.
+A API na nuvem **não executa código**: os agentes (Mastra + Claude Code) rodam no
+`apps/runner`, no computador da pessoa, ligado à API pelo gateway `/runners/connect`.
 
 ## Rodando
 
@@ -32,8 +32,6 @@ Ficam no `.env` da raiz do monorepo (modelo em `.env.example`), lido com `--env-
 | `RESEND_API_KEY` · `ETHEREAL_USER` · `ETHEREAL_PASS` | Credenciais do transporte                                                                                                   |
 | `TRUST_PROXY`                                        | `false` (padrão), `true` ou IPs/CIDRs dos proxies: em quem confiar no `X-Forwarded-For` (ver abaixo)                        |
 | `HOST` · `PORT` · `LOG_LEVEL` · `CORS_ORIGIN`        | Servidor                                                                                                                    |
-| `CLAUDE_BIN` · `CLAUDE_WORKDIR`                      | Executor do Claude Code                                                                                                     |
-| `AGENT_ALLOWED_EMAILS`                               | E-mails (separados por vírgula) que podem usar `/messages` e `/tasks`; vazio (padrão) = ninguém                             |
 | `API_DOCS`                                           | `true`/`false`: Swagger em `/docs` e `/docs/json`. Padrão: ligado fora de produção, desligado em produção                   |
 
 ### Rotas
@@ -67,7 +65,8 @@ Erros vêm como `{ code, message }` (pt-BR); corpo inválido → 422 `invalid_re
 | `POST /invites/preview` body `{ token }` → 200 `{ companyName, inviterName, role, email }`        | sim                    | 20/15 min por IP                      |
 | `POST /invites/accept` → 200                                                                      | sim (com ou sem token) |                                       |
 | `GET /health`                                                                                     | sim                    |                                       |
-| `POST /messages` · `POST /tasks` · `POST /tasks/:id/approval` (ver "Agentes")                     |                        |                                       |
+| `POST /companies/:companyId/projects` `{ name }` → 201 `{ id, name }` (Dono/Admin)                |                        |                                       |
+| `GET /runners/connect` (WebSocket do runner; ver "Runners")                                       |                        |                                       |
 | `GET /docs` (Swagger UI: `bearerAuth`, tags por módulo e códigos de resposta; só com `API_DOCS`)  | sim                    |                                       |
 
 Todas também passam pelo limite global de 100/min por IP. Os contadores ficam em memória
@@ -102,27 +101,30 @@ o pedido traz `Origin` igual a uma de `CORS_ORIGIN`; nesse caso o refresh sai do
 revoga a sessão e apaga o cookie. Apps (Electron, React Native) não mandam `Origin` e seguem com o
 refresh no corpo, como no spec. O CORS libera só `CORS_ORIGIN`, com `credentials`.
 
-### Agentes
+### Runners
 
-`/messages` e `/tasks*` rodam o Claude Code no host. Além do token, exigem e-mail confirmado e
-presente em `AGENT_ALLOWED_EMAILS` (comparado sem diferenciar caixa nem espaços). Fora disso → 403
-`{ code: 'forbidden', message: 'Você não tem acesso aos agentes.' }`, a mesma resposta para não
-confirmado e fora da lista. A lista vem vazia por padrão em todo ambiente: ninguém usa os agentes
-até alguém ser liberado (mudar a lista pede restart).
+`GET /runners/connect` é o WebSocket de saída do `apps/runner` (spec de agentes, 5.2). Autentica o
+`Authorization: Bearer` e exige sessão **DESKTOP** (login por senha ou código; o pareamento por QR
+cria sessão MOBILE); senão fecha com `4401`. Pessoa sem empresa → `4403`; erro nosso → `1011`.
 
-Tarefas só com ferramentas de leitura (`Read`, `Grep`, `Glob`) executam na hora.
-Qualquer outra (`Edit`, `Bash`...) fica `pending_approval` até o `POST
-/tasks/:id/approval`.
+- `runner.hello` grava o runner (um por sessão) e passa para ele os projetos de empresas em que a
+  pessoa é Dono ou Admin; os outros ficam de fora e vão para o Histórico
+  (`runner.project_ignored`). Depois reenvia os comandos sem `ack`.
+- Cada evento `run.*` é gravado (`RunEvent`, idempotente pelo `id`), aplicado e publicado no
+  `RunHub`, e recebe `ack`. Eventos de execução já terminada ou de projeto de outro runner são
+  confirmados e ignorados: o chat termina com uma mensagem só do agente.
+- O `ack` do runner confirma o comando (só os dele).
+
+O `RunHub` fica em memória (uma instância da API).
 
 ## Estrutura
 
 ```
 src/
-├── domain/        núcleo puro (entidades, value objects, política de risco)
-├── application/   casos de uso + portas (inbound/outbound)
+├── application/   casos de uso, RunHub e portas
 ├── adapters/
-│   ├── inbound/   http (Fastify)
-│   └── outbound/  claude-code, mastra, chat, persistence, system
+│   ├── inbound/   http (Fastify) e ws (gateway dos runners)
+│   └── outbound/  email, system
 ├── config/        env.ts e container.ts (composition root)
 ├── testing/       fakes e o app de teste (auth em memória, e-mail em memória)
 └── main.ts
@@ -143,8 +145,6 @@ Specs ficam ao lado do código (`*.spec.ts`). Portas (só tipos), `main.ts` e
 
 ## Próximos passos
 
-- `MastraAgentBrain` em `adapters/outbound/mastra/` e troca no container.
-- Repositório persistente (Prisma) no lugar do `InMemoryTaskRepository` (auth já usa Prisma).
-- Notificador real (Telegram/Slack) no lugar do `LogNotifier`.
+- Chat com o agente e stream da execução por SSE (marco 1, task 8).
+- `/tasks` volta no marco 5, executado pelo runner.
 - Adapter inbound de cron (`adapters/inbound/cron/`) para a proatividade.
-- Rodar o Claude Code dentro do container de `sandbox/`.

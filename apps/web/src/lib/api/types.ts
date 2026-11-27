@@ -89,3 +89,33 @@ export type PendingInvite = {
   projectIds: string[]
   expiresAt: string
 }
+
+/** Um chat é de uma pessoa com um agente num projeto. */
+export type ChatKey = { companyId: string; projectId: string; agentId: string }
+
+/** Uma linha de `GET …/agents/:agentId/messages` (da mais antiga à mais nova). */
+export type ChatMessage = {
+  id: string
+  role: 'person' | 'agent'
+  text: string
+  status: 'queued' | 'delivered' | 'done' | 'failed'
+  /** A execução que a mensagem abriu (pessoa) ou respondeu (agente). */
+  runId?: string
+  createdAt: string
+}
+
+/** O computador (runner) do projeto: ligado e quantos agentes estão parados. */
+export type ChatRunner = { online: boolean; stoppedAgents: number }
+
+/** `GET …/messages`; `runner: null` quando o projeto não tem computador. */
+export type ChatHistory = {
+  messages: ChatMessage[]
+  runner: ChatRunner | null
+}
+
+/** `POST …/messages` (202). */
+export type SentChatMessage = {
+  messageId: string
+  runId: string
+  runner: 'online' | 'offline'
+}

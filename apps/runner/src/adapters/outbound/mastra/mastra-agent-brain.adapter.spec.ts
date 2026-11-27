@@ -1,0 +1,392 @@
+import { Agent } from '@mastra/core/agent'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import type { BrainChunk } from '../../../application/ports/outbound/agent-brain.port.js'
+import {
+  claudeResult,
+  FakeClaudeCode,
+} from '../../../testing/fake-claude-code.js'
+import {
+  cliModel,
+  scriptedModel,
+  textStep,
+} from '../../../testing/mock-model.js'
+import type { CapriModelRequest } from './capri-model.js'
+import { MastraAgentBrain } from './mastra-agent-brain.adapter.js'
+
+const cwd = '/home/ana/projeto'
+
+const collect = async (iterable: AsyncIterable<BrainChunk>) => {
+  const chunks: BrainChunk[] = []
+  for await (const chunk of iterable) chunks.push(chunk)
+  return chunks
+}
+
+const input = (overrides: { text?: string; signal?: AbortSignal } = {}) => ({
+  agentId: 'agent-1',
+  cwd,
+  text: overrides.text ?? 'Qual o framework?',
+  history: [
+    { role: 'person' as const, text: 'oi' },
+    { role: 'agent' as const, text: 'Olá! Sou a Capri.' },
+  ],
+  signal: overrides.signal ?? new AbortController().signal,
+})
+
+const promptText = (content: unknown): string =>
+  typeof content === 'string'
+    ? content
+    : (content as { text?: string }[]).map((p) => p.text ?? '').join('')
+
+/** Faz a iteração do `fullStream` lançar depois de um pedaço de texto. */
+const throwingStream = (onThrow: () => void = () => {}) =>
+  vi.spyOn(Agent.prototype, 'stream').mockResolvedValue({
+    fullStream: (async function* () {
+      yield { type: 'text-delta', payload: { id: 't', text: 'Parcial' } }
+      onThrow()
+      throw new Error('stream quebrou')
+    })(),
+  } as never)
+
+describe('MastraAgentBrain', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('streams text chunks in order, with the brain cost and tokens', async () => {
+    const model = scriptedModel([
+      textStep(['Olá, ', 'tudo ', 'bem?'], undefined, 0.003),
+    ])
+    const createModel = vi.fn((_request: CapriModelRequest) => model)
+    const brain = new MastraAgentBrain(new FakeClaudeCode([]), createModel)
+
+    const chunks = await collect(brain.reply(input({ text: 'Tudo bem?' })))
+
+    expect(createModel).toHaveBeenCalledWith({
+      cwd,
+      tools: {
+        claude_code: expect.objectContaining({ execute: expect.any(Function) }),
+      },
+    })
+    expect(chunks).toEqual([
+      { kind: 'text', text: 'Olá, ' },
+      { kind: 'text', text: 'tudo ' },
+      { kind: 'text', text: 'bem?' },
+      {
+        kind: 'done',
+        text: 'Olá, tudo bem?',
+        costUsd: 0.003,
+        inputTokens: 10,
+        outputTokens: 5,
+      },
+    ])
+    const prompt = model.doStreamCalls[0]!.prompt
+    // a persona vai como system prompt do Claude Code, não repetida no prompt
+    expect(prompt.map((m) => [m.role, promptText(m.content)])).toEqual([
+      ['user', 'oi'],
+      ['assistant', 'Olá! Sou a Capri.'],
+      ['user', 'Tudo bem?'],
+    ])
+    expect(model.doStreamCalls[0]!.tools ?? []).toEqual([])
+  })
+
+  it('tool call through the MCP bridge emits tool chunks in place and sums costs and tokens', async () => {
+    const claude = new FakeClaudeCode([
+      { kind: 'init', sessionId: 'sess-1', model: 'claude' },
+      {
+        kind: 'tool-use',
+        id: 'u1',
+        name: 'Read',
+        input: { file_path: `${cwd}/apps/web/package.json` },
+      },
+      { kind: 'text-delta', text: 'Next.js' },
+      claudeResult(),
+    ])
+    // no CLI de verdade a tool roda bem depois do texto anterior já ter chegado ao chat
+    let textShown!: () => void
+    const shown = new Promise<void>((resolve) => (textShown = resolve))
+    const brain = new MastraAgentBrain(claude, (request) =>
+      cliModel({
+        before: ['Vou ler o projeto. '],
+        callTool: async () => {
+          await shown
+          return request.tools.claude_code.execute({
+            prompt: 'Qual o framework do projeto?',
+          })
+        },
+        after: ['Usa Next.js (apps/web/package.json).'],
+        costUsd: 0.01,
+      }),
+    )
+
+    const chunks: BrainChunk[] = []
+    for await (const chunk of brain.reply(input())) {
+      chunks.push(chunk)
+      if (chunk.kind === 'text') textShown()
+    }
+
+    expect(claude.requests).toHaveLength(1)
+    expect(claude.requests[0]).toMatchObject({
+      prompt: 'Qual o framework do projeto?',
+      cwd,
+      allowedTools: ['Read', 'Grep', 'Glob'],
+    })
+    expect(chunks).toEqual([
+      { kind: 'text', text: 'Vou ler o projeto. ' },
+      { kind: 'tool', name: 'Read', summary: 'Lendo apps/web/package.json' },
+      { kind: 'text', text: 'Usa Next.js (apps/web/package.json).' },
+      {
+        kind: 'done',
+        text: 'Vou ler o projeto. Usa Next.js (apps/web/package.json).',
+        sessionId: 'sess-1',
+        costUsd: 0.03,
+        inputTokens: 110,
+        outputTokens: 45,
+      },
+    ])
+  })
+
+  it('failed claude run still counts its cost and lets the brain answer', async () => {
+    const claude = new FakeClaudeCode([
+      claudeResult({ ok: false, text: 'limite atingido', sessionId: 'sess-3' }),
+    ])
+    const brain = new MastraAgentBrain(claude, (request) =>
+      cliModel({
+        callTool: () => request.tools.claude_code.execute({ prompt: 'x' }),
+        after: ['Não consegui ler agora.'],
+      }),
+    )
+
+    const chunks = await collect(brain.reply(input()))
+
+    expect(chunks.at(-1)).toEqual({
+      kind: 'done',
+      text: 'Não consegui ler agora.',
+      sessionId: 'sess-3',
+      costUsd: 0.02,
+      inputTokens: 110,
+      outputTokens: 45,
+    })
+  })
+
+  it('abort stops claude via signal and ends as cancelled', async () => {
+    const controller = new AbortController()
+    let seen: AbortSignal | undefined
+    const claude = new FakeClaudeCode(
+      [
+        { kind: 'init', sessionId: 'sess-2', model: 'claude' },
+        { kind: 'tool-use', id: 'u1', name: 'Grep', input: { pattern: 'x' } },
+        claudeResult(),
+      ],
+      (req) => {
+        seen = req.signal
+        controller.abort()
+        return Promise.resolve()
+      },
+    )
+    let calls = 0
+    const brain = new MastraAgentBrain(claude, (request) => {
+      calls += 1
+      return cliModel({
+        callTool: () =>
+          request.tools.claude_code.execute({ prompt: 'procure x' }),
+        after: ['não deveria aparecer'],
+      })
+    })
+
+    const chunks = await collect(
+      brain.reply(input({ signal: controller.signal })),
+    )
+
+    expect(seen?.aborted).toBe(true)
+    expect(chunks.filter((c) => c.kind !== 'done')).toEqual([])
+    expect(chunks).toHaveLength(1)
+    expect(chunks[0]).toMatchObject({
+      kind: 'done',
+      error: 'Resposta cancelada',
+    })
+    expect(calls).toBe(1)
+  })
+
+  it('model failure yields done with the error', async () => {
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const brain = new MastraAgentBrain(new FakeClaudeCode([]), () =>
+      scriptedModel([
+        [
+          { type: 'stream-start', warnings: [] },
+          { type: 'error', error: new Error('Claude Code não está logado') },
+        ],
+      ]),
+    )
+
+    const chunks = await collect(brain.reply(input()))
+
+    expect(chunks).toHaveLength(1)
+    expect(chunks[0]).toMatchObject({
+      kind: 'done',
+      error: 'Falha ao gerar a resposta: Claude Code não está logado',
+    })
+    errorLog.mockRestore()
+  })
+
+  it('model error after abort ends as cancelled', async () => {
+    const controller = new AbortController()
+    // o provider encerra o CLI no abort e o Mastra pode repassar isso como `error`
+    vi.spyOn(Agent.prototype, 'stream').mockResolvedValue({
+      fullStream: (async function* () {
+        controller.abort()
+        yield {
+          type: 'error',
+          payload: { error: new Error('processo do claude encerrado') },
+        }
+      })(),
+    } as never)
+    const brain = new MastraAgentBrain(new FakeClaudeCode([]), () =>
+      scriptedModel([textStep(['x'])]),
+    )
+
+    const chunks = await collect(
+      brain.reply(input({ signal: controller.signal })),
+    )
+
+    expect(chunks).toEqual([
+      {
+        kind: 'done',
+        text: '',
+        costUsd: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        error: 'Resposta cancelada',
+      },
+    ])
+  })
+
+  it('stops the model and the tool when the consumer stops reading', async () => {
+    let request: CapriModelRequest | undefined
+    const reply = new AbortController()
+    const claude = new FakeClaudeCode([])
+    const model = scriptedModel([textStep(['um ', 'dois'])])
+    const brain = new MastraAgentBrain(claude, (req) => {
+      request = req
+      return model
+    })
+
+    for await (const chunk of brain.reply(input({ signal: reply.signal }))) {
+      expect(chunk.kind).toBe('text')
+      break // ex.: o envio para a nuvem falhou
+    }
+
+    expect(model.doStreamCalls[0]!.abortSignal?.aborted).toBe(true)
+    // a tool desta resposta usa o mesmo sinal local, já abortado
+    await request!.tools.claude_code.execute({ prompt: 'x' })
+    expect(claude.requests[0]!.signal.aborted).toBe(true)
+    expect(reply.signal.aborted).toBe(false)
+  })
+
+  it('a reply already cancelled ends as cancelled without text', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const brain = new MastraAgentBrain(new FakeClaudeCode([]), () =>
+      scriptedModel([textStep(['não deveria aparecer'])]),
+    )
+
+    const chunks = await collect(
+      brain.reply(input({ signal: controller.signal })),
+    )
+
+    expect(chunks).toHaveLength(1)
+    expect(chunks[0]).toMatchObject({
+      kind: 'done',
+      error: 'Resposta cancelada',
+    })
+  })
+
+  it('non-Error failures are stringified', async () => {
+    const brain = new MastraAgentBrain(new FakeClaudeCode([]), () => {
+      // simula uma lib que lança algo que não é Error
+      throw 'sem modelo' as unknown as Error
+    })
+
+    const chunks = await collect(brain.reply(input()))
+
+    expect(chunks[0]).toMatchObject({
+      kind: 'done',
+      error: 'Falha ao gerar a resposta: sem modelo',
+    })
+  })
+
+  it('unexpected failure before streaming yields done with the error', async () => {
+    const brain = new MastraAgentBrain(new FakeClaudeCode([]), () => {
+      throw new Error('modelo inválido')
+    })
+
+    const chunks = await collect(brain.reply(input()))
+
+    expect(chunks).toEqual([
+      {
+        kind: 'done',
+        text: '',
+        costUsd: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        error: 'Falha ao gerar a resposta: modelo inválido',
+      },
+    ])
+  })
+
+  it('stream that throws mid-iteration still ends with a single done', async () => {
+    throwingStream()
+    const brain = new MastraAgentBrain(new FakeClaudeCode([]), () =>
+      scriptedModel([textStep(['x'])]),
+    )
+
+    const chunks = await collect(brain.reply(input()))
+
+    expect(chunks).toEqual([
+      { kind: 'text', text: 'Parcial' },
+      {
+        kind: 'done',
+        text: 'Parcial',
+        costUsd: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        error: 'Falha ao gerar a resposta: stream quebrou',
+      },
+    ])
+  })
+
+  it('stream that throws after abort ends as cancelled', async () => {
+    const controller = new AbortController()
+    throwingStream(() => controller.abort())
+    const brain = new MastraAgentBrain(new FakeClaudeCode([]), () =>
+      scriptedModel([textStep(['x'])]),
+    )
+
+    const chunks = await collect(
+      brain.reply(input({ signal: controller.signal })),
+    )
+
+    expect(chunks.at(-1)).toMatchObject({
+      kind: 'done',
+      text: 'Parcial',
+      error: 'Resposta cancelada',
+    })
+    expect(chunks.filter((c) => c.kind === 'done')).toHaveLength(1)
+  })
+
+  it('ignores tool events that arrive after the stream ended', async () => {
+    let late: (() => Promise<unknown>) | undefined
+    const claude = new FakeClaudeCode([
+      { kind: 'tool-use', id: 'u1', name: 'Glob', input: { pattern: '*' } },
+      claudeResult(),
+    ])
+    const brain = new MastraAgentBrain(claude, (request) => {
+      late = () => request.tools.claude_code.execute({ prompt: 'tarde' })
+      return scriptedModel([textStep(['ok'])])
+    })
+
+    const chunks = await collect(brain.reply(input()))
+    await late!()
+
+    expect(chunks.map((c) => c.kind)).toEqual(['text', 'done'])
+    expect(chunks.at(-1)).not.toHaveProperty('sessionId')
+  })
+})

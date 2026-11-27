@@ -3,10 +3,7 @@ import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod'
 
 import { AuthError, type AuthErrorCode } from '@capricorn/auth'
 
-import {
-  DomainError,
-  TaskNotFoundError,
-} from '../../../domain/errors/domain-error.js'
+import { ConflictError } from '../../../application/errors.js'
 
 const AUTH_ERROR_STATUS: Record<AuthErrorCode, number> = {
   invalid_credentials: 401,
@@ -78,10 +75,11 @@ export function mapAuthErrorToStatus(code: AuthErrorCode): number {
 }
 
 /**
- * Traduz erros em respostas HTTP `{ code, message }`: auth (tabela acima), validação do schema
- * (422 `invalid_request`, com os campos), limite de tentativas (429 `rate_limited`) e domínio de
- * tarefas. Erros 4xx do Fastify (ex.: corpo malformado) seguem o padrão dele; 5xx saem
- * genéricos (`internal_error`), com o detalhe só no log.
+ * Traduz erros em respostas HTTP `{ code, message }`: auth (tabela acima), conflito com o estado
+ * (409, ex.: `project_without_runner`), validação do schema
+ * (422 `invalid_request`, com os campos) e limite de tentativas (429 `rate_limited`). Erros 4xx
+ * do Fastify (ex.: corpo malformado) seguem o padrão dele; 5xx saem genéricos
+ * (`internal_error`), com o detalhe só no log.
  */
 export function errorHandler(
   error: FastifyError,
@@ -109,16 +107,13 @@ export function errorHandler(
       .header('retry-after', error.retryAfterSeconds)
       .send({ code: 'rate_limited', message: error.message })
   }
+  if (error instanceof ConflictError) {
+    return reply.code(409).send({ code: error.code, message: error.message })
+  }
   if (error instanceof AuthError) {
     return reply
       .code(mapAuthErrorToStatus(error.code))
       .send({ code: error.code, message: messageOf(error) })
-  }
-  if (error instanceof TaskNotFoundError) {
-    return reply.code(404).send({ message: error.message })
-  }
-  if (error instanceof DomainError) {
-    return reply.code(422).send({ message: error.message })
   }
   const statusCode = error.statusCode ?? 500
   if (statusCode < 500) return reply.send(error)

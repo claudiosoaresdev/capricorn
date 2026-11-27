@@ -11,7 +11,7 @@ grava as mensagens e as execuções, manda o comando `chat.message` ao runner do
 aos clientes por SSE. Tipos do protocolo e o parser do stream-json ficam em `packages/agents`, compartilhados. A
 execução de código sai da API.
 
-**Tech Stack:** Node 24, TypeScript 6, ESM, Mastra (`@mastra/core` 1.x), `@ai-sdk/anthropic`, Claude Code CLI
+**Tech Stack:** Node 24, TypeScript 6, ESM, Mastra (`@mastra/core` 1.x), `ai-sdk-provider-claude-code` (sem chave de API, desde 27/11/2026), Claude Code CLI
 2.1.x, Fastify 5 + `@fastify/websocket`, `ws`, `@napi-rs/keyring`, Prisma 7, Vitest 5, Next 16 + TanStack Query.
 
 **Spec:** [`docs/superpowers/specs/2026-11-26-agentes-design.md`](../specs/2026-11-26-agentes-design.md) (seções
@@ -30,9 +30,13 @@ execução de código sai da API.
 - Claude Code: autenticação **só pelo login feito no terminal**. O runner não guarda nem injeta credencial da
   Anthropic para o `claude`. Se `claude auth status --json` não indicar login, o runner recusa a execução com
   `"Faça login no Claude Code pelo terminal"`.
-- Chaves dos modelos do Mastra ficam no keychain do SO e nunca vão para a API.
+- Sem chave de API de modelo (decidido pelo Claudio em 27/11/2026): o pensamento do Mastra usa o Claude Code em modo não
+  interativo com o login do terminal (`ai-sdk-provider-claude-code`). Nenhuma chave da Anthropic é guardada; o keychain
+  fica só com o refresh token. Chaves de outros fornecedores para futuros `modelId` ficam fora do escopo por enquanto.
 - O runner nunca recebe credencial do banco.
-- Neste marco a tool `claude_code` só lê: `--permission-mode dontAsk --allowedTools Read,Grep,Glob`. O mapa
+- Neste marco a tool `claude_code` só lê: `--permission-mode dontAsk --allowedTools Read,Grep,Glob --tools Read,Grep,Glob
+--setting-sources ""` (as duas últimas desde 27/11/2026: só as ferramentas liberadas são oferecidas e nenhuma
+  configuração do disco, como hooks ou env do projeto, é carregada; o login do terminal continua valendo). O mapa
   rank → ferramentas fica para o marco 4.
 - Telas: componentes do shadcn de `apps/web/src/components/ui`, conforme o Paper.
 
@@ -155,7 +159,7 @@ apps/web/src/
   - `interface ClaudeRunRequest { prompt: string; cwd: string; model?: string; resumeSessionId?: string; allowedTools: readonly string[]; signal: AbortSignal }`
   - `interface ClaudeCodePort { run(req: ClaudeRunRequest): AsyncIterable<ClaudeEvent> }`
   - `interface ClaudeAuthPort { isLoggedIn(): Promise<boolean> }`
-  - `class ClaudeCodeStream implements ClaudeCodePort` (`{ binary?: string }`). Args exatos: `['-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'dontAsk', '--allowedTools', allowedTools.join(','), ...(model ? ['--model', model] : []), ...(resume ? ['--resume', resume] : [])]`, `stdio: ['ignore','pipe','pipe']`. No `abort`: SIGTERM, e SIGKILL após 5 s. Saída ≠ 0 sem evento `result`: lança `ClaudeRunError` com o stderr aparado.
+  - `class ClaudeCodeStream implements ClaudeCodePort` (`{ binary?: string }`). Args exatos: `['-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'dontAsk', '--allowedTools', allowedTools.join(','), '--tools', allowedTools.join(','), '--setting-sources', '', ...(model ? ['--model', model] : []), ...(resume ? ['--resume', resume] : [])]`, `stdio: ['ignore','pipe','pipe']`. No `abort`: SIGTERM, e SIGKILL após 5 s. Saída ≠ 0 sem evento `result`: lança `ClaudeRunError` com o stderr aparado.
   - `class ClaudeAuth implements ClaudeAuthPort`: roda `claude auth status --json`; `true` só se o JSON tiver `loggedIn === true`. Binário ausente (ENOENT), JSON inválido ou campo ausente → `false`. (Conferir o nome do campo na versão instalada e ajustar o teste à saída real.)
   - `const CLAUDE_LOGIN_REQUIRED = 'Faça login no Claude Code pelo terminal'`
 
@@ -179,7 +183,7 @@ apps/web/src/
 **Interfaces:**
 
 - Produces:
-  - `interface KeyVaultPort { get(name: KeyName): Promise<string | undefined>; set(name: KeyName, value: string): Promise<void> }`, com `type KeyName = 'anthropic' | 'refresh-token'`. O keyring usa o serviço `capricorn-runner`.
+  - `interface KeyVaultPort { get(name: KeyName): Promise<string | undefined>; set(name: KeyName, value: string): Promise<void> }`, com `type KeyName = 'refresh-token'` (a `'anthropic'` saiu em 27/11/2026, ver Global Constraints). O keyring usa o serviço `capricorn-runner`.
   - `interface RunnerConfig { apiUrl: string; runnerId: string; projects: { projectId: string; companyId: string; path: string }[] }` e `parseRunnerConfig(raw: unknown): RunnerConfig` (zod; `path` absoluto e existente é checado no adapter, não no domínio).
   - `JsonConfigStore` lê e grava `~/.capricorn/runner.json` (diretório injetável no teste), com `runnerId` gerado por `randomUUID()` na primeira leitura.
 
@@ -200,18 +204,17 @@ apps/web/src/
 
 **Interfaces:**
 
-- Consumes: `ClaudeCodePort`, `KeyVaultPort`.
+- Consumes: `ClaudeCodePort` (o `KeyVaultPort` deixou de ser usado aqui em 27/11/2026).
 - Produces:
   - `type BrainChunk = { kind: 'text'; text: string } | { kind: 'tool'; name: string; summary: string } | { kind: 'done'; text: string; sessionId?: string; costUsd: number; inputTokens: number; outputTokens: number }`
   - `interface AgentBrainPort { reply(input: { agentId: string; cwd: string; text: string; history: { role: 'person'|'agent'; text: string }[]; signal: AbortSignal }): AsyncIterable<BrainChunk> }`
-  - `createClaudeCodeTool(claude: ClaudeCodePort, cwd: string, signal: AbortSignal)` → `createTool({ id: 'claude_code', inputSchema: z.object({ prompt: z.string() }), outputSchema: z.object({ text: z.string(), sessionId: z.string() }) })`. Para cada `tool-use` ele chama `await context.writer.custom({ type: 'data-claude-tool', data: { name, summary } })`, e para cada `text-delta` chama `data-claude-delta`. `allowedTools` vem fixo `['Read','Grep','Glob']`.
+  - `createClaudeCodeTool(claude: ClaudeCodePort, cwd: string, signal: AbortSignal, emit: (event: ClaudeToolEvent) => void)` → tool no formato do AI SDK (`description`, `inputSchema: z.object({ prompt: z.string() })`, `execute`), levada ao CLI do cérebro pela ponte MCP `createAiSdkMcpServer('capricorn', …)` (o CLI a vê como `mcp__capricorn__claude_code`). Como ela roda fora do loop do Mastra, o progresso não usa `writer.custom`: cada `tool-use` emite `{ kind: 'tool', name, summary }`, cada `text-delta` emite `{ kind: 'delta' }` e o fim emite `{ kind: 'result', sessionId, costUsd, inputTokens, outputTokens }`. `allowedTools` vem fixo `['Read','Grep','Glob']`.
   - `CAPRI_INSTRUCTIONS` em `capri-agent.ts`: identidade Capri (Diretoria), pt-BR, usa `claude_code` para ler o projeto, cita os arquivos de onde tirou a resposta, nunca age acima do que tem permissão.
-  - `MastraAgentBrain` monta o `Agent` com `createAnthropic({ apiKey })` (a chave vem de `keys.get('anthropic')`; sem chave, emite `done` com erro `"Configure a chave da Anthropic: capricorn-runner keys set anthropic"`). Modelo `claude-sonnet-5-5`. Mapeia o `fullStream`: `text-delta` → `text`; `data-claude-tool` → `tool`; `finish` → `done`, somando o custo da tool aos tokens do Mastra.
+  - `MastraAgentBrain(claude, createModel)` monta o `Agent` com o modelo `claudeCode('sonnet', …)` do `ai-sdk-provider-claude-code` (login do terminal, sem chave; decidido pelo Claudio em 27/11/2026): `claude` do `PATH`, `tools: []`, só `mcp__capricorn__claude_code` liberada, `permissionMode: 'dontAsk'`, `permissionPrompts: 'none'`, `settingSources: []` e o ambiente limpo de credenciais. Junta o `fullStream` com os eventos da tool: `text-delta` → `text`; `tool` → `tool`; fim → `done`, somando custo (`providerMetadata['claude-code'].costUsd` do cérebro + custo da tool) e tokens das duas camadas.
 
 - [ ] **Step 1: Write failing tests** (com o modelo fake do `ai/test` (`MockLanguageModelV2` ou o equivalente da versão instalada) e um `ClaudeCodePort` fake):
   - `streams text chunks in order`
   - `tool call emits a tool chunk with summary before done`
-  - `missing anthropic key yields done with pt-BR error`
   - `abort stops claude via signal`
 - [ ] **Step 2: Run** → FAIL.
 - [ ] **Step 3: Implement.** Ler a doc do Mastra instalado para os nomes exatos de chunk e do `writer`. A spec deste plano usa `text-delta` e `writer.custom` conforme o Mastra 1.x.
@@ -232,7 +235,7 @@ apps/web/src/
   - `WsCloudLink` conecta em `${apiUrl}/runners/connect` (troca `http` por `ws`) com `Authorization: Bearer <access>`. Cada `send` cria o envelope com `id = randomUUID()` e o guarda no outbox até chegar `ack`. Ao conectar, manda `runner.hello` e depois reenvia o outbox em ordem. Reconecta com backoff de 1, 2, 4… até 30 s. Responde `ack` a cada comando **depois** que o handler resolve. Comando com `id` já visto não roda de novo.
   - `ApiSession` faz login por código de e-mail (`POST /auth/login/code/request` e `/auth/login/code/verify`, e `/auth/2fa/verify` se a API pedir), com `deviceKind: 'DESKTOP'` e `deviceName: 'Runner · ' + os.hostname()`. Guarda o refresh no keychain (`refresh-token`) e renova via `POST /auth/refresh` mandando o cookie `cap_refresh`. Expõe `accessToken(): Promise<string>`.
   - `HandleChatMessage.execute(cmd: ChatMessageCommand)`: confere `claudeAuth.isLoggedIn()` (se falso → `run.finished{status:'failed', error: CLAUDE_LOGIN_REQUIRED}`), acha o `path` do projeto na config (se ausente → `failed`, `"Projeto não está neste computador"`), emite `run.started` (`seq` 0), depois `run.delta`/`run.tool` e por fim `run.finished`, com `seq` crescente. Guarda um `AbortController` por `runId` para o `CancelRun`. No máximo **3** execuções ao mesmo tempo; as demais esperam na fila.
-  - CLI `capricorn-runner`: `login` (pergunta e-mail, código e TOTP opcional pelo stdin), `keys set anthropic` (lê do stdin, sem eco), `projects add <path> --company <companyId> --name <nome>` (chama `POST /companies/:companyId/projects` da Task 7 e grava na config), `start`.
+  - CLI `capricorn-runner`: `login` (pergunta e-mail, código e TOTP opcional pelo stdin), `projects add <path> --company <companyId> --name <nome>` (chama `POST /companies/:companyId/projects` da Task 7 e grava na config), `start`.
 
 - [ ] **Step 1: Write failing tests**:
   - `emits started, deltas with increasing seq, finished`
