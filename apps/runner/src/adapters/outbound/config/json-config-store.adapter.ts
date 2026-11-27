@@ -56,8 +56,17 @@ export class JsonConfigStore implements ConfigStorePort {
 
   async save(config: RunnerConfig): Promise<void> {
     const valid = parseRunnerConfig(config)
+    // Só valida o que entra ou muda: uma pasta já ligada que sumiu depois não impede ligar outra
+    // (e a entrada antiga fica como está, sem a config ser mexida em silêncio).
+    const stored = (await this.load()).projects
     for (const project of valid.projects) {
-      await assertDirectory(project.path)
+      const unchanged = stored.some(
+        (old) =>
+          old.projectId === project.projectId &&
+          old.companyId === project.companyId &&
+          old.path === project.path,
+      )
+      if (!unchanged) await assertDirectory(project.path)
     }
     await this.write(valid)
   }
