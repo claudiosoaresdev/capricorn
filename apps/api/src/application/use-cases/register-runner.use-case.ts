@@ -24,7 +24,10 @@ export interface RegisterRunnerDeps {
   readonly projects: Pick<ProjectRepository, 'findManyByIds'>
   readonly runners: Pick<RunnerRepository, 'upsert' | 'markSeen'>
   readonly projectRunners: Pick<ProjectRunnerRepository, 'upsertMany'>
-  readonly cloudCommands: Pick<CloudCommandRepository, 'listPending'>
+  readonly cloudCommands: Pick<
+    CloudCommandRepository,
+    'listPending' | 'retarget'
+  >
   readonly memberships: Pick<
     MembershipRepository,
     'findByUserAndCompany' | 'listForUser'
@@ -39,8 +42,10 @@ type IgnoredReason = 'not_found' | 'not_owner_or_admin'
 /**
  * `runner.hello` de uma sessão DESKTOP: grava o runner (um por sessão) e passa para ele os
  * projetos que a pessoa pode ligar — os de empresas em que ela é Dono ou Admin. Os outros
- * (sem permissão ou inexistentes) ficam de fora e vão para o Histórico. Devolve os comandos
- * ainda sem `ack`, para o gateway reenviar.
+ * (sem permissão ou inexistentes) ficam de fora e vão para o Histórico. Os comandos sem `ack`
+ * desses projetos que estavam na fila de outro runner (ex.: a sessão anterior do mesmo
+ * computador) passam para este. O gateway lê `pendingCommands` só depois de registrar a conexão
+ * no `RunHub`, para nenhum comando enfileirado nesse meio-tempo ficar parado.
  */
 export class RegisterRunner {
   constructor(private readonly deps: RegisterRunnerDeps) {}
@@ -50,7 +55,7 @@ export class RegisterRunner {
     sessionId: string
     deviceName: string
     hello: RunnerHello
-  }): Promise<{ runnerId: string; pending: CloudCommand[] }> {
+  }): Promise<{ runnerId: string }> {
     const { userId, hello } = input
     const found = new Map(
       (
@@ -107,6 +112,10 @@ export class RegisterRunner {
       runner.id,
       allowed.map(({ projectId, path }) => ({ projectId, path })),
     )
+    await this.deps.cloudCommands.retarget(
+      runner.id,
+      allowed.map(({ projectId }) => projectId),
+    )
     for (const item of ignored) {
       await this.deps.audit.record({
         ...(item.companyId !== undefined && { companyId: item.companyId }),
@@ -120,12 +129,16 @@ export class RegisterRunner {
       })
     }
 
-    const pending = (await this.deps.cloudCommands.listPending(runner.id))
+    return { runnerId: runner.id }
+  }
+
+  /** Comandos do runner ainda sem `ack`, do mais antigo ao mais novo (inválidos ficam de fora). */
+  async pendingCommands(runnerId: string): Promise<CloudCommand[]> {
+    return (await this.deps.cloudCommands.listPending(runnerId))
       .map(({ id, type, payload }) =>
         cloudCommandSchema.safeParse({ id, type, payload }),
       )
       .flatMap((parsed) => (parsed.success ? [parsed.data] : []))
-    return { runnerId: runner.id, pending }
   }
 
   /** O runner caiu: guarda quando foi visto por último. */

@@ -27,7 +27,10 @@ const DESKTOP_REQUIRED = 'Entre pelo computador para ligar o runner.'
 export interface RunnerGatewayOptions {
   readonly authenticateAccessToken: Pick<AuthenticateAccessToken, 'execute'>
   readonly sessions: Pick<SessionRepository, 'findById'>
-  readonly registerRunner: Pick<RegisterRunner, 'execute' | 'disconnect'>
+  readonly registerRunner: Pick<
+    RegisterRunner,
+    'execute' | 'pendingCommands' | 'disconnect'
+  >
   readonly recordRunnerEvent: Pick<RecordRunnerEvent, 'execute'>
   readonly hub: Pick<RunHub, 'attach'>
 }
@@ -52,7 +55,8 @@ class CloseError extends Error {
  *
  * - Autentica o `Authorization: Bearer` e exige sessão DESKTOP; senão fecha com 4401.
  * - Mensagens tratadas uma de cada vez, na ordem: primeiro o `runner.hello` (grava o runner,
- *   liga os projetos, registra no `RunHub` e reenvia os comandos sem `ack`), depois os eventos.
+ *   liga os projetos, puxa para ele os comandos pendentes desses projetos, registra no
+ *   `RunHub` e só então reenvia os comandos sem `ack`), depois os eventos.
  * - Cada evento `run.*` recebe `ack` (`cloudAckSchema`) depois de gravado, inclusive repetido ou
  *   ignorado; o `ack` do runner confirma o comando. Evento antes do hello não tem `ack`: volta na
  *   reconexão. Falha ao gravar fecha com 1011, sem `ack`, e o runner reenvia ao reconectar.
@@ -128,7 +132,11 @@ export const runnerGateway: FastifyPluginAsync<RunnerGatewayOptions> = async (
         detach = options.hub.attach(runnerId, {
           send: (command) => socket.send(JSON.stringify(command)),
         })
-        for (const command of registered.pending) {
+        // pendentes lidos depois do attach: o que for enfileirado antes dele está aqui, o que
+        // vier depois vai direto pelo RunHub (o runner descarta repetido pelo id)
+        for (const command of await options.registerRunner.pendingCommands(
+          runnerId,
+        )) {
           socket.send(JSON.stringify(command))
         }
       }

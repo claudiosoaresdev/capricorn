@@ -53,6 +53,12 @@ export interface CloudCommandRepository {
   listPending(runnerId: string): Promise<CloudCommandRecord[]>
   /** Só confirma comandos de `runnerId`: um runner não confirma o comando de outro. */
   ack(runnerId: string, id: string, at: Date): Promise<void>
+  /**
+   * Passa para `runnerId` os comandos sem `ack` que tratam dos projetos `projectIds` (o
+   * `chat.message` pelo `projectId`, o `run.cancel` pelo projeto da execução), vindos de outros
+   * runners (ex.: a sessão anterior do mesmo computador). Devolve quantos mudaram.
+   */
+  retarget(runnerId: string, projectIds: readonly string[]): Promise<number>
 }
 
 export type PrismaRunnerRepositories = {
@@ -108,6 +114,18 @@ export function createPrismaRunnerRepositories(
           orderBy: { createdAt: 'asc' },
         })
         return rows.map(({ ackedAt: _ackedAt, ...command }) => command)
+      },
+      async retarget(runnerId, projectIds) {
+        if (projectIds.length === 0) return 0
+        const ids = [...projectIds]
+        return prisma.$executeRaw`
+          UPDATE "CloudCommand" SET "runnerId" = ${runnerId}
+          WHERE "ackedAt" IS NULL AND "runnerId" <> ${runnerId} AND (
+            "payload"->>'projectId' = ANY(${ids}::text[])
+            OR "payload"->>'runId' IN (
+              SELECT "id" FROM "Run" WHERE "projectId" = ANY(${ids}::text[])
+            )
+          )`
       },
       async ack(runnerId, id, at) {
         await prisma.cloudCommand.updateMany({

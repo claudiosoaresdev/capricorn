@@ -200,7 +200,7 @@ describe('RegisterRunner', () => {
       payload: { type: 'run.cancel', runId: 'x' },
     })
 
-    const { pending } = await useCase.execute(input([]))
+    const pending = await useCase.pendingCommands(runnerId)
 
     expect(pending).toEqual([
       {
@@ -214,6 +214,51 @@ describe('RegisterRunner', () => {
         payload: { type: 'run.cancel', runId: 'run-c2' },
       },
     ])
+  })
+
+  it('comando que ficou na fila do runner antigo vai para o runner novo do projeto', async () => {
+    const { repos, useCase, member, project } = setup()
+    await member('acme', 'owner')
+    await project('p1', 'acme')
+    await project('p2', 'acme')
+    const old = await useCase.execute(input(['p1', 'p2'], 'sessao-velha'))
+    await repos.runs.create({
+      id: 'run-p1',
+      companyId: 'acme',
+      projectId: 'p1',
+      agentId: 'agent-1',
+      chatId: 'chat-1',
+    })
+    const enqueue = (id: string, payload: object) =>
+      repos.cloudCommands.enqueue({
+        id,
+        runnerId: old.runnerId,
+        type: (payload as { type: string }).type,
+        payload: payload as never,
+      })
+    const chat = {
+      type: 'chat.message',
+      runId: 'run-p1',
+      projectId: 'p1',
+      agentId: 'agent-1',
+      chatId: 'chat-1',
+      text: 'oi',
+      history: [],
+    }
+    await enqueue('chat-p1', chat)
+    await enqueue('cancel-p1', { type: 'run.cancel', runId: 'run-p1' })
+    await enqueue('chat-p2', { ...chat, runId: 'run-p2', projectId: 'p2' })
+
+    // relogin: sessão nova, só com o p1
+    const fresh = await useCase.execute(input(['p1'], 'sessao-nova'))
+
+    expect(fresh.runnerId).not.toBe(old.runnerId)
+    expect(
+      (await useCase.pendingCommands(fresh.runnerId)).map((c) => c.id),
+    ).toEqual(['chat-p1', 'cancel-p1'])
+    expect(
+      (await useCase.pendingCommands(old.runnerId)).map((c) => c.id),
+    ).toEqual(['chat-p2'])
   })
 
   it('disconnect marca quando o runner foi visto', async () => {

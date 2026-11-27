@@ -1,4 +1,5 @@
 import type {
+  AgentTransactionRepositories,
   ChatMessageRepository,
   ChatRepository,
   CloudCommandRepository,
@@ -19,4 +20,8 @@ export interface AgentRepositories {
   readonly chatMessages: ChatMessageRepository
   readonly runs: RunRepository
   readonly runEvents: RunEventRepository
+  /** Unidade de trabalho: as gravações de `work` entram juntas ou nenhuma entra. */
+  transaction<T>(
+    work: (repos: AgentTransactionRepositories) => Promise<T>,
+  ): Promise<T>
 }

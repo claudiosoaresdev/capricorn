@@ -171,4 +171,74 @@ describe('cloudCommands', () => {
 
     expect(await cloudCommands.listPending('runner-1')).toHaveLength(1)
   })
+
+  it('retarget moves unacked commands of the given projects to the runner', async () => {
+    await runners.upsert(aRunner())
+    await prisma.session.create({
+      data: {
+        id: 'session-2',
+        userId: world.userId,
+        deviceName: 'Mac novo',
+        deviceKind: 'DESKTOP',
+        lastUsedAt: NOW,
+        absoluteExpiresAt: minutesFrom(NOW, 60),
+      },
+    })
+    await runners.upsert(aRunner({ id: 'runner-2', sessionId: 'session-2' }))
+    await prisma.project.create({
+      data: { id: 'project-2', companyId: world.companyId, name: 'Outro' },
+    })
+    const chatId = (
+      await prisma.chat.create({
+        data: {
+          companyId: world.companyId,
+          projectId: world.projectId,
+          agentId: world.agentId,
+          userId: world.userId,
+        },
+      })
+    ).id
+    await prisma.run.create({
+      data: {
+        id: 'run-p1',
+        companyId: world.companyId,
+        projectId: world.projectId,
+        agentId: world.agentId,
+        chatId,
+      },
+    })
+    const enqueue = (id: string, type: string, payload: object) =>
+      cloudCommands.enqueue({ id, runnerId: 'runner-1', type, payload })
+    await enqueue('chat-p1', 'chat.message', {
+      type: 'chat.message',
+      projectId: world.projectId,
+      runId: 'run-p1',
+    })
+    await enqueue('cancel-p1', 'run.cancel', {
+      type: 'run.cancel',
+      runId: 'run-p1',
+    })
+    await enqueue('chat-p2', 'chat.message', {
+      type: 'chat.message',
+      projectId: 'project-2',
+      runId: 'run-x',
+    })
+    await enqueue('acked-p1', 'chat.message', {
+      type: 'chat.message',
+      projectId: world.projectId,
+    })
+    await cloudCommands.ack('runner-1', 'acked-p1', NOW)
+
+    expect(await cloudCommands.retarget('runner-2', [world.projectId])).toBe(2)
+    expect(await cloudCommands.retarget('runner-2', [])).toBe(0)
+
+    const moved = await cloudCommands.listPending('runner-2')
+    expect(moved.map((c) => c.id).sort()).toStrictEqual([
+      'cancel-p1',
+      'chat-p1',
+    ])
+    expect(
+      (await cloudCommands.listPending('runner-1')).map((c) => c.id),
+    ).toStrictEqual(['chat-p2'])
+  })
 })

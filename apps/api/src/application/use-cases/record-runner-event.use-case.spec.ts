@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { RunnerEvent } from '@capricorn/agents'
 
@@ -136,6 +136,9 @@ describe('RecordRunnerEvent', () => {
     ])
 
     expect(outcomes.filter((o) => o === 'applied')).toHaveLength(1)
+    // o fim que perdeu não fica gravado nem é publicado
+    expect(repos.data.runEvents.has('ev-end-2')).toBe(false)
+    expect(published.filter((e) => e.type === 'run.finished')).toHaveLength(1)
     expect(agentMessages()).toEqual([
       expect.objectContaining({
         chatId: 'chat-1',
@@ -156,6 +159,41 @@ describe('RecordRunnerEvent', () => {
       finishedAt: NOW,
     })
   })
+
+  it.each([
+    [
+      'ao criar a mensagem do agente',
+      () =>
+        vi
+          .spyOn(repos.chatMessages, 'create')
+          .mockRejectedValueOnce(new Error('banco caiu')),
+    ],
+    [
+      'ao terminar a execução',
+      () =>
+        vi
+          .spyOn(repos.runs, 'transition')
+          .mockRejectedValueOnce(new Error('banco caiu')),
+    ],
+  ])(
+    'falha %s desfaz tudo e o reenvio do runner termina a execução',
+    async (_case, breakWrite) => {
+      await useCase.execute('runner-1', started())
+      breakWrite()
+
+      await expect(useCase.execute('runner-1', finished())).rejects.toThrow(
+        'banco caiu',
+      )
+      expect(repos.data.runEvents.has('ev-end')).toBe(false)
+      expect((await repos.runs.findById('run-1'))?.status).toBe('running')
+      expect(agentMessages()).toHaveLength(0)
+
+      expect(await useCase.execute('runner-1', finished())).toBe('applied')
+      expect(agentMessages()).toHaveLength(1)
+      expect(personMessage()?.status).toBe('done')
+      expect((await repos.runs.findById('run-1'))?.status).toBe('completed')
+    },
+  )
 
   it('run.finished com falha: mensagem do agente com o erro, as duas failed', async () => {
     await useCase.execute(

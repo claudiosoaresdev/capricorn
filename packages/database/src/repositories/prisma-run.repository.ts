@@ -1,4 +1,4 @@
-import type { PrismaClient, Run as RunRow } from '../generated/client.ts'
+import type { Run as RunRow } from '../generated/client.ts'
 import { Prisma } from '../generated/client.ts'
 import { fromPrismaEnum, toPrismaEnum } from './enum-mapping.ts'
 
@@ -106,7 +106,7 @@ function toRunData(patch: RunUpdate) {
 }
 
 export function createPrismaRunRepositories(
-  prisma: PrismaClient,
+  prisma: Prisma.TransactionClient,
 ): PrismaRunRepositories {
   return {
     runs: {

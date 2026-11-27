@@ -277,6 +277,70 @@ describe('GET /runners/connect', () => {
     await vi.waitFor(() => expect(again.received).toEqual([command]))
   })
 
+  it('comando enfileirado enquanto o hello registra a conexão não fica parado', async () => {
+    t = await buildTestApp()
+    const token = await ana()
+    const hub = t.container.agents.runHub
+    const attach = hub.attach.bind(hub)
+    const command: CloudCommand = {
+      id: 'cmd-janela',
+      type: 'run.cancel',
+      payload: { type: 'run.cancel', runId: 'run-1' },
+    }
+    // a mensagem chega logo antes do attach: o envio direto falha (runner ainda offline)
+    vi.spyOn(hub, 'attach').mockImplementationOnce((runnerId, connection) => {
+      void t.agents.cloudCommands.enqueue({ ...command, runnerId })
+      expect(hub.send(runnerId, command)).toBe(false)
+      return attach(runnerId, connection)
+    })
+    const { send, received } = await connect(token)
+
+    send(hello())
+
+    await vi.waitFor(() => expect(received).toEqual([command]))
+  })
+
+  it('novo login no mesmo computador recebe o comando que esperava o runner antigo', async () => {
+    t = await buildTestApp()
+    const userId = await seedUser(t.deps, { email: 'ana@exemplo.com' })
+    await t.deps.memberships.create({
+      id: 'm-ana',
+      userId,
+      companyId: 'acme',
+      role: 'owner',
+      projectIds: [],
+    })
+    await t.agents.projects.create({ id: 'p1', companyId: 'acme', name: 'S' })
+    const before = await seedSession(t.deps, { userId })
+    const old = await connect(before.accessToken)
+    old.send(hello(['p1']))
+    await vi.waitFor(() => expect(runnerIds()).toHaveLength(1))
+    const oldRunnerId = runnerIds()[0]!
+    old.ws.close()
+    await old.closed
+    const command: CloudCommand = {
+      id: 'cmd-offline',
+      type: 'chat.message',
+      payload: {
+        type: 'chat.message',
+        runId: 'run-1',
+        projectId: 'p1',
+        agentId: 'agent-1',
+        chatId: 'chat-1',
+        text: 'oi',
+        history: [],
+      },
+    }
+    await t.agents.cloudCommands.enqueue({ ...command, runnerId: oldRunnerId })
+
+    const after = await seedSession(t.deps, { userId })
+    const fresh = await connect(after.accessToken)
+    fresh.send(hello(['p1']))
+
+    await vi.waitFor(() => expect(fresh.received).toEqual([command]))
+    expect(runnerIds()).toHaveLength(2)
+  })
+
   it('fechar a conexão tira o runner do ar e marca quando foi visto', async () => {
     t = await buildTestApp()
     const token = await ana()

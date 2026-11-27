@@ -1,6 +1,6 @@
 import type {
   ChatMessage as ChatMessageRow,
-  PrismaClient,
+  Prisma,
 } from '../generated/client.ts'
 import { fromPrismaEnum, toPrismaEnum } from './enum-mapping.ts'
 
@@ -80,7 +80,7 @@ function toMessage(row: ChatMessageRow): ChatMessageRecord {
 }
 
 export function createPrismaChatRepositories(
-  prisma: PrismaClient,
+  prisma: Prisma.TransactionClient,
 ): PrismaChatRepositories {
   return {
     chats: {

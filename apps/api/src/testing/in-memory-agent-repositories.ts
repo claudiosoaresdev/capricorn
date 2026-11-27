@@ -28,7 +28,35 @@ export function createInMemoryAgentRepositories() {
     runEvents: new Map<string, RunEventRecord>(),
   }
 
+  // transações em série; erro restaura a cópia tirada no começo (tudo ou nada)
+  let queue: Promise<unknown> = Promise.resolve()
+  const restore = (snapshot: typeof data) => {
+    for (const key of Object.keys(data) as (keyof typeof data)[]) {
+      const target = data[key] as Map<string, unknown> | unknown[]
+      const source = snapshot[key] as Map<string, unknown> | unknown[]
+      if (Array.isArray(target)) {
+        target.splice(0, target.length, ...(source as unknown[]))
+      } else {
+        target.clear()
+        for (const [k, v] of source as Map<string, unknown>) target.set(k, v)
+      }
+    }
+  }
+
   const repositories: AgentRepositories = {
+    transaction<T>(work: (repos: AgentRepositories) => Promise<T>) {
+      const run = queue.then(async () => {
+        const snapshot = structuredClone(data)
+        try {
+          return await work(repositories)
+        } catch (error) {
+          restore(snapshot)
+          throw error
+        }
+      })
+      queue = run.catch(() => undefined)
+      return run
+    },
     projects: {
       async create(project) {
         const record = {
@@ -90,6 +118,27 @@ export function createInMemoryAgentRepositories() {
           .filter((c) => c.runnerId === runnerId && c.ackedAt === null)
           .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
           .map(({ ackedAt: _ackedAt, ...command }) => command)
+      },
+      async retarget(runnerId, projectIds) {
+        let moved = 0
+        for (const command of data.commands.values()) {
+          const payload = command.payload as {
+            projectId?: string
+            runId?: string
+          }
+          const projectId =
+            payload.projectId ?? data.runs.get(payload.runId ?? '')?.projectId
+          if (
+            command.ackedAt === null &&
+            command.runnerId !== runnerId &&
+            projectId !== undefined &&
+            projectIds.includes(projectId)
+          ) {
+            command.runnerId = runnerId
+            moved += 1
+          }
+        }
+        return moved
       },
       async ack(runnerId, id, at) {
         const command = data.commands.get(id)

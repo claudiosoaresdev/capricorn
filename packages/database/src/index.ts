@@ -1,5 +1,6 @@
 export { createPrismaClient } from './client.ts'
 export {
+  type AgentTransactionRepositories,
   createPrismaAgentRepositories,
   type PrismaAgentRepositories,
 } from './create-prisma-agent-repositories.ts'
