@@ -58,6 +58,9 @@ export class ClaudeCodeStream implements ClaudeCodePort {
         // só oferece ao modelo as ferramentas liberadas (sem isso o Bash aparece e é negado)
         '--tools',
         req.allowedTools.join(','),
+        // nenhuma configuração do disco (hooks, env, permissões do projeto ou do usuário); o login continua
+        '--setting-sources',
+        '',
         ...(req.model ? ['--model', req.model] : []),
         ...(req.resumeSessionId ? ['--resume', req.resumeSessionId] : []),
       ],

@@ -13,12 +13,12 @@ describe('capri agent', () => {
     expect(CAPRI_INSTRUCTIONS).toContain('permissão')
   })
 
-  it('creates the agent with instructions and model, without Mastra tools', async () => {
+  it('creates the agent without Mastra instructions nor tools (the persona is the system prompt of Claude Code)', async () => {
     const model = scriptedModel([textStep(['oi'])])
     const agent = createCapriAgent({ model })
     expect(agent.id).toBe('capri')
     expect(agent.name).toBe('Capri')
-    expect(await agent.getInstructions()).toBe(CAPRI_INSTRUCTIONS)
+    expect(await agent.getInstructions()).toBe('')
     expect(await agent.listTools()).toEqual({})
   })
 })

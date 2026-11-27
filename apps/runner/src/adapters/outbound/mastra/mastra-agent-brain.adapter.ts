@@ -61,6 +61,9 @@ const brainCost = (payload: {
  * (`total_cost_usd` do CLI, em `providerMetadata['claude-code'].costUsd`) e o das chamadas da tool; os tokens
  * somam os do cérebro (`usage` do Mastra) e os da tool. Os `delta` da tool não viram texto do chat: a Capri
  * resume o que o Claude Code leu na própria resposta.
+ *
+ * Abort: o modelo e a tool usam um sinal local, que cai com o `input.signal` ou quando quem lê para de ler
+ * (por exemplo, se o envio para a nuvem falhar), para o CLI não continuar rodando sem ninguém ouvindo.
  */
 export class MastraAgentBrain implements AgentBrainPort {
   constructor(
@@ -70,6 +73,11 @@ export class MastraAgentBrain implements AgentBrainPort {
 
   async *reply(input: AgentReplyInput): AsyncIterable<BrainChunk> {
     const queue = new AsyncQueue<Item>()
+    // sinal desta resposta: cai junto com o da execução ou quando quem lê para de ler
+    const local = new AbortController()
+    const stop = () => local.abort()
+    if (input.signal.aborted) stop()
+    else input.signal.addEventListener('abort', stop, { once: true })
     let stream
     try {
       const agent = createCapriAgent({
@@ -79,7 +87,7 @@ export class MastraAgentBrain implements AgentBrainPort {
             claude_code: createClaudeCodeTool(
               this.claude,
               input.cwd,
-              input.signal,
+              local.signal,
               (event) => queue.push({ from: 'tool', event }),
             ),
           },
@@ -94,9 +102,10 @@ export class MastraAgentBrain implements AgentBrainPort {
           ),
           { role: 'user' as const, content: input.text },
         ],
-        { abortSignal: input.signal },
+        { abortSignal: local.signal },
       )
     } catch (error) {
+      input.signal.removeEventListener('abort', stop)
       yield emptyDone(failure(error))
       return
     }
@@ -121,49 +130,60 @@ export class MastraAgentBrain implements AgentBrainPort {
     let inputTokens = 0
     let outputTokens = 0
 
-    for await (const item of queue) {
-      if (item.from === 'crash') {
-        error = input.signal.aborted ? REPLY_CANCELLED : failure(item.error)
-      } else if (item.from === 'tool') {
-        const event = item.event
-        if (event.kind === 'tool') {
-          yield { kind: 'tool', name: event.name, summary: event.summary }
-        } else if (event.kind === 'result') {
-          sessionId = event.sessionId
-          costUsd += event.costUsd
-          inputTokens += event.inputTokens
-          outputTokens += event.outputTokens
-        }
-      } else {
-        const chunk = item.chunk
-        switch (chunk.type) {
-          case 'text-delta': {
-            const delta = (chunk.payload as { text: string }).text
-            text += delta
-            yield { kind: 'text', text: delta }
-            break
+    try {
+      for await (const item of queue) {
+        if (item.from === 'crash') {
+          error = input.signal.aborted ? REPLY_CANCELLED : failure(item.error)
+        } else if (item.from === 'tool') {
+          const event = item.event
+          if (event.kind === 'tool') {
+            yield { kind: 'tool', name: event.name, summary: event.summary }
+          } else if (event.kind === 'result') {
+            sessionId = event.sessionId
+            costUsd += event.costUsd
+            inputTokens += event.inputTokens
+            outputTokens += event.outputTokens
           }
-          case 'error':
-            error = failure((chunk.payload as { error: unknown }).error)
-            break
-          case 'abort':
-            error = REPLY_CANCELLED
-            break
-          case 'finish': {
-            const payload = chunk.payload as Parameters<typeof brainCost>[0] & {
-              output: {
-                usage: { inputTokens?: number; outputTokens?: number }
-              }
+        } else {
+          const chunk = item.chunk
+          switch (chunk.type) {
+            case 'text-delta': {
+              const delta = (chunk.payload as { text: string }).text
+              text += delta
+              yield { kind: 'text', text: delta }
+              break
             }
-            costUsd += brainCost(payload)
-            inputTokens += payload.output.usage.inputTokens ?? 0
-            outputTokens += payload.output.usage.outputTokens ?? 0
-            break
+            case 'error':
+              error = input.signal.aborted
+                ? REPLY_CANCELLED
+                : failure((chunk.payload as { error: unknown }).error)
+              break
+            case 'abort':
+              error = REPLY_CANCELLED
+              break
+            case 'finish': {
+              const payload = chunk.payload as Parameters<
+                typeof brainCost
+              >[0] & {
+                output: {
+                  usage: { inputTokens?: number; outputTokens?: number }
+                }
+              }
+              costUsd += brainCost(payload)
+              inputTokens += payload.output.usage.inputTokens ?? 0
+              outputTokens += payload.output.usage.outputTokens ?? 0
+              break
+            }
           }
         }
       }
+      await pump
+    } finally {
+      // quem lê parou (ou a resposta acabou): para o CLI do cérebro e a tool, e descarta o que ainda chegar
+      input.signal.removeEventListener('abort', stop)
+      local.abort()
+      queue.close()
     }
-    await pump
 
     yield {
       kind: 'done',

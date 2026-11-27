@@ -9,13 +9,14 @@ Nunca aja acima do que tem permissão: neste momento você só pode ler o projet
 export type CapriModel = ConstructorParameters<typeof Agent>[0]['model']
 
 /**
- * Agente Mastra da Capri. Sem tools do Mastra: o modelo é o Claude Code, que roda as próprias tools (a
- * `claude_code` chega a ele pela ponte MCP, ver `capri-model.ts`).
+ * Agente Mastra da Capri. Sem tools nem instruções no Mastra: o modelo é o Claude Code, que roda as próprias
+ * tools (a `claude_code` chega pela ponte MCP) e recebe {@link CAPRI_INSTRUCTIONS} como system prompt de verdade
+ * (ver `capri-model.ts`). Instruções aqui virariam texto no prompt do usuário, repetindo a persona.
  */
 export const createCapriAgent = (options: { model: CapriModel }) =>
   new Agent({
     id: 'capri',
     name: 'Capri',
-    instructions: CAPRI_INSTRUCTIONS,
+    instructions: '',
     model: options.model,
   })

@@ -1,9 +1,10 @@
 import { tmpdir } from 'node:os'
 
 import { ClaudeCodeLanguageModel } from 'ai-sdk-provider-claude-code'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { FakeClaudeCode } from '../../../testing/fake-claude-code.js'
+import { CAPRI_INSTRUCTIONS } from './capri-agent.js'
 import {
   CAPRI_CLAUDE_CODE_TOOL,
   CAPRI_MCP_SERVER,
@@ -51,6 +52,7 @@ describe('capriModelSettings', () => {
       settingSources: [],
       strictMcpConfig: true,
       persistSession: false,
+      systemPrompt: CAPRI_INSTRUCTIONS,
       mcpServers,
       env,
     })
@@ -64,6 +66,24 @@ describe('capriModelSettings', () => {
 })
 
 describe('claudeCodeModel', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('removes from the inherited process.env what the given env does not keep', () => {
+    vi.stubEnv('ANTHROPIC_MODEL', 'opus')
+    vi.stubEnv('HOME', '/home/real')
+    const model = claudeCodeModel(
+      { PATH: '/bin' },
+      () => undefined,
+    )({
+      cwd,
+      tools: tools(),
+    })
+    const env = (model as ClaudeCodeLanguageModel).settings.env
+    expect(env).toHaveProperty('PATH', '/bin')
+    expect(env).toHaveProperty('ANTHROPIC_MODEL', undefined)
+    expect(env).toHaveProperty('HOME', undefined)
+  })
+
   it('builds the Sonnet model of Claude Code with the MCP bridge, the installed claude and a clean env (no network)', () => {
     const env = { PATH: '/bin', HOME: '/home/ana', ANTHROPIC_API_KEY: 'sk' }
     const seen: NodeJS.ProcessEnv[] = []

@@ -66,19 +66,22 @@ describe('claudeEnv', () => {
 
 describe('claudeEnvOverrides', () => {
   it('keeps the allowlist and removes every other variable, credentials first', () => {
-    const overrides = claudeEnvOverrides({
-      PATH: '/usr/bin',
-      HOME: '/home/u',
-      LC_ALL: 'pt_BR.UTF-8',
-      TMPDIR: undefined,
-      HOMEBREW_PREFIX: undefined,
-      ANTHROPIC_MODEL: 'x',
-      CLAUDE_CONFIG_DIR: '/outra',
-      AWS_PROFILE: 'p',
-      GOOGLE_APPLICATION_CREDENTIALS: '/g.json',
-      HTTPS_PROXY: 'http://proxy',
-      DATABASE_URL: 'postgres://x',
-    })
+    const overrides = claudeEnvOverrides(
+      {
+        PATH: '/usr/bin',
+        HOME: '/home/u',
+        LC_ALL: 'pt_BR.UTF-8',
+        TMPDIR: undefined,
+        HOMEBREW_PREFIX: undefined,
+        ANTHROPIC_MODEL: 'x',
+        CLAUDE_CONFIG_DIR: '/outra',
+        AWS_PROFILE: 'p',
+        GOOGLE_APPLICATION_CREDENTIALS: '/g.json',
+        HTTPS_PROXY: 'http://proxy',
+        DATABASE_URL: 'postgres://x',
+      },
+      {},
+    )
 
     expect(overrides).toStrictEqual({
       ANTHROPIC_API_KEY: undefined,
@@ -112,12 +115,22 @@ describe('claudeEnvOverrides', () => {
     const merged: Record<string, string | undefined> = {
       ...source,
       ANTHROPIC_AUTH_TOKEN: 't',
-      ...claudeEnvOverrides(source),
+      ...claudeEnvOverrides(source, source),
     }
     const defined = Object.fromEntries(
       Object.entries(merged).filter(([, value]) => value !== undefined),
     )
     expect(defined).toEqual(claudeEnv(source))
+  })
+
+  it('also removes what the provider inherits but the given env does not have', () => {
+    const overrides = claudeEnvOverrides(
+      { PATH: '/bin' },
+      { PATH: '/usr/bin', HOME: '/home/real', CLAUDE_CONFIG_DIR: '/c' },
+    )
+    expect(overrides).toMatchObject({ PATH: '/bin' })
+    expect(overrides).toHaveProperty('HOME', undefined)
+    expect(overrides).toHaveProperty('CLAUDE_CONFIG_DIR', undefined)
   })
 
   it('reads process.env by default', () => {

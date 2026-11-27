@@ -68,6 +68,8 @@ describe('ClaudeCodeStream', () => {
       'Read,Grep,Glob',
       '--tools',
       'Read,Grep,Glob',
+      '--setting-sources',
+      '',
     ])
     expect(args).not.toContain('--dangerously-skip-permissions')
   })

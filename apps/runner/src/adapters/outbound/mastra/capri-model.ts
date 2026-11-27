@@ -6,7 +6,7 @@ import {
 
 import { findClaudeBinary } from '../claude-code/claude-binary.js'
 import { claudeEnvOverrides } from '../claude-code/claude-env.js'
-import type { CapriModel } from './capri-agent.js'
+import { CAPRI_INSTRUCTIONS, type CapriModel } from './capri-agent.js'
 import type { ClaudeCodeTool } from './claude-code.tool.js'
 
 /** Modelo do "pensamento" da Capri: o Sonnet do Claude Code (alias do CLI, segue a versão atual). */
@@ -26,7 +26,8 @@ export interface CapriModelRequest {
  * Configuração do Claude Code que faz o papel de modelo da Capri: sem nenhuma ferramenta embutida (`tools: []`),
  * só a `claude_code` pela ponte MCP liberada, `dontAsk` sem pedidos de permissão (o que não está liberado é
  * negado), prompts literais, sem carregar configurações do disco nem outros MCPs, e sem gravar a sessão em
- * `~/.claude/projects`. Nunca `allowDangerouslySkipPermissions`.
+ * `~/.claude/projects`, e com as instruções da Capri como system prompt (no lugar do padrão do Claude Code).
+ * Nunca `allowDangerouslySkipPermissions`.
  */
 export function capriModelSettings(options: {
   cwd: string
@@ -47,6 +48,8 @@ export function capriModelSettings(options: {
     settingSources: [],
     strictMcpConfig: true,
     persistSession: false,
+    // a persona substitui o system prompt padrão do Claude Code (o cérebro não tem ferramentas embutidas)
+    systemPrompt: CAPRI_INSTRUCTIONS,
     mcpServers: options.mcpServers,
     env: options.env,
   }
@@ -77,7 +80,7 @@ export const claudeCodeModel =
             claude_code: request.tools.claude_code,
           }),
         },
-        env: claudeEnvOverrides(env),
+        env: claudeEnvOverrides(env, process.env),
       }),
     )
   }

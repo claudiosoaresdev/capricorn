@@ -79,8 +79,8 @@ describe('MastraAgentBrain', () => {
       },
     ])
     const prompt = model.doStreamCalls[0]!.prompt
+    // a persona vai como system prompt do Claude Code, não repetida no prompt
     expect(prompt.map((m) => [m.role, promptText(m.content)])).toEqual([
-      ['system', expect.stringContaining('Capri')],
       ['user', 'oi'],
       ['assistant', 'Olá! Sou a Capri.'],
       ['user', 'Tudo bem?'],
@@ -225,6 +225,78 @@ describe('MastraAgentBrain', () => {
       error: 'Falha ao gerar a resposta: Claude Code não está logado',
     })
     errorLog.mockRestore()
+  })
+
+  it('model error after abort ends as cancelled', async () => {
+    const controller = new AbortController()
+    // o provider encerra o CLI no abort e o Mastra pode repassar isso como `error`
+    vi.spyOn(Agent.prototype, 'stream').mockResolvedValue({
+      fullStream: (async function* () {
+        controller.abort()
+        yield {
+          type: 'error',
+          payload: { error: new Error('processo do claude encerrado') },
+        }
+      })(),
+    } as never)
+    const brain = new MastraAgentBrain(new FakeClaudeCode([]), () =>
+      scriptedModel([textStep(['x'])]),
+    )
+
+    const chunks = await collect(
+      brain.reply(input({ signal: controller.signal })),
+    )
+
+    expect(chunks).toEqual([
+      {
+        kind: 'done',
+        text: '',
+        costUsd: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        error: 'Resposta cancelada',
+      },
+    ])
+  })
+
+  it('stops the model and the tool when the consumer stops reading', async () => {
+    let request: CapriModelRequest | undefined
+    const reply = new AbortController()
+    const claude = new FakeClaudeCode([])
+    const model = scriptedModel([textStep(['um ', 'dois'])])
+    const brain = new MastraAgentBrain(claude, (req) => {
+      request = req
+      return model
+    })
+
+    for await (const chunk of brain.reply(input({ signal: reply.signal }))) {
+      expect(chunk.kind).toBe('text')
+      break // ex.: o envio para a nuvem falhou
+    }
+
+    expect(model.doStreamCalls[0]!.abortSignal?.aborted).toBe(true)
+    // a tool desta resposta usa o mesmo sinal local, já abortado
+    await request!.tools.claude_code.execute({ prompt: 'x' })
+    expect(claude.requests[0]!.signal.aborted).toBe(true)
+    expect(reply.signal.aborted).toBe(false)
+  })
+
+  it('a reply already cancelled ends as cancelled without text', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const brain = new MastraAgentBrain(new FakeClaudeCode([]), () =>
+      scriptedModel([textStep(['não deveria aparecer'])]),
+    )
+
+    const chunks = await collect(
+      brain.reply(input({ signal: controller.signal })),
+    )
+
+    expect(chunks).toHaveLength(1)
+    expect(chunks[0]).toMatchObject({
+      kind: 'done',
+      error: 'Resposta cancelada',
+    })
   })
 
   it('non-Error failures are stringified', async () => {

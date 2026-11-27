@@ -50,14 +50,18 @@ const ALWAYS_REMOVED = [
 /**
  * A mesma política do {@link claudeEnv}, no formato de "por cima" do `env` do `ai-sdk-provider-claude-code`
  * (que monta o ambiente a partir do `process.env` e aplica isto por cima; `undefined` remove a variável):
- * mantém a allowlist e remove todo o resto, começando pelas credenciais da Anthropic. Resultado: o `claude` do
+ * mantém a allowlist de `source` e remove todo o resto, inclusive o que só existe em `inherited` (o ambiente
+ * de onde o provider herda), começando pelas credenciais da Anthropic. Resultado: o `claude` do
  * cérebro só usa o login do terminal (`~/.claude`), como o da tool `claude_code`.
  */
 export function claudeEnvOverrides(
   source: NodeJS.ProcessEnv = process.env,
+  inherited: NodeJS.ProcessEnv = process.env,
 ): Record<string, string | undefined> {
   const overrides: Record<string, string | undefined> = {}
   for (const key of ALWAYS_REMOVED) overrides[key] = undefined
+  // o provider herda do `process.env` de verdade: o que não veio de `source` também sai
+  for (const key of Object.keys(inherited)) overrides[key] = undefined
   for (const [key, value] of Object.entries(source)) {
     if (!allowed(key)) overrides[key] = undefined
     else if (value !== undefined) overrides[key] = value
