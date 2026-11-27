@@ -10,6 +10,10 @@ import {
   type PrismaAgentRoleRepository,
 } from './repositories/prisma-agent-role.repository.ts'
 import {
+  createPrismaApprovalRepositories,
+  type PrismaApprovalRepositories,
+} from './repositories/prisma-approval.repository.ts'
+import {
   type AuditEventRepository,
   PrismaAuditLog,
 } from './repositories/prisma-audit-log.repository.ts'
@@ -32,6 +36,10 @@ import {
   type PrismaRunnerRepositories,
 } from './repositories/prisma-runner.repository.ts'
 import {
+  createPrismaSpendingRepositories,
+  type PrismaSpendingRepositories,
+} from './repositories/prisma-spending.repository.ts'
+import {
   createPrismaTeamRepository,
   type PrismaTeamRepository,
 } from './repositories/prisma-team.repository.ts'
@@ -39,10 +47,11 @@ import { INTERACTIVE_TRANSACTION } from './repositories/transaction-options.ts'
 
 /**
  * Repositórios disponíveis dentro de `transaction`: execuções, eventos, mensagens, a fila de
- * comandos e o perfil da memória dos agentes.
+ * comandos, os pedidos do Sua vez e o perfil da memória dos agentes.
  */
 export type AgentTransactionRepositories = PrismaChatRepositories &
   PrismaRunRepositories &
+  PrismaApprovalRepositories &
   PrismaCloudCommandRepository &
   PrismaAgentMemoryRepository
 
@@ -52,7 +61,9 @@ export type PrismaAgentRepositories = PrismaRunnerRepositories &
   PrismaProjectRepositories &
   PrismaAgentRepository &
   PrismaTeamRepository &
-  PrismaAgentRoleRepository & {
+  PrismaAgentRoleRepository &
+  PrismaApprovalRepositories &
+  PrismaSpendingRepositories & {
     /** Leitura da auditoria (linha do tempo do agente na ficha). */
     auditEvents: AuditEventRepository
     /**
@@ -76,6 +87,8 @@ export function createPrismaAgentRepositories(
     ...createPrismaAgentRepository(prisma),
     ...createPrismaTeamRepository(prisma),
     ...createPrismaAgentRoleRepository(prisma),
+    ...createPrismaApprovalRepositories(prisma),
+    ...createPrismaSpendingRepositories(prisma),
     auditEvents: new PrismaAuditLog(prisma),
     transaction: (work) =>
       prisma.$transaction(
@@ -83,6 +96,7 @@ export function createPrismaAgentRepositories(
           work({
             ...createPrismaChatRepositories(tx),
             ...createPrismaRunRepositories(tx),
+            ...createPrismaApprovalRepositories(tx),
             ...createPrismaCloudCommandRepository(tx),
             ...createPrismaAgentMemoryRepository(tx),
           }),

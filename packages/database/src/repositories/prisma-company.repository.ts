@@ -10,6 +10,9 @@ const CAPRI_NAME = 'Capri'
 const CAPRI_ROLE_ID = 'board.director'
 const CAPRI_MODEL_ID = 'sonnet-5.5'
 
+/** A empresa com o fuso que fecha o mês dos limites de gasto. */
+export type CompanyRecord = Company & { timeZone: string }
+
 export class PrismaCompanyRepository implements CompanyRepository {
   private readonly prisma: PrismaClient
 
@@ -17,9 +20,16 @@ export class PrismaCompanyRepository implements CompanyRepository {
     this.prisma = prisma
   }
 
-  async findById(id: string): Promise<Company | null> {
+  async findById(id: string): Promise<CompanyRecord | null> {
     const row = await this.prisma.company.findUnique({ where: { id } })
-    return row ? { id: row.id, name: row.name, createdAt: row.createdAt } : null
+    return row
+      ? {
+          id: row.id,
+          name: row.name,
+          createdAt: row.createdAt,
+          timeZone: row.timeZone,
+        }
+      : null
   }
 
   /** Empresa, vínculo de dono e Capri numa transação: se qualquer passo falha, nada fica gravado. */

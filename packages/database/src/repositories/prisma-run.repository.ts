@@ -11,6 +11,8 @@ export type RunRecord = {
   projectId: string
   agentId: string
   chatId: string
+  /** Squad do agente quando a mensagem foi mandada. */
+  squadId: string | null
   status: RunStatusName
   error: string | null
   sessionId: string | null
@@ -27,6 +29,8 @@ export type NewRun = {
   projectId: string
   agentId: string
   chatId: string
+  /** Squad do agente na hora; sem ele, a execução fica sem squad. */
+  squadId?: string | null
 }
 
 export type RunUpdate = Partial<
@@ -94,6 +98,7 @@ function toRun(row: RunRow): RunRecord {
     projectId: row.projectId,
     agentId: row.agentId,
     chatId: row.chatId,
+    squadId: row.squadId,
     status: fromPrismaEnum(row.status),
     error: row.error,
     sessionId: row.sessionId,

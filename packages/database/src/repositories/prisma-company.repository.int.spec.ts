@@ -26,7 +26,10 @@ describe('PrismaCompanyRepository', () => {
       capriAgentId: 'agent-capri',
     })
 
-    expect(await companies.findById('company-acme')).toStrictEqual(aCompany())
+    expect(await companies.findById('company-acme')).toStrictEqual({
+      ...aCompany(),
+      timeZone: 'America/Sao_Paulo',
+    })
     expect(await companies.findById('nao-existe')).toBeNull()
     const membership = await prisma.membership.findUniqueOrThrow({
       where: { id: 'membership-ana' },

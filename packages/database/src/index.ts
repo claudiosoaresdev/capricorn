@@ -11,9 +11,13 @@ export {
 export * from './generated/client.ts'
 export * from './repositories/prisma-agent.repository.ts'
 export * from './repositories/prisma-agent-role.repository.ts'
+export * from './repositories/prisma-approval.repository.ts'
 export * from './repositories/prisma-audit-log.repository.ts'
 export * from './repositories/prisma-chat.repository.ts'
-export { PrismaCompanyRepository } from './repositories/prisma-company.repository.ts'
+export {
+  type CompanyRecord,
+  PrismaCompanyRepository,
+} from './repositories/prisma-company.repository.ts'
 export { PrismaInviteRepository } from './repositories/prisma-invite.repository.ts'
 export { PrismaLoginCodeRepository } from './repositories/prisma-login-code.repository.ts'
 export { PrismaMembershipRepository } from './repositories/prisma-membership.repository.ts'
@@ -25,6 +29,7 @@ export { PrismaRefreshTokenRepository } from './repositories/prisma-refresh-toke
 export * from './repositories/prisma-run.repository.ts'
 export * from './repositories/prisma-runner.repository.ts'
 export { PrismaSessionRepository } from './repositories/prisma-session.repository.ts'
+export * from './repositories/prisma-spending.repository.ts'
 export * from './repositories/prisma-team.repository.ts'
 export { PrismaTwoFactorRepository } from './repositories/prisma-two-factor.repository.ts'
 export { PrismaUserRepository } from './repositories/prisma-user.repository.ts'

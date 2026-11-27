@@ -75,19 +75,22 @@ model User {
 }
 
 model Company {
-  id          String       @id @default(uuid())
-  name        String
-  createdAt   DateTime     @default(now())
-  memberships Membership[]
-  projects    Project[]
-  invites     Invite[]
-  agents      Agent[]
-  runners     Runner[]
-  chats       Chat[]
-  runs        Run[]
-  teams       Team[]
-  squads      Squad[]
-  agentRoles  AgentRole[]
+  id             String            @id @default(uuid())
+  name           String
+  timeZone       String            @default("America/Sao_Paulo") // fuso que fecha o mês dos limites de gasto
+  createdAt      DateTime          @default(now())
+  memberships    Membership[]
+  projects       Project[]
+  invites        Invite[]
+  agents         Agent[]
+  runners        Runner[]
+  chats          Chat[]
+  runs           Run[]
+  teams          Team[]
+  squads         Squad[]
+  agentRoles     AgentRole[]
+  approvals      ApprovalRequest[]
+  spendingLimits SpendingLimit[]
 }
 
 model Membership {
@@ -117,6 +120,7 @@ model Project {
   runner               ProjectRunner?
   chats                Chat[]
   runs                 Run[]
+  approvals            ApprovalRequest[]
 
   @@index([companyId])
 }
@@ -275,6 +279,7 @@ model Agent {
   permissionExceptions   AgentPermissionException[]
   chats                  Chat[]
   runs                   Run[]
+  approvalRequests       ApprovalRequest[]
 
   @@unique([companyId, nameKey])
   @@index([companyId])
@@ -294,14 +299,16 @@ model Team {
 }
 
 model Squad {
-  id        String   @id @default(uuid())
+  id        String          @id @default(uuid())
   companyId String
   teamId    String
   name      String
-  createdAt DateTime @default(now())
-  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdAt DateTime        @default(now())
+  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  team      Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
   agents    Agent[]
+  runs      Run[]
+  limits    SpendingLimit[]
 
   @@unique([companyId, name])
   @@index([teamId])
@@ -453,6 +460,7 @@ model Run {
   projectId    String
   agentId      String
   chatId       String
+  squadId      String? // squad do agente quando a mensagem foi mandada
   status       RunStatus  @default(QUEUED)
   error        String?
   sessionId    String? // id da sessão do Claude Code, para --resume
@@ -465,10 +473,12 @@ model Run {
   project      Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
   agent        Agent      @relation(fields: [agentId], references: [id], onDelete: Cascade)
   chat         Chat       @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  squad        Squad?     @relation(fields: [squadId], references: [id], onDelete: SetNull)
   events       RunEvent[]
 
   @@index([chatId, createdAt])
   @@index([projectId])
+  @@index([companyId, createdAt])
 }
 
 // Stream de eventos da execução, para replay e auditoria (o RunLog da spec). O id é o do envelope.
@@ -495,4 +505,64 @@ model CloudCommand {
   runner    Runner    @relation(fields: [runnerId], references: [id], onDelete: Cascade)
 
   @@index([runnerId, ackedAt])
+}
+
+enum ApprovalType {
+  PERMISSION
+  HIRE
+  SKILL_SHARE
+  PUBLISH
+  SPEND
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+  EXECUTED
+  FAILED
+}
+
+// Pedido do Sua vez: o agente pede, uma pessoa decide (spec de agentes, marco 3).
+model ApprovalRequest {
+  id                 String         @id @default(uuid())
+  companyId          String
+  projectId          String
+  type               ApprovalType
+  status             ApprovalStatus @default(PENDING)
+  requestedByAgentId String
+  runId              String?
+  payload            Json
+  optional           Boolean        @default(true)
+  createdAt          DateTime       @default(now())
+  expiresAt          DateTime
+  decidedByUserId    String?
+  decidedAt          DateTime?
+  undoUntil          DateTime? // fim da janela para desfazer; a execução só vem depois
+  rejectReason       String?
+  executedAt         DateTime?
+  failureReason      String?
+  resultAgentId      String? // o agente criado por um pedido `hire`
+  company            Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project            Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requestedBy        Agent          @relation(fields: [requestedByAgentId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status, createdAt])
+  @@index([projectId, status])
+}
+
+// Limite mensal de gasto: `squadId` nulo = o da empresa. Um só da empresa: índice parcial
+// "SpendingLimit_one_company_limit", criado à mão na migração (o unique não vale com NULL).
+model SpendingLimit {
+  id              String   @id @default(uuid())
+  companyId       String
+  squadId         String?
+  amountUsd       Decimal  @db.Decimal(12, 2)
+  updatedAt       DateTime
+  updatedByUserId String
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  squad           Squad?   @relation(fields: [squadId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, squadId])
 }

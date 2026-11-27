@@ -2,6 +2,7 @@ import type {
   AgentRepository,
   AgentRoleRepository,
   AgentTransactionRepositories,
+  ApprovalRepository,
   AuditEventRepository,
   ChatMessageRepository,
   ChatRepository,
@@ -11,6 +12,7 @@ import type {
   RunEventRepository,
   RunnerRepository,
   RunRepository,
+  SpendingRepository,
   TeamRepository,
 } from '@capricorn/database'
 
@@ -36,6 +38,8 @@ export interface AgentRepositories {
   readonly chatMessages: ChatMessageRepository
   readonly runs: RunRepository
   readonly runEvents: RunEventRepository
+  readonly approvals: ApprovalRepository
+  readonly spending: SpendingRepository
   /** Leitura da auditoria (a gravação é a `AuditLog` do auth). */
   readonly auditEvents: AuditEventRepository
   /** Unidade de trabalho: as gravações de `work` entram juntas ou nenhuma entra. */

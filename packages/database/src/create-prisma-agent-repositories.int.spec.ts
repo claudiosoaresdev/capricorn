@@ -12,6 +12,7 @@ describe('createPrismaAgentRepositories', () => {
     expect(Object.keys(createPrismaAgentRepositories(prisma)).sort()).toEqual([
       'agentRoles',
       'agents',
+      'approvals',
       'auditEvents',
       'chatMessages',
       'chats',
@@ -21,6 +22,7 @@ describe('createPrismaAgentRepositories', () => {
       'runEvents',
       'runners',
       'runs',
+      'spending',
       'teams',
       'transaction',
     ])
@@ -100,6 +102,32 @@ describe('transaction', () => {
       memoryProfile: null,
       memoryProfileUpdatedAt: null,
     })
+  })
+
+  it('creates approvals inside the transaction (rolled back with the rest)', async () => {
+    const create = (
+      tx: Parameters<Parameters<typeof repos.transaction>[0]>[0],
+    ) =>
+      tx.approvals.create({
+        id: 'ap-1',
+        companyId: world.companyId,
+        projectId: world.projectId,
+        type: 'hire',
+        requestedByAgentId: world.agentId,
+        payload: {},
+        expiresAt: PROFILE_AT,
+      })
+
+    await expect(
+      repos.transaction(async (tx) => {
+        await create(tx)
+        throw new Error('falhou no meio')
+      }),
+    ).rejects.toThrow('falhou no meio')
+    expect(await repos.approvals.findById('ap-1')).toBeNull()
+
+    await repos.transaction(create)
+    expect((await repos.approvals.findById('ap-1'))?.status).toBe('pending')
   })
 
   it('enqueues cloud commands inside the transaction (rolled back with the rest)', async () => {
