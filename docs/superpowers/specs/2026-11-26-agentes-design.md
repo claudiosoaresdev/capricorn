@@ -407,6 +407,7 @@ Definidos no handoff do Paper (26/11/2026). Seguem o padrão `{ code, message }`
 | 422  | `squad_required`           | Contratação sem squad                                                    |
 | 410  | `approval_expired`         | Sua vez expirou (24 h)                                                   |
 | 409  | `approval_already_decided` | Outra pessoa já decidiu o pedido                                         |
+| 409  | `approval_undo_closed`     | Desfazer depois dos 30 s, ou por quem não decidiu                        |
 | 409  | `name_taken`               | Nome de agente já usado na empresa                                       |
 | 409  | `team_exists`              | A empresa já tem equipe desse setor                                      |
 | 409  | `squad_name_taken`         | Nome de squad já usado                                                   |
@@ -434,6 +435,28 @@ Definidos no handoff do Paper (26/11/2026). Seguem o padrão `{ code, message }`
 - **Limites mensais entram aqui [decisão do Claude]:** modelo `SpendingLimit` (empresa e squad) em **USD**, que é
   a moeda em que os fornecedores cobram. Contam: chamadas de LLM do Mastra, custo informado pelo `claude -p` e
   verba de mídia. 80% avisa, 100% o runner pausa as execuções do squad/empresa com "Sem crédito".
+
+**Decisões do marco 3 (27/11/2026):**
+
+- **Primeiro pedido de verdade:** contratação pela Capri (escolhido pelo Claudio). A Capri só **propõe**, com a
+  tool `propose_hire` (mesma ponte MCP da `update_profile`); o runner manda `approval.requested` e **não espera**
+  a decisão. A API sorteia o candidato (nome, rosto, personalidade) ao criar o pedido e, depois da aprovação e
+  da janela de Desfazer, contrata (Recruta, `hiredByUserId` nulo). Se o nome sorteado já tiver sido usado,
+  sorteia outro na hora de contratar. Esperar a decisão no meio de uma execução fica para o marco 4.
+- **Desfazer:** vale para aprovar e para recusar, só para quem decidiu, por 30 s. A ação só roda depois da
+  janela, por um varredor da API (a cada 5 s), que também marca os pedidos vencidos como expirados. Aprovar um
+  pedido vencido que o varredor ainda não pegou já devolve 410.
+- **Recusar** aceita um motivo opcional (até 500 caracteres), guardado no pedido.
+- **Contratação pela Capri é opcional:** expirou, a Capri segue sem ela. "Pausado · Sem aprovação" e "Retomar e
+  pedir de novo" chegam com os planos (marco 5).
+- **Sua vez se atualiza por consulta a cada 5 s** no `apps/web`; ao vivo por SSE fica para depois.
+- **Limites:** o mês vira no fuso da empresa (`Company.timeZone`, padrão `America/Sao_Paulo`). O gasto é a soma
+  de `Run.costUsd` das execuções criadas no mês; cada execução guarda o squad do agente no momento
+  (`Run.squadId`). Como o pensamento e a tool rodam pelo Claude Code com o login do terminal, todo o custo de
+  hoje é **estimativa do claude -p**; "Modelos" e "Mídia" ficam em zero até existirem (marcos 7 e 8).
+- **"Sem crédito" na API:** em 100% a API recusa mensagem nova com 402 `spending_limit_reached` (empresa: todos os
+  agentes; squad: só os agentes dele; a Capri, sem squad, só pelo limite da empresa). O que já está rodando
+  termina. Baixar o limite da empresa abaixo do de um squad é permitido: vale o primeiro que bater.
 
 ## 16. Marcos sugeridos
 
