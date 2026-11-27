@@ -157,4 +157,43 @@ describe('agentBriefSchema', () => {
       }).success,
     ).toBe(false)
   })
+
+  it('a Capri com hiring recebe as funções, os squads e a regra de só propor', () => {
+    const text = buildAgentInstructions({
+      ...capri,
+      hiring: {
+        roles: [
+          { id: 'marketing.copywriter', title: 'Redator', sector: 'marketing' },
+        ],
+        squads: [{ id: 's1', name: 'Squad Lançamentos', sector: 'marketing' }],
+      },
+    })
+    expect(text).toContain('propose_hire')
+    expect(text).toContain('marketing.copywriter: Redator (Marketing)')
+    expect(text).toContain('s1: Squad Lançamentos (Marketing)')
+    expect(text).toContain(
+      'A contratação só acontece se uma pessoa aprovar no Sua vez',
+    )
+  })
+
+  it('sem hiring, nada sobre contratação', () => {
+    expect(buildAgentInstructions(iara)).not.toContain('propose_hire')
+  })
+
+  it('hiring sem squads avisa que só dá para criar squad novo', () => {
+    const text = buildAgentInstructions({
+      ...capri,
+      hiring: { roles: [], squads: [] },
+    })
+    expect(text).toContain('(nenhum ainda)')
+  })
+
+  it('o schema aceita hiring opcional', () => {
+    expect(
+      agentBriefSchema.safeParse({
+        ...capri,
+        hiring: { roles: [], squads: [] },
+      }).success,
+    ).toBe(true)
+  })
 })
