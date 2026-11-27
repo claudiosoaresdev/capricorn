@@ -267,7 +267,7 @@ git commit -m "feat(agents): pedidos de contratação, estado do limite e evento
   - `approvals.findById(id): Promise<ApprovalRecord | null>`
   - `approvals.listForCompany(companyId, { projectIds: readonly string[] | null; decidedSince: Date }): Promise<ApprovalView[]>`:
     `projectIds` `null` = todos; traz os `pending` e os que saíram de `pending` depois de `decidedSince`, com o
-    agente que pediu (`name`, `iconFace`, `iconScheme`, `rank`, `roleId`), o projeto (`id`, `name`) e quem decidiu
+    `payload`, o agente que pediu (`name`, `iconFace`, `iconScheme`, `rank`, `roleId`), o projeto (`id`, `name`) e quem decidiu
     (`userId`, `name`). Pendentes primeiro, depois do mais novo para o mais antigo.
   - `approvals.transition(id, from: readonly ApprovalStatusName[], patch, where?: { undoUntilBefore?: Date; decidedByUserId?: string }): Promise<ApprovalRecord | null>`:
     `updateMany` condicional; `null` quando outra transição chegou antes.
