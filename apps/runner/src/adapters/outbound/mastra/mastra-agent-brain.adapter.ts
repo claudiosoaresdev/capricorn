@@ -46,7 +46,14 @@ export class MastraAgentBrain implements AgentBrainPort {
   ) {}
 
   async *reply(input: AgentReplyInput): AsyncIterable<BrainChunk> {
-    const apiKey = await this.keys.get('anthropic')
+    let apiKey: string | undefined
+    try {
+      apiKey = await this.keys.get('anthropic')
+    } catch (error) {
+      // ex.: keychain do macOS bloqueado ou acesso negado
+      yield emptyDone(failure(error))
+      return
+    }
     if (!apiKey) {
       yield emptyDone(ANTHROPIC_KEY_REQUIRED)
       return
@@ -87,36 +94,41 @@ export class MastraAgentBrain implements AgentBrainPort {
     let inputTokens = 0
     let outputTokens = 0
 
-    for await (const chunk of stream.fullStream) {
-      switch (chunk.type) {
-        case 'text-delta':
-          text += chunk.payload.text
-          yield { kind: 'text', text: chunk.payload.text }
-          break
-        case 'data-claude-tool': {
-          const data = (chunk as { data: ClaudeToolChunkData }).data
-          yield { kind: 'tool', name: data.name, summary: data.summary }
-          break
+    try {
+      for await (const chunk of stream.fullStream) {
+        switch (chunk.type) {
+          case 'text-delta':
+            text += chunk.payload.text
+            yield { kind: 'text', text: chunk.payload.text }
+            break
+          case 'data-claude-tool': {
+            const data = (chunk as { data: ClaudeToolChunkData }).data
+            yield { kind: 'tool', name: data.name, summary: data.summary }
+            break
+          }
+          case 'data-claude-result': {
+            const data = (chunk as { data: ClaudeResultChunkData }).data
+            sessionId = data.sessionId
+            costUsd += data.costUsd
+            inputTokens += data.inputTokens
+            outputTokens += data.outputTokens
+            break
+          }
+          case 'error':
+            error = failure(chunk.payload.error)
+            break
+          case 'abort':
+            error = REPLY_CANCELLED
+            break
+          case 'finish':
+            inputTokens += chunk.payload.output.usage.inputTokens ?? 0
+            outputTokens += chunk.payload.output.usage.outputTokens ?? 0
+            break
         }
-        case 'data-claude-result': {
-          const data = (chunk as { data: ClaudeResultChunkData }).data
-          sessionId = data.sessionId
-          costUsd += data.costUsd
-          inputTokens += data.inputTokens
-          outputTokens += data.outputTokens
-          break
-        }
-        case 'error':
-          error = failure(chunk.payload.error)
-          break
-        case 'abort':
-          error = REPLY_CANCELLED
-          break
-        case 'finish':
-          inputTokens += chunk.payload.output.usage.inputTokens ?? 0
-          outputTokens += chunk.payload.output.usage.outputTokens ?? 0
-          break
       }
+    } catch (caught) {
+      // o stream do Mastra não deveria lançar, mas `done` precisa sair sempre, uma vez só
+      error = input.signal.aborted ? REPLY_CANCELLED : failure(caught)
     }
 
     yield {

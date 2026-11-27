@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { Agent } from '@mastra/core/agent'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { BrainChunk } from '../../../application/ports/outbound/agent-brain.port.js'
 import type {
@@ -49,7 +50,19 @@ const promptText = (content: unknown): string =>
     ? content
     : (content as { text?: string }[]).map((p) => p.text ?? '').join('')
 
+/** Faz a iteração do `fullStream` lançar depois de um pedaço de texto. */
+const throwingStream = (onThrow: () => void = () => {}) =>
+  vi.spyOn(Agent.prototype, 'stream').mockResolvedValue({
+    fullStream: (async function* () {
+      yield { type: 'text-delta', payload: { id: 't', text: 'Parcial' } }
+      onThrow()
+      throw new Error('stream quebrou')
+    })(),
+  } as never)
+
 describe('MastraAgentBrain', () => {
+  afterEach(() => vi.restoreAllMocks())
+
   it('streams text chunks in order', async () => {
     const model = scriptedModel([textStep(['Olá, ', 'tudo ', 'bem?'])])
     const createModel = vi.fn(() => model)
@@ -256,5 +269,75 @@ describe('MastraAgentBrain', () => {
         error: 'Falha ao gerar a resposta: modelo inválido',
       },
     ])
+  })
+
+  it('keychain failure yields done with the error', async () => {
+    const createModel = vi.fn(() => scriptedModel([textStep(['x'])]))
+    const brain = new MastraAgentBrain(
+      new FakeClaudeCode([]),
+      {
+        get: () => Promise.reject(new Error('acesso ao keychain negado')),
+        set: () => Promise.resolve(),
+      },
+      createModel,
+    )
+
+    const chunks = await collect(brain.reply(input()))
+
+    expect(chunks).toEqual([
+      {
+        kind: 'done',
+        text: '',
+        costUsd: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        error: 'Falha ao gerar a resposta: acesso ao keychain negado',
+      },
+    ])
+    expect(createModel).not.toHaveBeenCalled()
+  })
+
+  it('stream that throws mid-iteration still ends with a single done', async () => {
+    throwingStream()
+    const brain = new MastraAgentBrain(
+      new FakeClaudeCode([]),
+      vault('sk-ant-test'),
+      () => scriptedModel([textStep(['x'])]),
+    )
+
+    const chunks = await collect(brain.reply(input()))
+
+    expect(chunks).toEqual([
+      { kind: 'text', text: 'Parcial' },
+      {
+        kind: 'done',
+        text: 'Parcial',
+        costUsd: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        error: 'Falha ao gerar a resposta: stream quebrou',
+      },
+    ])
+  })
+
+  it('stream that throws after abort ends as cancelled', async () => {
+    const controller = new AbortController()
+    throwingStream(() => controller.abort())
+    const brain = new MastraAgentBrain(
+      new FakeClaudeCode([]),
+      vault('sk-ant-test'),
+      () => scriptedModel([textStep(['x'])]),
+    )
+
+    const chunks = await collect(
+      brain.reply(input({ signal: controller.signal })),
+    )
+
+    expect(chunks.at(-1)).toMatchObject({
+      kind: 'done',
+      text: 'Parcial',
+      error: 'Resposta cancelada',
+    })
+    expect(chunks.filter((c) => c.kind === 'done')).toHaveLength(1)
   })
 })
