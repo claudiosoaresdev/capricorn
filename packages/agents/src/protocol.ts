@@ -116,12 +116,62 @@ const approvalRequestedPayload = z.object({
   request: z.unknown(),
 })
 
+/** Abre o seletor de pasta do sistema na máquina do runner. */
+const folderPickPayload = z.object({
+  type: z.literal('folder.pick'),
+  requestId: z.string(),
+})
+
+const folderInspectPayload = z.object({
+  type: z.literal('folder.inspect'),
+  requestId: z.string(),
+  path: z.string(),
+})
+
+const projectLinkPayload = z.object({
+  type: z.literal('project.link'),
+  requestId: z.string(),
+  projectId: z.string(),
+  companyId: z.string(),
+  path: z.string(),
+})
+
+/**
+ * Resposta do runner a um pedido (`folder.pick`, `folder.inspect`, `project.link`). O `data`
+ * não é validado aqui: a API valida pelo `kind` do pedido.
+ */
+const runnerReplyPayload = z.discriminatedUnion('ok', [
+  z.object({
+    type: z.literal('runner.reply'),
+    requestId: z.string(),
+    ok: z.literal(true),
+    data: z.unknown(),
+  }),
+  z.object({
+    type: z.literal('runner.reply'),
+    requestId: z.string(),
+    ok: z.literal(false),
+    code: z.string(),
+    message: z.string(),
+  }),
+])
+
+// o payload é uma união por `ok`, que o `envelope` (feito para um objeto só) não aceita
+const runnerReplyEnvelope = z.object({
+  id: z.string().min(1),
+  type: z.literal('runner.reply'),
+  payload: runnerReplyPayload,
+})
+
 const ackPayload = z.object({ type: z.literal('ack'), id: z.string() })
 
 /** Comandos nuvem → runner. */
 export const cloudCommandSchema = z.discriminatedUnion('type', [
   envelope(chatMessagePayload),
   envelope(runCancelPayload),
+  envelope(folderPickPayload),
+  envelope(folderInspectPayload),
+  envelope(projectLinkPayload),
 ])
 
 /**
@@ -140,6 +190,7 @@ export const runnerEventSchema = z.discriminatedUnion('type', [
   envelope(runFinishedPayload),
   envelope(agentProfilePayload),
   envelope(approvalRequestedPayload),
+  runnerReplyEnvelope,
   envelope(ackPayload),
 ])
 
@@ -157,3 +208,10 @@ export type ApprovalRequestedEvent = Extract<
   RunnerEvent,
   { type: 'approval.requested' }
 >
+export type FolderPickCommand = Extract<CloudCommand, { type: 'folder.pick' }>
+export type FolderInspectCommand = Extract<
+  CloudCommand,
+  { type: 'folder.inspect' }
+>
+export type ProjectLinkCommand = Extract<CloudCommand, { type: 'project.link' }>
+export type RunnerReplyEvent = Extract<RunnerEvent, { type: 'runner.reply' }>

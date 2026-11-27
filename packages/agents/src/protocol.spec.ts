@@ -7,8 +7,12 @@ import {
   cloudAckSchema,
   type CloudCommand,
   cloudCommandSchema,
+  type FolderInspectCommand,
+  type FolderPickCommand,
+  type ProjectLinkCommand,
   type RunEvent,
   runnerEventSchema,
+  type RunnerReplyEvent,
 } from './protocol'
 
 const agent = {
@@ -216,7 +220,11 @@ describe('runnerEventSchema', () => {
 describe('tipos inferidos', () => {
   it('keep the literal type of the envelope so Extract narrows instead of never', () => {
     expectTypeOf<CloudCommand['type']>().toEqualTypeOf<
-      'chat.message' | 'run.cancel'
+      | 'chat.message'
+      | 'run.cancel'
+      | 'folder.pick'
+      | 'folder.inspect'
+      | 'project.link'
     >()
     expectTypeOf<
       ChatMessageCommand['payload']['type']
@@ -243,5 +251,87 @@ describe('tipos inferidos', () => {
         },
       }).success,
     ).toBe(true)
+  })
+})
+
+describe('open project protocol', () => {
+  const wrap = (payload: { type: string } & Record<string, unknown>) => ({
+    id: 'e9',
+    type: payload.type,
+    payload,
+  })
+
+  it('accepts folder.pick, folder.inspect and project.link', () => {
+    for (const payload of [
+      { type: 'folder.pick', requestId: 'q1' },
+      { type: 'folder.inspect', requestId: 'q1', path: '/a' },
+      {
+        type: 'project.link',
+        requestId: 'q1',
+        projectId: 'p1',
+        companyId: 'c1',
+        path: '/a',
+      },
+    ]) {
+      expect(cloudCommandSchema.safeParse(wrap(payload)).success).toBe(true)
+    }
+  })
+
+  it('rejects folder.inspect without path', () => {
+    expect(
+      cloudCommandSchema.safeParse(
+        wrap({ type: 'folder.inspect', requestId: 'q1' }),
+      ).success,
+    ).toBe(false)
+  })
+
+  it('accepts runner.reply ok with data and failed with code and message', () => {
+    expect(
+      runnerEventSchema.safeParse(
+        wrap({
+          type: 'runner.reply',
+          requestId: 'q1',
+          ok: true,
+          data: { a: 1 },
+        }),
+      ).success,
+    ).toBe(true)
+    expect(
+      runnerEventSchema.safeParse(
+        wrap({
+          type: 'runner.reply',
+          requestId: 'q1',
+          ok: false,
+          code: 'FS_PERMISSION',
+          message: 'sem acesso',
+        }),
+      ).success,
+    ).toBe(true)
+  })
+
+  it('rejects runner.reply failed without code', () => {
+    expect(
+      runnerEventSchema.safeParse(
+        wrap({
+          type: 'runner.reply',
+          requestId: 'q1',
+          ok: false,
+          message: 'x',
+        }),
+      ).success,
+    ).toBe(false)
+  })
+
+  it('exposes the command and event types', () => {
+    expectTypeOf<
+      FolderPickCommand['payload']['requestId']
+    >().toEqualTypeOf<string>()
+    expectTypeOf<
+      FolderInspectCommand['payload']['path']
+    >().toEqualTypeOf<string>()
+    expectTypeOf<
+      ProjectLinkCommand['payload']['projectId']
+    >().toEqualTypeOf<string>()
+    expectTypeOf<RunnerReplyEvent['payload']['ok']>().toEqualTypeOf<boolean>()
   })
 })
