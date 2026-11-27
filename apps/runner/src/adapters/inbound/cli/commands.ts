@@ -11,7 +11,6 @@ export const USAGE = `Uso: capricorn-runner <comando>
 
 Comandos:
   login                                              entra na sua conta (código por e-mail)
-  keys set anthropic                                 guarda a chave da Anthropic no keychain
   projects add <pasta> --company <id> --name <nome>  liga uma pasta deste computador a um projeto novo
   start                                              liga o runner à nuvem e responde os chats`
 
@@ -58,7 +57,6 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
       return 0
     }
     if (command === 'login') await login(deps)
-    else if (command === 'keys set anthropic') await setAnthropicKey(deps)
     else if (positionals[0] === 'projects' && positionals[1] === 'add')
       await addProject(deps, positionals[2], values.company, values.name)
     else if (command === 'start') await deps.startRunner()
@@ -98,17 +96,6 @@ async function login(deps: CliDeps): Promise<void> {
     }
   })
   deps.out('Pronto: o runner entrou na sua conta.')
-}
-
-async function setAnthropicKey(deps: CliDeps): Promise<void> {
-  const key = (
-    await withPrompter(deps, (prompter) =>
-      prompter.askSecret('Chave da Anthropic: '),
-    )
-  ).trim()
-  if (key === '') throw new UsageError('Informe a chave.')
-  await deps.keys.set('anthropic', key)
-  deps.out('Chave da Anthropic guardada no keychain.')
 }
 
 async function addProject(

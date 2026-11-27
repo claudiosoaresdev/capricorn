@@ -23,7 +23,7 @@ function fakeEntryClass(store: Map<string, string>) {
 describe('KeyringKeyVault', () => {
   it('returns undefined for missing key', async () => {
     const vault = new KeyringKeyVault(fakeEntryClass(new Map()))
-    await expect(vault.get('anthropic')).resolves.toBeUndefined()
+    await expect(vault.get('refresh-token')).resolves.toBeUndefined()
   })
 
   it('stores and reads a key under the capricorn-runner service', async () => {
@@ -32,6 +32,5 @@ describe('KeyringKeyVault', () => {
     await vault.set('refresh-token', 'abc')
     expect(store.get('capricorn-runner/refresh-token')).toBe('abc')
     await expect(vault.get('refresh-token')).resolves.toBe('abc')
-    await expect(vault.get('anthropic')).resolves.toBeUndefined()
   })
 })

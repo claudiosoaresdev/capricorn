@@ -12,8 +12,8 @@ export interface Prompter {
 
 /**
  * Perguntas no terminal. Lê linha a linha (as linhas que chegam antes da pergunta ficam
- * guardadas, o que permite `echo chave | capricorn-runner keys set anthropic`). No terminal
- * (TTY), o eco do `readline` passa por uma saída que fica muda durante `askSecret`.
+ * guardadas, o que permite mandar as respostas por pipe). No terminal (TTY), o eco do
+ * `readline` passa por uma saída que fica muda durante `askSecret`.
  */
 export function createPrompter(
   input: NodeJS.ReadableStream & { isTTY?: boolean },

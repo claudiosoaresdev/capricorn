@@ -167,19 +167,13 @@ describe('runCli', () => {
     expect(cli.closed()).toBe(1)
   })
 
-  it('stores the Anthropic key from a secret prompt', async () => {
-    const cli = setup({ answers: ['  sk-ant-123  '] })
-    expect(await cli.run('keys', 'set', 'anthropic')).toBe(0)
-    expect(cli.asked).toEqual([
-      { question: 'Chave da Anthropic: ', secret: true },
-    ])
-    expect(cli.keys.get('anthropic')).toBe('sk-ant-123')
-    expect(cli.out).toEqual(['Chave da Anthropic guardada no keychain.'])
-
-    const empty = setup({ answers: [''] })
-    expect(await empty.run('keys', 'set', 'anthropic')).toBe(1)
-    expect(empty.err).toEqual(['Informe a chave.'])
-    expect(empty.keys.size).toBe(0)
+  it('has no Anthropic key command: the brain uses the Claude Code terminal login', async () => {
+    const cli = setup({ answers: ['sk-ant-123'] })
+    expect(USAGE).not.toMatch(/anthropic/i)
+    expect(await cli.run('keys', 'set', 'anthropic')).toBe(1)
+    expect(cli.err[0]).toMatch(/^Comando desconhecido: keys set anthropic/)
+    expect(cli.asked).toEqual([])
+    expect(cli.keys.size).toBe(0)
   })
 
   it('adds a project: creates it in the API and saves the absolute path', async () => {

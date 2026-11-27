@@ -322,7 +322,7 @@ describe('createContainer', () => {
     expect(container.session('http://api.test')).toBeInstanceOf(ApiSession)
     const prompter = container.prompter()
     prompter.close()
-    expect(await container.keys.get('anthropic')).toBeUndefined()
+    expect(await container.keys.get('refresh-token')).toBeUndefined()
   })
 
   it('builds the real adapters by default', () => {
