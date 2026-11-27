@@ -1,0 +1,479 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { useCurrentCompany } from '@/hooks/use-current-company'
+import { api, ensureAccessToken } from '@/lib/api/client'
+import type { ChatHistory, ChatMessage } from '@/lib/api/types'
+import { copyText } from '@/lib/clipboard'
+import { apiError } from '@/testing/api-error'
+import { renderWithProviders } from '@/testing/providers'
+
+import { AgentChat } from './agent-chat'
+
+vi.mock('@/lib/api/client', () => ({
+  api: {
+    get: vi.fn(),
+    post: vi.fn(),
+    defaults: { baseURL: 'https://api.test' },
+  },
+  ensureAccessToken: vi.fn(),
+  refreshAccessToken: vi.fn(),
+}))
+vi.mock('@/hooks/use-current-company', () => ({ useCurrentCompany: vi.fn() }))
+vi.mock('@/lib/clipboard', () => ({ copyText: vi.fn() }))
+
+const get = vi.mocked(api.get)
+const post = vi.mocked(api.post)
+const currentCompany = vi.mocked(useCurrentCompany)
+const copy = vi.mocked(copyText)
+const fetchMock = vi.fn<typeof fetch>()
+
+const base = '/companies/c1/projects/p1/agents/a1'
+const company = {
+  companyId: 'c1',
+  name: 'Capricorn Labs',
+  role: 'owner' as const,
+  projectIds: [],
+}
+
+const now = new Date().toISOString()
+const person = (over: Partial<ChatMessage> = {}): ChatMessage => ({
+  id: 'm1',
+  role: 'person',
+  text: 'O que tem neste projeto?',
+  status: 'done',
+  runId: 'r1',
+  createdAt: now,
+  ...over,
+})
+const agent = (over: Partial<ChatMessage> = {}): ChatMessage => ({
+  id: 'm2',
+  role: 'agent',
+  text: 'É um monorepo.',
+  status: 'done',
+  runId: 'r1',
+  createdAt: now,
+  ...over,
+})
+
+function history(
+  messages: ChatMessage[],
+  runner = { online: true, stoppedAgents: 0 },
+): { data: ChatHistory } {
+  return { data: { messages, runner } }
+}
+
+type Sent = { type: string; seq: number; payload?: Record<string, unknown> }
+
+/** Corpo SSE com os eventos; fica aberto (execução em andamento) se `open`. */
+function sse(events: Sent[], open = false) {
+  const encoder = new TextEncoder()
+  let push: (e: Sent) => void = () => {}
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      push = ({ type, seq, payload = {} }) =>
+        controller.enqueue(
+          encoder.encode(
+            `event: ${type}\nid: ${seq}\ndata: ${JSON.stringify({ type, seq, ...payload })}\n\n`,
+          ),
+        )
+      events.forEach(push)
+      if (!open) controller.close()
+    },
+  })
+  return {
+    response: { ok: true, status: 200, body } as Response,
+    push: (e: Sent) => push(e),
+  }
+}
+
+function renderChat() {
+  return renderWithProviders(
+    <AgentChat projectId="p1" agentId="a1" agentName="Capri" />,
+  )
+}
+
+const composer = () =>
+  screen.getByPlaceholderText('Mensagem para Capri') as HTMLTextAreaElement
+
+describe('AgentChat', () => {
+  beforeEach(() => {
+    get.mockReset()
+    post.mockReset()
+    copy.mockReset()
+    fetchMock.mockReset()
+    vi.mocked(ensureAccessToken).mockResolvedValue('tok')
+    currentCompany.mockReturnValue({
+      company,
+      companies: [company],
+      isLoading: false,
+    })
+    vi.stubGlobal('fetch', fetchMock)
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('agent-chat shows offline banner', async () => {
+    get.mockResolvedValue(
+      history([person({ status: 'queued' })], {
+        online: false,
+        stoppedAgents: 2,
+      }),
+    )
+    fetchMock.mockResolvedValue(sse([], true).response)
+    renderChat()
+
+    expect(
+      await screen.findByText('Computador desligado · 2 agentes parados'),
+    ).toBeDefined()
+    expect(screen.getByText('A mensagem espera na fila')).toBeDefined()
+    expect(
+      screen.getByText('Na fila · entrega quando o computador voltar'),
+    ).toBeDefined()
+  })
+
+  it('offline com um agente: singular', async () => {
+    get.mockResolvedValue(history([], { online: false, stoppedAgents: 1 }))
+    renderChat()
+
+    expect(
+      await screen.findByText('Computador desligado · 1 agente parado'),
+    ).toBeDefined()
+  })
+
+  it('agent-chat sends on Enter and shows Parar while running', async () => {
+    get.mockResolvedValue(history([]))
+    post.mockResolvedValueOnce({
+      data: { messageId: 'm1', runId: 'r1', runner: 'online' },
+    })
+    const stream = sse(
+      [
+        { type: 'run.started', seq: 0 },
+        {
+          type: 'run.tool',
+          seq: 1,
+          payload: { name: 'Read', summary: 'Lendo README.md' },
+        },
+        {
+          type: 'run.tool',
+          seq: 2,
+          payload: { name: 'WebSearch', summary: 'WebSearch' },
+        },
+        { type: 'run.delta', seq: 3, payload: { text: 'É um mono' } },
+      ],
+      true,
+    )
+    fetchMock.mockResolvedValueOnce(stream.response)
+    renderChat()
+    await waitFor(() => expect(get).toHaveBeenCalled())
+    // depois do envio, a lista da API já traz a pergunta na fila
+    get.mockResolvedValue(history([person({ text: 'Olá', status: 'queued' })]))
+
+    fireEvent.change(composer(), { target: { value: '  Olá  ' } })
+    fireEvent.keyDown(composer(), { key: 'Enter' })
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(`${base}/messages`, { text: 'Olá' }),
+    )
+    expect(composer().value).toBe('')
+    const stop = await screen.findByRole('button', { name: 'Parar' })
+    expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull()
+    expect(screen.getByText('README.md')).toBeDefined()
+    expect(screen.getByText('Lendo')).toBeDefined()
+    expect(screen.getByText(/É um mono/)).toBeDefined()
+    expect(screen.getByText('esc parar')).toBeDefined()
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      `https://api.test${base}/runs/r1/events?after=-1`,
+    )
+
+    // enquanto responde, Enter não manda outra
+    fireEvent.change(composer(), { target: { value: 'outra' } })
+    fireEvent.keyDown(composer(), { key: 'Enter' })
+    expect(post).toHaveBeenCalledTimes(1)
+
+    post.mockResolvedValueOnce({ status: 202 })
+    fireEvent.click(stop)
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(`${base}/runs/r1/cancel`),
+    )
+
+    post.mockResolvedValueOnce({ status: 202 })
+    fireEvent.keyDown(composer(), { key: 'Escape' })
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(3))
+
+    get.mockResolvedValue(
+      history([person(), agent({ text: 'É um mono', status: 'failed' })]),
+    )
+    stream.push({
+      type: 'run.finished',
+      seq: 4,
+      payload: { status: 'cancelled', text: 'É um mono' },
+    })
+    expect(
+      await screen.findByText('Você parou · ficou o que já tinha chegado'),
+    ).toBeDefined()
+    // a última ferramenta fica como "Parou em", também depois da resposta gravada
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(4))
+    expect(await screen.findByText('Parou em')).toBeDefined()
+    expect(screen.getByText('README.md')).toBeDefined()
+    expect(await screen.findByRole('button', { name: 'Enviar' })).toBeDefined()
+  })
+
+  it('Shift+Enter e mensagem vazia não enviam; o botão Enviar envia', async () => {
+    get.mockResolvedValue(history([]))
+    post.mockResolvedValueOnce({
+      data: { messageId: 'm1', runId: 'r1', runner: 'online' },
+    })
+    fetchMock.mockResolvedValue(sse([], true).response)
+    renderChat()
+    await waitFor(() => expect(get).toHaveBeenCalled())
+
+    fireEvent.keyDown(composer(), { key: 'Enter' })
+    fireEvent.change(composer(), { target: { value: 'linha' } })
+    fireEvent.keyDown(composer(), { key: 'Enter', shiftKey: true })
+    fireEvent.keyDown(composer(), { key: 'a' })
+    fireEvent.keyDown(composer(), { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(composer(), { key: 'Escape' })
+    expect(post).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(`${base}/messages`, { text: 'linha' }),
+    )
+  })
+
+  it('mostra o histórico: pergunta, resposta e o dia', async () => {
+    get.mockResolvedValue(
+      history([
+        person({ createdAt: '2020-01-02T12:00:00.000Z', id: 'old' }),
+        agent({ createdAt: '2020-01-02T12:00:05.000Z', id: 'old-a' }),
+        person({ id: 'm3', runId: 'r2' }),
+        agent({ id: 'm4', runId: 'r2', text: 'Resposta de hoje' }),
+      ]),
+    )
+    renderChat()
+
+    expect(await screen.findByText('Resposta de hoje')).toBeDefined()
+    expect(screen.getAllByText('O que tem neste projeto?')).toHaveLength(2)
+    expect(screen.getByText('Hoje')).toBeDefined()
+    // um separador por dia
+    expect(screen.getAllByRole('separator').length).toBeGreaterThanOrEqual(2)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('pergunta na fila que já tem resposta não abre o acompanhamento', async () => {
+    get.mockResolvedValue(
+      history([person({ status: 'delivered' }), agent({ text: 'Pronta' })]),
+    )
+    renderChat()
+
+    expect(await screen.findByText('Pronta')).toBeDefined()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('separador de ontem', async () => {
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+    get.mockResolvedValue(
+      history([
+        person({ createdAt: yesterday }),
+        agent({ createdAt: yesterday }),
+      ]),
+    )
+    renderChat()
+
+    expect(await screen.findByText('Ontem')).toBeDefined()
+  })
+
+  it('ao recarregar com a resposta em andamento, volta a acompanhar', async () => {
+    get.mockResolvedValue(history([person({ status: 'delivered' })]))
+    fetchMock.mockResolvedValueOnce(
+      sse(
+        [
+          { type: 'run.started', seq: 0 },
+          { type: 'run.delta', seq: 1, payload: { text: 'continua' } },
+        ],
+        true,
+      ).response,
+    )
+    renderChat()
+
+    expect(await screen.findByText(/continua/)).toBeDefined()
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      `https://api.test${base}/runs/r1/events?after=-1`,
+    )
+    expect(screen.getByText(/respondendo/)).toBeDefined()
+  })
+
+  it('projeto sem computador (409): explica e desliga o compositor', async () => {
+    get.mockResolvedValue(history([]))
+    post.mockRejectedValueOnce(
+      apiError(
+        409,
+        'project_without_runner',
+        {},
+        {
+          message: 'Abra este projeto no Capricorn de um computador.',
+        },
+      ),
+    )
+    renderChat()
+    await waitFor(() => expect(get).toHaveBeenCalled())
+
+    fireEvent.change(composer(), { target: { value: 'oi' } })
+    fireEvent.keyDown(composer(), { key: 'Enter' })
+
+    expect(
+      await screen.findByText('Este projeto não está em nenhum computador'),
+    ).toBeDefined()
+    expect(
+      screen.getByText('Abra este projeto no Capricorn de um computador.'),
+    ).toBeDefined()
+    const disabled = screen.getByPlaceholderText(
+      'Abra o projeto num computador para conversar',
+    )
+    expect((disabled as HTMLTextAreaElement).disabled).toBe(true)
+    expect(
+      (screen.getByRole('button', { name: 'Enviar' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true)
+  })
+
+  it('outra falha ao enviar: aviso de erro e o texto fica', async () => {
+    get.mockResolvedValue(history([]))
+    post.mockRejectedValueOnce(apiError(500, 'internal'))
+    renderChat()
+    await waitFor(() => expect(get).toHaveBeenCalled())
+
+    fireEvent.change(composer(), { target: { value: 'oi' } })
+    fireEvent.keyDown(composer(), { key: 'Enter' })
+
+    expect(await screen.findByRole('alert')).toBeDefined()
+    expect(composer().value).toBe('oi')
+  })
+
+  it('sem login no claude: cartão com o comando, copiar e tentar de novo', async () => {
+    get.mockResolvedValue(
+      history([
+        person({ status: 'failed' }),
+        agent({
+          status: 'failed',
+          text: 'Faça login no Claude Code pelo terminal',
+        }),
+      ]),
+    )
+    post.mockResolvedValueOnce({
+      data: { messageId: 'm5', runId: 'r5', runner: 'online' },
+    })
+    fetchMock.mockResolvedValue(sse([], true).response)
+    copy.mockResolvedValueOnce(true)
+    renderChat()
+
+    expect(
+      await screen.findByText('Faça login no Claude Code pelo terminal'),
+    ).toBeDefined()
+    expect(screen.getByText('claude auth login')).toBeDefined()
+    expect(screen.getByText(/falhou/)).toBeDefined()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar' }))
+    await waitFor(() => expect(copy).toHaveBeenCalledWith('claude auth login'))
+    expect(await screen.findByRole('button', { name: 'Copiado' })).toBeDefined()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(`${base}/messages`, {
+        text: 'O que tem neste projeto?',
+      }),
+    )
+  })
+
+  it('copiar que falha avisa', async () => {
+    get.mockResolvedValue(
+      history([
+        agent({
+          status: 'failed',
+          text: 'Faça login no Claude Code pelo terminal',
+        }),
+      ]),
+    )
+    copy.mockResolvedValueOnce(false)
+    renderChat()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Copiar' }))
+
+    expect(
+      await screen.findByText('Não deu para copiar. Selecione e copie à mão.'),
+    ).toBeDefined()
+  })
+
+  it('outra falha do runner: mostra o erro', async () => {
+    get.mockResolvedValue(
+      history([
+        person({ status: 'failed' }),
+        agent({ status: 'failed', text: 'Projeto não está neste computador' }),
+      ]),
+    )
+    renderChat()
+
+    expect(
+      await screen.findByText('Projeto não está neste computador'),
+    ).toBeDefined()
+  })
+
+  it('acompanhamento que falha sem erro do runner: aviso genérico', async () => {
+    get.mockResolvedValue(history([person({ status: 'queued' })]))
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 404,
+      body: null,
+    } as Response)
+    renderChat()
+
+    expect(
+      await screen.findByText('Não deu para acompanhar a resposta.'),
+    ).toBeDefined()
+  })
+
+  it('falha ao carregar: tentar de novo', async () => {
+    get.mockRejectedValueOnce(apiError(500, 'internal'))
+    renderChat()
+
+    const retry = await screen.findByRole('button', { name: 'Tentar de novo' })
+    get.mockResolvedValueOnce(
+      history([agent({ text: 'voltou', runId: undefined })]),
+    )
+    fireEvent.click(retry)
+
+    expect(await screen.findByText('voltou')).toBeDefined()
+  })
+
+  it('empresa do projeto: a que tem o projeto entre os seus', async () => {
+    const other = { ...company, companyId: 'c2', projectIds: ['p1'] }
+    currentCompany.mockReturnValue({
+      company,
+      companies: [company, other],
+      isLoading: false,
+    })
+    get.mockResolvedValue(history([]))
+    renderChat()
+
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith(
+        '/companies/c2/projects/p1/agents/a1/messages',
+        { params: { limit: 50 } },
+      ),
+    )
+  })
+
+  it('sem empresa (sessão carregando): compositor desligado', () => {
+    currentCompany.mockReturnValue({
+      company: null,
+      companies: [],
+      isLoading: true,
+    })
+    renderChat()
+
+    expect(composer().disabled).toBe(true)
+    expect(get).not.toHaveBeenCalled()
+  })
+})

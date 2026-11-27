@@ -33,7 +33,8 @@
       "invalid_request": "Confira os campos e tente de novo.",
       "rate_limited": "Muitas tentativas. Espere um pouco e tente de novo.",
       "network": "Sem conexão com o servidor. Tente de novo.",
-      "unknown": "Algo deu errado. Tente de novo."
+      "unknown": "Algo deu errado. Tente de novo.",
+      "project_without_runner": "Abra este projeto no Capricorn de um computador."
     },
     "rateLimited": {
       "title": "Muitas tentativas",
@@ -659,5 +660,47 @@
       }
     },
     "notMember": "Você não faz parte desta empresa."
+  },
+  "chat": {
+    "title": "Conversa com {agent}",
+    "messagesLabel": "Mensagens com {agent}",
+    "placeholder": "Mensagem para {agent}",
+    "send": "Enviar",
+    "stop": "Parar",
+    "sendHint": "enter enviar",
+    "stopHint": "esc parar",
+    "today": "Hoje",
+    "yesterday": "Ontem",
+    "time": "{hour}h{minute}",
+    "replying": "respondendo",
+    "failed": "falhou",
+    "stopped": "parada",
+    "status": {
+      "replying": "Respondendo"
+    },
+    "queued": "Na fila · entrega quando o computador voltar",
+    "offline": {
+      "title": "Computador desligado · {count, plural, one {# agente parado} other {# agentes parados}}",
+      "hint": "A mensagem espera na fila"
+    },
+    "stoppedNote": "Você parou · ficou o que já tinha chegado",
+    "stoppedAt": "Parou em",
+    "streamLost": "Não deu para acompanhar a resposta.",
+    "loadError": "Não deu para carregar a conversa.",
+    "retry": "Tentar de novo",
+    "login": {
+      "title": "Faça login no Claude Code pelo terminal",
+      "description": "{agent} precisa do Claude Code para ler o projeto. Abra o terminal do computador, rode o comando abaixo e mande a mensagem de novo.",
+      "command": "claude auth login",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "retry": "Tentar de novo"
+    },
+    "noRunner": {
+      "title": "Este projeto não está em nenhum computador",
+      "description": "Abra este projeto no Capricorn de um computador.",
+      "detail": "Os agentes trabalham na pasta de lá.",
+      "placeholder": "Abra o projeto num computador para conversar"
+    }
   }
 }
