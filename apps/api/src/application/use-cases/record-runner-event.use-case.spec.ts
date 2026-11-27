@@ -389,6 +389,24 @@ describe('RecordRunnerEvent', () => {
       })
     })
 
+    it('a restarted run keeps the agent.profile dedupe rows (seq -1)', async () => {
+      await useCase.execute('runner-1', started())
+      await useCase.execute('runner-1', profileEvent())
+      await useCase.execute('runner-1', delta('ev-1', 1))
+
+      await useCase.execute('runner-1', started('ev-start-2'))
+
+      expect([...repos.data.runEvents.keys()].sort()).toEqual([
+        'ev-profile',
+        'ev-start-2',
+      ])
+      // reenvio do perfil depois do recomeço continua repetido
+      expect(
+        await useCase.execute('runner-1', profileEvent({ profile: OLD })),
+      ).toBe('duplicate')
+      expect(agent().memoryProfile).toEqual(PROFILE)
+    })
+
     it('applies to a run that already ended (failed or cancelled)', async () => {
       await repos.runs.transition('run-1', ['queued'], { status: 'failed' })
 

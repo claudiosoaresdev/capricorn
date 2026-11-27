@@ -1,4 +1,5 @@
 import {
+  AGENT_MODELS,
   type AgentModel,
   defaultModelFor,
   EMPTY_PROFILE,
@@ -64,6 +65,19 @@ export interface AgentDetail {
 
 export const CAPRI_ROLE_ID = 'board.director'
 
+/**
+ * O modelo gravado como está, mesmo acima do rank (a ficha mostra travado); desconhecido ou
+ * sem modelo vira `defaultModelFor(rank)`, como no resumo do chat.
+ */
+function shownModel(
+  stored: string | null,
+  rank: AgentDetailRecord['rank'],
+): string {
+  return stored !== null && AGENT_MODELS.some((model) => model.id === stored)
+    ? stored
+    : defaultModelFor(rank)
+}
+
 export const AGENT_NOT_FOUND = 'Agente não encontrado.'
 
 /** O agente `agentId` se é desta empresa; senão (ou inexistente), 404. */
@@ -117,7 +131,6 @@ export async function toAgentDetail(
     record.hiredByUserId === null
       ? null
       : await deps.users.findById(record.hiredByUserId)
-  const fallbackModel = defaultModelFor(record.rank)
   return {
     id: record.id,
     name: record.name,
@@ -131,8 +144,8 @@ export async function toAgentDetail(
         ? { id: record.squadId, name: record.squadName }
         : null,
     personality: record.personality,
-    modelId: record.modelId ?? fallbackModel,
-    workModelId: record.workModelId ?? fallbackModel,
+    modelId: shownModel(record.modelId, record.rank),
+    workModelId: shownModel(record.workModelId, record.rank),
     models: modelsForRank(record.rank),
     score: null,
     tasksDone: 0,

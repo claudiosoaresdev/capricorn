@@ -74,4 +74,18 @@ describe('CreateRole', () => {
     })
     expect(repos.data.agentRoles.size).toBe(0)
   })
+
+  it('junta os espaços de dentro do título antes de gravar', async () => {
+    const { repos, useCase } = setup()
+
+    const created = await useCase.execute({
+      ability: abilityOf('owner'),
+      companyId: 'acme',
+      userId: 'u1',
+      role: { ...input, title: '  Analista   de  SEO ' },
+    })
+
+    expect(created.title).toBe('Analista de SEO')
+    expect(repos.data.agentRoles.get('role-1')?.title).toBe('Analista de SEO')
+  })
 })

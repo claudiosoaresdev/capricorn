@@ -541,7 +541,7 @@ export function createInMemoryAgentRepositories(
       async deleteByRun(runId, keepId) {
         let count = 0
         for (const [id, event] of data.runEvents) {
-          if (event.runId === runId && id !== keepId) {
+          if (event.runId === runId && event.seq >= 0 && id !== keepId) {
             data.runEvents.delete(id)
             count++
           }

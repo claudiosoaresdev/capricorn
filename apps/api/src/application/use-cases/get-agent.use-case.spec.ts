@@ -208,4 +208,38 @@ describe('GetAgent', () => {
     expect((await get('a-2')).role).toBeNull()
     expect((await get('a-3')).role).toBeNull()
   })
+
+  it('unknown stored model falls back to the rank default; above-rank stays as stored', async () => {
+    const { repos, useCase } = setup()
+    seedAgent(repos, {
+      id: 'a-old',
+      name: 'Rui',
+      rank: 'operator',
+      modelId: 'gpt-9',
+      workModelId: 'claude-2',
+    })
+    seedAgent(repos, {
+      id: 'a-down',
+      name: 'Lia',
+      rank: 'recruit',
+      modelId: 'opus-5.5',
+      workModelId: 'sonnet-5.5',
+    })
+
+    const get = (agentId: string) =>
+      useCase.execute({
+        ability: abilityOf('owner'),
+        companyId: 'acme',
+        agentId,
+      })
+
+    expect(await get('a-old')).toMatchObject({
+      modelId: 'sonnet-5.5',
+      workModelId: 'sonnet-5.5',
+    })
+    expect(await get('a-down')).toMatchObject({
+      modelId: 'opus-5.5',
+      workModelId: 'sonnet-5.5',
+    })
+  })
 })

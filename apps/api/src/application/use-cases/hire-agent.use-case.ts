@@ -113,7 +113,7 @@ export class HireAgent {
     if (squad === undefined) {
       throw new UnprocessableError('squad_required', SQUAD_REQUIRED)
     }
-    if ('newName' in squad) return { newName: squad.newName }
+    if ('newName' in squad) return { newName: tidyName(squad.newName) }
     const tree = await this.deps.teams.listTree(input.companyId)
     const team = tree.find((t) => t.sector === sector)
     if (!team?.squads.some((s) => s.id === squad.id)) {

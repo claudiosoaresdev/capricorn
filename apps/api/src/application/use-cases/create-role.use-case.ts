@@ -4,7 +4,12 @@ import type { AgentRoleRepository } from '@capricorn/database'
 
 import type { ClockPort } from '../ports/outbound/clock.port.js'
 import type { IdGeneratorPort } from '../ports/outbound/id-generator.port.js'
-import { assertCanHire, companyRoleView, type RoleView } from './agent-roles.js'
+import {
+  assertCanHire,
+  companyRoleView,
+  type RoleView,
+  tidyName,
+} from './agent-roles.js'
 
 export interface CreateRoleDeps {
   readonly agentRoles: Pick<AgentRoleRepository, 'create'>
@@ -38,7 +43,7 @@ export class CreateRole {
       id: this.deps.ids.next(),
       companyId: input.companyId,
       sector: role.sector,
-      title: role.title,
+      title: tidyName(role.title),
       summary: role.summary,
       responsibilities: [...role.responsibilities],
       tools: [...role.tools],

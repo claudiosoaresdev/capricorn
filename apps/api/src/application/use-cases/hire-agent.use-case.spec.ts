@@ -130,6 +130,15 @@ describe('HireAgent', () => {
     expect(repos.data.agents.get('agent-new')?.name).toBe('Ana Clara')
   })
 
+  it('junta os espaços de dentro do nome do squad novo antes de gravar', async () => {
+    const { repos, useCase } = setup()
+
+    await hire(useCase, { squad: { newName: '  Squad   Core ' } })
+
+    const squad = [...repos.data.squads.values()][0]!
+    expect(squad.name).toBe('Squad Core')
+  })
+
   it('hire without squad → 422 squad_required', async () => {
     const { repos, useCase } = setup()
 
