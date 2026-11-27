@@ -34,7 +34,8 @@ capricorn-runner start                 # liga à nuvem; Ctrl+C para sair
 - `projects add` cria o projeto na API (`POST /companies/:companyId/projects`) e grava
   a pasta (caminho absoluto) em `~/.capricorn/runner.json`.
 - `start` conecta em `ws(s)://<api>/runners/connect`, manda o `runner.hello`, responde
-  os `chat.message` em stream (no máximo 3 ao mesmo tempo) e atende `run.cancel`.
+  os `chat.message` em stream (no máximo 3 ao mesmo tempo), montando o agente pelo resumo
+  que vem em cada um, e atende `run.cancel`.
 
 ## Claude Code: autenticação
 
@@ -51,20 +52,34 @@ Anthropic em lugar nenhum). O login do Claude Code é feito só pelo terminal
 execução é recusada com "Faça login no Claude Code pelo terminal". Esse login vale
 para as duas camadas abaixo.
 
-## Capri: pensamento e trabalho
+## Agentes: pensamento, trabalho e memória
+
+O runner não tem agente fixo: monta **qualquer agente** (a Capri inclusive) pelo resumo
+(`agent`, um `AgentBrief`) que chega em cada `chat.message`. O resumo traz nome, função,
+setor, responsabilidades, personalidade, rank, squad, os dois modelos e o perfil da memória.
 
 - **Pensamento:** o `Agent` do Mastra usa como modelo o próprio Claude Code em modo
-  não interativo (`ai-sdk-provider-claude-code`, modelo `sonnet`), com o login do
-  terminal. Esse `claude` do cérebro é o do `PATH` (o mesmo do `claude auth status`),
-  roda **sem nenhuma ferramenta embutida** (`tools: []`), com só
-  `mcp__capricorn__claude_code` liberada, `permissionMode: 'dontAsk'`, sem pedidos
-  de permissão, sem carregar configurações do disco nem outros MCPs, sem gravar a
-  sessão em `~/.claude/projects` e com o mesmo ambiente limpo (allowlist acima; o
-  provider herdaria `ANTHROPIC_*`, `CLAUDE_*`, `AWS_*` e `GOOGLE_*`, e o runner as
-  remove).
+  não interativo (`ai-sdk-provider-claude-code`), com o login do terminal, no alias do
+  CLI do `modelId` do resumo (`haiku-5.5` → `haiku`, `sonnet-5.5` → `sonnet`,
+  `opus-5.5` → `opus`). O system prompt é `buildAgentInstructions(brief)`, de
+  `@capricorn/agents` (identidade, personalidade, regras fixas e perfil da memória).
+  Esse `claude` do cérebro é o do `PATH` (o mesmo do `claude auth status`), roda
+  **sem nenhuma ferramenta embutida** (`tools: []`), com só
+  `mcp__capricorn__claude_code` e `mcp__capricorn__update_profile` liberadas,
+  `permissionMode: 'dontAsk'`, sem pedidos de permissão, sem carregar configurações
+  do disco nem outros MCPs, sem gravar a sessão em `~/.claude/projects` e com o mesmo
+  ambiente limpo (allowlist acima; o provider herdaria `ANTHROPIC_*`, `CLAUDE_*`,
+  `AWS_*` e `GOOGLE_*`, e o runner as remove).
 - **Trabalho:** a tool `claude_code` chega ao cérebro por um servidor MCP em
-  processo (`createAiSdkMcpServer`) e roda o `claude -p` em stream, só leitura. As
-  ferramentas que ele usa aparecem no chat com resumo em pt-BR.
+  processo (`createAiSdkMcpServer`) e roda o `claude -p` em stream, só leitura, com
+  `--model` no alias do `workModelId` do resumo. As ferramentas que ele usa aparecem
+  no chat com resumo em pt-BR.
+- **Memória:** a tool `update_profile`, no mesmo servidor MCP, recebe o perfil inteiro
+  (`company`, `people`, `work`; até 20 itens de até 200 caracteres) e o runner manda
+  para a nuvem um `agent.profile { runId, agentId, profile }` pelo outbox (com `ack` e
+  reenvio, como os `run.*`), antes do `run.finished`. Entrada inválida volta para o
+  agente como texto de erro e não quebra a resposta do chat; quem grava (e confere se
+  o run é daquele agente) é a API.
 - No fim da resposta, o custo é a soma do `total_cost_usd` do cérebro e o das
   chamadas da tool (estimativa: o login é por assinatura), e os tokens também somam
   as duas camadas.
@@ -72,8 +87,8 @@ para as duas camadas abaixo.
 Nesta fase o `claude` da tool roda com `--permission-mode dontAsk --allowedTools Read,Grep,Glob
 --tools Read,Grep,Glob --setting-sources ""`: só as ferramentas de leitura são oferecidas e nenhuma
 configuração do disco (hooks, env ou permissões do projeto ou do usuário) é carregada; o login do
-terminal continua valendo. O do cérebro não tem ferramenta embutida nenhuma e usa as instruções da
-Capri como system prompt. Nenhum dos dois roda com
+terminal continua valendo. O do cérebro não tem ferramenta embutida nenhuma e usa as instruções do
+agente como system prompt. Nenhum dos dois roda com
 `--dangerously-skip-permissions`.
 
 ## Sandbox

@@ -1,26 +1,85 @@
-import type {
-  AgentRecord,
-  ChatMessageRecord,
-  ChatRecord,
-  CloudCommandRecord,
-  ProjectRecord,
-  ProjectRunnerRecord,
-  RunEventRecord,
-  RunnerRecord,
-  RunRecord,
+import {
+  type MemoryProfile,
+  nameKey,
+  type Personality,
+  type Sector,
+} from '@capricorn/agents'
+import type { RecordingAuditLog } from '@capricorn/auth/testing'
+import {
+  type AgentChatSummary,
+  type AgentDetailRecord,
+  type AgentRankName,
+  type AgentRecord,
+  type AgentRoleRecord,
+  type ChatMessageRecord,
+  type ChatRecord,
+  type CloudCommandRecord,
+  NameTakenError,
+  type ProjectRecord,
+  type ProjectRunnerRecord,
+  type RunEventRecord,
+  type RunnerRecord,
+  type RunRecord,
+  SquadNameTakenError,
+  type TeamTree,
 } from '@capricorn/database'
 
 import type { AgentRepositories } from '../application/ports/outbound/agent-repositories.port.js'
 
 const EPOCH = new Date('2026-01-01T00:00:00Z')
 
-/** Repositórios dos agentes em memória, com os dados expostos para os specs conferirem. */
-export function createInMemoryAgentRepositories() {
+/** Agente em memória: os campos da contratação são opcionais (os agentes do marco 1 só têm id, empresa e nome). */
+export type InMemoryAgent = AgentRecord & {
+  rank?: AgentRankName
+  iconFace?: number | null
+  iconScheme?: 'a' | 'b' | null
+  sector?: Sector | null
+  roleId?: string | null
+  personality?: unknown
+  modelId?: string | null
+  workModelId?: string | null
+  squadId?: string | null
+  hiredAt?: Date
+  hiredByUserId?: string | null
+  rankLocked?: boolean
+  memoryProfile?: MemoryProfile | null
+  memoryProfileUpdatedAt?: Date | null
+}
+
+export type InMemoryTeam = {
+  id: string
+  companyId: string
+  sector: Sector
+  createdAt: Date
+}
+
+export type InMemorySquad = {
+  id: string
+  companyId: string
+  teamId: string
+  name: string
+  createdAt: Date
+}
+
+const byCreatedAt = <T extends { createdAt: Date }>(a: T, b: T) =>
+  a.createdAt.getTime() - b.createdAt.getTime()
+
+/**
+ * Repositórios dos agentes em memória, com os dados expostos para os specs conferirem.
+ * `audit`: a auditoria gravada (a mesma do auth) que `auditEvents` lê; sem ela, uma vazia.
+ */
+export function createInMemoryAgentRepositories(
+  options: { audit?: Pick<RecordingAuditLog, 'events'> } = {},
+) {
+  const audit = options.audit ?? { events: [] }
   let sequence = 0
   const nextId = (prefix: string) => `${prefix}-${++sequence}`
   const data = {
     projects: new Map<string, ProjectRecord>(),
-    agents: new Map<string, AgentRecord>(),
+    agents: new Map<string, InMemoryAgent>(),
+    teams: new Map<string, InMemoryTeam>(),
+    squads: new Map<string, InMemorySquad>(),
+    agentRoles: new Map<string, AgentRoleRecord>(),
     runners: new Map<string, RunnerRecord>(),
     projectRunners: new Map<string, ProjectRunnerRecord>(),
     commands: new Map<string, CloudCommandRecord & { ackedAt: Date | null }>(),
@@ -28,6 +87,8 @@ export function createInMemoryAgentRepositories() {
     messages: [] as ChatMessageRecord[],
     runs: new Map<string, RunRecord>(),
     runEvents: new Map<string, RunEventRecord>(),
+    /** Nome de cada pessoa nos chats (no banco vem da tabela de usuários). */
+    userNames: new Map<string, string>(),
   }
 
   // transações em série; erro restaura a cópia tirada no começo (tudo ou nada)
@@ -80,12 +141,173 @@ export function createInMemoryAgentRepositories() {
     agents: {
       async findById(id) {
         const agent = data.agents.get(id)
-        return agent ? { ...agent } : null
+        return agent
+          ? { id: agent.id, companyId: agent.companyId, name: agent.name }
+          : null
       },
       async countByCompany(companyId) {
         return [...data.agents.values()].filter(
           (a) => a.companyId === companyId,
         ).length
+      },
+      async listNameKeys(companyId) {
+        return [...data.agents.values()]
+          .filter((a) => a.companyId === companyId)
+          .map((a) => nameKey(a.name))
+      },
+      async hire(input) {
+        // valida tudo antes de gravar: erro não deixa nada pela metade
+        const company = [...data.agents.values()].filter(
+          (a) => a.companyId === input.companyId,
+        )
+        if (company.some((a) => nameKey(a.name) === nameKey(input.name))) {
+          throw new NameTakenError()
+        }
+        let squadId: string
+        if ('newName' in input.squad) {
+          const { newName } = input.squad
+          const taken = [...data.squads.values()].some(
+            (sq) => sq.companyId === input.companyId && sq.name === newName,
+          )
+          if (taken) throw new SquadNameTakenError()
+          let team = [...data.teams.values()].find(
+            (t) => t.companyId === input.companyId && t.sector === input.sector,
+          )
+          if (!team) {
+            team = {
+              id: nextId('team'),
+              companyId: input.companyId,
+              sector: input.sector,
+              createdAt: input.hiredAt,
+            }
+            data.teams.set(team.id, team)
+          }
+          squadId = nextId('squad')
+          data.squads.set(squadId, {
+            id: squadId,
+            companyId: input.companyId,
+            teamId: team.id,
+            name: newName,
+            createdAt: input.hiredAt,
+          })
+        } else {
+          squadId = input.squad.id
+        }
+        const name = input.name.trim()
+        data.agents.set(input.id, {
+          id: input.id,
+          companyId: input.companyId,
+          name,
+          rank: 'recruit',
+          iconFace: input.iconFace,
+          iconScheme: input.iconScheme,
+          sector: input.sector,
+          roleId: input.roleId,
+          personality: input.personality,
+          modelId: input.modelId,
+          workModelId: input.workModelId,
+          squadId,
+          hiredAt: input.hiredAt,
+          hiredByUserId: input.hiredByUserId,
+        })
+        return { id: input.id, name, squadId }
+      },
+      async findDetail(id): Promise<AgentDetailRecord | null> {
+        const agent = data.agents.get(id)
+        if (!agent) return null
+        const squad = agent.squadId ? data.squads.get(agent.squadId) : undefined
+        return {
+          id: agent.id,
+          companyId: agent.companyId,
+          name: agent.name,
+          nameKey: nameKey(agent.name),
+          rank: agent.rank ?? 'recruit',
+          rankLocked: agent.rankLocked ?? false,
+          iconFace: agent.iconFace ?? null,
+          iconScheme: agent.iconScheme ?? null,
+          sector: agent.sector ?? null,
+          roleId: agent.roleId ?? null,
+          personality: (agent.personality as Personality | undefined) ?? null,
+          modelId: agent.modelId ?? null,
+          workModelId: agent.workModelId ?? null,
+          squadId: squad?.id ?? null,
+          squadName: squad?.name ?? null,
+          teamSector: squad ? data.teams.get(squad.teamId)!.sector : null,
+          hiredAt: agent.hiredAt ?? EPOCH,
+          hiredByUserId: agent.hiredByUserId ?? null,
+          memoryProfile: agent.memoryProfile ?? null,
+          memoryProfileUpdatedAt: agent.memoryProfileUpdatedAt ?? null,
+        }
+      },
+      async update(id, patch) {
+        const agent = data.agents.get(id)
+        if (!agent) throw new Error(`agente ${id} não existe`)
+        const { name, ...rest } = patch
+        if (name !== undefined) {
+          const clash = [...data.agents.values()].some(
+            (a) =>
+              a.id !== id &&
+              a.companyId === agent.companyId &&
+              nameKey(a.name) === nameKey(name),
+          )
+          if (clash) throw new NameTakenError()
+          agent.name = name.trim()
+        }
+        Object.assign(agent, rest)
+      },
+      async updateMemoryProfile(id, profile, at) {
+        const agent = data.agents.get(id)
+        if (!agent) throw new Error(`agente ${id} não existe`)
+        agent.memoryProfile = structuredClone(profile)
+        agent.memoryProfileUpdatedAt = at
+      },
+    },
+    teams: {
+      async listTree(companyId): Promise<TeamTree[]> {
+        return [...data.teams.values()]
+          .filter((t) => t.companyId === companyId)
+          .sort(byCreatedAt)
+          .map((team) => ({
+            id: team.id,
+            sector: team.sector,
+            createdAt: team.createdAt,
+            squads: [...data.squads.values()]
+              .filter((sq) => sq.teamId === team.id)
+              .sort(byCreatedAt)
+              .map((squad) => ({
+                id: squad.id,
+                name: squad.name,
+                createdAt: squad.createdAt,
+                agents: [...data.agents.values()]
+                  .filter((a) => a.squadId === squad.id)
+                  .map((a) => ({
+                    id: a.id,
+                    name: a.name,
+                    rank: a.rank ?? 'recruit',
+                    iconFace: a.iconFace ?? null,
+                    iconScheme: a.iconScheme ?? null,
+                    roleId: a.roleId ?? null,
+                    hiredAt: a.hiredAt ?? EPOCH,
+                  }))
+                  .sort((x, y) => x.hiredAt.getTime() - y.hiredAt.getTime()),
+              })),
+          }))
+      },
+    },
+    agentRoles: {
+      async listByCompany(companyId) {
+        return [...data.agentRoles.values()]
+          .filter((r) => r.companyId === companyId)
+          .sort(byCreatedAt)
+          .map((r) => structuredClone(r))
+      },
+      async create(role) {
+        data.agentRoles.set(role.id, structuredClone(role))
+        return structuredClone(role)
+      },
+      async findById(id) {
+        const role = data.agentRoles.get(id)
+        return role ? structuredClone(role) : null
       },
     },
     runners: {
@@ -182,6 +404,33 @@ export function createInMemoryAgentRepositories() {
         )
         return found ? { ...found } : null
       },
+      async listByAgent(agentId, { projectIds, limit }) {
+        return [...data.chats.values()]
+          .filter(
+            (c) =>
+              c.agentId === agentId &&
+              (projectIds === undefined || projectIds.includes(c.projectId)),
+          )
+          .flatMap((chat): AgentChatSummary[] => {
+            const last = data.messages
+              .filter((m) => m.chatId === chat.id)
+              .at(-1)
+            if (!last) return []
+            return [
+              {
+                chatId: chat.id,
+                projectId: chat.projectId,
+                projectName: data.projects.get(chat.projectId)!.name,
+                userId: chat.userId,
+                userName: data.userNames.get(chat.userId) ?? chat.userId,
+                lastMessage: last.text,
+                at: last.createdAt,
+              },
+            ]
+          })
+          .sort((a, b) => b.at.getTime() - a.at.getTime())
+          .slice(0, limit)
+      },
     },
     chatMessages: {
       async create(message) {
@@ -251,6 +500,30 @@ export function createInMemoryAgentRepositories() {
         return true
       },
     },
+    auditEvents: {
+      // os eventos gravados não têm id nem data: o índice faz as vezes dos dois (mais novo = maior)
+      async listBySubject(companyId, subjectType, subjectId, limit) {
+        return audit.events
+          .map((event, index) => ({ event, index }))
+          .filter(
+            ({ event }) =>
+              event.companyId === companyId &&
+              event.subjectType === subjectType &&
+              event.subjectId === subjectId,
+          )
+          .reverse()
+          .slice(0, limit)
+          .map(({ event, index }) => ({
+            id: `audit-${index}`,
+            actorType: event.actorType,
+            actorId: event.actorId ?? null,
+            action: event.action,
+            outcome: event.outcome,
+            metadata: event.metadata ?? null,
+            createdAt: new Date(EPOCH.getTime() + index * 60_000),
+          }))
+      },
+    },
     runEvents: {
       async insertIgnoringDuplicate(event) {
         if (data.runEvents.has(event.id)) return false
@@ -268,7 +541,7 @@ export function createInMemoryAgentRepositories() {
       async deleteByRun(runId, keepId) {
         let count = 0
         for (const [id, event] of data.runEvents) {
-          if (event.runId === runId && id !== keepId) {
+          if (event.runId === runId && event.seq >= 0 && id !== keepId) {
             data.runEvents.delete(id)
             count++
           }

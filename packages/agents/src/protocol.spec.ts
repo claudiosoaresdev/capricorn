@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
 import {
+  type AgentProfileEvent,
   type ChatMessageCommand,
   type CloudAck,
   cloudAckSchema,
@@ -9,6 +10,21 @@ import {
   type RunEvent,
   runnerEventSchema,
 } from './protocol'
+
+const agent = {
+  agentId: 'a1',
+  name: 'Capri',
+  roleId: 'board.director',
+  roleTitle: 'Diretora',
+  sector: 'board',
+  responsibilities: ['Coordena e acompanha os agentes'],
+  personality: null,
+  rank: 'legend',
+  modelId: 'sonnet-5.5',
+  workModelId: 'sonnet-5.5',
+  squadName: null,
+  profile: { company: [], people: [], work: [] },
+}
 
 const chatMessage = {
   id: 'e1',
@@ -24,12 +40,27 @@ const chatMessage = {
       { role: 'person', text: 'Oi' },
       { role: 'agent', text: 'Olá' },
     ],
+    agent,
   },
 }
 
 describe('cloudCommandSchema', () => {
   it('accepts a valid chat.message', () => {
     expect(cloudCommandSchema.safeParse(chatMessage).success).toBe(true)
+  })
+
+  it('requires agent in chat.message', () => {
+    const { agent: _omit, ...withoutAgent } = chatMessage.payload
+    expect(
+      cloudCommandSchema.safeParse({ ...chatMessage, payload: withoutAgent })
+        .success,
+    ).toBe(false)
+    expect(
+      cloudCommandSchema.safeParse({
+        ...chatMessage,
+        payload: { ...chatMessage.payload, agent: { ...agent, rank: 'x' } },
+      }).success,
+    ).toBe(false)
   })
 
   it('accepts run.cancel', () => {
@@ -124,6 +155,12 @@ describe('runnerEventSchema', () => {
       finished,
       { ...finished, status: 'failed', error: 'x', sessionId: 's' },
       { type: 'ack', id: 'e1' },
+      {
+        type: 'agent.profile',
+        runId: 'r1',
+        agentId: 'a1',
+        profile: { company: ['Vende café'], people: [], work: [] },
+      },
     ]
     for (const payload of payloads) {
       expect(
@@ -131,6 +168,21 @@ describe('runnerEventSchema', () => {
           .success,
       ).toBe(true)
     }
+  })
+
+  it('accepts agent.profile with an invalid profile (the API validates it and acks)', () => {
+    expect(
+      runnerEventSchema.safeParse({
+        id: 'e',
+        type: 'agent.profile',
+        payload: {
+          type: 'agent.profile',
+          runId: 'r1',
+          agentId: 'a1',
+          profile: { company: Array(21).fill('x'), people: [], work: [] },
+        },
+      }).success,
+    ).toBe(true)
   })
 
   it('rejects run.finished with status done', () => {
@@ -169,6 +221,9 @@ describe('tipos inferidos', () => {
     expectTypeOf<
       ChatMessageCommand['payload']['type']
     >().toEqualTypeOf<'chat.message'>()
+    expectTypeOf<
+      AgentProfileEvent['payload']['profile']
+    >().toEqualTypeOf<unknown>()
     expectTypeOf<RunEvent['type']>().toEqualTypeOf<
       'run.started' | 'run.delta' | 'run.tool' | 'run.finished'
     >()

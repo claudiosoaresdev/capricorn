@@ -7,7 +7,7 @@ import { ApiSession } from '../adapters/outbound/cloud/api-session.adapter.js'
 import { WsCloudLink } from '../adapters/outbound/cloud/ws-cloud-link.adapter.js'
 import { JsonConfigStore } from '../adapters/outbound/config/json-config-store.adapter.js'
 import { KeyringKeyVault } from '../adapters/outbound/keyring/keyring-key-vault.adapter.js'
-import { claudeCodeModel } from '../adapters/outbound/mastra/capri-model.js'
+import { agentModel } from '../adapters/outbound/mastra/agent-model.js'
 import { MastraAgentBrain } from '../adapters/outbound/mastra/mastra-agent-brain.adapter.js'
 import type { AgentBrainPort } from '../application/ports/outbound/agent-brain.port.js'
 import type { ClaudeAuthPort } from '../application/ports/outbound/claude-code.port.js'
@@ -51,8 +51,7 @@ export function createContainer(options: ContainerOptions): CliDeps {
   const config = options.config ?? new JsonConfigStore()
   const claudeAuth = options.claudeAuth ?? new ClaudeAuth()
   const brain =
-    options.brain ??
-    new MastraAgentBrain(new ClaudeCodeStream(), claudeCodeModel())
+    options.brain ?? new MastraAgentBrain(new ClaudeCodeStream(), agentModel())
   const logger = options.logger ?? consoleLogger
   const stdin = options.stdin ?? process.stdin
   const stdout = options.stdout ?? process.stdout

@@ -1,6 +1,10 @@
 import type { StaticImageData } from 'next/image'
 
-import { agentIconFor } from '@capricorn/design-tokens'
+import {
+  agentIcon,
+  agentIconFor,
+  type AgentIconScheme,
+} from '@capricorn/design-tokens'
 import face01a from '@capricorn/design-tokens/agent-icons/agente-01-a.svg'
 import face01b from '@capricorn/design-tokens/agent-icons/agente-01-b.svg'
 import face02a from '@capricorn/design-tokens/agent-icons/agente-02-a.svg'
@@ -78,11 +82,22 @@ const faces: Record<string, string | StaticImageData> = {
   'agente-16-b.svg': face16b,
 }
 
+const fileSrc = (file: string) =>
+  // os 32 arquivos estão no mapa (o spec confere)
+  assetUrl(faces[file] as string | StaticImageData)
+
+/** Rosto gravado na contratação (`iconFace` 1–16, `iconScheme` a|b). */
+export function agentFaceFileSrc(
+  face: number,
+  scheme: AgentIconScheme,
+): string {
+  return fileSrc(agentIcon(face, scheme).file)
+}
+
 /**
- * Rosto do agente (sorteio estável pelo id, `agentIconFor`), enquanto a API
- * não devolve o rosto gravado na contratação.
+ * Rosto do agente (sorteio estável pelo id, `agentIconFor`), para quando a
+ * API não devolve o rosto gravado na contratação.
  */
 export function agentFaceSrc(agentId: string): string {
-  // os 32 arquivos estão no mapa (o spec confere)
-  return assetUrl(faces[agentIconFor(agentId).file] as string | StaticImageData)
+  return fileSrc(agentIconFor(agentId).file)
 }

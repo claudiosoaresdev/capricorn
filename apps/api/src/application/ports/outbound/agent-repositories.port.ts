@@ -1,6 +1,8 @@
 import type {
   AgentRepository,
+  AgentRoleRepository,
   AgentTransactionRepositories,
+  AuditEventRepository,
   ChatMessageRepository,
   ChatRepository,
   CloudCommandRepository,
@@ -9,12 +11,24 @@ import type {
   RunEventRepository,
   RunnerRepository,
   RunRepository,
+  TeamRepository,
 } from '@capricorn/database'
 
-/** Repositórios de projetos, runners, chats e execuções (implementados em `@capricorn/database`). */
+/** Repositórios de projetos, agentes, equipes, funções, runners, chats, execuções e auditoria (implementados em `@capricorn/database`). */
 export interface AgentRepositories {
   readonly projects: ProjectRepository
-  readonly agents: AgentRepository
+  readonly agents: Pick<
+    AgentRepository,
+    | 'findById'
+    | 'countByCompany'
+    | 'listNameKeys'
+    | 'hire'
+    | 'findDetail'
+    | 'update'
+    | 'updateMemoryProfile'
+  >
+  readonly teams: TeamRepository
+  readonly agentRoles: AgentRoleRepository
   readonly runners: RunnerRepository
   readonly projectRunners: ProjectRunnerRepository
   readonly cloudCommands: CloudCommandRepository
@@ -22,6 +36,8 @@ export interface AgentRepositories {
   readonly chatMessages: ChatMessageRepository
   readonly runs: RunRepository
   readonly runEvents: RunEventRepository
+  /** Leitura da auditoria (a gravação é a `AuditLog` do auth). */
+  readonly auditEvents: AuditEventRepository
   /** Unidade de trabalho: as gravações de `work` entram juntas ou nenhuma entra. */
   transaction<T>(
     work: (repos: AgentTransactionRepositories) => Promise<T>,

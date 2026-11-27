@@ -20,7 +20,7 @@ export function defineAbilityForPerson(ctx: PersonContext): PersonAbility {
     can(['approve', 'reject'], 'Approval')
     can(['create', 'revoke'], 'Invite')
     can(['read', 'update', 'delete'], 'Membership')
-    can('hire', 'Agent')
+    can(['hire', 'update'], 'Agent')
     can('lock', 'Rank')
     can('choose', 'Legend')
     can(['create', 'revoke', 'read'], 'PermissionException')

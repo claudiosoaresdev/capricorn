@@ -10,6 +10,7 @@ import {
 } from '@capricorn/auth/testing'
 import type { Role } from '@capricorn/authz'
 
+import { capriBriefFixture } from '../../testing/agent-brief.js'
 import { createInMemoryAgentRepositories } from '../../testing/in-memory-agent-repositories.js'
 import { RegisterRunner, type RunnerHello } from './register-runner.use-case.js'
 
@@ -244,6 +245,7 @@ describe('RegisterRunner', () => {
       chatId: 'chat-1',
       text: 'oi',
       history: [],
+      agent: capriBriefFixture('agent-1'),
     }
     await enqueue('chat-p1', chat)
     await enqueue('cancel-p1', { type: 'run.cancel', runId: 'run-p1' })

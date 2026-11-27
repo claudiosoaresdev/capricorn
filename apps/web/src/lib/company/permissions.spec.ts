@@ -52,4 +52,10 @@ describe('companyPermissions (espelho do CASL de @capricorn/authz)', () => {
     expect(can.remove({ role: 'member' })).toBe(false)
     expect(can.manageMembers).toBe(false)
   })
+
+  it('Dono e Admin contratam agentes; Membro não', () => {
+    expect(companyPermissions('u1', company('owner')).hireAgent).toBe(true)
+    expect(companyPermissions('u1', company('admin')).hireAgent).toBe(true)
+    expect(companyPermissions('u1', company('member')).hireAgent).toBe(false)
+  })
 })

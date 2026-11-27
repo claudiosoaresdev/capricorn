@@ -1,4 +1,9 @@
-import type { RunEvent, RunnerEvent } from '@capricorn/agents'
+import {
+  type AgentProfileEvent,
+  memoryProfileSchema,
+  type RunEvent,
+  type RunnerEvent,
+} from '@capricorn/agents'
 import type {
   AgentTransactionRepositories,
   ChatMessageStatusName,
@@ -21,7 +26,8 @@ export type RecordableRunnerEvent = Exclude<
 /**
  * - `applied`: gravado e aplicado (e publicado no `RunHub`).
  * - `duplicate`: o `id` já tinha chegado; nada muda.
- * - `ignored`: execução desconhecida, de projeto de outro runner ou já terminada.
+ * - `ignored`: execução desconhecida, de projeto de outro runner ou já terminada; ou um
+ *   `agent.profile` recusado (execução de outro agente ou runner, perfil fora do schema).
  *
  * Nos três casos o gateway confirma (`ack`): o runner para de reenviar.
  */
@@ -38,6 +44,11 @@ export interface RecordRunnerEventDeps {
 }
 
 const ACTIVE: readonly RunStatusName[] = ['queued', 'running']
+/**
+ * `seq` do `agent.profile` gravado em `RunEvent` só para descartar o reenvio pelo `id`: fica
+ * fora do acompanhamento do chat, que lê `seq > after` com `after >= -1`.
+ */
+const PROFILE_EVENT_SEQ = -1
 const CANCELLED_TEXT = 'Execução cancelada.'
 
 type Finished = Extract<RunEvent, { type: 'run.finished' }>['payload']
@@ -69,6 +80,9 @@ export class RecordRunnerEvent {
         this.deps.clock.now(),
       )
       return 'applied'
+    }
+    if (event.type === 'agent.profile') {
+      return this.recordProfile(runnerId, event)
     }
     const { runId, seq } = event.payload
     const run = await this.deps.runs.findById(runId)
@@ -109,6 +123,44 @@ export class RecordRunnerEvent {
     if (outcome === 'duplicate') return outcome
     this.deps.hub.publish(runId, event)
     return 'applied'
+  }
+
+  /**
+   * Perfil da memória vindo da tool `update_profile` (spec 6.6): substitui o perfil inteiro do
+   * agente (o último vale). Só se a execução existe, é desse agente e de um projeto deste
+   * runner, e o perfil passa no schema; vale também para execução já terminada (o runner manda
+   * antes do `run.finished`, mas a entrega pode chegar depois). Não mexe na execução nem vai
+   * para quem acompanha o chat.
+   */
+  private async recordProfile(
+    runnerId: string,
+    event: AgentProfileEvent,
+  ): Promise<RecordOutcome> {
+    const { runId, agentId } = event.payload
+    const profile = memoryProfileSchema.safeParse(event.payload.profile)
+    if (!profile.success) return 'ignored'
+    const run = await this.deps.runs.findById(runId)
+    if (run?.agentId !== agentId) return 'ignored'
+    const owner = await this.deps.projectRunners.findByProject(run.projectId)
+    if (owner?.runnerId !== runnerId) return 'ignored'
+
+    return this.deps.transaction(async (tx) => {
+      // reenvio de um perfil antigo (o ack se perdeu) não volta o perfil para trás
+      const inserted = await tx.runEvents.insertIgnoringDuplicate({
+        id: event.id,
+        runId,
+        seq: PROFILE_EVENT_SEQ,
+        type: event.type,
+        payload: { ...event.payload, profile: profile.data },
+      })
+      if (!inserted) return 'duplicate'
+      await tx.agents.updateMemoryProfile(
+        agentId,
+        profile.data,
+        this.deps.clock.now(),
+      )
+      return 'applied'
+    })
   }
 
   private async finish(

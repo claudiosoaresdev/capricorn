@@ -41,7 +41,15 @@ describe('PrismaCompanyRepository', () => {
     expect(capri).toMatchObject({
       companyId: 'company-acme',
       name: 'Capri',
+      nameKey: 'capri',
       rank: 'LEGEND',
+      rankLocked: true,
+      roleId: 'board.director',
+      sector: 'board',
+      modelId: 'sonnet-5.5',
+      workModelId: 'sonnet-5.5',
+      squadId: null,
+      iconFace: null,
     })
   })
 
@@ -82,6 +90,7 @@ describe('PrismaCompanyRepository', () => {
           id: 'agent-2',
           companyId: 'company-acme',
           name: 'Outra Capri',
+          nameKey: 'outra capri',
           rank: 'LEGEND',
         },
       }),

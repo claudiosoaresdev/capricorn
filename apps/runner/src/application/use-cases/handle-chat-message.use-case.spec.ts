@@ -3,13 +3,14 @@ import { describe, expect, it } from 'vitest'
 import type { ChatMessageCommand } from '@capricorn/agents'
 
 import type { RunnerConfig } from '../../domain/runner-config.js'
+import { CAPRI_BRIEF } from '../../testing/agent-brief.js'
 import { CLAUDE_LOGIN_REQUIRED } from '../claude-errors.js'
 import type {
   AgentBrainPort,
   AgentReplyInput,
   BrainChunk,
 } from '../ports/outbound/agent-brain.port.js'
-import type { RunEventPayload } from '../ports/outbound/cloud-link.port.js'
+import type { OutboxEventPayload } from '../ports/outbound/cloud-link.port.js'
 import { RunRegistry } from '../run-registry.js'
 import { CancelRun } from './cancel-run.use-case.js'
 import {
@@ -38,6 +39,7 @@ const message = (
     chatId: 'chat-1',
     text: 'Qual o framework?',
     history: [{ role: 'person', text: 'oi' }],
+    agent: { ...CAPRI_BRIEF, agentId: 'agent-1' },
     ...overrides,
   },
 })
@@ -71,7 +73,7 @@ const setup = (
     limit?: number
   } = {},
 ) => {
-  const events: RunEventPayload[] = []
+  const events: OutboxEventPayload[] = []
   const inputs: AgentReplyInput[] = []
   const script: Script =
     options.script ??
@@ -143,7 +145,41 @@ describe('HandleChatMessage', () => {
       cwd: '/home/ana/projeto',
       text: 'Qual o framework?',
       history: [{ role: 'person', text: 'oi' }],
+      brief: { ...CAPRI_BRIEF, agentId: 'agent-1' },
     })
+  })
+
+  it('handle-chat-message sends agent.profile before run.finished', async () => {
+    const profile = { company: ['Vende cursos'], people: [], work: [] }
+    const updated = { ...profile, work: ['Cuida do site'] }
+    const { handle, events } = setup({
+      script: async function* () {
+        yield { kind: 'text', text: 'Anotado.' }
+        yield { kind: 'profile', profile }
+        yield { kind: 'profile', profile: updated }
+        yield done({ text: 'Anotado.' })
+      },
+    })
+
+    await handle.execute(message('r1'))
+
+    expect(events).toEqual([
+      { type: 'run.started', runId: 'r1', seq: 0 },
+      { type: 'run.delta', runId: 'r1', seq: 1, text: 'Anotado.' },
+      { type: 'agent.profile', runId: 'r1', agentId: 'agent-1', profile },
+      {
+        type: 'agent.profile',
+        runId: 'r1',
+        agentId: 'agent-1',
+        profile: updated,
+      },
+      expect.objectContaining({
+        type: 'run.finished',
+        seq: 2,
+        status: 'completed',
+        text: 'Anotado.',
+      }),
+    ])
   })
 
   it('fails with login message when claude not logged in', async () => {

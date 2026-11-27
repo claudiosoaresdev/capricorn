@@ -184,7 +184,7 @@ describe('runEvents', () => {
     expect(await runEvents.listAfter('run-1', 0)).toHaveLength(3)
   })
 
-  it('deleteByRun removes the run events except the kept id', async () => {
+  it('deleteByRun removes the run events (seq >= 0) except the kept id', async () => {
     await runs.create(aRun({ id: 'run-2' }))
     for (const seq of [0, 1, 2]) {
       await runEvents.insertIgnoringDuplicate(anEvent({ id: `ev-${seq}`, seq }))
@@ -195,10 +195,15 @@ describe('runEvents', () => {
     await runEvents.insertIgnoringDuplicate(
       anEvent({ id: 'other', runId: 'run-2', seq: 1 }),
     )
+    // linha de deduplicação do agent.profile (seq -1): fica
+    await runEvents.insertIgnoringDuplicate(
+      anEvent({ id: 'ev-profile', seq: -1, type: 'agent.profile' }),
+    )
 
     expect(await runEvents.deleteByRun('run-1', 'ev-new')).toBe(3)
 
-    expect((await runEvents.listAfter('run-1', -1)).map((e) => e.id)).toEqual([
+    expect((await runEvents.listAfter('run-1', -2)).map((e) => e.id)).toEqual([
+      'ev-profile',
       'ev-new',
     ])
     expect(await runEvents.listAfter('run-2', 0)).toHaveLength(1)

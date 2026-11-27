@@ -20,6 +20,7 @@ import {
 import { Link, usePathname } from '@/i18n/navigation'
 
 import { CompanySwitcher } from './company-switcher'
+import { CompanyTree } from './company-tree'
 import { UserMenu } from './user-menu'
 
 const items = [
@@ -40,7 +41,8 @@ const items = [
 /**
  * Barra lateral (Paper "Menu lateral"): Sidebar do shadcn com fundo fill-1,
  * marca e empresa no topo, navegação (item 32, ícone 16 text-muted; mouse
- * tint-hover, atual tint-selected) e a conta no rodapé. No celular o próprio
+ * tint-hover, atual tint-selected), a árvore da empresa (equipe → squad →
+ * agente) e a conta no rodapé. No celular o próprio
  * Sidebar vira gaveta; navegar fecha a gaveta.
  */
 export function AppSidebar() {
@@ -94,6 +96,7 @@ export function AppSidebar() {
             </nav>
           </SidebarGroupContent>
         </SidebarGroup>
+        <CompanyTree onNavigate={closeMobile} />
       </SidebarContent>
 
       <SidebarFooter className="p-4">

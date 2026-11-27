@@ -40,6 +40,7 @@ describe('OpenAPI (/docs)', () => {
       'companies',
       'projects',
       'chat',
+      'agents',
       'invites',
       'health',
     ])
@@ -103,6 +104,35 @@ describe('OpenAPI (/docs)', () => {
     expect(Object.keys(events.responses)).toContain('200')
     const cancel = doc.paths[`${chat}/runs/{runId}/cancel`]!.post!
     expect(Object.keys(cancel.responses)).toContain('202')
+  })
+
+  it('documenta as rotas de contratação de agentes', async () => {
+    const doc = (await openapi()).json<Document>()
+    const base = '/companies/{companyId}'
+
+    for (const [path, method] of [
+      ['roles', 'get'],
+      ['roles', 'post'],
+      ['hires/draw', 'post'],
+      ['teams', 'get'],
+      ['agents', 'post'],
+    ] as const) {
+      const operation = doc.paths[`${base}/${path}`]![method]!
+      expect(operation.tags).toEqual(['agents'])
+      expect(operation.security).toEqual([{ bearerAuth: [] }])
+      expect(Object.keys(operation.responses)).toContain('403')
+    }
+    const hire = doc.paths[`${base}/agents`]!.post!
+    expect(Object.keys(hire.responses).sort()).toEqual([
+      '201',
+      '401',
+      '403',
+      '404',
+      '409',
+      '422',
+      '429',
+      '500',
+    ])
   })
 
   it('a UI abre em /docs', async () => {

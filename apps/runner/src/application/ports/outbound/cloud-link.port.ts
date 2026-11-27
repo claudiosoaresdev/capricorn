@@ -9,13 +9,22 @@ export type RunEventPayload = Extract<
   { type: 'run.started' | 'run.delta' | 'run.tool' | 'run.finished' }
 >['payload']
 
+/** Perfil da memória atualizado pelo agente (`agent.profile`), sem o envelope. Não tem `seq`. */
+export type AgentProfilePayload = Extract<
+  RunnerEvent,
+  { type: 'agent.profile' }
+>['payload']
+
+/** Tudo o que passa pelo outbox: reenviado até a nuvem confirmar com `ack`. */
+export type OutboxEventPayload = RunEventPayload | AgentProfilePayload
+
 /** `CloudCommand` já é o envelope (`{ id, type, payload }`) validado pelo schema. */
 export type CommandHandler = (command: CloudCommand) => Promise<void>
 
 /** Ligação com a nuvem (WebSocket com a API). */
 export interface CloudLinkPort {
   /** Envia (ou guarda até reconectar) um evento; reenvia até a nuvem confirmar com `ack`. */
-  send(event: RunEventPayload): void
+  send(event: OutboxEventPayload): void
   /** Quem trata os comandos da nuvem. O `ack` do comando sai depois que o handler resolve. */
   onCommand(handler: CommandHandler): void
   /** Abre a ligação; resolve na primeira conexão aceita. */

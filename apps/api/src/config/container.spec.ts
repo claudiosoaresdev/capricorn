@@ -47,6 +47,29 @@ describe('createContainer', () => {
     expect(container.agents.recordRunnerEvent).toBeDefined()
   })
 
+  it('o sorteio da contratação usa o gerador recebido', async () => {
+    const container = await createContainer(loadConfig(testEnv()), {
+      authDeps: inMemoryAuthDeps(),
+      agents: createInMemoryAgentRepositories(),
+      random: () => 0,
+    })
+    const ability = defineAbilityForPerson({
+      kind: 'person',
+      userId: 'u1',
+      companyId: 'c1',
+      role: 'admin',
+      projectIds: [],
+    })
+
+    const drawn = await container.agents.drawHire.execute({
+      ability,
+      companyId: 'c1',
+      roleId: 'technology.qa',
+    })
+
+    expect(drawn).toMatchObject({ name: 'Iara', iconFace: 1, iconScheme: 'a' })
+  })
+
   it('casos de uso de auth usam as dependências recebidas', async () => {
     const authDeps = createInMemoryAuthDeps()
     const container = await createContainer(loadConfig(testEnv()), {

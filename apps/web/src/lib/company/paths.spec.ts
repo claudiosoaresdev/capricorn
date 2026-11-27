@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { companyHref, samePageInCompany } from './paths'
+import {
+  agentChatHref,
+  agentHref,
+  companyHref,
+  samePageInCompany,
+} from './paths'
 
 describe('caminhos da empresa', () => {
   it('companyHref codifica o id', () => {
@@ -18,5 +23,16 @@ describe('caminhos da empresa', () => {
     )
     expect(samePageInCompany('/settings/profile', 'c2')).toBeNull()
     expect(samePageInCompany('/', 'c2')).toBeNull()
+  })
+})
+
+describe('agentHref / agentChatHref', () => {
+  it('ficha do agente', () => {
+    expect(agentHref('a 1')).toBe('/agents/a%201')
+  })
+
+  it('chat no projeto atual; sem projeto, a ficha', () => {
+    expect(agentChatHref('a1', 'p 1')).toBe('/projects/p%201/agents/a1')
+    expect(agentChatHref('a1', null)).toBe('/agents/a1')
   })
 })

@@ -1,8 +1,18 @@
 import type { PrismaClient } from './generated/client.ts'
 import {
+  createPrismaAgentMemoryRepository,
   createPrismaAgentRepository,
+  type PrismaAgentMemoryRepository,
   type PrismaAgentRepository,
 } from './repositories/prisma-agent.repository.ts'
+import {
+  createPrismaAgentRoleRepository,
+  type PrismaAgentRoleRepository,
+} from './repositories/prisma-agent-role.repository.ts'
+import {
+  type AuditEventRepository,
+  PrismaAuditLog,
+} from './repositories/prisma-audit-log.repository.ts'
 import {
   createPrismaChatRepositories,
   type PrismaChatRepositories,
@@ -21,18 +31,30 @@ import {
   type PrismaCloudCommandRepository,
   type PrismaRunnerRepositories,
 } from './repositories/prisma-runner.repository.ts'
+import {
+  createPrismaTeamRepository,
+  type PrismaTeamRepository,
+} from './repositories/prisma-team.repository.ts'
 import { INTERACTIVE_TRANSACTION } from './repositories/transaction-options.ts'
 
-/** Repositórios disponíveis dentro de `transaction`: execuções, eventos, mensagens e a fila de comandos. */
+/**
+ * Repositórios disponíveis dentro de `transaction`: execuções, eventos, mensagens, a fila de
+ * comandos e o perfil da memória dos agentes.
+ */
 export type AgentTransactionRepositories = PrismaChatRepositories &
   PrismaRunRepositories &
-  PrismaCloudCommandRepository
+  PrismaCloudCommandRepository &
+  PrismaAgentMemoryRepository
 
 export type PrismaAgentRepositories = PrismaRunnerRepositories &
   PrismaChatRepositories &
   PrismaRunRepositories &
   PrismaProjectRepositories &
-  PrismaAgentRepository & {
+  PrismaAgentRepository &
+  PrismaTeamRepository &
+  PrismaAgentRoleRepository & {
+    /** Leitura da auditoria (linha do tempo do agente na ficha). */
+    auditEvents: AuditEventRepository
     /**
      * Unidade de trabalho: tudo o que `work` grava pelos repositórios recebidos entra numa
      * transação só (tudo ou nada). Erro dentro de `work` desfaz e é relançado.
@@ -42,7 +64,7 @@ export type PrismaAgentRepositories = PrismaRunnerRepositories &
     ): Promise<T>
   }
 
-/** Repositórios de projetos, runners, chats e execuções dos agentes, todos no mesmo cliente. */
+/** Repositórios de projetos, runners, chats, execuções, equipes e funções dos agentes, todos no mesmo cliente. */
 export function createPrismaAgentRepositories(
   prisma: PrismaClient,
 ): PrismaAgentRepositories {
@@ -52,6 +74,9 @@ export function createPrismaAgentRepositories(
     ...createPrismaRunRepositories(prisma),
     ...createPrismaProjectRepositories(prisma),
     ...createPrismaAgentRepository(prisma),
+    ...createPrismaTeamRepository(prisma),
+    ...createPrismaAgentRoleRepository(prisma),
+    auditEvents: new PrismaAuditLog(prisma),
     transaction: (work) =>
       prisma.$transaction(
         (tx) =>
@@ -59,6 +84,7 @@ export function createPrismaAgentRepositories(
             ...createPrismaChatRepositories(tx),
             ...createPrismaRunRepositories(tx),
             ...createPrismaCloudCommandRepository(tx),
+            ...createPrismaAgentMemoryRepository(tx),
           }),
         INTERACTIVE_TRANSACTION,
       ),

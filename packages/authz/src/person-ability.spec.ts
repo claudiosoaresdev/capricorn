@@ -55,6 +55,7 @@ const table: Rule[] = [
   ['update', 'Membership', true, true, false],
   ['delete', 'Membership', true, true, false],
   ['hire', 'Agent', true, true, false],
+  ['update', 'Agent', true, true, false],
   ['lock', 'Rank', true, true, false],
   ['choose', 'Legend', true, true, false],
   ['create', 'PermissionException', true, true, false],

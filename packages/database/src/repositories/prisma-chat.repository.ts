@@ -42,10 +42,29 @@ export type ChatKey = {
   userId: string
 }
 
+/** Um chat do agente no histórico da ficha: projeto, pessoa e a última mensagem. */
+export type AgentChatSummary = {
+  chatId: string
+  projectId: string
+  projectName: string
+  userId: string
+  userName: string
+  lastMessage: string
+  at: Date
+}
+
 export interface ChatRepository {
   findOrCreate(key: ChatKey & { companyId: string }): Promise<ChatRecord>
   /** O chat de (projeto, agente, pessoa), sem criar; `null` se a pessoa nunca escreveu. */
   findByKey(key: ChatKey): Promise<ChatRecord | null>
+  /**
+   * Os chats do agente que têm mensagem, da última mensagem mais nova para a mais antiga, até
+   * `limit`. Com `projectIds`, só os desses projetos.
+   */
+  listByAgent(
+    agentId: string,
+    options: { projectIds?: readonly string[]; limit: number },
+  ): Promise<AgentChatSummary[]>
 }
 
 export interface ChatMessageRepository {
@@ -100,6 +119,43 @@ export function createPrismaChatRepositories(
         return prisma.chat.findUnique({
           where: { projectId_agentId_userId: key },
         })
+      },
+      async listByAgent(agentId, { projectIds, limit }) {
+        // um chat por (projeto, pessoa): poucos por agente, a ordem pela última mensagem é aqui
+        const rows = await prisma.chat.findMany({
+          where: {
+            agentId,
+            messages: { some: {} },
+            ...(projectIds && { projectId: { in: [...projectIds] } }),
+          },
+          select: {
+            id: true,
+            projectId: true,
+            userId: true,
+            project: { select: { name: true } },
+            user: { select: { name: true } },
+            messages: {
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              select: { text: true, createdAt: true },
+            },
+          },
+        })
+        return rows
+          .map((row) => {
+            const [last] = row.messages as [(typeof row.messages)[number]]
+            return {
+              chatId: row.id,
+              projectId: row.projectId,
+              projectName: row.project.name,
+              userId: row.userId,
+              userName: row.user.name,
+              lastMessage: last.text,
+              at: last.createdAt,
+            }
+          })
+          .sort((a, b) => b.at.getTime() - a.at.getTime())
+          .slice(0, limit)
       },
     },
     chatMessages: {

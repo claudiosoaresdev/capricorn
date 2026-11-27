@@ -34,7 +34,12 @@
       "rate_limited": "Too many attempts. Wait a moment and try again.",
       "network": "Can't reach the server. Try again.",
       "unknown": "Something went wrong. Try again.",
-      "project_without_runner": "Open this project in Capricorn on a computer."
+      "project_without_runner": "Open this project in Capricorn on a computer.",
+      "squad_required": "Pick a squad from the role’s team.",
+      "name_taken": "There is already an active agent with this name.",
+      "squad_name_taken": "There is already a squad with this name.",
+      "model_above_rank": "Model above the agent's rank.",
+      "name_fixed": "Capri's name is fixed."
     },
     "rateLimited": {
       "title": "Too many attempts",
@@ -701,6 +706,270 @@
       "description": "Open this project in Capricorn on a computer.",
       "detail": "Agents work in the folder there.",
       "placeholder": "Open the project on a computer to chat"
+    },
+    "pageTitle": "Chat with the agent",
+    "agentLoading": "Loading the agent…",
+    "agentLoadError": "Couldn't load the agent."
+  },
+  "hire": {
+    "title": "Hire agent",
+    "scope": "Company",
+    "stepsLabel": "Hiring steps",
+    "steps": {
+      "role": "Role",
+      "meet": "Meet",
+      "squad": "Squad"
+    },
+    "stepDone": "{label} (done)",
+    "loading": "Loading…",
+    "loadError": "Could not load the roles.",
+    "retry": "Try again",
+    "sectors": {
+      "technology": "Technology",
+      "marketing": "Marketing",
+      "finance": "Finance",
+      "hr": "HR",
+      "product": "Product",
+      "board": "Board"
+    },
+    "ranks": {
+      "recruit": "Recruit",
+      "operator": "Operator",
+      "specialist": "Specialist",
+      "elite": "Elite",
+      "legend": "Legend"
+    },
+    "forbidden": {
+      "title": "Only Owners and Admins hire agents.",
+      "description": "You are a Member of this company. Tell Capri what is missing: she can propose the hire for an Admin to approve.",
+      "back": "Back to the Company",
+      "code": "403 · forbidden"
+    },
+    "role": {
+      "title": "What role do you need?",
+      "description": "Pick the sector and the role. Name, face and personality come in the next step.",
+      "sectorsLabel": "Sectors",
+      "catalog": "Catalog",
+      "company": "From the company",
+      "fromCompany": "Company",
+      "canLead": "Can lead a squad",
+      "skills": "{count, plural, one {# skill} other {# skills}}",
+      "tools": "{count, plural, one {# tool} other {# tools}}",
+      "createRole": "Create role",
+      "empty": "No roles in this sector yet."
+    },
+    "rolePanel": {
+      "eyebrow": "Chosen role",
+      "catalog": "{sector} · catalog",
+      "company": "{sector} · company",
+      "delivers": "Delivers",
+      "tools": "Tools",
+      "toolsHint": "The role says what the agent uses. What it may do still comes from the rank.",
+      "skills": "Starter skills",
+      "lead": "Can lead the squad when it has the highest rank",
+      "none": "Pick a role to see what it delivers.",
+      "continue": "Continue",
+      "cancel": "Cancel"
+    },
+    "newRole": {
+      "eyebrow": "New role · company",
+      "name": "Role name",
+      "sector": "Sector",
+      "canLead": "Can lead a squad",
+      "yes": "Yes",
+      "no": "No",
+      "summary": "One-line summary",
+      "summaryHint": "Shows on the hiring card.",
+      "delivers": "What it delivers",
+      "deliversHint": "One deliverable per line.",
+      "tools": "Tools",
+      "skills": "Starter skills",
+      "listHint": "Separate with commas.",
+      "toolsHint": "Skills come from the company library. A tool above the rank shows as locked on the agent.",
+      "submit": "Create role",
+      "submitting": "Creating…",
+      "cancel": "Cancel"
+    },
+    "meet": {
+      "title": "Meet who is coming",
+      "description": "Name, face and personality were drawn. Nothing is saved until you hire.",
+      "subtitle": "{role} · {sector}",
+      "drawing": "Drawing who is coming…",
+      "drawError": "Could not draw right now.",
+      "redraw": "Draw again",
+      "personality": "Personality",
+      "axes": {
+        "tone": "Tone",
+        "pace": "Pace",
+        "stance": "Stance",
+        "reporting": "Reporting style"
+      },
+      "values": {
+        "direct": "direct",
+        "warm": "warm",
+        "formal": "formal",
+        "humorous": "humorous",
+        "concise": "concise",
+        "detailed": "detailed",
+        "cautious": "cautious",
+        "bold": "bold",
+        "bullets": "bullet points",
+        "narrative": "narrative"
+      },
+      "onlyStyle": "It only changes how it talks and reports. Rules, permissions and delivery quality are the same for everyone.",
+      "preview": "Preview",
+      "report": "How {name} will report",
+      "example": "example",
+      "reportHint": "Generated from the drawn axes. Draw again and the example changes.",
+      "onHire": "When hired",
+      "rank": "Rank",
+      "rankValue": "Recruit · read only",
+      "grade": "Score",
+      "gradeValue": "after 10 tasks",
+      "model": "Thinks with",
+      "face": "Face",
+      "faceValue": "stays forever",
+      "continue": "Continue",
+      "back": "Back",
+      "redrawError": "Could not draw again. The previous draw still stands."
+    },
+    "squad": {
+      "title": "Which squad does {name} join?",
+      "description": "{sector} squads. The squad leader hands out the tasks.",
+      "emptyDescription": "A squad groups who works together. The leader hands out the tasks.",
+      "squadsLabel": "{sector} squads",
+      "leader": "leader",
+      "noLeader": "no leader",
+      "agents": "{count, plural, =0 {no agents} one {# agent} other {# agents}}",
+      "newSquad": "New squad in {sector}",
+      "emptyTitle": "{sector} has no squad yet",
+      "emptyHint": "Every agent works in a squad. Create the first one right here.",
+      "newName": "Squad name",
+      "newNameRequired": "Give the squad a name.",
+      "leadHint": "{name} will lead: the only one in the squad, and the role can lead.",
+      "summary": "Summary",
+      "summarySquad": "Squad",
+      "squadLeader": "{squad} · leader {leader}",
+      "squadNew": "{squad} (new)",
+      "personality": "Personality",
+      "model": "Thinks with",
+      "skills": "Skills",
+      "skillsValue": "{count} from the role",
+      "note": "It goes into the company History and Capri can already hand out tasks.",
+      "hire": "Hire {name}",
+      "createAndHire": "Create squad and hire",
+      "hiring": "Hiring…",
+      "back": "Back"
+    },
+    "hired": {
+      "title": "Hired.",
+      "message": "{name} joined {squad} as a Recruit.",
+      "members": "{squad} · {count}",
+      "leader": "leader",
+      "new": "New",
+      "gradeLater": "gets a score after 10 tasks",
+      "panel": "Profile",
+      "note": "Recorded in the company History.",
+      "chat": "Talk to {name}",
+      "another": "Hire another"
+    }
+  },
+  "companyTree": {
+    "label": "Company",
+    "hire": "Hire agent",
+    "loading": "Loading teams…",
+    "loadError": "Could not load the teams.",
+    "empty": "No teams yet."
+  },
+  "agentProfile": {
+    "title": "Agent profile",
+    "loading": "Loading the profile…",
+    "loadError": "Couldn't load the profile.",
+    "retry": "Try again",
+    "pathLabel": "Path",
+    "rename": "Rename",
+    "renameLabel": "Agent name",
+    "renameSave": "Save",
+    "renameCancel": "Cancel",
+    "hiredBy": "hired on {date} by {by}",
+    "capri": "Capri",
+    "chat": "Chat with {name}",
+    "readOnly": "Only Owners and Admins edit this profile.",
+    "tabsLabel": "Profile sections",
+    "tabs": {
+      "overview": "Overview",
+      "memory": "Memory",
+      "events": "History"
+    },
+    "grade": {
+      "none": "Gets a grade after 10 tasks",
+      "progress": "{count} of 10 tasks",
+      "progressLabel": "Tasks until the first grade",
+      "note": "Until then it stays a Recruit and only reads the project. With a grade, the rank goes up on its own up to Elite."
+    },
+    "models": {
+      "eyebrow": "Models",
+      "think": "Thinks with",
+      "work": "Works with",
+      "workChip": "claude -p · {alias}",
+      "locked": "{model} · {rank}",
+      "lockedLabel": "{model}, locked until {rank}",
+      "hint": "Thinking is talking, deciding and delegating. Working is changing the project: always a Claude model.",
+      "memberHint": "You can see the models, but only Owners and Admins change them."
+    },
+    "personality": {
+      "eyebrow": "Personality",
+      "edit": "Edit",
+      "editing": "Editing",
+      "memberNote": "Only Owners and Admins edit",
+      "none": "No personality set.",
+      "chips": {
+        "tone": "tone",
+        "pace": "pace",
+        "stance": "stance",
+        "reporting": "reports in"
+      },
+      "editor": {
+        "eyebrow": "Edit personality",
+        "blurb": "Way of being",
+        "blurbHint": "One sentence, up to 160 characters.",
+        "onlyStyle": "Only changes how it talks and reports. Rules, permissions and quality stay the same.",
+        "save": "Save personality",
+        "saving": "Saving…",
+        "cancel": "Cancel"
+      }
+    },
+    "memory": {
+      "profileEyebrow": "Memory · Profile",
+      "historyEyebrow": "Memory · History",
+      "updated": "updated {ago}",
+      "intro": "What {name} has learned so far. The memory updates itself and is context for every chat and task.",
+      "sections": {
+        "company": "About the company",
+        "people": "About the people",
+        "work": "About my work"
+      },
+      "nothing": "Nothing yet.",
+      "seeAll": "See full memory",
+      "layersLabel": "Memory layers",
+      "profile": "Profile",
+      "history": "History",
+      "emptyTitle": "{name} hasn't saved anything yet.",
+      "emptyDescription": "The memory fills up on its own while it chats and works: what it learns about the company, the people and its own work.",
+      "historyCount": "{count, plural, =0 {0 chats} one {# chat} other {# chats}}",
+      "historyEmptyTitle": "No chats yet.",
+      "historyEmptyHint": "The first chat shows up here as soon as someone talks to {name}.",
+      "chatWith": "Chat with {person} · {project}",
+      "loadError": "Couldn't load the chats."
+    },
+    "events": {
+      "empty": "Nothing recorded yet.",
+      "loadError": "Couldn't load the history.",
+      "hired": "Hired by {actor}",
+      "renamed": "Renamed from {from} to {to} by {actor}",
+      "personality": "Personality changed by {actor}",
+      "model": "Model changed to {to} by {actor}",
+      "other": "{action} by {actor}"
     }
   }
 }

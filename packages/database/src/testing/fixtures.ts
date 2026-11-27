@@ -99,7 +99,7 @@ export async function seedAgentWorld(prisma: PrismaClient): Promise<{
     data: { id: 'project-1', companyId: company.id, name: 'Site' },
   })
   await prisma.agent.create({
-    data: { id: 'agent-1', companyId: company.id, name: 'Zé' },
+    data: { id: 'agent-1', companyId: company.id, name: 'Zé', nameKey: 'zé' },
   })
   return {
     companyId: company.id,

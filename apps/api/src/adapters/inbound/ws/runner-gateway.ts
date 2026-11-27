@@ -186,7 +186,14 @@ export const runnerGateway: FastifyPluginAsync<RunnerGatewayOptions> = async (
           return
         }
         const outcome = await options.recordRunnerEvent.execute(runnerId, event)
-        if (outcome === 'ignored') {
+        if (outcome === 'ignored' && event.type === 'agent.profile') {
+          // perfil recusado (execução de outro agente/runner ou fora do schema): fica como estava
+          const { runId, agentId } = event.payload
+          log.warn(
+            { runnerId, runId, agentId },
+            'perfil da memória do runner recusado',
+          )
+        } else if (outcome === 'ignored') {
           log.info({ runnerId, type: event.type }, 'evento do runner ignorado')
         }
         if (event.type !== 'ack') sendAck(socket, event.id)

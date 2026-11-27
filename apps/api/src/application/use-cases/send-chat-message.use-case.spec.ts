@@ -1,9 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { CloudCommand } from '@capricorn/agents'
+import {
+  type CloudCommand,
+  findCatalogRole,
+  type Personality,
+} from '@capricorn/agents'
 import { AuthError } from '@capricorn/auth'
 
 import { seedAgentWorld } from '../../testing/agent-world.js'
+import { seedAgent, seedSquad } from '../../testing/hiring-world.js'
 import { createInMemoryAgentRepositories } from '../../testing/in-memory-agent-repositories.js'
 import { abilityOf } from '../../testing/people.js'
 import { ConflictError } from '../errors.js'
@@ -96,10 +101,133 @@ describe('SendChatMessage', () => {
           chatId: chat!.id,
           text: 'Qual framework o site usa?',
           history: [],
+          agent: expect.objectContaining({
+            agentId: 'agent-1',
+            name: 'agent-1',
+          }),
         },
         createdAt: NOW,
       },
     ])
+  })
+
+  it('chat.message carries the hired agent brief with personality and profile', async () => {
+    const personality: Personality = {
+      tone: 'warm',
+      pace: 'concise',
+      stance: 'bold',
+      reporting: 'bullets',
+      blurb: 'Calorosa e rápida.',
+    }
+    const profile = { company: ['Vende café'], people: ['Ana'], work: [] }
+    seedSquad(repos, {
+      id: 'squad-1',
+      name: 'Lançamentos',
+      sector: 'marketing',
+    })
+    seedAgent(repos, {
+      id: 'agent-1',
+      name: 'Iara',
+      rank: 'operator',
+      roleId: 'marketing.campaign-strategist',
+      sector: 'marketing',
+      squadId: 'squad-1',
+      personality,
+      // acima do rank (o rank caiu depois): vai o mais forte do rank
+      modelId: 'opus-5.5',
+      workModelId: 'haiku-5.5',
+      memoryProfile: profile,
+    })
+
+    await useCase.execute(input())
+
+    const [command] = await repos.cloudCommands.listPending('runner-1')
+    const payload = command!.payload as Extract<
+      CloudCommand,
+      { type: 'chat.message' }
+    >['payload']
+    const role = findCatalogRole('marketing.campaign-strategist')!
+    expect(payload.agent).toEqual({
+      agentId: 'agent-1',
+      name: 'Iara',
+      roleId: role.id,
+      roleTitle: role.title,
+      sector: 'marketing',
+      responsibilities: role.responsibilities,
+      personality,
+      rank: 'operator',
+      modelId: 'sonnet-5.5',
+      workModelId: 'haiku-5.5',
+      squadName: 'Lançamentos',
+      profile,
+    })
+  })
+
+  it('brief uses a company role of the same company, not of another one', async () => {
+    await repos.agentRoles.create({
+      id: 'role-own',
+      companyId: 'acme',
+      sector: 'finance',
+      title: 'Caçador de leads',
+      summary: 'Acha clientes.',
+      responsibilities: ['Lista leads'],
+      tools: [],
+      starterSkills: [],
+      canLeadSquad: false,
+      createdByUserId: 'user-ana',
+      createdAt: NOW,
+    })
+    await repos.agentRoles.create({
+      id: 'role-beta',
+      companyId: 'beta',
+      sector: 'finance',
+      title: 'Da Beta',
+      summary: 'Outra empresa.',
+      responsibilities: [],
+      tools: [],
+      starterSkills: [],
+      canLeadSquad: false,
+      createdByUserId: 'user-ana',
+      createdAt: NOW,
+    })
+    seedAgent(repos, { id: 'agent-1', name: 'Bia', roleId: 'role-own' })
+    seedAgent(repos, { id: 'agent-2', name: 'Lia', roleId: 'role-beta' })
+
+    await useCase.execute(input())
+    await useCase.execute(input({ agentId: 'agent-2' }))
+
+    const briefs = (await repos.cloudCommands.listPending('runner-1')).map(
+      (c) =>
+        (
+          c.payload as Extract<
+            CloudCommand,
+            { type: 'chat.message' }
+          >['payload']
+        ).agent,
+    )
+    expect(briefs[0]).toMatchObject({
+      roleId: 'role-own',
+      roleTitle: 'Caçador de leads',
+      sector: 'finance',
+      responsibilities: ['Lista leads'],
+    })
+    expect(briefs[1]).toMatchObject({
+      roleId: 'role-beta',
+      roleTitle: 'Agente',
+    })
+  })
+
+  it('agent gone before the brief is built gets 404, nothing stored', async () => {
+    vi.spyOn(repos.agents, 'findDetail').mockResolvedValueOnce(null)
+
+    const attempt = useCase.execute(input())
+
+    await expect(attempt).rejects.toThrow(AuthError)
+    await expect(attempt).rejects.toMatchObject({
+      code: 'not_found',
+      message: 'Agente não encontrado.',
+    })
+    nothingStored()
   })
 
   it('online runner: enqueues first, then sends the same command', async () => {

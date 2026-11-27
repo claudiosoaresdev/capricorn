@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { agentBriefSchema } from './instructions.ts'
+
 export type Envelope<T extends { type: string }> = {
   id: string
   type: T['type']
@@ -37,6 +39,8 @@ const chatMessagePayload = z.object({
   history: z.array(
     z.object({ role: z.enum(['person', 'agent']), text: z.string() }),
   ),
+  /** Quem responde: o runner monta o agente por este resumo. */
+  agent: agentBriefSchema,
 })
 
 const runCancelPayload = z.object({
@@ -85,6 +89,20 @@ const runFinishedPayload = z.object({
   outputTokens: z.number(),
 })
 
+/**
+ * O agente atualizou o perfil da memória com a tool `update_profile` (perfil inteiro). O
+ * `profile` não é validado aqui: o runner valida com `memoryProfileSchema` antes de mandar e a
+ * API valida de novo ao gravar. Assim um perfil inválido ainda passa pelo protocolo e a API
+ * recusa e confirma (`ack`), em vez de descartar sem confirmar (o runner reenviaria para
+ * sempre).
+ */
+const agentProfilePayload = z.object({
+  type: z.literal('agent.profile'),
+  runId: z.string(),
+  agentId: z.string(),
+  profile: z.unknown(),
+})
+
 const ackPayload = z.object({ type: z.literal('ack'), id: z.string() })
 
 /** Comandos nuvem → runner. */
@@ -107,6 +125,7 @@ export const runnerEventSchema = z.discriminatedUnion('type', [
   envelope(runDeltaPayload),
   envelope(runToolPayload),
   envelope(runFinishedPayload),
+  envelope(agentProfilePayload),
   envelope(ackPayload),
 ])
 
@@ -119,3 +138,4 @@ export type RunEvent = Extract<
   RunnerEvent,
   { type: 'run.started' | 'run.delta' | 'run.tool' | 'run.finished' }
 >
+export type AgentProfileEvent = Extract<RunnerEvent, { type: 'agent.profile' }>

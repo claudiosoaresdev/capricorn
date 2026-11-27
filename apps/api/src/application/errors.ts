@@ -8,3 +8,14 @@ export class ConflictError extends Error {
     this.name = 'ConflictError'
   }
 }
+
+/** O pedido está bem formado, mas a regra de negócio recusa (422), com o código da spec (14.1). */
+export class UnprocessableError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'UnprocessableError'
+  }
+}

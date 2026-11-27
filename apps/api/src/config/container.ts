@@ -69,14 +69,24 @@ import {
 import { SystemClock } from '../adapters/outbound/system/system-clock.adapter.js'
 import { UuidIdGenerator } from '../adapters/outbound/system/uuid-id-generator.adapter.js'
 import type { AgentRepositories } from '../application/ports/outbound/agent-repositories.port.js'
+import type { RandomPort } from '../application/ports/outbound/random.port.js'
 import { RunHub } from '../application/services/run-hub.js'
 import { CancelRun } from '../application/use-cases/cancel-run.use-case.js'
 import { CreateProject } from '../application/use-cases/create-project.use-case.js'
+import { CreateRole } from '../application/use-cases/create-role.use-case.js'
+import { DrawHire } from '../application/use-cases/draw-hire.use-case.js'
+import { GetAgent } from '../application/use-cases/get-agent.use-case.js'
+import { HireAgent } from '../application/use-cases/hire-agent.use-case.js'
+import { ListAgentEvents } from '../application/use-cases/list-agent-events.use-case.js'
+import { ListAgentHistory } from '../application/use-cases/list-agent-history.use-case.js'
 import { ListChatMessages } from '../application/use-cases/list-chat-messages.use-case.js'
+import { ListRoles } from '../application/use-cases/list-roles.use-case.js'
+import { ListTeams } from '../application/use-cases/list-teams.use-case.js'
 import { RecordRunnerEvent } from '../application/use-cases/record-runner-event.use-case.js'
 import { RegisterRunner } from '../application/use-cases/register-runner.use-case.js'
 import { SendChatMessage } from '../application/use-cases/send-chat-message.use-case.js'
 import { StreamRunEvents } from '../application/use-cases/stream-run-events.use-case.js'
+import { UpdateAgent } from '../application/use-cases/update-agent.use-case.js'
 
 /** Casos de uso de `@capricorn/auth` que as rotas HTTP chamam. */
 export interface AuthUseCases {
@@ -116,10 +126,19 @@ export interface AuthUseCases {
   readonly previewInvite: PreviewInvite
 }
 
-/** Projetos, gateway dos runners, chat com os agentes e o hub das execuções ao vivo. */
+/** Projetos, contratação, ficha do agente, gateway dos runners, chat com os agentes e o hub das execuções ao vivo. */
 export interface AgentUseCases {
   readonly runHub: RunHub
   readonly createProject: CreateProject
+  readonly listRoles: ListRoles
+  readonly createRole: CreateRole
+  readonly drawHire: DrawHire
+  readonly listTeams: ListTeams
+  readonly hireAgent: HireAgent
+  readonly getAgent: GetAgent
+  readonly updateAgent: UpdateAgent
+  readonly listAgentHistory: ListAgentHistory
+  readonly listAgentEvents: ListAgentEvents
   readonly registerRunner: RegisterRunner
   readonly recordRunnerEvent: RecordRunnerEvent
   readonly sendChatMessage: SendChatMessage
@@ -147,6 +166,8 @@ export interface ContainerOverrides {
   readonly authDeps?: AuthDeps
   /** Transporte de e-mail no lugar do escolhido por `MAIL_TRANSPORT`. */
   readonly mailTransport?: MailTransport
+  /** Gerador dos sorteios da contratação (padrão `Math.random`); os testes fixam um. */
+  readonly random?: RandomPort
 }
 
 /** No Ethereal, mostra no log o link para ver o e-mail (sem o destinatário). */
@@ -202,6 +223,7 @@ async function createAuthDeps(
 function createAgentUseCases(
   agents: AgentRepositories,
   authDeps: AuthDeps,
+  random: RandomPort,
 ): AgentUseCases {
   const runHub = new RunHub()
   const clock = new SystemClock()
@@ -209,6 +231,24 @@ function createAgentUseCases(
   return {
     runHub,
     createProject: new CreateProject({ projects: agents.projects, clock, ids }),
+    listRoles: new ListRoles(agents),
+    createRole: new CreateRole({ agentRoles: agents.agentRoles, clock, ids }),
+    drawHire: new DrawHire({ ...agents, random }),
+    listTeams: new ListTeams(agents),
+    hireAgent: new HireAgent({
+      ...agents,
+      audit: authDeps.audit,
+      clock,
+      ids,
+    }),
+    getAgent: new GetAgent({ ...agents, users: authDeps.users }),
+    updateAgent: new UpdateAgent({
+      ...agents,
+      users: authDeps.users,
+      audit: authDeps.audit,
+    }),
+    listAgentHistory: new ListAgentHistory(agents),
+    listAgentEvents: new ListAgentEvents({ ...agents, users: authDeps.users }),
     registerRunner: new RegisterRunner({
       ...agents,
       memberships: authDeps.memberships,
@@ -290,7 +330,11 @@ export async function createContainer(
 
   return {
     auth: createAuthUseCases(authDeps),
-    agents: createAgentUseCases(agents, authDeps),
+    agents: createAgentUseCases(
+      agents,
+      authDeps,
+      overrides.random ?? Math.random,
+    ),
     memberships: authDeps.memberships,
     sessions: authDeps.sessions,
     close: async () => {

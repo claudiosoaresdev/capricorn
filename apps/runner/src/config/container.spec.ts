@@ -14,6 +14,7 @@ import type {
   KeyVaultPort,
 } from '../application/ports/outbound/key-vault.port.js'
 import type { RunnerConfig } from '../domain/runner-config.js'
+import { CAPRI_BRIEF } from '../testing/agent-brief.js'
 import { createContainer } from './container.js'
 
 type Json = { id: string; type: string; payload: Record<string, unknown> }
@@ -195,6 +196,7 @@ describe('createContainer', () => {
           chatId: 'c1',
           text: 'oi',
           history: [],
+          agent: CAPRI_BRIEF,
         },
       }),
     )
@@ -233,6 +235,7 @@ describe('createContainer', () => {
           chatId: 'c1',
           text,
           history: [],
+          agent: CAPRI_BRIEF,
         },
       }),
     )

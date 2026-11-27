@@ -98,11 +98,11 @@ export function ChatComposer({
             variant="default"
             aria-label={t('stop')}
             onClick={onStop}
-            className="rounded-sm bg-text text-on-dark hover:bg-text/90 max-md:size-11 max-md:rounded-full"
+            className="rounded-sm bg-text text-surface hover:bg-text/90 max-md:size-11 max-md:rounded-full"
           >
             <span
               aria-hidden="true"
-              className="size-2.5 rounded-[2px] bg-on-dark"
+              className="size-2.5 rounded-[2px] bg-surface"
             />
           </InputGroupButton>
         ) : (

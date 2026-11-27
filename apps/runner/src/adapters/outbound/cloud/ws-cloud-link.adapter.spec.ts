@@ -9,6 +9,7 @@ import {
 
 import type { CloudCommand } from '@capricorn/agents'
 
+import { CAPRI_BRIEF } from '../../../testing/agent-brief.js'
 import type { Logger } from '../../logger.js'
 import { LoginRequiredError } from './api-session.adapter.js'
 import {
@@ -146,6 +147,7 @@ const chat = (id: string): CloudCommand => ({
     chatId: 'c1',
     text: 'oi',
     history: [],
+    agent: CAPRI_BRIEF,
   },
 })
 

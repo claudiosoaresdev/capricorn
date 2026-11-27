@@ -26,6 +26,8 @@ export type CompanyPermissions = {
    */
   rolesFor: (member: { role: Role }) => Role[]
   remove: (member: { role: Role }) => boolean
+  /** "Contratar agente" (Dono/Admin). */
+  hireAgent: boolean
 }
 
 /**
@@ -64,5 +66,6 @@ export function companyPermissions(
       ability.can('delete', 'Membership'),
     rolesFor,
     remove: ({ role }) => ability.can('delete', membership(role)),
+    hireAgent: ability.can('hire', 'Agent'),
   }
 }
