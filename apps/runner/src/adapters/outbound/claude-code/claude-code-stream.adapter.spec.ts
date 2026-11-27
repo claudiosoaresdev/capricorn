@@ -173,12 +173,14 @@ describe('ClaudeCodeStream', () => {
   it('does not pass Anthropic credentials to the claude process', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'sk-teste')
     vi.stubEnv('ANTHROPIC_AUTH_TOKEN', 'tok-teste')
+    vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'oauth-teste')
 
     const [delta] = await collect(adapter().run(request('echo-env')))
 
     expect(JSON.parse((delta as { text: string }).text)).toEqual({
       key: false,
       token: false,
+      oauth: false,
       path: true,
     })
   })

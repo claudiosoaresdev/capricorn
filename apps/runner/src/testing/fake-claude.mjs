@@ -69,6 +69,7 @@ if (scenario === 'text') {
       JSON.stringify({
         key: 'ANTHROPIC_API_KEY' in process.env,
         token: 'ANTHROPIC_AUTH_TOKEN' in process.env,
+        oauth: 'CLAUDE_CODE_OAUTH_TOKEN' in process.env,
         path: 'PATH' in process.env,
       }),
     ),

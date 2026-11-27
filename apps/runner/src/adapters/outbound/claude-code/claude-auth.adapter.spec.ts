@@ -39,6 +39,7 @@ describe('ClaudeAuth', () => {
   it('does not pass Anthropic credentials to the claude process', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'sk-teste')
     vi.stubEnv('ANTHROPIC_AUTH_TOKEN', 'tok-teste')
+    vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'oauth-teste')
 
     await expect(auth('env-clean').isLoggedIn()).resolves.toBe(true)
   })
