@@ -22,6 +22,8 @@ export const apiErrorCodes = [
   'squad_required',
   'name_taken',
   'squad_name_taken',
+  'model_above_rank',
+  'name_fixed',
 ] as const
 
 export type ApiErrorCode = (typeof apiErrorCodes)[number]

@@ -5,16 +5,21 @@ import { api } from '@/lib/api/client'
 import {
   createRole,
   drawHire,
+  getAgent,
   hireAgent,
+  listAgentEvents,
+  listAgentHistory,
   listRoles,
   listTeams,
+  updateAgent,
 } from './agents.service'
 
 vi.mock('@/lib/api/client', () => ({
-  api: { get: vi.fn(), post: vi.fn() },
+  api: { get: vi.fn(), post: vi.fn(), patch: vi.fn() },
 }))
 const get = vi.mocked(api.get)
 const post = vi.mocked(api.post)
+const patch = vi.mocked(api.patch)
 
 const newRole = {
   title: 'Analista de CRM',
@@ -30,6 +35,7 @@ describe('agents.service', () => {
   beforeEach(() => {
     get.mockReset()
     post.mockReset()
+    patch.mockReset()
   })
 
   it('lista as funções da empresa', async () => {
@@ -79,5 +85,36 @@ describe('agents.service', () => {
     }
     await expect(hireAgent('c1', input)).resolves.toEqual(agent)
     expect(post).toHaveBeenCalledWith('/companies/c1/agents', input)
+  })
+
+  it('busca a ficha do agente', async () => {
+    get.mockResolvedValueOnce({ data: { id: 'a 1' } })
+    await expect(getAgent('c1', 'a 1')).resolves.toEqual({ id: 'a 1' })
+    expect(get).toHaveBeenCalledWith('/companies/c1/agents/a%201')
+  })
+
+  it('edita a ficha do agente', async () => {
+    patch.mockResolvedValueOnce({ data: { id: 'a1', name: 'Bia' } })
+    await expect(updateAgent('c1', 'a1', { name: 'Bia' })).resolves.toEqual({
+      id: 'a1',
+      name: 'Bia',
+    })
+    expect(patch).toHaveBeenCalledWith('/companies/c1/agents/a1', {
+      name: 'Bia',
+    })
+  })
+
+  it('lista as conversas e os eventos do agente', async () => {
+    get.mockResolvedValueOnce({ data: { items: [{ chatId: 'ch1' }] } })
+    await expect(listAgentHistory('c1', 'a1')).resolves.toEqual([
+      { chatId: 'ch1' },
+    ])
+    expect(get).toHaveBeenCalledWith('/companies/c1/agents/a1/history')
+
+    get.mockResolvedValueOnce({ data: { items: [{ action: 'agent.hired' }] } })
+    await expect(listAgentEvents('c1', 'a1')).resolves.toEqual([
+      { action: 'agent.hired' },
+    ])
+    expect(get).toHaveBeenCalledWith('/companies/c1/agents/a1/events')
   })
 })

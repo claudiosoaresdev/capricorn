@@ -37,7 +37,9 @@
       "project_without_runner": "Abra este projeto no Capricorn de um computador.",
       "squad_required": "Escolha um squad da equipe da função.",
       "name_taken": "Já existe um agente ativo com esse nome.",
-      "squad_name_taken": "Já existe um squad com esse nome."
+      "squad_name_taken": "Já existe um squad com esse nome.",
+      "model_above_rank": "Modelo acima do rank do agente.",
+      "name_fixed": "A Capri tem nome fixo."
     },
     "rateLimited": {
       "title": "Muitas tentativas",
@@ -704,7 +706,10 @@
       "description": "Abra este projeto no Capricorn de um computador.",
       "detail": "Os agentes trabalham na pasta de lá.",
       "placeholder": "Abra o projeto num computador para conversar"
-    }
+    },
+    "pageTitle": "Conversa com o agente",
+    "agentLoading": "Carregando o agente…",
+    "agentLoadError": "Não deu para carregar o agente."
   },
   "hire": {
     "title": "Contratar agente",
@@ -875,5 +880,96 @@
     "loading": "Carregando equipes…",
     "loadError": "Não deu para carregar as equipes.",
     "empty": "Nenhuma equipe ainda."
+  },
+  "agentProfile": {
+    "title": "Ficha do agente",
+    "loading": "Carregando a ficha…",
+    "loadError": "Não deu para carregar a ficha.",
+    "retry": "Tentar de novo",
+    "pathLabel": "Caminho",
+    "rename": "Renomear",
+    "renameLabel": "Nome do agente",
+    "renameSave": "Salvar",
+    "renameCancel": "Cancelar",
+    "hiredBy": "contratado em {date} por {by}",
+    "capri": "Capri",
+    "chat": "Conversar com {name}",
+    "readOnly": "Só Dono e Admin editam esta ficha.",
+    "tabsLabel": "Seções da ficha",
+    "tabs": {
+      "overview": "Visão geral",
+      "memory": "Memória",
+      "events": "Histórico"
+    },
+    "grade": {
+      "none": "Ganha nota depois de 10 tarefas",
+      "progress": "{count} de 10 tarefas",
+      "progressLabel": "Tarefas até a primeira nota",
+      "note": "Até lá fica Recruta e só lê o projeto. Com a nota, o rank sobe sozinho até Elite."
+    },
+    "models": {
+      "eyebrow": "Modelos",
+      "think": "Pensa com",
+      "work": "Trabalha com",
+      "workChip": "claude -p · {alias}",
+      "locked": "{model} · {rank}",
+      "lockedLabel": "{model}, travado até {rank}",
+      "hint": "Pensar é conversar, decidir e delegar. Trabalhar é mexer no projeto: sempre um modelo Claude.",
+      "memberHint": "Você vê os modelos, mas só Dono e Admin trocam."
+    },
+    "personality": {
+      "eyebrow": "Personalidade",
+      "edit": "Editar",
+      "editing": "Editando",
+      "memberNote": "Só Dono e Admin editam",
+      "none": "Sem personalidade definida.",
+      "chips": {
+        "tone": "tom",
+        "pace": "ritmo",
+        "stance": "postura",
+        "reporting": "reporta em"
+      },
+      "editor": {
+        "eyebrow": "Editar personalidade",
+        "blurb": "Jeito de ser",
+        "blurbHint": "Uma frase, até 160 caracteres.",
+        "onlyStyle": "Muda só o jeito de falar e reportar. Regras, permissões e qualidade continuam as mesmas.",
+        "save": "Salvar personalidade",
+        "saving": "Salvando…",
+        "cancel": "Cancelar"
+      }
+    },
+    "memory": {
+      "profileEyebrow": "Memória · Perfil",
+      "historyEyebrow": "Memória · Histórico",
+      "updated": "atualizado {ago}",
+      "intro": "O que {name} aprendeu até aqui. A memória se atualiza sozinha e serve de contexto em toda conversa e tarefa.",
+      "sections": {
+        "company": "Sobre a empresa",
+        "people": "Sobre as pessoas",
+        "work": "Sobre o meu trabalho"
+      },
+      "nothing": "Nada ainda.",
+      "seeAll": "Ver memória completa",
+      "layersLabel": "Camadas da memória",
+      "profile": "Perfil",
+      "history": "Histórico",
+      "emptyTitle": "{name} ainda não guardou nada.",
+      "emptyDescription": "A memória enche sozinha conforme conversa e trabalha: o que aprende sobre a empresa, as pessoas e o próprio trabalho.",
+      "historyCount": "{count, plural, =0 {0 conversas} one {# conversa} other {# conversas}}",
+      "historyEmptyTitle": "Sem conversas ainda.",
+      "historyEmptyHint": "A primeira conversa aparece aqui assim que alguém falar com {name}.",
+      "chatWith": "Chat com {person} · {project}",
+      "loadError": "Não deu para carregar as conversas."
+    },
+    "events": {
+      "empty": "Nada registrado ainda.",
+      "loadError": "Não deu para carregar o histórico.",
+      "hired": "Contratado por {actor}",
+      "renamed": "Renomeado de {from} para {to} por {actor}",
+      "personality": "Personalidade alterada por {actor}",
+      "model": "Modelo trocado para {to} por {actor}",
+      "other": "{action} por {actor}"
+    }
   }
 }

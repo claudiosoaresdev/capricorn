@@ -14,21 +14,17 @@ import { Card } from '@/components/ui/card'
 import { ItemGroup, ItemSeparator } from '@/components/ui/item'
 import { Separator } from '@/components/ui/separator'
 import { Spinner } from '@/components/ui/spinner'
+import {
+  PERSONALITY_AXES,
+  PERSONALITY_AXIS_KEYS,
+} from '@/lib/agents/personality'
 import { errorCodeOf } from '@/lib/api/errors'
-import type { HireDraw, HireRole, Personality } from '@/lib/api/types'
+import type { HireDraw, HireRole } from '@/lib/api/types'
 
 import { DrawnFace, SummaryRow } from './agent-summary'
 import { Eyebrow, HireFrame, panelButton, StepHeading } from './hire-frame'
 
 /** Os quatro eixos e os valores possíveis, na ordem do Paper. */
-const AXES = {
-  tone: ['direct', 'warm', 'formal', 'humorous'],
-  pace: ['concise', 'detailed'],
-  stance: ['cautious', 'bold'],
-  reporting: ['bullets', 'narrative'],
-} as const satisfies {
-  [K in keyof Omit<Personality, 'blurb'>]: readonly Personality[K][]
-}
 
 /**
  * Passo 2 · Conhecer (Paper "Conhecer · Sorteio"): rosto, nome, selo
@@ -128,13 +124,13 @@ export function MeetStep({
               {draw.personality.blurb}
             </p>
             <dl className="flex flex-col gap-2 pt-1">
-              {(Object.keys(AXES) as (keyof typeof AXES)[]).map((axis) => (
+              {PERSONALITY_AXIS_KEYS.map((axis) => (
                 <div key={axis} className="flex items-center gap-3">
                   <dt className="w-[132px] shrink-0 text-sm font-medium text-text-muted">
                     {t(`meet.axes.${axis}`)}
                   </dt>
                   <dd className="flex flex-wrap gap-1">
-                    {AXES[axis].map((value) => {
+                    {PERSONALITY_AXES[axis].map((value) => {
                       const chosen = draw.personality[axis] === value
                       return (
                         <Badge

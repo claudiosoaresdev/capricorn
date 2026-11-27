@@ -37,7 +37,9 @@
       "project_without_runner": "Open this project in Capricorn on a computer.",
       "squad_required": "Pick a squad from the role’s team.",
       "name_taken": "There is already an active agent with this name.",
-      "squad_name_taken": "There is already a squad with this name."
+      "squad_name_taken": "There is already a squad with this name.",
+      "model_above_rank": "Model above the agent's rank.",
+      "name_fixed": "Capri's name is fixed."
     },
     "rateLimited": {
       "title": "Too many attempts",
@@ -704,7 +706,10 @@
       "description": "Open this project in Capricorn on a computer.",
       "detail": "Agents work in the folder there.",
       "placeholder": "Open the project on a computer to chat"
-    }
+    },
+    "pageTitle": "Chat with the agent",
+    "agentLoading": "Loading the agent…",
+    "agentLoadError": "Couldn't load the agent."
   },
   "hire": {
     "title": "Hire agent",
@@ -875,5 +880,96 @@
     "loading": "Loading teams…",
     "loadError": "Could not load the teams.",
     "empty": "No teams yet."
+  },
+  "agentProfile": {
+    "title": "Agent profile",
+    "loading": "Loading the profile…",
+    "loadError": "Couldn't load the profile.",
+    "retry": "Try again",
+    "pathLabel": "Path",
+    "rename": "Rename",
+    "renameLabel": "Agent name",
+    "renameSave": "Save",
+    "renameCancel": "Cancel",
+    "hiredBy": "hired on {date} by {by}",
+    "capri": "Capri",
+    "chat": "Chat with {name}",
+    "readOnly": "Only Owners and Admins edit this profile.",
+    "tabsLabel": "Profile sections",
+    "tabs": {
+      "overview": "Overview",
+      "memory": "Memory",
+      "events": "History"
+    },
+    "grade": {
+      "none": "Gets a grade after 10 tasks",
+      "progress": "{count} of 10 tasks",
+      "progressLabel": "Tasks until the first grade",
+      "note": "Until then it stays a Recruit and only reads the project. With a grade, the rank goes up on its own up to Elite."
+    },
+    "models": {
+      "eyebrow": "Models",
+      "think": "Thinks with",
+      "work": "Works with",
+      "workChip": "claude -p · {alias}",
+      "locked": "{model} · {rank}",
+      "lockedLabel": "{model}, locked until {rank}",
+      "hint": "Thinking is talking, deciding and delegating. Working is changing the project: always a Claude model.",
+      "memberHint": "You can see the models, but only Owners and Admins change them."
+    },
+    "personality": {
+      "eyebrow": "Personality",
+      "edit": "Edit",
+      "editing": "Editing",
+      "memberNote": "Only Owners and Admins edit",
+      "none": "No personality set.",
+      "chips": {
+        "tone": "tone",
+        "pace": "pace",
+        "stance": "stance",
+        "reporting": "reports in"
+      },
+      "editor": {
+        "eyebrow": "Edit personality",
+        "blurb": "Way of being",
+        "blurbHint": "One sentence, up to 160 characters.",
+        "onlyStyle": "Only changes how it talks and reports. Rules, permissions and quality stay the same.",
+        "save": "Save personality",
+        "saving": "Saving…",
+        "cancel": "Cancel"
+      }
+    },
+    "memory": {
+      "profileEyebrow": "Memory · Profile",
+      "historyEyebrow": "Memory · History",
+      "updated": "updated {ago}",
+      "intro": "What {name} has learned so far. The memory updates itself and is context for every chat and task.",
+      "sections": {
+        "company": "About the company",
+        "people": "About the people",
+        "work": "About my work"
+      },
+      "nothing": "Nothing yet.",
+      "seeAll": "See full memory",
+      "layersLabel": "Memory layers",
+      "profile": "Profile",
+      "history": "History",
+      "emptyTitle": "{name} hasn't saved anything yet.",
+      "emptyDescription": "The memory fills up on its own while it chats and works: what it learns about the company, the people and its own work.",
+      "historyCount": "{count, plural, =0 {0 chats} one {# chat} other {# chats}}",
+      "historyEmptyTitle": "No chats yet.",
+      "historyEmptyHint": "The first chat shows up here as soon as someone talks to {name}.",
+      "chatWith": "Chat with {person} · {project}",
+      "loadError": "Couldn't load the chats."
+    },
+    "events": {
+      "empty": "Nothing recorded yet.",
+      "loadError": "Couldn't load the history.",
+      "hired": "Hired by {actor}",
+      "renamed": "Renamed from {from} to {to} by {actor}",
+      "personality": "Personality changed by {actor}",
+      "model": "Model changed to {to} by {actor}",
+      "other": "{action} by {actor}"
+    }
   }
 }

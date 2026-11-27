@@ -1,11 +1,15 @@
 import { api } from '@/lib/api/client'
 import type {
+  AgentDetail,
+  AgentEventItem,
+  AgentHistoryItem,
   HiredAgent,
   HireDraw,
   HireInput,
   HireRole,
   NewRoleInput,
   Team,
+  UpdateAgentInput,
 } from '@/lib/api/types'
 
 /** Funções, sorteio, equipes e contratação: `/companies/:companyId/*`. */
@@ -56,4 +60,52 @@ export async function hireAgent(
       input,
     )
   ).data.agent
+}
+
+const agentPath = (companyId: string, agentId: string, rest = '') =>
+  companyPath(companyId, `agents/${encodeURIComponent(agentId)}${rest}`)
+
+/** A ficha do agente (qualquer pessoa da empresa). */
+export async function getAgent(
+  companyId: string,
+  agentId: string,
+): Promise<AgentDetail> {
+  return (await api.get<AgentDetail>(agentPath(companyId, agentId))).data
+}
+
+/**
+ * Renomear, personalidade e modelos (Dono/Admin). Erros da API: 403
+ * `forbidden`, 409 `name_taken`, 422 `name_fixed` / `model_above_rank`.
+ */
+export async function updateAgent(
+  companyId: string,
+  agentId: string,
+  input: UpdateAgentInput,
+): Promise<AgentDetail> {
+  return (await api.patch<AgentDetail>(agentPath(companyId, agentId), input))
+    .data
+}
+
+/** Conversas do agente que a pessoa pode ver, da mais nova à mais antiga. */
+export async function listAgentHistory(
+  companyId: string,
+  agentId: string,
+): Promise<AgentHistoryItem[]> {
+  return (
+    await api.get<{ items: AgentHistoryItem[] }>(
+      agentPath(companyId, agentId, '/history'),
+    )
+  ).data.items
+}
+
+/** Eventos da ficha (contratado, renomeado…), do mais novo ao mais antigo. */
+export async function listAgentEvents(
+  companyId: string,
+  agentId: string,
+): Promise<AgentEventItem[]> {
+  return (
+    await api.get<{ items: AgentEventItem[] }>(
+      agentPath(companyId, agentId, '/events'),
+    )
+  ).data.items
 }

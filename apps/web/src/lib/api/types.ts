@@ -218,3 +218,75 @@ export type HireInput = {
 }
 
 export type HiredAgent = { id: string; name: string; squadId: string }
+
+/** Um modelo na ficha: os três aparecem; acima do rank vem `locked`. */
+export type AgentModel = {
+  id: string
+  label: string
+  cliAlias: 'haiku' | 'sonnet' | 'opus'
+  minRank: AgentRank
+  locked: boolean
+}
+
+/** Perfil da memória: o agente mesmo atualiza (três seções). */
+export type AgentMemoryProfile = {
+  company: string[]
+  people: string[]
+  work: string[]
+}
+
+/** `GET /companies/:id/agents/:agentId` (a ficha). */
+export type AgentDetail = {
+  id: string
+  name: string
+  iconFace: number
+  iconScheme: AgentIconScheme
+  rank: AgentRank
+  rankLocked: boolean
+  role: {
+    id: string
+    title: string
+    sector: Sector
+    summary: string
+    responsibilities: string[]
+    canLeadSquad: boolean
+  } | null
+  squad: { id: string; name: string } | null
+  personality: Personality | null
+  modelId: string
+  workModelId: string
+  models: AgentModel[]
+  score: number | null
+  tasksDone: number
+  hiredAt: string
+  /** `null` = Capri/sistema (ou a pessoa não existe mais). */
+  hiredBy: { name: string } | null
+  memory: { profile: AgentMemoryProfile; updatedAt: string | null }
+  canEdit: boolean
+}
+
+/** `PATCH /companies/:id/agents/:agentId`: só o que muda. */
+export type UpdateAgentInput = {
+  name?: string
+  personality?: Personality
+  modelId?: string
+  workModelId?: string
+}
+
+/** Uma conversa do agente (`GET …/history`), da mais nova à mais antiga. */
+export type AgentHistoryItem = {
+  chatId: string
+  projectId: string
+  projectName: string
+  personName: string
+  lastMessage: string
+  at: string
+}
+
+/** Um evento da ficha (`GET …/events`), do mais novo ao mais antigo. */
+export type AgentEventItem = {
+  action: string
+  actorName: string | null
+  at: string
+  metadata: Record<string, unknown> | null
+}

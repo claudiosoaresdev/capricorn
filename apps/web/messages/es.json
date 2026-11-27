@@ -37,7 +37,9 @@
       "project_without_runner": "Abre este proyecto en Capricorn desde una computadora.",
       "squad_required": "Elige un squad del equipo de la función.",
       "name_taken": "Ya existe un agente activo con ese nombre.",
-      "squad_name_taken": "Ya existe un squad con ese nombre."
+      "squad_name_taken": "Ya existe un squad con ese nombre.",
+      "model_above_rank": "Modelo por encima del rango del agente.",
+      "name_fixed": "Capri tiene nombre fijo."
     },
     "rateLimited": {
       "title": "Demasiados intentos",
@@ -704,7 +706,10 @@
       "description": "Abre este proyecto en Capricorn desde una computadora.",
       "detail": "Los agentes trabajan en la carpeta de allí.",
       "placeholder": "Abre el proyecto en una computadora para conversar"
-    }
+    },
+    "pageTitle": "Conversación con el agente",
+    "agentLoading": "Cargando el agente…",
+    "agentLoadError": "No se pudo cargar el agente."
   },
   "hire": {
     "title": "Contratar agente",
@@ -875,5 +880,96 @@
     "loading": "Cargando equipos…",
     "loadError": "No se pudieron cargar los equipos.",
     "empty": "Todavía no hay equipos."
+  },
+  "agentProfile": {
+    "title": "Ficha del agente",
+    "loading": "Cargando la ficha…",
+    "loadError": "No se pudo cargar la ficha.",
+    "retry": "Intentar de nuevo",
+    "pathLabel": "Ruta",
+    "rename": "Renombrar",
+    "renameLabel": "Nombre del agente",
+    "renameSave": "Guardar",
+    "renameCancel": "Cancelar",
+    "hiredBy": "contratado el {date} por {by}",
+    "capri": "Capri",
+    "chat": "Conversar con {name}",
+    "readOnly": "Solo Dueño y Admin editan esta ficha.",
+    "tabsLabel": "Secciones de la ficha",
+    "tabs": {
+      "overview": "Visión general",
+      "memory": "Memoria",
+      "events": "Historial"
+    },
+    "grade": {
+      "none": "Recibe nota después de 10 tareas",
+      "progress": "{count} de 10 tareas",
+      "progressLabel": "Tareas hasta la primera nota",
+      "note": "Hasta entonces sigue como Recluta y solo lee el proyecto. Con la nota, el rango sube solo hasta Élite."
+    },
+    "models": {
+      "eyebrow": "Modelos",
+      "think": "Piensa con",
+      "work": "Trabaja con",
+      "workChip": "claude -p · {alias}",
+      "locked": "{model} · {rank}",
+      "lockedLabel": "{model}, bloqueado hasta {rank}",
+      "hint": "Pensar es conversar, decidir y delegar. Trabajar es tocar el proyecto: siempre un modelo Claude.",
+      "memberHint": "Ves los modelos, pero solo Dueño y Admin los cambian."
+    },
+    "personality": {
+      "eyebrow": "Personalidad",
+      "edit": "Editar",
+      "editing": "Editando",
+      "memberNote": "Solo Dueño y Admin editan",
+      "none": "Sin personalidad definida.",
+      "chips": {
+        "tone": "tono",
+        "pace": "ritmo",
+        "stance": "postura",
+        "reporting": "reporta en"
+      },
+      "editor": {
+        "eyebrow": "Editar personalidad",
+        "blurb": "Forma de ser",
+        "blurbHint": "Una frase, hasta 160 caracteres.",
+        "onlyStyle": "Solo cambia la forma de hablar y reportar. Reglas, permisos y calidad siguen iguales.",
+        "save": "Guardar personalidad",
+        "saving": "Guardando…",
+        "cancel": "Cancelar"
+      }
+    },
+    "memory": {
+      "profileEyebrow": "Memoria · Perfil",
+      "historyEyebrow": "Memoria · Historial",
+      "updated": "actualizado {ago}",
+      "intro": "Lo que {name} aprendió hasta ahora. La memoria se actualiza sola y sirve de contexto en cada conversación y tarea.",
+      "sections": {
+        "company": "Sobre la empresa",
+        "people": "Sobre las personas",
+        "work": "Sobre mi trabajo"
+      },
+      "nothing": "Nada todavía.",
+      "seeAll": "Ver memoria completa",
+      "layersLabel": "Capas de la memoria",
+      "profile": "Perfil",
+      "history": "Historial",
+      "emptyTitle": "{name} todavía no guardó nada.",
+      "emptyDescription": "La memoria se llena sola mientras conversa y trabaja: lo que aprende sobre la empresa, las personas y su propio trabajo.",
+      "historyCount": "{count, plural, =0 {0 conversaciones} one {# conversación} other {# conversaciones}}",
+      "historyEmptyTitle": "Sin conversaciones todavía.",
+      "historyEmptyHint": "La primera conversación aparece aquí apenas alguien hable con {name}.",
+      "chatWith": "Chat con {person} · {project}",
+      "loadError": "No se pudieron cargar las conversaciones."
+    },
+    "events": {
+      "empty": "Nada registrado todavía.",
+      "loadError": "No se pudo cargar el historial.",
+      "hired": "Contratado por {actor}",
+      "renamed": "Renombrado de {from} a {to} por {actor}",
+      "personality": "Personalidad cambiada por {actor}",
+      "model": "Modelo cambiado a {to} por {actor}",
+      "other": "{action} por {actor}"
+    }
   }
 }

@@ -25,6 +25,15 @@ export const RANK_TEXT: Record<AgentRank, string> = {
   legend: 'text-rank-lenda',
 }
 
+/** Anel do rosto na cor do rank (Paper: 3px surface + 2px do rank). */
+export const RANK_RING: Record<AgentRank, string> = {
+  recruit: 'ring-rank-recruta',
+  operator: 'ring-rank-operador',
+  specialist: 'ring-rank-especialista',
+  elite: 'ring-rank-elite',
+  legend: 'ring-rank-lenda',
+}
+
 /**
  * Barras do rank (9/12, 600, na cor do rank). Sem `withLabel`, o nome do rank
  * fica só para leitor de tela.

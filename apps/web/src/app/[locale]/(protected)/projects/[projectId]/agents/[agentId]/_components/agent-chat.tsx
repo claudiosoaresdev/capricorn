@@ -31,7 +31,7 @@ import { useChat } from '@/hooks/use-chat'
 import { useCurrentCompany } from '@/hooks/use-current-company'
 import { type RunStream, useRunStream } from '@/hooks/use-run-stream'
 import { errorCodeOf, errorMessageKey } from '@/lib/api/errors'
-import type { ChatMessage } from '@/lib/api/types'
+import type { AgentIconScheme, ChatMessage } from '@/lib/api/types'
 import {
   describeReply,
   type FinishedRun,
@@ -45,6 +45,8 @@ type AgentChatProps = {
   projectId: string
   agentId: string
   agentName: string
+  /** Rosto gravado na contratação (sem ele, o sorteio estável pelo id). */
+  agentIcon?: { face: number; scheme: AgentIconScheme }
 }
 
 /**
@@ -77,7 +79,12 @@ const twoDigits = (value: number) => String(value).padStart(2, '0')
  * desligado. A lista é um `log` (leitores de tela ouvem as novas mensagens) e
  * a resposta ao vivo fica `aria-busy` enquanto chega.
  */
-export function AgentChat({ projectId, agentId, agentName }: AgentChatProps) {
+export function AgentChat({
+  projectId,
+  agentId,
+  agentName,
+  agentIcon,
+}: AgentChatProps) {
   const t = useTranslations('chat')
   const common = useTranslations('common')
   const format = useFormatter()
@@ -184,6 +191,7 @@ export function AgentChat({ projectId, agentId, agentName }: AgentChatProps) {
         <AgentReplyBlock
           agentId={agentId}
           agentName={agentName}
+          agentIcon={agentIcon}
           time={timeOf(message.createdAt)}
           reply={describeReply(messageOutcome(message, finished))}
           tools={finished?.tools ?? []}
@@ -209,6 +217,7 @@ export function AgentChat({ projectId, agentId, agentName }: AgentChatProps) {
         <AgentReplyBlock
           agentId={agentId}
           agentName={agentName}
+          agentIcon={agentIcon}
           time={timeOf(new Date().toISOString())}
           reply={describeReply(run)}
           tools={run.tools}
@@ -223,6 +232,7 @@ export function AgentChat({ projectId, agentId, agentName }: AgentChatProps) {
         <AgentFace
           agentId={agentId}
           name={agentName}
+          icon={agentIcon}
           className="max-md:size-8"
         />
         <div className="flex min-w-0 flex-col gap-px">

@@ -19,12 +19,15 @@ import {
 } from '@/components/ui/message'
 import { Spinner } from '@/components/ui/spinner'
 import type { RunTool } from '@/hooks/use-run-stream'
+import type { AgentIconScheme } from '@/lib/api/types'
 import { type AgentReply, toolLabel } from '@/lib/chat/agent-reply'
 import { copyText } from '@/lib/clipboard'
 
 type AgentReplyBlockProps = {
   agentId: string
   agentName: string
+  /** Rosto gravado na contratação (sem ele, o sorteio estável pelo id). */
+  agentIcon?: { face: number; scheme: AgentIconScheme }
   /** Hora já formatada ("18h20"). */
   time: string
   reply: AgentReply
@@ -44,6 +47,7 @@ type AgentReplyBlockProps = {
 export function AgentReplyBlock({
   agentId,
   agentName,
+  agentIcon,
   time,
   reply,
   tools,
@@ -62,7 +66,7 @@ export function AgentReplyBlock({
   return (
     <Message className="gap-3">
       <MessageAvatar className="min-w-7 self-start bg-transparent">
-        <AgentFace agentId={agentId} name={agentName} />
+        <AgentFace agentId={agentId} name={agentName} icon={agentIcon} />
       </MessageAvatar>
       <MessageContent className="gap-1.5">
         <MessageHeader className="gap-2 px-0">
