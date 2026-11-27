@@ -7,6 +7,21 @@ export const LOGIN_AGAIN = 'Faça login de novo: capricorn-runner login'
 /** Cookie do refresh token na API (`apps/api/.../session-cookie.ts`). */
 const REFRESH_COOKIE = 'cap_refresh'
 
+/**
+ * Limite do `deviceName` na API (`DEVICE_NAME_MAX_CHARS` em
+ * `apps/api/.../http/routes/schemas.ts`). Duplicado aqui de propósito: o runner não importa
+ * da API. Se a regra de lá mudar, mude aqui também.
+ */
+const DEVICE_NAME_MAX_CHARS = 40
+
+const DEVICE_PREFIX = 'Runner · '
+
+/** `Runner · <hostname>` sem o `.local` do macOS e cortado no limite da API. */
+function deviceNameFor(host: string): string {
+  const short = host.replace(/\.local$/i, '')
+  return `${DEVICE_PREFIX}${short}`.slice(0, DEVICE_NAME_MAX_CHARS).trimEnd()
+}
+
 /** Renova o access um pouco antes de vencer (o da API dura 900 s). */
 const EXPIRY_MARGIN_MS = 60_000
 
@@ -83,7 +98,7 @@ export class ApiSession {
     this.apiUrl = options.apiUrl.replace(/\/+$/, '')
     this.fetch = options.fetch ?? globalThis.fetch
     this.now = options.now ?? Date.now
-    this.deviceName = `Runner · ${options.hostname ?? hostname()}`
+    this.deviceName = deviceNameFor(options.hostname ?? hostname())
   }
 
   async requestLoginCode(email: string): Promise<void> {
@@ -213,11 +228,21 @@ async function read(response: Response): Promise<ApiResponse> {
     body = undefined
   }
   if (response.ok) return { status: response.status, body }
-  const error = (body ?? {}) as { code?: string; message?: string }
+  const error = (body ?? {}) as {
+    code?: string
+    message?: string
+    issues?: { path?: string; message?: string }[]
+  }
+  const base = error.message ?? `A API respondeu ${response.status}.`
+  const issue = error.issues?.[0]
+  const detail =
+    issue?.message === undefined
+      ? ''
+      : ` (${issue.path === undefined ? '' : `${issue.path}: `}${issue.message})`
   throw new ApiError(
     response.status,
     error.code ?? `http_${response.status}`,
-    error.message ?? `A API respondeu ${response.status}.`,
+    `${base}${detail}`,
   )
 }
 

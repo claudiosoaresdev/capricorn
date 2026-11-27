@@ -347,6 +347,63 @@ describe('ApiSession', () => {
         set: () => Promise.resolve(),
       },
     })
-    expect(session.deviceName).toBe(`Runner · ${hostname()}`)
+    expect(session.deviceName).toBe(
+      `Runner · ${hostname().replace(/\.local$/i, '')}`.slice(0, 40),
+    )
+  })
+
+  it('strips a trailing .local and keeps the device name within 40 characters', () => {
+    const keys = {
+      get: () => Promise.resolve(undefined),
+      set: () => Promise.resolve(),
+    }
+    const name = (host: string) =>
+      new ApiSession({ apiUrl: 'http://api.test', keys, hostname: host })
+        .deviceName
+
+    expect(name('mac-da-ana')).toBe('Runner · mac-da-ana')
+    expect(name('mac-da-ana.local')).toBe('Runner · mac-da-ana')
+    const long = name('MacBook-Pro-de-Claudio-3446.local')
+    expect(long.length).toBeLessThanOrEqual(40)
+    expect(long.startsWith('Runner · MacBook-Pro-de-Claudio')).toBe(true)
+    expect(long).not.toContain('.local')
+    expect(name('x'.repeat(100)).length).toBe(40)
+  })
+
+  it('includes the first validation issue in the ApiError message on 422', async () => {
+    const { session } = setup({
+      'POST /auth/login/code/request': () =>
+        json(422, {
+          code: 'invalid_request',
+          message: 'Confira os dados enviados.',
+          issues: [{ path: 'deviceName', message: 'Use até 40 caracteres.' }],
+        }),
+    })
+    await expect(session.requestLoginCode('ana@x.com')).rejects.toMatchObject({
+      status: 422,
+      message:
+        'Confira os dados enviados. (deviceName: Use até 40 caracteres.)',
+    })
+  })
+
+  it('handles 422 issues without a path or message', async () => {
+    const { session } = setup({
+      'POST /auth/login/code/request': () =>
+        json(422, {
+          code: 'invalid_request',
+          message: 'Ruim.',
+          issues: [{ message: 'Faltou.' }],
+        }),
+      'POST /auth/login/code/verify': () =>
+        json(422, { code: 'invalid_request', message: 'Ruim.', issues: [{}] }),
+    })
+    await expect(session.requestLoginCode('a@x.com')).rejects.toMatchObject({
+      message: 'Ruim. (Faltou.)',
+    })
+    await expect(session.verifyLoginCode('a@x.com', '1')).rejects.toMatchObject(
+      {
+        message: 'Ruim.',
+      },
+    )
   })
 })
