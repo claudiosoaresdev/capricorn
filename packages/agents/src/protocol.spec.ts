@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest'
+
+import { cloudCommandSchema, runnerEventSchema } from './protocol'
+
+const chatMessage = {
+  id: 'e1',
+  type: 'chat.message',
+  payload: {
+    type: 'chat.message',
+    runId: 'r1',
+    projectId: 'p1',
+    agentId: 'a1',
+    chatId: 'c1',
+    text: 'Oi',
+    history: [
+      { role: 'person', text: 'Oi' },
+      { role: 'agent', text: 'Olá' },
+    ],
+  },
+}
+
+describe('cloudCommandSchema', () => {
+  it('accepts a valid chat.message', () => {
+    expect(cloudCommandSchema.safeParse(chatMessage).success).toBe(true)
+  })
+
+  it('accepts run.cancel', () => {
+    expect(
+      cloudCommandSchema.safeParse({
+        id: 'e2',
+        type: 'run.cancel',
+        payload: { type: 'run.cancel', runId: 'r1' },
+      }).success,
+    ).toBe(true)
+  })
+
+  it('rejects run.delta', () => {
+    expect(
+      cloudCommandSchema.safeParse({
+        id: 'e3',
+        type: 'run.delta',
+        payload: { type: 'run.delta', runId: 'r1', seq: 1, text: 'x' },
+      }).success,
+    ).toBe(false)
+  })
+
+  it('rejects an invalid history role', () => {
+    const bad = JSON.parse(JSON.stringify(chatMessage)) as typeof chatMessage
+    bad.payload.history[0]!.role = 'robot'
+    expect(cloudCommandSchema.safeParse(bad).success).toBe(false)
+  })
+
+  it('rejects an envelope whose type differs from the payload type', () => {
+    expect(
+      cloudCommandSchema.safeParse({ ...chatMessage, type: 'run.cancel' })
+        .success,
+    ).toBe(false)
+  })
+})
+
+const finished = {
+  type: 'run.finished',
+  runId: 'r1',
+  seq: 3,
+  status: 'completed',
+  text: 'ok',
+  costUsd: 0.01,
+  inputTokens: 1,
+  outputTokens: 2,
+}
+
+describe('runnerEventSchema', () => {
+  it('accepts every runner event', () => {
+    const payloads = [
+      {
+        type: 'runner.hello',
+        runnerId: 'x',
+        projects: [{ projectId: 'p', path: '/a' }],
+        claudeLoggedIn: true,
+      },
+      { type: 'run.started', runId: 'r1', seq: 0 },
+      { type: 'run.delta', runId: 'r1', seq: 1, text: 'a' },
+      { type: 'run.tool', runId: 'r1', seq: 2, name: 'Read', summary: 'a.ts' },
+      finished,
+      { ...finished, status: 'failed', error: 'x', sessionId: 's' },
+      { type: 'ack', id: 'e1' },
+    ]
+    for (const payload of payloads) {
+      expect(
+        runnerEventSchema.safeParse({ id: 'e', type: payload.type, payload })
+          .success,
+      ).toBe(true)
+    }
+  })
+
+  it('rejects run.finished with status done', () => {
+    expect(
+      runnerEventSchema.safeParse({
+        id: 'e',
+        type: 'run.finished',
+        payload: { ...finished, status: 'done' },
+      }).success,
+    ).toBe(false)
+  })
+
+  it('rejects a negative seq and an unknown type', () => {
+    expect(
+      runnerEventSchema.safeParse({
+        id: 'e',
+        type: 'run.started',
+        payload: { type: 'run.started', runId: 'r1', seq: -1 },
+      }).success,
+    ).toBe(false)
+    expect(
+      runnerEventSchema.safeParse({
+        id: 'e',
+        type: 'x',
+        payload: { type: 'x' },
+      }).success,
+    ).toBe(false)
+  })
+})
