@@ -4,8 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { listApprovals } from '@/services/approvals.service'
 import { getCurrentUser } from '@/services/session.service'
+import { getSpending } from '@/services/spending.service'
 import { sessionAs } from '@/testing/hire-fixtures'
 import { renderWithProviders } from '@/testing/providers'
+import { spendingSquad, spendingView } from '@/testing/spending-fixtures'
 
 import { AppSidebar } from './app-sidebar'
 
@@ -24,6 +26,7 @@ vi.mock('./company-switcher', () => ({
 vi.mock('next/navigation', () => ({ useParams: () => ({}) }))
 vi.mock('@/services/session.service', () => ({ getCurrentUser: vi.fn() }))
 vi.mock('@/services/approvals.service', () => ({ listApprovals: vi.fn() }))
+vi.mock('@/services/spending.service', () => ({ getSpending: vi.fn() }))
 vi.mock('./user-menu', () => ({ UserMenu: () => <div>conta</div> }))
 vi.mock('./company-tree', () => ({
   CompanyTree: ({ onNavigate }: { onNavigate: () => void }) => (
@@ -50,6 +53,9 @@ describe('AppSidebar', () => {
     device.mobile = false
     vi.mocked(getCurrentUser).mockResolvedValue(sessionAs('owner'))
     vi.mocked(listApprovals).mockResolvedValue({ items: [], pendingCount: 0 })
+    vi.mocked(getSpending).mockResolvedValue(
+      spendingView({ squads: [spendingSquad({ state: 'ok' })] }),
+    )
   })
 
   it('monta o Sidebar do shadcn com marca, empresa, navegação e conta', () => {
@@ -117,5 +123,44 @@ describe('AppSidebar', () => {
     expect(
       document.querySelector('[data-slot="sidebar-menu-badge"]'),
     ).toBeNull()
+  })
+
+  it('item Limites leva aos limites do mês, sem aviso com tudo em dia', async () => {
+    pathname = '/limits'
+    renderSidebar()
+    const link = screen.getByRole('link', { name: 'Limites' })
+    expect(link.getAttribute('href')).toBe('/limits')
+    expect(link.getAttribute('aria-current')).toBe('page')
+    await waitFor(() => expect(getSpending).toHaveBeenCalledWith('c1'))
+    expect(screen.queryByText('Atenção')).toBeNull()
+  })
+
+  it('algum limite em 80%: Limites mostra Atenção', async () => {
+    vi.mocked(getSpending).mockResolvedValue(spendingView())
+    renderSidebar()
+    const badge = await screen.findByText('Atenção')
+    expect(
+      badge.closest('[data-slot="sidebar-menu-badge"]')?.className,
+    ).toContain('text-warn-text')
+    expect(
+      screen.getByRole('link', { name: /^Limites\s*·\s*Atenção$/ }),
+    ).toBeDefined()
+  })
+
+  it('algum limite em 100%: Limites mostra Sem crédito', async () => {
+    vi.mocked(getSpending).mockResolvedValue(
+      spendingView({
+        squads: [
+          spendingSquad(),
+          spendingSquad({ id: 's2', state: 'exhausted' }),
+        ],
+      }),
+    )
+    renderSidebar()
+    const badge = await screen.findByText('Sem crédito')
+    expect(
+      badge.closest('[data-slot="sidebar-menu-badge"]')?.className,
+    ).toContain('bg-danger')
+    expect(screen.queryByText('Atenção')).toBeNull()
   })
 })

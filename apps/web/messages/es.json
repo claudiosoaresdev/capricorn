@@ -42,7 +42,9 @@
       "name_fixed": "Capri tiene nombre fijo.",
       "approval_already_decided": "Otra persona ya decidió esta solicitud.",
       "approval_expired": "Esta solicitud expiró.",
-      "approval_undo_closed": "Ya no se puede deshacer."
+      "approval_undo_closed": "Ya no se puede deshacer.",
+      "limit_above_company": "Supera el límite de la empresa.",
+      "spending_limit_reached": "Los agentes se detuvieron: se acabó el límite del mes."
     },
     "rateLimited": {
       "title": "Demasiados intentos",
@@ -327,7 +329,12 @@
       "home": "Inicio",
       "settings": "Configuración",
       "approvals": "Tu turno",
-      "pending": "{count, plural, one {# solicitud esperando} other {# solicitudes esperando}}"
+      "pending": "{count, plural, one {# solicitud esperando} other {# solicitudes esperando}}",
+      "limits": "Límites",
+      "limitsAlert": {
+        "warning": "Atención",
+        "exhausted": "Sin crédito"
+      }
     },
     "company": {
       "switch": "Cambiar de empresa",
@@ -714,7 +721,11 @@
     },
     "pageTitle": "Conversación con el agente",
     "agentLoading": "Cargando el agente…",
-    "agentLoadError": "No se pudo cargar el agente."
+    "agentLoadError": "No se pudo cargar el agente.",
+    "noCredit": {
+      "title": "Sin crédito",
+      "increase": "Aumentar límite"
+    }
   },
   "hire": {
     "title": "Contratar agente",
@@ -1058,6 +1069,91 @@
       "warnAt": "Aviso a las 20 h",
       "expires": "Expira",
       "undoNote": "Después de aprobar, puedes Deshacer durante 30 s."
+    }
+  },
+  "limits": {
+    "title": "Límites del mes",
+    "renews": "{month} · se renueva en {days, plural, one {# día} other {# días}}",
+    "usd": "US$ {value}",
+    "loading": "Cargando los límites…",
+    "loadError": "No se pudieron cargar los límites.",
+    "retry": "Intentar de nuevo",
+    "editCompany": "Editar límite de la empresa",
+    "defineCompany": "Definir límite de la empresa",
+    "readOnly": "Solo Dueño o Admin cambian límites",
+    "increase": "Aumentar límite",
+    "company": {
+      "eyebrow": "{name} · Empresa",
+      "of": "de {limit}",
+      "spentIn": "gastados en {month}",
+      "left": "Quedan {left} · promedio de {average} por día",
+      "runsOut": "Quedan {left} · al ritmo de hoy se acaba en {days, plural, one {# día} other {# días}}",
+      "leftForOthers": "Quedan {left} para los otros squads",
+      "leftOnly": "Quedan {left}",
+      "warnAt": "aviso en 80%",
+      "passed": "pasó del 80%",
+      "exhausted": "Sin crédito",
+      "noLimit": "Sin límite definido. El gasto aparece aquí, pero nada avisa ni pausa a los agentes.",
+      "define": "Definir límite",
+      "usage": "Uso del límite de la empresa"
+    },
+    "alert": {
+      "warningTitle": "Atención · la empresa usó el {percent}% del límite del mes",
+      "warningDescription": "Los agentes siguen trabajando. En {limit} todos se detienen con \"Sin crédito\" hasta el día 1.",
+      "exhaustedTitle": "Sin crédito",
+      "companyStopped": "Los agentes se detuvieron: se acabó el límite del mes de la empresa.",
+      "squadStopped": "Los agentes de {squad} se detuvieron: se acabó el límite del mes.",
+      "companyHint": "Vuelven a funcionar con un límite mayor o el día 1.",
+      "squadHint": "Los otros squads siguen. Vuelven a funcionar con un límite mayor o el día 1."
+    },
+    "squads": {
+      "label": "Límites de los squads",
+      "heading": "Squads · {count}",
+      "usage": "Uso",
+      "spent": "Gasto",
+      "actions": "Editar",
+      "warning": "Atención",
+      "exhausted": "Sin crédito",
+      "companyLimit": "{sector} · usa el límite de la empresa",
+      "noLimit": "Sin límite",
+      "noOwnLimit": "Sin límite propio",
+      "define": "Definir",
+      "edit": "Editar límite de {squad}",
+      "spentOf": "{spent} / {limit}",
+      "usageOf": "Uso del límite de {squad}",
+      "empty": "Ningún squad todavía."
+    },
+    "breakdown": {
+      "title": "Adónde fue",
+      "models": "Modelos",
+      "modelsHint": "Razonamiento de los agentes en Mastra",
+      "claudeCli": "claude -p",
+      "estimated": "estimado",
+      "claudeCliHint": "claude -p usa el login de tu terminal; aquí es una estimación.",
+      "media": "Medios",
+      "mediaHint": "Anuncios aprobados en Tu turno",
+      "top": "Quién gastó más",
+      "noTop": "Ningún agente gastó este mes."
+    },
+    "dialog": {
+      "companyTitle": "Límite de la empresa",
+      "squadTitle": "Límite de {squad}",
+      "spent": "Gasto este mes: {spent}.",
+      "label": "Límite por mes",
+      "aboveCompany": "No puede pasar de {limit}, el límite de la empresa.",
+      "previewSquad": "Con {value} el squad queda en",
+      "previewCompany": "Con {value} la empresa queda en",
+      "thresholds": "Aviso en {warn} (80%) · pausa en {pause} (100%)",
+      "cancel": "Cancelar",
+      "save": "Guardar límite",
+      "saving": "Guardando…",
+      "remove": "Quitar límite",
+      "invalid": {
+        "required": "Indica el valor en US$.",
+        "min": "Usa como mínimo US$ 0,01.",
+        "max": "Usa como máximo US$ 1.000.000.",
+        "cents": "Usa como máximo 2 decimales."
+      }
     }
   }
 }

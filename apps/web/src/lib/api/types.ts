@@ -351,3 +351,36 @@ export type ApprovalListView = {
   items: ApprovalItem[]
   pendingCount: number
 }
+
+/** Como está o gasto do mês diante do limite (`@capricorn/agents`): 80% avisa, 100% para. */
+export type SpendingState = 'unlimited' | 'ok' | 'warning' | 'exhausted'
+
+/** Limites do mês (`GET /companies/:id/spending`): valores em US$ com até 2 casas, datas em ISO. */
+export type SpendingView = {
+  /** `label` no formato `2026-11`; o mês vira no fuso da empresa. */
+  month: { label: string; startsAt: string; renewsAt: string; daysLeft: number }
+  company: {
+    name: string
+    limitUsd: number | null
+    spentUsd: number
+    state: SpendingState
+    averagePerDayUsd: number
+  }
+  /** Por tipo de custo: modelos (Mastra), claude -p (estimado) e mídia. */
+  byKind: { models: number; claudeCli: number; media: number }
+  squads: {
+    id: string
+    name: string
+    sector: Sector
+    limitUsd: number | null
+    spentUsd: number
+    state: SpendingState
+  }[]
+  topAgents: {
+    id: string
+    name: string
+    iconFace: number
+    iconScheme: AgentIconScheme
+    spentUsd: number
+  }[]
+}

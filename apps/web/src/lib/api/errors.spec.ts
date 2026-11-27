@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   apiErrorCodes,
+  apiErrorMessage,
   errorCodeOf,
   errorMessageKey,
   retryAfterSeconds,
@@ -94,6 +95,32 @@ describe('códigos da contratação', () => {
   it('squad_required, name_taken e squad_name_taken são da API', () => {
     for (const code of ['squad_required', 'name_taken', 'squad_name_taken']) {
       expect(errorCodeOf(responseError(409, { code }))).toBe(code)
+    }
+  })
+})
+
+describe('apiErrorMessage', () => {
+  it('a mensagem que a API mandou, em pt-BR', () => {
+    expect(
+      apiErrorMessage(
+        responseError(402, {
+          code: 'spending_limit_reached',
+          message: 'Os agentes pararam.',
+        }),
+      ),
+    ).toBe('Os agentes pararam.')
+  })
+
+  it('sem mensagem, mensagem vazia ou outro erro: undefined', () => {
+    expect(apiErrorMessage(responseError(402, { code: 'x' }))).toBeUndefined()
+    expect(apiErrorMessage(responseError(402, { message: '' }))).toBeUndefined()
+    expect(apiErrorMessage(responseError(402, null))).toBeUndefined()
+    expect(apiErrorMessage(new Error('falhou'))).toBeUndefined()
+  })
+
+  it('limite do mês: códigos da API', () => {
+    for (const code of ['limit_above_company', 'spending_limit_reached']) {
+      expect(errorCodeOf(responseError(402, { code }))).toBe(code)
     }
   })
 })

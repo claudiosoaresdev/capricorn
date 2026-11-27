@@ -27,6 +27,8 @@ export const apiErrorCodes = [
   'approval_already_decided',
   'approval_expired',
   'approval_undo_closed',
+  'limit_above_company',
+  'spending_limit_reached',
 ] as const
 
 export type ApiErrorCode = (typeof apiErrorCodes)[number]
@@ -90,6 +92,20 @@ export function retryAfterSeconds(error: unknown): number | null {
   const value: unknown = error.response.headers['retry-after']
   const seconds = typeof value === 'string' ? Number(value) : Number.NaN
   return Number.isFinite(seconds) && seconds >= 0 ? seconds : null
+}
+
+/**
+ * A mensagem que a API mandou junto do código (em pt-BR), para os erros que
+ * levam um detalhe do caso (ex.: o squad que parou no 402); `undefined` sem ela.
+ */
+export function apiErrorMessage(error: unknown): string | undefined {
+  if (!isAxiosError(error)) return undefined
+  const data: unknown = error.response?.data
+  const message =
+    typeof data === 'object' && data !== null && 'message' in data
+      ? data.message
+      : undefined
+  return typeof message === 'string' && message !== '' ? message : undefined
 }
 
 export function errorMessageKey(error: unknown): ErrorMessageKey {

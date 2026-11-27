@@ -4,13 +4,14 @@ import { Fragment, type ReactNode, useState } from 'react'
 import { useFormatter, useTranslations } from 'next-intl'
 
 import { isToday, isYesterday } from 'date-fns'
-import { Clock3, Monitor, MonitorOff } from 'lucide-react'
+import { CirclePause, Clock3, Monitor, MonitorOff } from 'lucide-react'
 
 import { AgentFace } from '@/components/agent-face'
 import { FormAlert } from '@/components/form-alert'
 import { LoadError } from '@/components/load-error'
-import { Alert, AlertTitle } from '@/components/ui/alert'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
+import { Button } from '@/components/ui/button'
 import {
   Empty,
   EmptyDescription,
@@ -28,10 +29,16 @@ import {
   MessageScrollerViewport,
 } from '@/components/ui/message-scroller'
 import { useChat } from '@/hooks/use-chat'
+import { useCompanyPermissions } from '@/hooks/use-company-permissions'
 import { useCurrentCompany } from '@/hooks/use-current-company'
 import { type RunStream, useRunStream } from '@/hooks/use-run-stream'
-import { errorCodeOf, errorMessageKey } from '@/lib/api/errors'
-import type { AgentIconScheme, ChatMessage } from '@/lib/api/types'
+import { Link } from '@/i18n/navigation'
+import { apiErrorMessage, errorCodeOf, errorMessageKey } from '@/lib/api/errors'
+import type {
+  AgentIconScheme,
+  ChatMessage,
+  CompanyMembership,
+} from '@/lib/api/types'
 import {
   describeReply,
   type FinishedRun,
@@ -76,7 +83,9 @@ const twoDigits = (value: number) => String(value).padStart(2, '0')
  * e a resposta chegando aos poucos) e o compositor. Computador desligado =
  * faixa amarela acima do compositor; projeto sem computador (`runner: null`
  * na lista, ou 409 ao enviar) = o centro explica e o compositor fica
- * desligado. A lista é um `log` (leitores de tela ouvem as novas mensagens) e
+ * desligado. Limite do mês em 100% (402 `spending_limit_reached`) = aviso
+ * "Sem crédito" com a mensagem da API (e "Aumentar limite" para Dono/Admin);
+ * o texto fica no compositor. A lista é um `log` (leitores de tela ouvem as novas mensagens) e
  * a resposta ao vivo fica `aria-busy` enquanto chega.
  */
 export function AgentChat({
@@ -90,15 +99,17 @@ export function AgentChat({
   const format = useFormatter()
   const { company, companies } = useCurrentCompany()
   // a empresa dona do projeto; sem vínculo por projeto (dono/admin), a atual
-  const companyId = (
+  const membership =
     companies.find((c) => c.projectIds.includes(projectId)) ?? company
-  )?.companyId
+  const companyId = membership?.companyId
   const { messages, send, cancel } = useChat(companyId, projectId, agentId)
   const [finishedRuns, setFinishedRuns] = useState<Record<string, FinishedRun>>(
     {},
   )
   // 409 project_without_runner ao enviar: o projeto não está em nenhum computador
   const [rejectedNoRunner, setRejectedNoRunner] = useState(false)
+  // 402 spending_limit_reached ao enviar: a mensagem da API ("Os agentes de … pararam")
+  const [noCredit, setNoCredit] = useState<string | null>(null)
 
   const list = messages.data?.messages ?? []
   const runner = messages.data?.runner
@@ -138,11 +149,16 @@ export function AgentChat({
   async function onSend(text: string): Promise<boolean> {
     try {
       await send.mutateAsync(text)
+      setNoCredit(null)
       return true
     } catch (error) {
-      if (errorCodeOf(error) === 'project_without_runner') {
-        setRejectedNoRunner(true)
-      }
+      const code = errorCodeOf(error)
+      if (code === 'project_without_runner') setRejectedNoRunner(true)
+      setNoCredit(
+        code === 'spending_limit_reached'
+          ? (apiErrorMessage(error) ?? common(`errors.${code}`))
+          : null,
+      )
       return false
     }
   }
@@ -298,7 +314,10 @@ export function AgentChat({
             </span>
           </Alert>
         ) : null}
-        {send.isError && !noRunner ? (
+        {noCredit ? (
+          <NoCredit message={noCredit} membership={membership} />
+        ) : null}
+        {send.isError && !noRunner && !noCredit ? (
           <div className="mb-2.5">
             <FormAlert>{common(errorMessageKey(send.error))}</FormAlert>
           </div>
@@ -332,6 +351,47 @@ function DayDivider({ label }: { label: string }) {
       </span>
       <span className="h-px flex-1 bg-divider" />
     </div>
+  )
+}
+
+/**
+ * 402 `spending_limit_reached` (Paper "Faixa · Sem crédito" dos Limites):
+ * danger-bg com borda danger, "Sem crédito", a mensagem da API e, para quem
+ * muda limites (Dono/Admin), **Aumentar limite** para `/limits`.
+ */
+function NoCredit({
+  message,
+  membership,
+}: {
+  message: string
+  membership: CompanyMembership | null | undefined
+}) {
+  const t = useTranslations('chat.noCredit')
+  const canEdit = useCompanyPermissions(membership)?.editLimits ?? false
+  return (
+    <Alert
+      variant="destructive"
+      className="mb-2.5 flex items-center gap-3 rounded-sm border-danger px-3.5 py-3 *:[svg]:translate-y-0"
+    >
+      <CirclePause
+        aria-hidden="true"
+        strokeWidth={1.4}
+        className="text-danger-text"
+      />
+      <div className="flex flex-1 flex-col gap-0.5">
+        <AlertTitle className="text-sm leading-base font-semibold">
+          {t('title')}
+        </AlertTitle>
+        <AlertDescription className="text-xs leading-xs">
+          {message}
+        </AlertDescription>
+      </div>
+      {canEdit ? (
+        <Button asChild className="h-7.5 shrink-0 px-3 text-xs font-semibold">
+          <Link href="/limits">{t('increase')}</Link>
+        </Button>
+      ) : null}
+    </Alert>
   )
 }
 
