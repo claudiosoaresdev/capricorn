@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { ChatMessageCommand } from '@capricorn/agents'
 
 import type { RunnerConfig } from '../../domain/runner-config.js'
+import { CAPRI_BRIEF } from '../../testing/agent-brief.js'
 import { CLAUDE_LOGIN_REQUIRED } from '../claude-errors.js'
 import type {
   AgentBrainPort,
@@ -38,6 +39,7 @@ const message = (
     chatId: 'chat-1',
     text: 'Qual o framework?',
     history: [{ role: 'person', text: 'oi' }],
+    agent: { ...CAPRI_BRIEF, agentId: 'agent-1' },
     ...overrides,
   },
 })

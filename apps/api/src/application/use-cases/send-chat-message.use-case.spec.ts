@@ -7,6 +7,7 @@ import { seedAgentWorld } from '../../testing/agent-world.js'
 import { createInMemoryAgentRepositories } from '../../testing/in-memory-agent-repositories.js'
 import { abilityOf } from '../../testing/people.js'
 import { ConflictError } from '../errors.js'
+import { capriBrief } from '../services/agent-brief.js'
 import { RunHub } from '../services/run-hub.js'
 import { SendChatMessage } from './send-chat-message.use-case.js'
 
@@ -96,6 +97,7 @@ describe('SendChatMessage', () => {
           chatId: chat!.id,
           text: 'Qual framework o site usa?',
           history: [],
+          agent: capriBrief({ id: 'agent-1', name: 'agent-1' }),
         },
         createdAt: NOW,
       },

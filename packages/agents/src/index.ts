@@ -1,4 +1,6 @@
 export * from './claude-stream.ts'
+export * from './instructions.ts'
+export * from './memory.ts'
 export * from './models.ts'
 export * from './names.ts'
 export * from './personality.ts'

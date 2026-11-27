@@ -14,7 +14,7 @@ import type {
 /** Repositórios de projetos, runners, chats e execuções (implementados em `@capricorn/database`). */
 export interface AgentRepositories {
   readonly projects: ProjectRepository
-  readonly agents: AgentRepository
+  readonly agents: Pick<AgentRepository, 'findById' | 'countByCompany'>
   readonly runners: RunnerRepository
   readonly projectRunners: ProjectRunnerRepository
   readonly cloudCommands: CloudCommandRepository

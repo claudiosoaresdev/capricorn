@@ -10,6 +10,7 @@ afterAll(() => prisma.$disconnect())
 describe('createPrismaAgentRepositories', () => {
   it('exposes every agent repository', () => {
     expect(Object.keys(createPrismaAgentRepositories(prisma)).sort()).toEqual([
+      'agentRoles',
       'agents',
       'chatMessages',
       'chats',
@@ -19,6 +20,7 @@ describe('createPrismaAgentRepositories', () => {
       'runEvents',
       'runners',
       'runs',
+      'teams',
       'transaction',
     ])
   })

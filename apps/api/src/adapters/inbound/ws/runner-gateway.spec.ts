@@ -5,6 +5,7 @@ import type { CloudCommand, RunnerEvent } from '@capricorn/agents'
 import { AuthError } from '@capricorn/auth'
 import type { Role } from '@capricorn/authz'
 
+import { capriBrief } from '../../../application/services/agent-brief.js'
 import { buildTestApp, type TestApp } from '../../../testing/app.js'
 import { seedSession, seedUser } from '../../../testing/auth.js'
 
@@ -411,6 +412,7 @@ describe('GET /runners/connect', () => {
         chatId: 'chat-1',
         text: 'oi',
         history: [],
+        agent: capriBrief({ id: 'agent-1', name: 'Capri' }),
       },
     }
     await t.agents.cloudCommands.enqueue({ ...command, runnerId: oldRunnerId })

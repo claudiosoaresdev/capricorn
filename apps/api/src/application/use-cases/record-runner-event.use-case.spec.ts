@@ -294,6 +294,23 @@ describe('RecordRunnerEvent', () => {
     expect(repos.data.runEvents.size).toBe(0)
   })
 
+  it('agent.profile ainda não é gravado: ignorado (o gateway confirma)', async () => {
+    const profile: RecordableRunnerEvent = {
+      id: 'ev-profile',
+      type: 'agent.profile',
+      payload: {
+        type: 'agent.profile',
+        runId: 'run-1',
+        agentId: 'agent-1',
+        profile: { company: ['Vende café'], people: [], work: [] },
+      },
+    }
+
+    expect(await useCase.execute('runner-1', profile)).toBe('ignored')
+    expect(repos.data.runEvents.size).toBe(0)
+    expect(published).toHaveLength(0)
+  })
+
   it('ack do runner confirma só os comandos dele', async () => {
     const enqueue = (id: string, runnerId: string) =>
       repos.cloudCommands.enqueue({

@@ -4,6 +4,7 @@ import { ConflictError } from '../errors.js'
 import type { AgentRepositories } from '../ports/outbound/agent-repositories.port.js'
 import type { ClockPort } from '../ports/outbound/clock.port.js'
 import type { IdGeneratorPort } from '../ports/outbound/id-generator.port.js'
+import { capriBrief } from '../services/agent-brief.js'
 import type { RunHub } from '../services/run-hub.js'
 import {
   type AgentChatAccessDeps,
@@ -99,6 +100,7 @@ export class SendChatMessage {
           history: previous
             .filter(({ status }) => status !== 'failed')
             .map(({ role, text }) => ({ role, text })),
+          agent: capriBrief(agent),
         },
       }
       // na fila antes de enviar: se o runner cair no meio, ele recebe de novo ao reconectar

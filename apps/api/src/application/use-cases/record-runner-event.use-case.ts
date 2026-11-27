@@ -21,7 +21,8 @@ export type RecordableRunnerEvent = Exclude<
 /**
  * - `applied`: gravado e aplicado (e publicado no `RunHub`).
  * - `duplicate`: o `id` já tinha chegado; nada muda.
- * - `ignored`: execução desconhecida, de projeto de outro runner ou já terminada.
+ * - `ignored`: execução desconhecida, de projeto de outro runner ou já terminada; ou um
+ *   `agent.profile` (o perfil da memória ainda não é gravado).
  *
  * Nos três casos o gateway confirma (`ack`): o runner para de reenviar.
  */
@@ -70,6 +71,8 @@ export class RecordRunnerEvent {
       )
       return 'applied'
     }
+    // o perfil da memória ainda não é gravado: só confirmado, para o runner parar de reenviar
+    if (event.type === 'agent.profile') return 'ignored'
     const { runId, seq } = event.payload
     const run = await this.deps.runs.findById(runId)
     if (!run || !ACTIVE.includes(run.status)) return 'ignored'

@@ -85,6 +85,9 @@ model Company {
   runners     Runner[]
   chats       Chat[]
   runs        Run[]
+  teams       Team[]
+  squads      Squad[]
+  agentRoles  AgentRole[]
 }
 
 model Membership {
@@ -244,20 +247,82 @@ model PairingCode {
   @@index([userId])
 }
 
-// mínimo para autorização; o resto do agente vem depois
 // Só uma LEGEND por empresa: índice parcial "Agent_one_legend_per_company", criado à mão na migração init.
+// `nameKey` = nome normalizado (`nameKey` de @capricorn/agents): o mesmo nome não se repete na empresa.
+// `roleId` é uma função do catálogo (`board.director`, …) ou o id de uma `AgentRole` da empresa.
+// Sem `iconFace`, o rosto sai de `agentIconFor(id)`.
 model Agent {
-  id                   String                     @id @default(uuid())
-  companyId            String
-  name                 String
-  rank                 Rank                       @default(RECRUIT)
-  rankLocked           Boolean                    @default(false)
-  company              Company                    @relation(fields: [companyId], references: [id])
-  permissionExceptions AgentPermissionException[]
-  chats                Chat[]
-  runs                 Run[]
+  id                     String                     @id @default(uuid())
+  companyId              String
+  name                   String
+  nameKey                String
+  rank                   Rank                       @default(RECRUIT)
+  rankLocked             Boolean                    @default(false)
+  iconFace               Int?
+  iconScheme             String? // a | b
+  sector                 String?
+  roleId                 String?
+  personality            Json?
+  modelId                String? // pensamento
+  workModelId            String? // tool claude_code
+  squadId                String?
+  hiredAt                DateTime                   @default(now())
+  hiredByUserId          String? // null = sistema (a Capri)
+  memoryProfile          Json? // { company, people, work }
+  memoryProfileUpdatedAt DateTime?
+  company                Company                    @relation(fields: [companyId], references: [id])
+  squad                  Squad?                     @relation(fields: [squadId], references: [id], onDelete: SetNull)
+  permissionExceptions   AgentPermissionException[]
+  chats                  Chat[]
+  runs                   Run[]
 
+  @@unique([companyId, nameKey])
   @@index([companyId])
+  @@index([squadId])
+}
+
+// Equipe = setor da empresa (spec 8): uma por setor.
+model Team {
+  id        String   @id @default(uuid())
+  companyId String
+  sector    String
+  createdAt DateTime @default(now())
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  squads    Squad[]
+
+  @@unique([companyId, sector])
+}
+
+model Squad {
+  id        String   @id @default(uuid())
+  companyId String
+  teamId    String
+  name      String
+  createdAt DateTime @default(now())
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  agents    Agent[]
+
+  @@unique([companyId, name])
+  @@index([teamId])
+}
+
+// Funções próprias da empresa; as do catálogo ficam no código (@capricorn/agents).
+model AgentRole {
+  id               String   @id @default(uuid())
+  companyId        String
+  sector           String
+  title            String
+  summary          String
+  responsibilities String[]
+  tools            String[]
+  starterSkills    String[]
+  canLeadSquad     Boolean  @default(false)
+  createdByUserId  String
+  createdAt        DateTime @default(now())
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, createdAt])
 }
 
 model ProjectRankRestriction {

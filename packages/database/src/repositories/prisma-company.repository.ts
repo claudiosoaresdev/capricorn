@@ -1,11 +1,14 @@
+import { nameKey } from '@capricorn/agents'
 import type { Company, CompanyRepository, Membership } from '@capricorn/auth'
 
 import type { PrismaClient } from '../generated/client.ts'
 import { membershipCreateData } from './prisma-membership.repository.ts'
 import { INTERACTIVE_TRANSACTION } from './transaction-options.ts'
 
-/** A Capri já vem contratada como Diretoria: rank Lenda, travado. */
+/** A Capri já vem contratada como Diretoria: rank Lenda, travado, sem squad e sem rosto gravado. */
 const CAPRI_NAME = 'Capri'
+const CAPRI_ROLE_ID = 'board.director'
+const CAPRI_MODEL_ID = 'sonnet-5.5'
 
 export class PrismaCompanyRepository implements CompanyRepository {
   private readonly prisma: PrismaClient
@@ -35,8 +38,13 @@ export class PrismaCompanyRepository implements CompanyRepository {
           id: input.capriAgentId,
           companyId: input.company.id,
           name: CAPRI_NAME,
+          nameKey: nameKey(CAPRI_NAME),
           rank: 'LEGEND',
           rankLocked: true,
+          roleId: CAPRI_ROLE_ID,
+          sector: 'board',
+          modelId: CAPRI_MODEL_ID,
+          workModelId: CAPRI_MODEL_ID,
         },
       })
     }, INTERACTIVE_TRANSACTION)
