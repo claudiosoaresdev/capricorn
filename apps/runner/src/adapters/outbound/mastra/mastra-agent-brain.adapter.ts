@@ -4,16 +4,14 @@ import type {
   BrainChunk,
 } from '../../../application/ports/outbound/agent-brain.port.js'
 import type { ClaudeCodePort } from '../../../application/ports/outbound/claude-code.port.js'
-import type { KeyVaultPort } from '../../../application/ports/outbound/key-vault.port.js'
+import { AsyncQueue } from './async-queue.js'
 import { type CapriModel, createCapriAgent } from './capri-agent.js'
+import type { CapriModelRequest } from './capri-model.js'
 import {
-  type ClaudeResultChunkData,
-  type ClaudeToolChunkData,
+  type ClaudeToolEvent,
   createClaudeCodeTool,
 } from './claude-code.tool.js'
 
-export const ANTHROPIC_KEY_REQUIRED =
-  'Configure a chave da Anthropic: capricorn-runner keys set anthropic'
 export const REPLY_CANCELLED = 'Resposta cancelada'
 
 const failure = (error: unknown) =>
@@ -30,46 +28,62 @@ const emptyDone = (error: string): Done => ({
   error,
 })
 
+/** Pedaço do `fullStream` do Mastra, só no que o cérebro lê. */
+interface MastraChunk {
+  type: string
+  payload?: unknown
+}
+
+type Item =
+  | { from: 'model'; chunk: MastraChunk }
+  | { from: 'tool'; event: ClaudeToolEvent }
+  | { from: 'crash'; error: unknown }
+
+/** `providerMetadata['claude-code'].costUsd` do `finish`: o custo do Claude Code que pensou a resposta. */
+const brainCost = (payload: {
+  providerMetadata?: Record<string, Record<string, unknown> | undefined>
+  metadata?: {
+    providerMetadata?: Record<string, Record<string, unknown> | undefined>
+  }
+}) => {
+  const cost = (payload.providerMetadata ??
+    payload.metadata?.providerMetadata)?.['claude-code']?.costUsd
+  return typeof cost === 'number' ? cost : 0
+}
+
 /**
- * Cérebro da Capri no Mastra. A chave da Anthropic vem só do keychain (`keys.get('anthropic')`).
+ * Cérebro da Capri: `Agent` do Mastra com o Claude Code como modelo (`ai-sdk-provider-claude-code`, login do
+ * terminal, sem chave da Anthropic). A tool `claude_code` roda dentro do CLI do cérebro pela ponte MCP; o
+ * progresso dela chega por `emit` e é juntado, na ordem em que acontece, ao `fullStream` do Mastra.
  *
- * Mapeia o `fullStream` do Mastra: `text-delta` → `text`; `data-claude-tool` → `tool`; `finish` → `done`.
- * No `done`: `sessionId` é o do último `claude_code` desta resposta; `costUsd` soma só o custo do Claude
- * Code (o do modelo do Mastra não é calculável aqui); os tokens somam os do Mastra e os do Claude Code.
- * Os `data-claude-delta` não viram texto do chat: a Capri resume o que o Claude Code leu na própria resposta.
+ * Mapeia: `text-delta` → `text`; evento `tool` da tool → `tool`; fim → um único `done`, o último.
+ * No `done`: `sessionId` é o do último `claude_code` desta resposta; `costUsd` soma o custo do cérebro
+ * (`total_cost_usd` do CLI, em `providerMetadata['claude-code'].costUsd`) e o das chamadas da tool; os tokens
+ * somam os do cérebro (`usage` do Mastra) e os da tool. Os `delta` da tool não viram texto do chat: a Capri
+ * resume o que o Claude Code leu na própria resposta.
  */
 export class MastraAgentBrain implements AgentBrainPort {
   constructor(
     private readonly claude: ClaudeCodePort,
-    private readonly keys: KeyVaultPort,
-    private readonly createModel: (apiKey: string) => CapriModel,
+    private readonly createModel: (request: CapriModelRequest) => CapriModel,
   ) {}
 
   async *reply(input: AgentReplyInput): AsyncIterable<BrainChunk> {
-    let apiKey: string | undefined
-    try {
-      apiKey = await this.keys.get('anthropic')
-    } catch (error) {
-      // ex.: keychain do macOS bloqueado ou acesso negado
-      yield emptyDone(failure(error))
-      return
-    }
-    if (!apiKey) {
-      yield emptyDone(ANTHROPIC_KEY_REQUIRED)
-      return
-    }
-
+    const queue = new AsyncQueue<Item>()
     let stream
     try {
       const agent = createCapriAgent({
-        model: this.createModel(apiKey),
-        tools: {
-          claude_code: createClaudeCodeTool(
-            this.claude,
-            input.cwd,
-            input.signal,
-          ),
-        },
+        model: this.createModel({
+          cwd: input.cwd,
+          tools: {
+            claude_code: createClaudeCodeTool(
+              this.claude,
+              input.cwd,
+              input.signal,
+              (event) => queue.push({ from: 'tool', event }),
+            ),
+          },
+        }),
       })
       stream = await agent.stream(
         [
@@ -87,6 +101,19 @@ export class MastraAgentBrain implements AgentBrainPort {
       return
     }
 
+    const fullStream = stream.fullStream as AsyncIterable<MastraChunk>
+    const pump = (async () => {
+      try {
+        for await (const chunk of fullStream)
+          queue.push({ from: 'model', chunk })
+      } catch (error) {
+        // o stream do Mastra não deveria lançar, mas `done` precisa sair sempre, uma vez só
+        queue.push({ from: 'crash', error })
+      } finally {
+        queue.close()
+      }
+    })()
+
     let text = ''
     let error: string | undefined
     let sessionId: string | undefined
@@ -94,42 +121,49 @@ export class MastraAgentBrain implements AgentBrainPort {
     let inputTokens = 0
     let outputTokens = 0
 
-    try {
-      for await (const chunk of stream.fullStream) {
+    for await (const item of queue) {
+      if (item.from === 'crash') {
+        error = input.signal.aborted ? REPLY_CANCELLED : failure(item.error)
+      } else if (item.from === 'tool') {
+        const event = item.event
+        if (event.kind === 'tool') {
+          yield { kind: 'tool', name: event.name, summary: event.summary }
+        } else if (event.kind === 'result') {
+          sessionId = event.sessionId
+          costUsd += event.costUsd
+          inputTokens += event.inputTokens
+          outputTokens += event.outputTokens
+        }
+      } else {
+        const chunk = item.chunk
         switch (chunk.type) {
-          case 'text-delta':
-            text += chunk.payload.text
-            yield { kind: 'text', text: chunk.payload.text }
-            break
-          case 'data-claude-tool': {
-            const data = (chunk as { data: ClaudeToolChunkData }).data
-            yield { kind: 'tool', name: data.name, summary: data.summary }
-            break
-          }
-          case 'data-claude-result': {
-            const data = (chunk as { data: ClaudeResultChunkData }).data
-            sessionId = data.sessionId
-            costUsd += data.costUsd
-            inputTokens += data.inputTokens
-            outputTokens += data.outputTokens
+          case 'text-delta': {
+            const delta = (chunk.payload as { text: string }).text
+            text += delta
+            yield { kind: 'text', text: delta }
             break
           }
           case 'error':
-            error = failure(chunk.payload.error)
+            error = failure((chunk.payload as { error: unknown }).error)
             break
           case 'abort':
             error = REPLY_CANCELLED
             break
-          case 'finish':
-            inputTokens += chunk.payload.output.usage.inputTokens ?? 0
-            outputTokens += chunk.payload.output.usage.outputTokens ?? 0
+          case 'finish': {
+            const payload = chunk.payload as Parameters<typeof brainCost>[0] & {
+              output: {
+                usage: { inputTokens?: number; outputTokens?: number }
+              }
+            }
+            costUsd += brainCost(payload)
+            inputTokens += payload.output.usage.inputTokens ?? 0
+            outputTokens += payload.output.usage.outputTokens ?? 0
             break
+          }
         }
       }
-    } catch (caught) {
-      // o stream do Mastra não deveria lançar, mas `done` precisa sair sempre, uma vez só
-      error = input.signal.aborted ? REPLY_CANCELLED : failure(caught)
     }
+    await pump
 
     yield {
       kind: 'done',

@@ -1,4 +1,3 @@
-import { createTool } from '@mastra/core/tools'
 import { z } from 'zod'
 
 import { ClaudeRunError } from '../../../application/claude-errors.js'
@@ -8,92 +7,88 @@ import { summarizeClaudeToolUse } from '../../../domain/claude-tool-summary.js'
 /** Neste marco o Claude Code só lê o projeto (`--permission-mode dontAsk`). */
 export const CLAUDE_READ_ONLY_TOOLS = ['Read', 'Grep', 'Glob'] as const
 
-/** Chunks `data-*` que a tool escreve no stream do agente (via `writer.custom`). */
-export interface ClaudeToolChunkData {
-  name: string
-  summary: string
-}
-export interface ClaudeDeltaChunkData {
-  text: string
-}
-export interface ClaudeResultChunkData {
-  sessionId: string
-  costUsd: number
-  inputTokens: number
-  outputTokens: number
+/** O que a tool conta, ao vivo, para quem montou a resposta (o cérebro). */
+export type ClaudeToolEvent =
+  /** Ferramenta usada pelo Claude Code, com resumo pt-BR. */
+  | { kind: 'tool'; name: string; summary: string }
+  /** Pedaço de texto do Claude Code. */
+  | { kind: 'delta'; text: string }
+  /** Fim do Claude Code: sessão, custo e tokens (vem mesmo quando ele termina com erro). */
+  | {
+      kind: 'result'
+      sessionId: string
+      costUsd: number
+      inputTokens: number
+      outputTokens: number
+    }
+
+/** Opções que a ponte MCP do provider passa ao `execute`. */
+export interface ClaudeToolCallOptions {
+  readonly abortSignal?: AbortSignal
 }
 
+const inputSchema = z.object({ prompt: z.string() })
+
 /**
- * Tool `claude_code` do Mastra: roda o Claude Code (só leitura) na pasta do projeto e devolve o texto
- * final ao modelo. Enquanto roda, escreve no stream do agente:
- * - `data-claude-tool` a cada ferramenta usada (com resumo pt-BR);
- * - `data-claude-delta` a cada pedaço de texto do Claude Code;
- * - `data-claude-result` com sessão, custo e tokens, mesmo quando o Claude Code termina com erro.
- * Os chunks são `transient`: vão para o stream ao vivo, não para a memória.
+ * Tool `claude_code` no formato de tool do AI SDK (`description`, `inputSchema` zod, `execute`), para a ponte
+ * MCP do `ai-sdk-provider-claude-code` (`createAiSdkMcpServer`): o CLI do cérebro a chama como
+ * `mcp__capricorn__claude_code`. Roda o Claude Code (só leitura) na pasta do projeto e devolve o texto final.
+ *
+ * Como a tool roda dentro do transporte MCP, fora do loop do Mastra, o progresso não passa pelo `writer` do
+ * Mastra: vai para `emit`, que o cérebro junta ao stream do modelo. Para o `claude` quando a resposta é
+ * cancelada (`signal`) ou quando a chamada MCP é abortada.
  */
 export const createClaudeCodeTool = (
   claude: ClaudeCodePort,
   cwd: string,
   signal: AbortSignal,
-) =>
-  createTool({
-    id: 'claude_code',
-    description:
-      'Usa o Claude Code para ler o projeto (arquivos, buscas e padrões de arquivos). Passe em `prompt` o que precisa descobrir; a resposta traz o que ele encontrou e de quais arquivos.',
-    inputSchema: z.object({ prompt: z.string() }),
-    outputSchema: z.object({ text: z.string(), sessionId: z.string() }),
-    execute: async ({ prompt }, context) => {
-      const writer = context.writer
-      let sessionId = ''
-      let text = ''
-
-      for await (const event of claude.run({
-        prompt,
-        cwd,
-        allowedTools: CLAUDE_READ_ONLY_TOOLS,
-        signal,
-      })) {
-        switch (event.kind) {
-          case 'init':
-            sessionId = event.sessionId
-            break
-          case 'tool-use':
-            await writer?.custom({
-              type: 'data-claude-tool',
-              data: {
-                name: event.name,
-                summary: summarizeClaudeToolUse(event.name, event.input, cwd),
-              } satisfies ClaudeToolChunkData,
-              transient: true,
-            })
-            break
-          case 'text-delta':
-            await writer?.custom({
-              type: 'data-claude-delta',
-              data: { text: event.text } satisfies ClaudeDeltaChunkData,
-              transient: true,
-            })
-            break
-          case 'result':
-            sessionId = event.sessionId
-            text = event.text
-            await writer?.custom({
-              type: 'data-claude-result',
-              data: {
-                sessionId: event.sessionId,
-                costUsd: event.costUsd,
-                inputTokens: event.inputTokens,
-                outputTokens: event.outputTokens,
-              } satisfies ClaudeResultChunkData,
-              transient: true,
-            })
-            if (!event.ok) throw new ClaudeRunError(event.text)
-            break
-          case 'tool-result':
-            break
-        }
+  emit: (event: ClaudeToolEvent) => void,
+) => ({
+  description:
+    'Usa o Claude Code para ler o projeto (arquivos, buscas e padrões de arquivos). Passe em `prompt` o que precisa descobrir; a resposta traz o que ele encontrou e de quais arquivos.',
+  inputSchema,
+  execute: async (
+    { prompt }: z.infer<typeof inputSchema>,
+    options: ClaudeToolCallOptions = {},
+  ): Promise<string> => {
+    let text = ''
+    for await (const event of claude.run({
+      prompt,
+      cwd,
+      allowedTools: CLAUDE_READ_ONLY_TOOLS,
+      signal: options.abortSignal
+        ? AbortSignal.any([signal, options.abortSignal])
+        : signal,
+    })) {
+      switch (event.kind) {
+        case 'tool-use':
+          emit({
+            kind: 'tool',
+            name: event.name,
+            summary: summarizeClaudeToolUse(event.name, event.input, cwd),
+          })
+          break
+        case 'text-delta':
+          emit({ kind: 'delta', text: event.text })
+          break
+        case 'result':
+          text = event.text
+          emit({
+            kind: 'result',
+            sessionId: event.sessionId,
+            costUsd: event.costUsd,
+            inputTokens: event.inputTokens,
+            outputTokens: event.outputTokens,
+          })
+          if (!event.ok) throw new ClaudeRunError(event.text)
+          break
+        case 'init':
+        case 'tool-result':
+          break
       }
+    }
+    return text
+  },
+})
 
-      return { text, sessionId }
-    },
-  })
+export type ClaudeCodeTool = ReturnType<typeof createClaudeCodeTool>
