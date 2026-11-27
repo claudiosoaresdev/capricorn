@@ -1,6 +1,6 @@
 'use client'
 
-import { type KeyboardEvent, useState } from 'react'
+import { type KeyboardEvent, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { ArrowUp } from 'lucide-react'
@@ -40,11 +40,22 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const t = useTranslations('chat')
   const [text, setText] = useState('')
+  // envio em andamento: o ref barra um segundo Enter no mesmo tick (o estado
+  // só muda no próximo render); o estado desliga o botão
+  const sendingRef = useRef(false)
+  const [sending, setSending] = useState(false)
 
   async function submit() {
     const trimmed = text.trim()
-    if (running || trimmed === '') return
-    if (await onSend(trimmed)) setText('')
+    if (running || sendingRef.current || trimmed === '') return
+    sendingRef.current = true
+    setSending(true)
+    try {
+      if (await onSend(trimmed)) setText('')
+    } finally {
+      sendingRef.current = false
+      setSending(false)
+    }
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -99,7 +110,7 @@ export function ChatComposer({
             size="icon-sm"
             variant="default"
             aria-label={t('send')}
-            disabled={disabled}
+            disabled={disabled || sending}
             onClick={() => void submit()}
             className="rounded-sm disabled:bg-fill-2 disabled:text-text-disabled disabled:opacity-100 max-md:size-11 max-md:rounded-full"
           >
