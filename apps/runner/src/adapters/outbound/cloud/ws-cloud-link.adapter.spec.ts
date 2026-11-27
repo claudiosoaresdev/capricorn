@@ -246,7 +246,7 @@ describe('WsCloudLink', () => {
     expect((await conn.inbox.next()).payload).toEqual(started('durante'))
   })
 
-  it('refreshes once on close 4401 and stops when the new token is refused too', async () => {
+  it('refreshes once on close 4401 and stops when the new token is refused right after the refresh', async () => {
     const server = await startServer()
     const onFatal = vi.fn()
     const { link, logger } = makeLink(server.url, { onFatal })
@@ -261,6 +261,28 @@ describe('WsCloudLink', () => {
 
     expect(onFatal.mock.calls[0]?.[0]).toBeInstanceOf(LoginRequiredError)
     expect(logger.lines).toContain('Faça login de novo: capricorn-runner login')
+  })
+
+  it('refreshes again on a 4401 that comes after a healthy period', async () => {
+    const server = await startServer()
+    const onFatal = vi.fn()
+    const { link } = makeLink(server.url, { onFatal, healthyAfterMs: 30 })
+
+    await link.connect()
+    const first = await server.nextConnection()
+    await first.inbox.next()
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    first.socket.close(4401, 'expirou')
+    const second = await server.nextConnection()
+    expect(second.authorization).toBe('Bearer access-1')
+    await second.inbox.next()
+    // horas depois (aqui, depois do período saudável) o token vence de novo
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    second.socket.close(4401, 'expirou')
+    const third = await server.nextConnection()
+    expect(third.authorization).toBe('Bearer access-2')
+    expect((await third.inbox.next()).type).toBe('runner.hello')
+    expect(onFatal).not.toHaveBeenCalled()
   })
 
   it('rejects connect when the handshake is refused with 401 even after refresh', async () => {

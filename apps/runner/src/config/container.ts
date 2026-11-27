@@ -30,7 +30,11 @@ export interface ContainerOptions {
   readonly stdout?: NodeJS.WritableStream
   readonly stderr?: NodeJS.WritableStream
   readonly cwd?: () => string
+  /** Quanto o `start` espera, ao desligar, pelos `run.finished` e acks. Padrão: 5 s. */
+  readonly shutdownTimeoutMs?: number
 }
+
+const SHUTDOWN_TIMEOUT_MS = 5000
 
 const aborted = (signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -100,8 +104,11 @@ export function createContainer(options: ContainerOptions): CliDeps {
       logger.info('Runner ligado. Para sair, Ctrl+C.')
       await Promise.race([fatal, aborted(options.stopSignal())])
     } finally {
-      // desligando: as respostas em andamento param (o `claude` e o Mastra recebem o abort)
+      // Desligando: as respostas em andamento param (o `claude` e o Mastra recebem o abort),
+      // os `run.finished{cancelled}` e os acks dos comandos chegam à nuvem e só então fecha.
+      // Sem isso, a nuvem reenviaria o `chat.message` e o próximo processo rodaria de novo.
       runs.cancelAll()
+      await link.drain(options.shutdownTimeoutMs ?? SHUTDOWN_TIMEOUT_MS)
       await link.close()
     }
   }

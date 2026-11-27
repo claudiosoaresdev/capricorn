@@ -2,6 +2,8 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 
 import {
   type ChatMessageCommand,
+  type CloudAck,
+  cloudAckSchema,
   type CloudCommand,
   cloudCommandSchema,
   type RunEvent,
@@ -74,6 +76,38 @@ const finished = {
   inputTokens: 1,
   outputTokens: 2,
 }
+
+describe('cloudAckSchema', () => {
+  it('accepts the cloud ack of a runner event (by the event envelope id)', () => {
+    const ack = {
+      id: 'a1',
+      type: 'ack',
+      payload: { type: 'ack', id: 'evt-1' },
+    }
+    expect(cloudAckSchema.parse(ack)).toEqual(ack)
+    expectTypeOf<CloudAck['payload']['id']>().toEqualTypeOf<string>()
+  })
+
+  it('rejects acks without the event id, without envelope id, or with a mismatched type', () => {
+    for (const bad of [
+      { id: 'a1', type: 'ack', payload: { type: 'ack' } },
+      { type: 'ack', payload: { type: 'ack', id: 'evt-1' } },
+      { id: 'a1', type: 'chat.message', payload: { type: 'ack', id: 'e' } },
+    ]) {
+      expect(cloudAckSchema.safeParse(bad).success).toBe(false)
+    }
+  })
+
+  it('is not a command', () => {
+    expect(
+      cloudCommandSchema.safeParse({
+        id: 'a1',
+        type: 'ack',
+        payload: { type: 'ack', id: 'evt-1' },
+      }).success,
+    ).toBe(false)
+  })
+})
 
 describe('runnerEventSchema', () => {
   it('accepts every runner event', () => {

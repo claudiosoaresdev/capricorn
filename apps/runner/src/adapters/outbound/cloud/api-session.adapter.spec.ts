@@ -258,6 +258,29 @@ describe('ApiSession', () => {
     )
   })
 
+  it('keeps the session on a non-401 refresh failure (deploy, rate limit): retryable ApiError, then success', async () => {
+    const answers = [
+      () => json(500, { code: 'internal', message: 'Algo deu errado' }),
+      () => new Response('Bad Gateway', { status: 502 }),
+      () => json(429, { code: 'rate_limited', message: 'Muitas tentativas' }),
+      () => json(200, pair(7)),
+    ]
+    const { session, keys } = setup(
+      { 'POST /auth/refresh': () => answers.shift()!() },
+      { 'refresh-token': 'refresh-old' },
+    )
+
+    for (const status of [500, 502, 429]) {
+      const error = await session.refresh().catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(ApiError)
+      expect(error).not.toBeInstanceOf(LoginRequiredError)
+      expect(error).toMatchObject({ status })
+      expect(keys.get('refresh-token')).toBe('refresh-old')
+    }
+    expect(await session.accessToken()).toBe('access-7')
+    expect(keys.get('refresh-token')).toBe('refresh-7')
+  })
+
   it('turns API errors into ApiError with the API message (or a default)', async () => {
     const { session } = setup({
       'POST /auth/login/code/verify': () =>

@@ -168,9 +168,12 @@ export class ApiSession {
       },
       body: JSON.stringify({ refreshToken }),
     })
-    // sessão que acabou (ou refresh reusado): só um login novo resolve
-    if (!response.ok) throw new LoginRequiredError()
-    const pair = (await response.json()) as TokenPair
+    // A API responde 401 a todo refresh inválido (invalid_token, session_expired,
+    // session_revoked, refresh_reuse): só um login novo resolve. Outros erros (5xx no deploy,
+    // 429, 502 do proxy) viram `ApiError` e quem chamou tenta de novo; o refresh fica.
+    if (response.status === 401) throw new LoginRequiredError()
+    const { body } = await read(response)
+    const pair = body as TokenPair
     await this.keep(pair, refreshCookie(response))
     return pair.accessToken
   }

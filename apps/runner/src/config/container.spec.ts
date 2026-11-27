@@ -32,22 +32,40 @@ afterEach(async () => {
   )
 })
 
-const startServer = async () => {
+/** Servidor de teste; com `autoAck`, confirma cada evento `run.*` como a nuvem faria. */
+const startServer = async (autoAck = false) => {
   const server = new WebSocketServer({ port: 0 })
   servers.push(server)
   await new Promise<void>((resolve) => server.once('listening', resolve))
-  const connections: { socket: WebSocket; auth?: string; inbox: Json[] }[] = []
+  const connections: {
+    socket: WebSocket
+    auth?: string
+    inbox: Json[]
+    closed: boolean
+  }[] = []
   server.on('connection', (socket, request) => {
     const conn = {
       socket,
       inbox: [] as Json[],
+      closed: false,
       ...(request.headers.authorization
         ? { auth: request.headers.authorization }
         : {}),
     }
-    socket.on('message', (data) =>
-      conn.inbox.push(JSON.parse(String(data)) as Json),
-    )
+    socket.on('message', (data) => {
+      const message = JSON.parse(String(data)) as Json
+      conn.inbox.push(message)
+      if (autoAck && message.type.startsWith('run.')) {
+        socket.send(
+          JSON.stringify({
+            id: `ack-${message.id}`,
+            type: 'ack',
+            payload: { type: 'ack', id: message.id },
+          }),
+        )
+      }
+    })
+    socket.on('close', () => (conn.closed = true))
     connections.push(conn)
   })
   return {
@@ -63,7 +81,11 @@ const waitFor = async (check: () => boolean) => {
   expect(check()).toBe(true)
 }
 
-const setup = (apiUrl: string, refreshToken?: string) => {
+const setup = (
+  apiUrl: string,
+  refreshToken?: string,
+  shutdownTimeoutMs?: number,
+) => {
   const config: RunnerConfig = {
     apiUrl,
     runnerId: 'runner-1',
@@ -133,6 +155,7 @@ const setup = (apiUrl: string, refreshToken?: string) => {
       error: (m) => logs.push(m),
     },
     stopSignal: () => stop.signal,
+    ...(shutdownTimeoutMs === undefined ? {} : { shutdownTimeoutMs }),
     stdin: Object.assign(new PassThrough(), { isTTY: false }),
     stdout,
     stderr,
@@ -143,7 +166,7 @@ const setup = (apiUrl: string, refreshToken?: string) => {
 
 describe('createContainer', () => {
   it('starts the runner: hello, chat in stream, cancel, and stops on the signal', async () => {
-    const server = await startServer()
+    const server = await startServer(true)
     const { container, stop, logs, keys } = setup(server.url, 'refresh-0')
 
     const running = container.startRunner()
@@ -197,30 +220,73 @@ describe('createContainer', () => {
     await waitFor(() => conn.socket.readyState === conn.socket.CLOSED)
   })
 
-  it('aborts the runs in progress when it stops', async () => {
-    const server = await startServer()
-    const { container, stop, signals } = setup(server.url, 'refresh-0')
-    const running = container.startRunner()
-    await waitFor(() => server.connections[0]?.inbox.length === 1)
-    server.connections[0]!.socket.send(
+  const sendChat = (socket: WebSocket, id: string, text: string) =>
+    socket.send(
       JSON.stringify({
-        id: 'cmd-1',
+        id,
         type: 'chat.message',
         payload: {
           type: 'chat.message',
-          runId: 'r1',
+          runId: `run-${id}`,
           projectId: 'p1',
           agentId: 'a1',
           chatId: 'c1',
-          text: 'espera',
+          text,
           history: [],
         },
       }),
     )
+
+  it('on stop, aborts the runs and delivers run.finished cancelled and the command ack before closing', async () => {
+    const server = await startServer(true)
+    const { container, stop, signals } = setup(server.url, 'refresh-0')
+    const running = container.startRunner()
+    await waitFor(() => server.connections[0]?.inbox.length === 1)
+    const conn = server.connections[0]!
+    sendChat(conn.socket, 'cmd-1', 'espera')
     await waitFor(() => signals.length === 1)
+
     stop.abort()
     await running
+    await waitFor(() => conn.closed)
+
     expect(signals[0]?.aborted).toBe(true)
+    expect(conn.inbox.map((m) => m.payload)).toEqual([
+      expect.objectContaining({ type: 'runner.hello' }),
+      { type: 'run.started', runId: 'run-cmd-1', seq: 0 },
+      {
+        type: 'run.delta',
+        runId: 'run-cmd-1',
+        seq: 1,
+        text: 'cwd /home/ana/projeto',
+      },
+      expect.objectContaining({
+        type: 'run.finished',
+        runId: 'run-cmd-1',
+        seq: 2,
+        status: 'cancelled',
+      }),
+      { type: 'ack', id: 'cmd-1' },
+    ])
+    expect(server.connections).toHaveLength(1)
+  })
+
+  it('does not wait forever for acks that never come when stopping', async () => {
+    const server = await startServer(false)
+    const { container, stop, signals } = setup(server.url, 'refresh-0', 50)
+    const running = container.startRunner()
+    await waitFor(() => server.connections[0]?.inbox.length === 1)
+    const conn = server.connections[0]!
+    sendChat(conn.socket, 'cmd-1', 'espera')
+    await waitFor(() => signals.length === 1)
+
+    const stoppedAt = Date.now()
+    stop.abort()
+    await running
+    expect(Date.now() - stoppedAt).toBeLessThan(1000)
+    await waitFor(() => conn.closed)
+    // os eventos saíram (sem ack da nuvem, ficaram só no outbox)
+    expect(conn.inbox.at(-1)?.payload).toEqual({ type: 'ack', id: 'cmd-1' })
   })
 
   it('fails start when there is no login, and when the API refuses the token for good', async () => {

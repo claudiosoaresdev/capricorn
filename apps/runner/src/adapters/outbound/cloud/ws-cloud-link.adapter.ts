@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto'
 
 import { WebSocket } from 'ws'
-import { z } from 'zod'
 
-import { cloudCommandSchema, type RunnerEvent } from '@capricorn/agents'
+import {
+  cloudAckSchema,
+  cloudCommandSchema,
+  type RunnerEvent,
+} from '@capricorn/agents'
 
 import type {
   CloudLinkPort,
@@ -34,7 +37,14 @@ export interface WsCloudLinkOptions {
   readonly onFatal?: (error: Error) => void
   /** Quantos ids de comandos concluídos lembrar para não rodar repetidos. Padrão: 1000. */
   readonly dedupeSize?: number
+  /**
+   * Tempo aberta (depois do `runner.hello`) para a conexão contar como saudável e liberar um
+   * novo refresh num 4401 futuro. Padrão: 10 s.
+   */
+  readonly healthyAfterMs?: number
 }
+
+const HEALTHY_AFTER_MS = 10_000
 
 /** 1, 2, 4, 8, 16 e depois 30 s. */
 export const backoffDelay = (attempt: number): number =>
@@ -42,11 +52,6 @@ export const backoffDelay = (attempt: number): number =>
 
 export const toWebSocketUrl = (apiUrl: string): string =>
   `${apiUrl.replace(/\/+$/, '').replace(/^http/, 'ws')}/runners/connect`
-
-const ackSchema = z.object({
-  type: z.literal('ack'),
-  payload: z.object({ type: z.literal('ack'), id: z.string() }),
-})
 
 const envelope = <T extends { type: string }>(payload: T) => ({
   id: randomUUID(),
@@ -61,15 +66,20 @@ const messageOf = (error: unknown) =>
  * Ligação com a nuvem por WebSocket (`Authorization: Bearer <access>`).
  *
  * - Cada `send` cria um envelope com `id` novo e o guarda no outbox até a nuvem mandar
- *   `{ type: 'ack', payload: { type: 'ack', id } }`. A cada conexão: `runner.hello` primeiro
+ *   `cloudAckSchema` (`{ id, type: 'ack', payload: { type: 'ack', id: <id do evento> } }`). A cada conexão: `runner.hello` primeiro
  *   (não fica no outbox) e depois o outbox em ordem.
  * - Comandos são validados pelo `cloudCommandSchema` (inválido → log e ignora). Cada um roda
  *   uma vez: repetido em andamento é ignorado; repetido já concluído só recebe `ack` de novo.
  *   O `ack` sai depois que o handler resolve (ou falha, com log). Acks não ficam no outbox:
  *   perdido o ack, a nuvem reenvia o comando e recebe o ack do id já concluído.
  * - Queda: reconecta com `backoffMs` (zera ao conectar). Token recusado (fechamento 4401 ou
- *   401 no handshake): renova o access uma vez e reconecta; recusado de novo ou refresh sem
- *   sessão → para, loga "Faça login de novo" e rejeita o `connect` (ou chama `onFatal`).
+ *   401 no handshake): renova o access e reconecta. Recusado de novo logo depois do refresh
+ *   (antes de a conexão ficar `healthyAfterMs` aberta) ou refresh sem sessão → para, loga
+ *   "Faça login de novo" e rejeita o `connect` (ou chama `onFatal`). Uma conexão que ficou
+ *   aberta esse tempo libera um novo refresh no próximo 4401 (o access vence a cada 15 min).
+ *   Escolhemos tempo, e não "primeira mensagem da nuvem", porque um runner parado pode
+ *   passar horas sem receber nada.
+ * - Refresh que falha sem ser falta de login (5xx, 429, rede): tenta de novo com backoff.
  */
 export class WsCloudLink implements CloudLinkPort {
   private readonly url: string
@@ -81,6 +91,7 @@ export class WsCloudLink implements CloudLinkPort {
   private socket: WebSocket | undefined
   private live: WebSocket | undefined
   private timer: NodeJS.Timeout | undefined
+  private healthTimer: NodeJS.Timeout | undefined
   private attempt = 0
   private authRetried = false
   private stopped = false
@@ -111,9 +122,26 @@ export class WsCloudLink implements CloudLinkPort {
     })
   }
 
+  /**
+   * Para desligar sem perder nada: espera os handlers em andamento (cujo `ack` sai ao
+   * terminarem) e, enquanto conectado, que a nuvem confirme o outbox. Limitado a `timeoutMs`;
+   * desconectado, não espera o outbox (não há como esvaziá-lo).
+   */
+  async drain(timeoutMs: number): Promise<void> {
+    const deadline = Date.now() + timeoutMs
+    while (
+      (this.inFlight.size > 0 ||
+        (this.live !== undefined && this.outbox.size > 0)) &&
+      Date.now() < deadline
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+  }
+
   async close(): Promise<void> {
     this.stopped = true
     clearTimeout(this.timer)
+    clearTimeout(this.healthTimer)
     const socket = this.socket
     if (socket === undefined || socket.readyState === WebSocket.CLOSED) return
     await new Promise<void>((resolve) => {
@@ -164,6 +192,9 @@ export class WsCloudLink implements CloudLinkPort {
     socket.send(JSON.stringify(envelope({ type: 'runner.hello', ...hello })))
     for (const raw of this.outbox.values()) socket.send(raw)
     this.live = socket
+    this.healthTimer = setTimeout(() => {
+      this.authRetried = false
+    }, this.options.healthyAfterMs ?? HEALTHY_AFTER_MS)
     this.logger.info('Conectado à nuvem.')
     this.first?.resolve()
     this.first = undefined
@@ -171,6 +202,7 @@ export class WsCloudLink implements CloudLinkPort {
 
   private async closed(authRejected: boolean): Promise<void> {
     this.live = undefined
+    clearTimeout(this.healthTimer)
     if (this.stopped) return
     if (!authRejected) {
       this.authRetried = false
@@ -227,7 +259,7 @@ export class WsCloudLink implements CloudLinkPort {
       this.logger.warn('Mensagem da nuvem ignorada: não é JSON.')
       return
     }
-    const ack = ackSchema.safeParse(data)
+    const ack = cloudAckSchema.safeParse(data)
     if (ack.success) {
       this.outbox.delete(ack.data.payload.id)
       return

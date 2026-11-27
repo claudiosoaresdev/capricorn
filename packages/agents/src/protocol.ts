@@ -93,6 +93,13 @@ export const cloudCommandSchema = z.discriminatedUnion('type', [
   envelope(runCancelPayload),
 ])
 
+/**
+ * Confirmação nuvem → runner de um evento recebido: `payload.id` é o `id` do envelope do
+ * evento. O runner tira o evento do outbox (para de reenviar). Não é comando: não tem `ack`
+ * de volta. É o mesmo formato do `ack` runner → nuvem.
+ */
+export const cloudAckSchema = envelope(ackPayload)
+
 /** Eventos runner → nuvem. */
 export const runnerEventSchema = z.discriminatedUnion('type', [
   envelope(runnerHelloPayload),
@@ -106,6 +113,7 @@ export const runnerEventSchema = z.discriminatedUnion('type', [
 export type CloudCommand = z.infer<typeof cloudCommandSchema>
 export type ChatMessageCommand = Extract<CloudCommand, { type: 'chat.message' }>
 export type RunCancelCommand = Extract<CloudCommand, { type: 'run.cancel' }>
+export type CloudAck = z.infer<typeof cloudAckSchema>
 export type RunnerEvent = z.infer<typeof runnerEventSchema>
 export type RunEvent = Extract<
   RunnerEvent,
