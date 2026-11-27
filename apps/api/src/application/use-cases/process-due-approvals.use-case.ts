@@ -59,12 +59,19 @@ export interface ProcessDueApprovalsResult {
 /** Falha esperada da execução, com o motivo que a tela mostra. */
 class ExecutionFailure extends Error {}
 
+/** Classe e mensagem do erro inesperado, para a auditoria. */
+const describeError = (error: unknown) =>
+  error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+
 /**
  * O que o varredor do Sua vez faz a cada rodada: expira os `pending` vencidos e executa os
  * `approved` cuja janela de desfazer acabou. A execução primeiro marca `executed` (transição
  * condicional: duas rodadas ao mesmo tempo não contratam duas vezes), depois contrata como o
- * sistema (`hiredByUserId` nulo, recruta). Nome do candidato já usado → sorteia outro. Função
- * ou squad que sumiu, ou squad novo com nome já usado → `failed` com o motivo.
+ * sistema (`hiredByUserId` nulo, recruta). Nome do candidato já usado → sorteia outro. Squad
+ * novo cujo nome já é de um squad da equipe do setor (outro pedido aprovado o criou antes) →
+ * contrata nele. Função ou squad que sumiu, ou squad novo com nome de squad de outro setor →
+ * `failed` com o motivo. Erro inesperado também vira `failed`, e a rodada termina e o relança
+ * (o varredor põe no log).
  */
 export class ProcessDueApprovals {
   constructor(private readonly deps: ProcessDueApprovalsDeps) {}
@@ -80,17 +87,23 @@ export class ProcessDueApprovals {
     for (const id of due.expired) {
       if (await expireApproval(this.deps, id)) result.expired++
     }
+    const unexpected: unknown[] = []
     for (const id of due.toExecute) {
-      const outcome = await this.executeOne(id, now)
+      const outcome = await this.executeOne(id, now, unexpected)
       if (outcome) result[outcome]++
+    }
+    if (unexpected.length === 1) throw unexpected[0]
+    if (unexpected.length > 1) {
+      throw new AggregateError(unexpected, 'falhas inesperadas ao contratar')
     }
     return result
   }
 
-  /** `null`: outra rodada (ou um desfazer) chegou antes. */
+  /** `null`: outra rodada (ou um desfazer) chegou antes. Erro inesperado vai para `unexpected`. */
   private async executeOne(
     id: string,
     now: Date,
+    unexpected: unknown[],
   ): Promise<'executed' | 'failed' | null> {
     const claimed = await this.deps.approvals.transition(
       id,
@@ -103,8 +116,8 @@ export class ProcessDueApprovals {
     try {
       hired = await this.hire(claimed, now)
     } catch (error) {
-      const reason =
-        error instanceof ExecutionFailure ? error.message : HIRE_FAILED
+      const expected = error instanceof ExecutionFailure
+      const reason = expected ? error.message : HIRE_FAILED
       await this.deps.approvals.transition(id, ['executed'], {
         status: 'failed',
         failureReason: reason,
@@ -116,8 +129,14 @@ export class ProcessDueApprovals {
         subjectType: 'ApprovalRequest',
         subjectId: id,
         outcome: 'success',
-        metadata: { type: claimed.type, projectId: claimed.projectId, reason },
+        metadata: {
+          type: claimed.type,
+          projectId: claimed.projectId,
+          reason,
+          ...(expected ? {} : { error: describeError(error) }),
+        },
       })
+      if (!expected) unexpected.push(error)
       return 'failed'
     }
     await this.deps.approvals.transition(id, ['executed'], {
@@ -149,7 +168,6 @@ export class ProcessDueApprovals {
       proposal,
       candidate,
       role: asked,
-      squadName,
     } = record.payload as HireApprovalPayload
     const { companyId } = record
     const role = await hireableRoleOrNull(
@@ -158,7 +176,7 @@ export class ProcessDueApprovals {
       asked.id,
     )
     if (!role) throw new ExecutionFailure(ROLE_GONE)
-    const squad = await this.squadOf(companyId, role.sector, proposal.squad)
+    let squad = await this.squadOf(companyId, role.sector, proposal.squad)
     const taken = new Set([
       ...RESERVED_NAME_KEYS,
       ...(await this.deps.agents.listNameKeys(companyId)),
@@ -188,7 +206,12 @@ export class ProcessDueApprovals {
         return { id: hired.id, squadId: hired.squadId, roleId: role.id }
       } catch (error) {
         if (error instanceof SquadNameTakenError) {
-          throw new ExecutionFailure(squadNameTaken(squadName))
+          // outro pedido criou o squad entre a leitura e a gravação: entra nele (ou falha)
+          squad = await this.squadOf(companyId, role.sector, proposal.squad)
+          if ('newName' in squad) {
+            throw new ExecutionFailure(squadNameTaken(squad.newName))
+          }
+          continue
         }
         if (!(error instanceof NameTakenError)) throw error
         if (attempt === NAME_ATTEMPTS) throw new ExecutionFailure(NO_FREE_NAME)
@@ -197,15 +220,28 @@ export class ProcessDueApprovals {
     }
   }
 
-  /** O squad do pedido, se ainda é da equipe do setor da função; ou o novo, pelo nome. */
+  /**
+   * O squad do pedido, se ainda é da equipe do setor da função. Squad novo: o da equipe do setor
+   * que já tem esse nome (dois pedidos aprovados para o mesmo squad novo), senão o novo; nome de
+   * squad de outro setor → falha. O nome compara como a chave única do banco (`tidyName`).
+   */
   private async squadOf(
     companyId: string,
     sector: Sector,
     squad: HireProposal['squad'],
   ): Promise<{ id: string } | { newName: string }> {
-    if ('newName' in squad) return { newName: tidyName(squad.newName) }
     const tree = await this.deps.teams.listTree(companyId)
     const team = tree.find((t) => t.sector === sector)
+    if ('newName' in squad) {
+      const newName = tidyName(squad.newName)
+      const own = team?.squads.find((s) => tidyName(s.name) === newName)
+      if (own) return { id: own.id }
+      const elsewhere = tree.some((t) =>
+        t.squads.some((s) => tidyName(s.name) === newName),
+      )
+      if (elsewhere) throw new ExecutionFailure(squadNameTaken(newName))
+      return { newName }
+    }
     if (!team?.squads.some((s) => s.id === squad.id)) {
       throw new ExecutionFailure(SQUAD_GONE)
     }

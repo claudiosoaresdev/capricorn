@@ -8,31 +8,35 @@ export interface SweeperLog {
 /**
  * Varredor do Sua vez: a cada `intervalMs` expira os pedidos vencidos e executa os aprovados
  * cuja janela de desfazer acabou. Uma rodada só por vez (a seguinte espera a anterior); erro vai
- * para o log sem derrubar a API. Só o `main.ts` liga; o `stop` fica no `onClose` do app.
+ * para o log sem derrubar a API. Só o `main.ts` liga; o `stop` fica no `onClose` do app e espera
+ * a rodada em andamento terminar (senão um pedido podia ficar `executed` sem agente).
  */
 export function startApprovalSweeper(
-  process: Pick<ProcessDueApprovals, 'execute'>,
+  processDue: Pick<ProcessDueApprovals, 'execute'>,
   intervalMs = 5_000,
   log: SweeperLog,
-): { stop(): void } {
-  let running = false
+): { stop(): Promise<void> } {
+  let round: Promise<void> | null = null
   const timer = setInterval(() => {
-    if (running) return
-    running = true
-    process
+    if (round) return
+    round = processDue
       .execute()
-      .catch((error: unknown) => {
-        log.error({ err: error }, 'falha ao processar os pedidos do Sua vez')
-      })
+      .then(
+        () => undefined,
+        (error: unknown) => {
+          log.error({ err: error }, 'falha ao processar os pedidos do Sua vez')
+        },
+      )
       .finally(() => {
-        running = false
+        round = null
       })
   }, intervalMs)
   // não segura o processo vivo só por causa do varredor
   timer.unref()
   return {
-    stop: () => {
+    stop: async () => {
       clearInterval(timer)
+      await round
     },
   }
 }

@@ -24,7 +24,7 @@ describe('startApprovalSweeper', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     expect(execute).toHaveBeenCalledTimes(3)
 
-    sweeper.stop()
+    await sweeper.stop()
     await vi.advanceTimersByTimeAsync(20_000)
     expect(execute).toHaveBeenCalledTimes(3)
     expect(log.error).not.toHaveBeenCalled()
@@ -46,7 +46,34 @@ describe('startApprovalSweeper', () => {
     finish()
     await vi.advanceTimersByTimeAsync(1_000)
     expect(execute).toHaveBeenCalledTimes(2)
-    sweeper.stop()
+    finish()
+    await sweeper.stop()
+  })
+
+  it('stop espera a rodada em andamento terminar', async () => {
+    let finish!: () => void
+    const execute = vi.fn(
+      () =>
+        new Promise<typeof RESULT>((resolve) => {
+          finish = () => resolve(RESULT)
+        }),
+    )
+
+    const sweeper = startApprovalSweeper({ execute }, 1_000, { error: vi.fn() })
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(execute).toHaveBeenCalledTimes(1)
+
+    let stopped = false
+    const stopping = sweeper.stop().then(() => {
+      stopped = true
+    })
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(stopped).toBe(false)
+    expect(execute).toHaveBeenCalledTimes(1)
+
+    finish()
+    await stopping
+    expect(stopped).toBe(true)
   })
 
   it('erro numa rodada vai para o log e a próxima roda normalmente', async () => {
@@ -65,6 +92,6 @@ describe('startApprovalSweeper', () => {
       'falha ao processar os pedidos do Sua vez',
     )
     expect(execute).toHaveBeenCalledTimes(2)
-    sweeper.stop()
+    await sweeper.stop()
   })
 })

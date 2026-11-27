@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { RecordingAuditLog } from '@capricorn/auth/testing'
-import { NameTakenError } from '@capricorn/database'
+import { NameTakenError, SquadNameTakenError } from '@capricorn/database'
 
 import {
   APPROVAL_CREATED_AT,
   hirePayload,
   seedApprovalWorld,
 } from '../../testing/approval-world.js'
-import { seedAgent } from '../../testing/hiring-world.js'
+import { seedAgent, seedSquad } from '../../testing/hiring-world.js'
 import {
   createInMemoryAgentRepositories,
   type InMemoryAgentRepositories,
@@ -257,7 +257,97 @@ describe('ProcessDueApprovals', () => {
     )
   })
 
-  it('nome do squad novo já usado → failed com motivo', async () => {
+  const growthPayload = (name = 'Kim') =>
+    hirePayload({
+      proposal: {
+        roleId: 'marketing.copywriter',
+        squad: { newName: 'Growth Hackers' },
+        reason: 'Falta redator',
+      },
+      candidate: { ...hirePayload().candidate, name },
+      squadName: 'Growth Hackers',
+    })
+
+  it('dois pedidos aprovados para o mesmo squad novo: os dois entram nele', async () => {
+    await setup(growthPayload())
+    await repos.approvals.create({
+      id: 'a2',
+      companyId: 'acme',
+      projectId: 'p1',
+      type: 'hire',
+      requestedByAgentId: 'agent-1',
+      payload: growthPayload('Lia'),
+      createdAt: APPROVAL_CREATED_AT,
+      expiresAt: plus(APPROVAL_CREATED_AT, 86_400_000),
+    })
+    await approve('a1')
+    await approve('a2')
+
+    expect(await useCase.execute()).toEqual({
+      expired: 0,
+      executed: 2,
+      failed: 0,
+    })
+    const squads = [...repos.data.squads.values()].filter(
+      (s) => s.name === 'Growth Hackers',
+    )
+    expect(squads).toHaveLength(1)
+    expect((await agentOf('a1')).squadId).toBe(squads[0]!.id)
+    expect((await agentOf('a2')).squadId).toBe(squads[0]!.id)
+    expect((await agentOf('a2')).name).toBe('Lia')
+  })
+
+  it('squad novo criado por outro entre a leitura e a gravação: entra nele', async () => {
+    await setup(growthPayload())
+    await approve()
+    const hire = repos.agents.hire
+    repos.agents.hire = async () => {
+      repos.agents.hire = hire
+      seedSquad(repos, {
+        id: 'squad-growth',
+        name: 'Growth Hackers',
+        sector: 'marketing',
+      })
+      throw new SquadNameTakenError()
+    }
+
+    expect(await useCase.execute()).toMatchObject({ executed: 1, failed: 0 })
+    expect((await agentOf('a1')).squadId).toBe('squad-growth')
+  })
+
+  it('banco recusa o nome do squad novo sem ele aparecer na árvore → failed', async () => {
+    await setup(growthPayload())
+    await approve()
+    repos.agents.hire = async () => {
+      throw new SquadNameTakenError()
+    }
+
+    expect(await useCase.execute()).toMatchObject({ failed: 1 })
+    expect((await repos.approvals.findById('a1'))?.failureReason).toBe(
+      'Já existe um squad chamado Growth Hackers.',
+    )
+  })
+
+  it('nome do squad novo é de um squad de outro setor → failed com motivo', async () => {
+    await setup(
+      hirePayload({
+        proposal: {
+          roleId: 'marketing.copywriter',
+          squad: { newName: ' Vendas ' },
+          reason: 'Falta redator',
+        },
+      }),
+    )
+    seedSquad(repos, { id: 'squad-fin', name: 'Vendas', sector: 'finance' })
+    await approve()
+
+    expect(await useCase.execute()).toMatchObject({ failed: 1 })
+    expect((await repos.approvals.findById('a1'))?.failureReason).toBe(
+      'Já existe um squad chamado Vendas.',
+    )
+  })
+
+  it('nome do squad novo igual a um squad do próprio setor: contrata nele', async () => {
     await setup(
       hirePayload({
         proposal: {
@@ -269,22 +359,64 @@ describe('ProcessDueApprovals', () => {
     )
     await approve()
 
-    expect(await useCase.execute()).toMatchObject({ failed: 1 })
-    expect((await repos.approvals.findById('a1'))?.failureReason).toBe(
-      'Já existe um squad chamado Lançamentos.',
-    )
+    expect(await useCase.execute()).toMatchObject({ executed: 1 })
+    expect((await agentOf('a1')).squadId).toBe('squad-mkt')
   })
 
-  it('erro inesperado ao contratar → failed com motivo genérico', async () => {
+  it('erro inesperado ao contratar → failed com motivo genérico, auditado e relançado', async () => {
     await approve()
+    const boom = new TypeError('banco caiu')
     repos.agents.hire = async () => {
-      throw new Error('banco caiu')
+      throw boom
     }
 
-    expect(await useCase.execute()).toMatchObject({ failed: 1 })
-    expect((await repos.approvals.findById('a1'))?.failureReason).toBe(
-      'Algo deu errado ao contratar. Peça de novo.',
-    )
+    await expect(useCase.execute()).rejects.toBe(boom)
+    expect(await repos.approvals.findById('a1')).toMatchObject({
+      status: 'failed',
+      failureReason: 'Algo deu errado ao contratar. Peça de novo.',
+    })
+    expect(audit.events).toEqual([
+      expect.objectContaining({
+        action: 'approval.failed',
+        metadata: {
+          type: 'hire',
+          projectId: 'p1',
+          reason: 'Algo deu errado ao contratar. Peça de novo.',
+          error: 'TypeError: banco caiu',
+        },
+      }),
+    ])
+  })
+
+  it('vários erros inesperados: a rodada termina todos e relança juntos', async () => {
+    await repos.approvals.create({
+      id: 'a2',
+      companyId: 'acme',
+      projectId: 'p1',
+      type: 'hire',
+      requestedByAgentId: 'agent-1',
+      payload: hirePayload({
+        candidate: { ...hirePayload().candidate, name: 'Lia' },
+      }),
+      createdAt: APPROVAL_CREATED_AT,
+      expiresAt: plus(APPROVAL_CREATED_AT, 86_400_000),
+    })
+    await approve('a1')
+    await approve('a2')
+    repos.agents.hire = async () => {
+      throw 'sem conexão'
+    }
+
+    const error = await useCase.execute().catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(AggregateError)
+    expect((error as AggregateError).errors).toEqual([
+      'sem conexão',
+      'sem conexão',
+    ])
+    expect((await repos.approvals.findById('a2'))?.status).toBe('failed')
+    expect(audit.events[1]).toMatchObject({
+      metadata: { error: 'sem conexão' },
+    })
   })
 
   it('pedido de outro tipo → failed (ainda não tem execução)', async () => {

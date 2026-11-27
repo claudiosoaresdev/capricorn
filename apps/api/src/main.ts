@@ -14,8 +14,10 @@ const sweeper = startApprovalSweeper(
   undefined,
   app.log,
 )
+// Os onClose do mesmo nível rodam do último para o primeiro: este (registrado depois do
+// buildApp) espera a rodada em andamento antes do container desconectar o Prisma.
 app.addHook('onClose', async () => {
-  sweeper.stop()
+  await sweeper.stop()
 })
 
 // Encerramento limpo: `app.close()` dispara o onClose, que desconecta o Prisma.
