@@ -28,7 +28,9 @@ if (args[0]?.startsWith('--auth=')) {
     out({
       loggedIn: !(
         'ANTHROPIC_API_KEY' in process.env ||
-        'ANTHROPIC_AUTH_TOKEN' in process.env
+        'ANTHROPIC_AUTH_TOKEN' in process.env ||
+        'CLAUDE_CODE_OAUTH_TOKEN' in process.env ||
+        'DATABASE_URL' in process.env
       ),
     })
   else if (mode === 'out') out({ loggedIn: false })
@@ -70,13 +72,25 @@ if (scenario === 'text') {
         key: 'ANTHROPIC_API_KEY' in process.env,
         token: 'ANTHROPIC_AUTH_TOKEN' in process.env,
         oauth: 'CLAUDE_CODE_OAUTH_TOKEN' in process.env,
+        baseUrl: 'ANTHROPIC_BASE_URL' in process.env,
+        headers: 'ANTHROPIC_CUSTOM_HEADERS' in process.env,
+        bedrock: 'CLAUDE_CODE_USE_BEDROCK' in process.env,
+        vertex: 'CLAUDE_CODE_USE_VERTEX' in process.env,
+        database: 'DATABASE_URL' in process.env,
         path: 'PATH' in process.env,
+        home: 'HOME' in process.env,
       }),
     ),
   )
   out(result)
 } else if (scenario === 'fail') {
   process.stderr.write('  boom: sem rede \n')
+  process.exit(3)
+} else if (scenario === 'fail-huge-stderr') {
+  // 200 KB de stderr em vários pedaços; só o fim importa
+  for (let i = 0; i < 50; i++) process.stderr.write('x'.repeat(4096))
+  process.stderr.write('FIM')
+  await sleep(10)
   process.exit(3)
 } else if (scenario === 'fail-silent') {
   process.exit(4)

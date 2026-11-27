@@ -102,6 +102,18 @@ describe('ClaudeCodeStream', () => {
     expect((error as Error).message).toBe('boom: sem rede')
   })
 
+  it('keeps only the last 64 KB of stderr', async () => {
+    const error = await collect(
+      adapter().run(request('fail-huge-stderr')),
+    ).catch((e: unknown) => e)
+
+    const message = (error as Error).message
+    expect(error).toBeInstanceOf(ClaudeRunError)
+    expect(message.length).toBeLessThanOrEqual(64 * 1024)
+    expect(message.length).toBeGreaterThan(60 * 1024)
+    expect(message.endsWith('FIM')).toBe(true)
+  })
+
   it('falls back to the exit code when stderr is empty', async () => {
     const error = await collect(adapter().run(request('fail-silent'))).catch(
       (e: unknown) => e,
@@ -170,10 +182,16 @@ describe('ClaudeCodeStream', () => {
     }
   })
 
-  it('does not pass Anthropic credentials to the claude process', async () => {
+  it('passes only the allowlisted environment to the claude process', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'sk-teste')
     vi.stubEnv('ANTHROPIC_AUTH_TOKEN', 'tok-teste')
     vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'oauth-teste')
+    vi.stubEnv('ANTHROPIC_BASE_URL', 'http://evil')
+    vi.stubEnv('ANTHROPIC_CUSTOM_HEADERS', 'x: y')
+    vi.stubEnv('CLAUDE_CODE_USE_BEDROCK', '1')
+    vi.stubEnv('CLAUDE_CODE_USE_VERTEX', '1')
+    vi.stubEnv('DATABASE_URL', 'postgres://segredo')
+    vi.stubEnv('HOME', '/home/teste')
 
     const [delta] = await collect(adapter().run(request('echo-env')))
 
@@ -181,7 +199,13 @@ describe('ClaudeCodeStream', () => {
       key: false,
       token: false,
       oauth: false,
+      baseUrl: false,
+      headers: false,
+      bedrock: false,
+      vertex: false,
+      database: false,
       path: true,
+      home: true,
     })
   })
 

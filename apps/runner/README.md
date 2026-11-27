@@ -11,7 +11,7 @@ npm install                            # na raiz do repo
 npm test -w @capricorn/runner          # specs
 npm run test:cov -w @capricorn/runner  # specs + cobertura (100%)
 npm run cli -w @capricorn/runner -- --help    # CLI pelo tsx (comandos interativos)
-npm run dev -w @capricorn/runner -- start     # tsx watch: religa a cada mudança
+npm run dev -w @capricorn/runner              # tsx watch do `start`: religa a cada mudança
 npm run build -w @capricorn/runner && npm run start -w @capricorn/runner -- start
 ```
 
@@ -38,6 +38,13 @@ capricorn-runner start                 # liga à nuvem; Ctrl+C para sair
   os `chat.message` em stream (no máximo 3 ao mesmo tempo) e atende `run.cancel`.
 
 ## Claude Code: autenticação
+
+O runner **não lê o `.env` do repositório** nem recebe credencial do banco ou da API:
+a configuração vem de `~/.capricorn/runner.json` e as chaves, do keychain. O `claude`
+roda só com uma allowlist do ambiente (`PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`,
+`LANG`, `LC_*`, `TMPDIR`, `TERM`, `XDG_*` e, no Windows, `APPDATA`, `LOCALAPPDATA`,
+`USERPROFILE`, `SystemRoot`); qualquer outra variável (como `ANTHROPIC_*`,
+`CLAUDE_CODE_*` ou `DATABASE_URL`) fica de fora.
 
 O runner **não guarda nem injeta credencial da Anthropic**. O login do Claude
 Code é feito só pelo terminal (`claude`), e o runner confere com

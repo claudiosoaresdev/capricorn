@@ -18,6 +18,9 @@ export interface ClaudeCodeStreamOptions {
   readonly killTimeoutMs?: number
 }
 
+/** Quanto do stderr do `claude` guardamos para a mensagem de erro (o fim). */
+const STDERR_LIMIT = 64 * 1024
+
 interface Exit {
   readonly code: number | null
   readonly error?: Error
@@ -63,6 +66,7 @@ export class ClaudeCodeStream implements ClaudeCodePort {
     let stderr = ''
     child.stderr.on('data', (chunk: string) => {
       stderr += chunk
+      if (stderr.length > STDERR_LIMIT) stderr = stderr.slice(-STDERR_LIMIT)
     })
     const exited = new Promise<Exit>((resolve) => {
       child.once('error', (error) => resolve({ code: null, error }))

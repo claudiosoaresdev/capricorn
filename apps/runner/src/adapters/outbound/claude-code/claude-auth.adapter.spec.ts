@@ -36,7 +36,8 @@ describe('ClaudeAuth', () => {
     await expect(auth('garbage').isLoggedIn()).resolves.toBe(false)
   })
 
-  it('does not pass Anthropic credentials to the claude process', async () => {
+  it('does not pass credentials or secrets to the claude process', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgres://segredo')
     vi.stubEnv('ANTHROPIC_API_KEY', 'sk-teste')
     vi.stubEnv('ANTHROPIC_AUTH_TOKEN', 'tok-teste')
     vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'oauth-teste')
