@@ -10,6 +10,7 @@ import type { PersonAbility, PersonContext, Role } from '@capricorn/authz'
 import type {
   AgentRankName,
   AgentRoleRepository,
+  ApprovalRecord,
   ApprovalRepository,
   ApprovalView,
   ProjectRepository,
@@ -25,6 +26,8 @@ import type { PersonNames } from './agent-detail.js'
 const DECIDED_WINDOW_MS = 86_400_000
 
 export const PROJECT_NOT_FOUND_MESSAGE = 'Projeto não encontrado.'
+
+export const APPROVAL_NOT_FOUND_MESSAGE = 'Pedido não encontrado.'
 
 export interface ApprovalApprover {
   userId: string
@@ -110,17 +113,7 @@ export class ListApprovals {
       projectIds,
       decidedSince: new Date(now.getTime() - DECIDED_WINDOW_MS),
     })
-    const deciders = await this.decidersOf(input.companyId)
-    const roleTitles = new Map<string, string>()
-    const items: ApprovalItem[] = []
-    for (const view of views) {
-      const roleTitle = await this.roleTitleOf(
-        input.companyId,
-        view.requestedBy.roleId,
-        roleTitles,
-      )
-      items.push(toApprovalItem(view, roleTitle, deciders))
-    }
+    const items = await presentApprovals(this.deps, input.companyId, views)
     return {
       items,
       pendingCount: items.filter((item) => item.status === 'pending').length,
@@ -142,42 +135,88 @@ export class ListApprovals {
     if (!visible) throw new AuthError('not_found', PROJECT_NOT_FOUND_MESSAGE)
     return [projectId]
   }
+}
 
-  private async decidersOf(companyId: string): Promise<Decider[]> {
-    const deciders: Decider[] = []
-    for (const membership of await this.deps.memberships.listByCompany(
+/** O que monta os itens da tela: quem decide (pessoas da empresa) e os títulos das funções. */
+export type ApprovalItemDeps = Pick<
+  ListApprovalsDeps,
+  'approvals' | 'agentRoles' | 'memberships' | 'users'
+>
+
+/** Os pedidos lidos do banco como a tela vê, na mesma ordem. */
+export async function presentApprovals(
+  deps: ApprovalItemDeps,
+  companyId: string,
+  views: readonly ApprovalView[],
+): Promise<ApprovalItem[]> {
+  const deciders = await decidersOf(deps, companyId)
+  const roleTitles = new Map<string, string>()
+  const items: ApprovalItem[] = []
+  for (const view of views) {
+    const roleTitle = await roleTitleOf(
+      deps.agentRoles,
       companyId,
-    )) {
-      const user = await this.deps.users.findById(membership.userId)
-      if (!user) continue
-      deciders.push({
-        userId: membership.userId,
-        name: user.name,
-        role: membership.role,
-        projectIds: membership.projectIds,
-      })
-    }
-    return deciders
+      view.requestedBy.roleId,
+      roleTitles,
+    )
+    items.push(toApprovalItem(view, roleTitle, deciders))
   }
+  return items
+}
 
-  /** Título da função de quem pediu (catálogo ou desta empresa); sem ela, o genérico. */
-  private async roleTitleOf(
-    companyId: string,
-    roleId: string | null,
-    cache: Map<string, string>,
-  ): Promise<string> {
-    if (roleId === null) return ROLE_FALLBACK_TITLE
-    const cached = cache.get(roleId)
-    if (cached !== undefined) return cached
-    const role =
-      findCatalogRole(roleId) ?? (await this.deps.agentRoles.findById(roleId))
-    const title =
-      role && (!('companyId' in role) || role.companyId === companyId)
-        ? role.title
-        : ROLE_FALLBACK_TITLE
-    cache.set(roleId, title)
-    return title
+/**
+ * Um pedido recém-gravado como a tela vê (decidir e desfazer devolvem o item atualizado). A
+ * leitura é a da listagem: pendente sempre vem; decidido agora vem por `decidedAt`.
+ */
+export async function loadApprovalItem(
+  deps: ApprovalItemDeps,
+  record: ApprovalRecord,
+): Promise<ApprovalItem> {
+  const views = await deps.approvals.listForCompany(record.companyId, {
+    projectIds: [record.projectId],
+    decidedSince: record.decidedAt ?? record.createdAt,
+  })
+  const view = views.find((v) => v.id === record.id)
+  if (!view) throw new AuthError('not_found', APPROVAL_NOT_FOUND_MESSAGE)
+  const [item] = await presentApprovals(deps, record.companyId, [view])
+  return item!
+}
+
+async function decidersOf(
+  deps: Pick<ApprovalItemDeps, 'memberships' | 'users'>,
+  companyId: string,
+): Promise<Decider[]> {
+  const deciders: Decider[] = []
+  for (const membership of await deps.memberships.listByCompany(companyId)) {
+    const user = await deps.users.findById(membership.userId)
+    if (!user) continue
+    deciders.push({
+      userId: membership.userId,
+      name: user.name,
+      role: membership.role,
+      projectIds: membership.projectIds,
+    })
   }
+  return deciders
+}
+
+/** Título da função de quem pediu (catálogo ou desta empresa); sem ela, o genérico. */
+async function roleTitleOf(
+  agentRoles: ApprovalItemDeps['agentRoles'],
+  companyId: string,
+  roleId: string | null,
+  cache: Map<string, string>,
+): Promise<string> {
+  if (roleId === null) return ROLE_FALLBACK_TITLE
+  const cached = cache.get(roleId)
+  if (cached !== undefined) return cached
+  const role = findCatalogRole(roleId) ?? (await agentRoles.findById(roleId))
+  const title =
+    role && (!('companyId' in role) || role.companyId === companyId)
+      ? role.title
+      : ROLE_FALLBACK_TITLE
+  cache.set(roleId, title)
+  return title
 }
 
 function hireOf(view: ApprovalView): ApprovalItem['hire'] {

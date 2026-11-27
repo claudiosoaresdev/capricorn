@@ -74,7 +74,8 @@ export type HireAgentInput = {
   personality: Personality
   modelId: string
   workModelId: string
-  hiredByUserId: string
+  /** `null`: contratado pelo sistema (pedido do Sua vez aprovado e executado). */
+  hiredByUserId: string | null
   hiredAt: Date
   /** Squad existente (`id`) ou um novo, criado na mesma transação (`newName`). */
   squad: { id: string } | { newName: string }

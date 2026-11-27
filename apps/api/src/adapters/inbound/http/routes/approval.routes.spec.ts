@@ -137,3 +137,130 @@ describe('GET /companies/:companyId/approvals', () => {
     expect((await get(token, '', 'beta')).statusCode).toBe(404)
   })
 })
+
+/** Pedido `due` em `p1` que vence em `expiresInMs` (relógio real do app). */
+const due = (id: string, expiresInMs: number) =>
+  t.agents.approvals.create({
+    id,
+    companyId: 'acme',
+    projectId: 'p1',
+    type: 'hire',
+    requestedByAgentId: 'agent-1',
+    payload,
+    createdAt: new Date(Date.now() - 3_600_000),
+    expiresAt: new Date(Date.now() + expiresInMs),
+  })
+
+const post = (
+  token: string,
+  id: string,
+  action: 'approve' | 'reject' | 'undo',
+  payload?: object,
+) =>
+  t.call({
+    method: 'POST',
+    url: `/companies/acme/approvals/${id}/${action}`,
+    token,
+    payload,
+  })
+
+describe('POST /companies/:companyId/approvals/:approvalId/(approve|reject|undo)', () => {
+  it('aprova e desfaz: devolve o pedido atualizado', async () => {
+    const token = await ana('owner')
+    await due('a3', 3_600_000)
+
+    const approved = await post(token, 'a3', 'approve')
+
+    expect(approved.statusCode).toBe(200)
+    expect(approved.json().approval).toMatchObject({
+      id: 'a3',
+      status: 'approved',
+      decidedBy: { userId: expect.any(String) },
+      decidedAt: expect.any(String),
+      undoUntil: expect.any(String),
+    })
+
+    const undone = await post(token, 'a3', 'undo')
+
+    expect(undone.statusCode).toBe(200)
+    expect(undone.json().approval).toMatchObject({
+      id: 'a3',
+      status: 'pending',
+    })
+    expect(undone.json().approval).not.toHaveProperty('decidedBy')
+  })
+
+  it('recusa com motivo (aparado); motivo acima de 500 caracteres → 422', async () => {
+    const token = await ana('admin')
+    await due('a3', 3_600_000)
+
+    const long = await post(token, 'a3', 'reject', { reason: 'x'.repeat(501) })
+    expect(long.statusCode).toBe(422)
+    expect(long.json().code).toBe('invalid_request')
+
+    const rejected = await post(token, 'a3', 'reject', {
+      reason: '  Agora não ',
+    })
+    expect(rejected.statusCode).toBe(200)
+    expect(rejected.json().approval).toMatchObject({
+      status: 'rejected',
+      rejectReason: 'Agora não',
+    })
+  })
+
+  it('recusa sem corpo ou com motivo em branco', async () => {
+    const token = await ana('owner')
+    await due('a3', 3_600_000)
+    await due('a4', 3_600_000)
+
+    const rejected = await post(token, 'a3', 'reject')
+    const blank = await post(token, 'a4', 'reject', { reason: '   ' })
+
+    for (const response of [rejected, blank]) {
+      expect(response.statusCode).toBe(200)
+      expect(response.json().approval.status).toBe('rejected')
+      expect(response.json().approval).not.toHaveProperty('rejectReason')
+    }
+  })
+
+  it('já decidido → 409; desfazer fora da janela → 409; expirado → 410', async () => {
+    const token = await ana('owner')
+    await due('a3', 3_600_000)
+    await due('a-old', -1_000)
+    await post(token, 'a3', 'approve')
+
+    const again = await post(token, 'a3', 'reject')
+    expect(again.statusCode).toBe(409)
+    expect(again.json()).toEqual({
+      code: 'approval_already_decided',
+      message: 'Outra pessoa já decidiu este pedido.',
+    })
+
+    const undoPending = await post(token, 'a1', 'undo')
+    expect(undoPending.statusCode).toBe(409)
+    expect(undoPending.json()).toEqual({
+      code: 'approval_undo_closed',
+      message: 'Não dá mais para desfazer.',
+    })
+
+    const expired = await post(token, 'a-old', 'approve')
+    expect(expired.statusCode).toBe(410)
+    expect(expired.json()).toEqual({
+      code: 'approval_expired',
+      message: 'Este pedido expirou.',
+    })
+  })
+
+  it('membro de outro projeto → 404', async () => {
+    const token = await ana('member', ['p2'])
+    await due('a3', 3_600_000)
+
+    const response = await post(token, 'a3', 'approve')
+
+    expect(response.statusCode).toBe(404)
+    expect(response.json()).toEqual({
+      code: 'not_found',
+      message: 'Pedido não encontrado.',
+    })
+  })
+})

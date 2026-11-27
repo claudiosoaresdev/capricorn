@@ -10,7 +10,9 @@ import {
 } from '@capricorn/agents'
 import { RANKS, ROLES } from '@capricorn/authz'
 
+import type { DecideApproval } from '../../../../application/use-cases/decide-approval.use-case.js'
 import type { ListApprovals } from '../../../../application/use-cases/list-approvals.use-case.js'
+import type { UndoApproval } from '../../../../application/use-cases/undo-approval.use-case.js'
 import { bearerSecurity, idParam } from './schemas.js'
 
 const tags = ['approvals']
@@ -62,8 +64,31 @@ const approvalItem = z.object({
   ),
 })
 
+/** Limite do motivo da recusa (spec 14.1). */
+const REJECT_REASON_MAX_CHARS = 500
+
+const approvalParams = z.object({ companyId: idParam, approvalId: idParam })
+const approvalResponse = z.object({ approval: approvalItem })
+
+const rejectBody = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .max(REJECT_REASON_MAX_CHARS)
+      .optional()
+      .transform((reason) => (reason === '' ? undefined : reason)),
+  })
+  // sem corpo nenhum (o fetch sem body chega como `null`)
+  .nullish()
+
+const DECIDE_ERRORS =
+  'Erros: 404 `not_found` (pedido inexistente, de outra empresa ou de projeto fora do alcance), 409 `approval_already_decided` (outra pessoa decidiu antes), 410 `approval_expired` (passou de 24 h; o pedido vira expirado).'
+
 export interface ApprovalRoutesOptions {
   readonly listApprovals: Pick<ListApprovals, 'execute'>
+  readonly decideApproval: Pick<DecideApproval, 'execute'>
+  readonly undoApproval: Pick<UndoApproval, 'execute'>
 }
 
 /**
@@ -72,7 +97,7 @@ export interface ApprovalRoutesOptions {
  */
 export const approvalRoutes: FastifyPluginAsyncZod<
   ApprovalRoutesOptions
-> = async (app, { listApprovals }) => {
+> = async (app, { listApprovals, decideApproval, undoApproval }) => {
   app.get(
     '/companies/:companyId/approvals',
     {
@@ -100,5 +125,77 @@ export const approvalRoutes: FastifyPluginAsyncZod<
         companyId: request.params.companyId,
         projectId: request.query.projectId,
       }),
+  )
+
+  app.post(
+    '/companies/:companyId/approvals/:approvalId/approve',
+    {
+      schema: {
+        tags,
+        security: bearerSecurity,
+        summary:
+          'Aprova o pedido; executa quando a janela de desfazer (30 s) acaba',
+        description: DECIDE_ERRORS,
+        params: approvalParams,
+        response: { 200: approvalResponse },
+      },
+    },
+    async (request) => ({
+      approval: await decideApproval.execute({
+        ability: request.ability,
+        userId: request.person.userId,
+        companyId: request.params.companyId,
+        approvalId: request.params.approvalId,
+        decision: 'approve',
+      }),
+    }),
+  )
+
+  app.post(
+    '/companies/:companyId/approvals/:approvalId/reject',
+    {
+      schema: {
+        tags,
+        security: bearerSecurity,
+        summary: 'Recusa o pedido, com um motivo opcional (até 500 caracteres)',
+        description: DECIDE_ERRORS,
+        params: approvalParams,
+        body: rejectBody,
+        response: { 200: approvalResponse },
+      },
+    },
+    async (request) => ({
+      approval: await decideApproval.execute({
+        ability: request.ability,
+        userId: request.person.userId,
+        companyId: request.params.companyId,
+        approvalId: request.params.approvalId,
+        decision: 'reject',
+        reason: request.body?.reason,
+      }),
+    }),
+  )
+
+  app.post(
+    '/companies/:companyId/approvals/:approvalId/undo',
+    {
+      schema: {
+        tags,
+        security: bearerSecurity,
+        summary:
+          'Desfaz a própria decisão dentro da janela; o pedido volta a pendente',
+        description:
+          'Erros: 404 `not_found` (pedido inexistente ou de outra empresa), 409 `approval_undo_closed` (janela encerrada, outra pessoa decidiu ou já executado).',
+        params: approvalParams,
+        response: { 200: approvalResponse },
+      },
+    },
+    async (request) => ({
+      approval: await undoApproval.execute({
+        userId: request.person.userId,
+        companyId: request.params.companyId,
+        approvalId: request.params.approvalId,
+      }),
+    }),
   )
 }

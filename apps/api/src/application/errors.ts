@@ -19,3 +19,14 @@ export class UnprocessableError extends Error {
     this.name = 'UnprocessableError'
   }
 }
+
+/** O recurso existiu, mas não vale mais (410), ex.: pedido do Sua vez expirado. */
+export class GoneError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'GoneError'
+  }
+}

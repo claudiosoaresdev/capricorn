@@ -74,6 +74,7 @@ import { RunHub } from '../application/services/run-hub.js'
 import { CancelRun } from '../application/use-cases/cancel-run.use-case.js'
 import { CreateProject } from '../application/use-cases/create-project.use-case.js'
 import { CreateRole } from '../application/use-cases/create-role.use-case.js'
+import { DecideApproval } from '../application/use-cases/decide-approval.use-case.js'
 import { DrawHire } from '../application/use-cases/draw-hire.use-case.js'
 import { GetAgent } from '../application/use-cases/get-agent.use-case.js'
 import { HireAgent } from '../application/use-cases/hire-agent.use-case.js'
@@ -83,10 +84,12 @@ import { ListApprovals } from '../application/use-cases/list-approvals.use-case.
 import { ListChatMessages } from '../application/use-cases/list-chat-messages.use-case.js'
 import { ListRoles } from '../application/use-cases/list-roles.use-case.js'
 import { ListTeams } from '../application/use-cases/list-teams.use-case.js'
+import { ProcessDueApprovals } from '../application/use-cases/process-due-approvals.use-case.js'
 import { RecordRunnerEvent } from '../application/use-cases/record-runner-event.use-case.js'
 import { RegisterRunner } from '../application/use-cases/register-runner.use-case.js'
 import { SendChatMessage } from '../application/use-cases/send-chat-message.use-case.js'
 import { StreamRunEvents } from '../application/use-cases/stream-run-events.use-case.js'
+import { UndoApproval } from '../application/use-cases/undo-approval.use-case.js'
 import { UpdateAgent } from '../application/use-cases/update-agent.use-case.js'
 
 /** Casos de uso de `@capricorn/auth` que as rotas HTTP chamam. */
@@ -147,6 +150,10 @@ export interface AgentUseCases {
   readonly cancelRun: CancelRun
   readonly streamRunEvents: StreamRunEvents
   readonly listApprovals: ListApprovals
+  readonly decideApproval: DecideApproval
+  readonly undoApproval: UndoApproval
+  /** Rodada do varredor do Sua vez; quem liga o varredor é o `main.ts`. */
+  readonly processDueApprovals: ProcessDueApprovals
 }
 
 export interface Container {
@@ -279,6 +286,27 @@ function createAgentUseCases(
       memberships: authDeps.memberships,
       users: authDeps.users,
       clock,
+    }),
+    decideApproval: new DecideApproval({
+      ...agents,
+      memberships: authDeps.memberships,
+      users: authDeps.users,
+      audit: authDeps.audit,
+      clock,
+    }),
+    undoApproval: new UndoApproval({
+      ...agents,
+      memberships: authDeps.memberships,
+      users: authDeps.users,
+      audit: authDeps.audit,
+      clock,
+    }),
+    processDueApprovals: new ProcessDueApprovals({
+      ...agents,
+      audit: authDeps.audit,
+      clock,
+      ids,
+      random,
     }),
   }
 }

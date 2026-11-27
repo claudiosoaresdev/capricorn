@@ -124,6 +124,8 @@ export async function buildApp({
     })
     await api.register(approvalRoutes, {
       listApprovals: container.agents.listApprovals,
+      decideApproval: container.agents.decideApproval,
+      undoApproval: container.agents.undoApproval,
     })
     await api.register(chatRoutes, {
       sendChatMessage: container.agents.sendChatMessage,
