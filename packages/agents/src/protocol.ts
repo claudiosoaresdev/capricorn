@@ -1,7 +1,6 @@
 import { z } from 'zod'
 
 import { agentBriefSchema } from './instructions.ts'
-import { memoryProfileSchema } from './memory.ts'
 
 export type Envelope<T extends { type: string }> = {
   id: string
@@ -90,12 +89,18 @@ const runFinishedPayload = z.object({
   outputTokens: z.number(),
 })
 
-/** O agente atualizou o perfil da memória com a tool `update_profile` (perfil inteiro). */
+/**
+ * O agente atualizou o perfil da memória com a tool `update_profile` (perfil inteiro). O
+ * `profile` não é validado aqui: o runner valida com `memoryProfileSchema` antes de mandar e a
+ * API valida de novo ao gravar. Assim um perfil inválido ainda passa pelo protocolo e a API
+ * recusa e confirma (`ack`), em vez de descartar sem confirmar (o runner reenviaria para
+ * sempre).
+ */
 const agentProfilePayload = z.object({
   type: z.literal('agent.profile'),
   runId: z.string(),
   agentId: z.string(),
-  profile: memoryProfileSchema,
+  profile: z.unknown(),
 })
 
 const ackPayload = z.object({ type: z.literal('ack'), id: z.string() })

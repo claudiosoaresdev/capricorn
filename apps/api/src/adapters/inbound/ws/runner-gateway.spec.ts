@@ -520,6 +520,39 @@ describe('GET /runners/connect', () => {
     })
   })
 
+  it('agent.profile fora do schema (25 itens) é confirmado e o perfil fica como estava', async () => {
+    t = await buildTestApp()
+    const token = await ana()
+    const { send, received, runnerId } = await helloed(token)
+    await seedRun(runnerId)
+    const old = { company: ['Antigo'], people: [], work: [] }
+    t.agents.data.agents.set('agent-1', {
+      id: 'agent-1',
+      companyId: 'acme',
+      name: 'Iara',
+      memoryProfile: old,
+    })
+
+    send({
+      id: 'ev-grande',
+      type: 'agent.profile',
+      payload: {
+        type: 'agent.profile',
+        runId: 'run-1',
+        agentId: 'agent-1',
+        profile: {
+          company: Array.from({ length: 25 }, (_, i) => `fato ${i}`),
+          people: [],
+          work: [],
+        },
+      },
+    })
+
+    await vi.waitFor(() => expect(received).toEqual([cloudAck('ev-grande')]))
+    expect(t.agents.data.agents.get('agent-1')?.memoryProfile).toEqual(old)
+    expect(t.agents.data.runEvents.size).toBe(0)
+  })
+
   it('evento de execução desconhecida é confirmado e ignorado', async () => {
     t = await buildTestApp()
     const token = await ana()

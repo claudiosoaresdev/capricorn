@@ -217,6 +217,19 @@ describe('SendChatMessage', () => {
     })
   })
 
+  it('agent gone before the brief is built gets 404, nothing stored', async () => {
+    vi.spyOn(repos.agents, 'findDetail').mockResolvedValueOnce(null)
+
+    const attempt = useCase.execute(input())
+
+    await expect(attempt).rejects.toThrow(AuthError)
+    await expect(attempt).rejects.toMatchObject({
+      code: 'not_found',
+      message: 'Agente não encontrado.',
+    })
+    nothingStored()
+  })
+
   it('online runner: enqueues first, then sends the same command', async () => {
     const sent: CloudCommand[] = []
     let pendingAtSend: unknown[] = []

@@ -151,7 +151,7 @@ export class RecordRunnerEvent {
         runId,
         seq: PROFILE_EVENT_SEQ,
         type: event.type,
-        payload: event.payload,
+        payload: { ...event.payload, profile: profile.data },
       })
       if (!inserted) return 'duplicate'
       await tx.agents.updateMemoryProfile(

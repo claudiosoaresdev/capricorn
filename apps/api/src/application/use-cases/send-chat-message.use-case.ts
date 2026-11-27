@@ -13,7 +13,11 @@ import {
   runnerOfProject,
   type RunnerOfProjectDeps,
 } from './agent-chat-access.js'
-import { type AgentDetailDeps, roleOf } from './agent-detail.js'
+import {
+  type AgentDetailDeps,
+  findCompanyAgent,
+  roleOf,
+} from './agent-detail.js'
 
 /** Quantas mensagens anteriores vão no `history` do `chat.message`. */
 export const CHAT_HISTORY_SIZE = 20
@@ -60,11 +64,13 @@ export class SendChatMessage {
       )
     }
     // o resumo vale como está agora: se a ficha mudar com o comando na fila, vai este
-    const detail = await this.deps.agents.findDetail(agent.id)
-    const brief = buildBrief(
-      detail!,
-      await roleOf(this.deps.agentRoles, detail!),
+    // sumiu entre a leitura e agora: 404, sem gravar nada
+    const detail = await findCompanyAgent(
+      this.deps.agents,
+      project.companyId,
+      agent.id,
     )
+    const brief = buildBrief(detail, await roleOf(this.deps.agentRoles, detail))
     const now = this.deps.clock.now()
     const runId = this.deps.ids.next()
 

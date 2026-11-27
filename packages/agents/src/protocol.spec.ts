@@ -170,7 +170,7 @@ describe('runnerEventSchema', () => {
     }
   })
 
-  it('rejects agent.profile with an invalid profile', () => {
+  it('accepts agent.profile with an invalid profile (the API validates it and acks)', () => {
     expect(
       runnerEventSchema.safeParse({
         id: 'e',
@@ -182,7 +182,7 @@ describe('runnerEventSchema', () => {
           profile: { company: Array(21).fill('x'), people: [], work: [] },
         },
       }).success,
-    ).toBe(false)
+    ).toBe(true)
   })
 
   it('rejects run.finished with status done', () => {
@@ -222,8 +222,8 @@ describe('tipos inferidos', () => {
       ChatMessageCommand['payload']['type']
     >().toEqualTypeOf<'chat.message'>()
     expectTypeOf<
-      AgentProfileEvent['payload']['profile']['work']
-    >().toEqualTypeOf<string[]>()
+      AgentProfileEvent['payload']['profile']
+    >().toEqualTypeOf<unknown>()
     expectTypeOf<RunEvent['type']>().toEqualTypeOf<
       'run.started' | 'run.delta' | 'run.tool' | 'run.finished'
     >()
