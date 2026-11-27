@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 
-import { cloudCommandSchema, runnerEventSchema } from './protocol'
+import {
+  type ChatMessageCommand,
+  type CloudCommand,
+  cloudCommandSchema,
+  type RunEvent,
+  runnerEventSchema,
+} from './protocol'
 
 const chatMessage = {
   id: 'e1',
@@ -118,5 +124,19 @@ describe('runnerEventSchema', () => {
         payload: { type: 'x' },
       }).success,
     ).toBe(false)
+  })
+})
+
+describe('tipos inferidos', () => {
+  it('keep the literal type of the envelope so Extract narrows instead of never', () => {
+    expectTypeOf<CloudCommand['type']>().toEqualTypeOf<
+      'chat.message' | 'run.cancel'
+    >()
+    expectTypeOf<
+      ChatMessageCommand['payload']['type']
+    >().toEqualTypeOf<'chat.message'>()
+    expectTypeOf<RunEvent['type']>().toEqualTypeOf<
+      'run.started' | 'run.delta' | 'run.tool' | 'run.finished'
+    >()
   })
 })

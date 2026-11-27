@@ -2,19 +2,40 @@
 
 Runner local dos agentes, em arquitetura hexagonal (ports & adapters). Roda no
 computador do usuário: executa o Claude Code (`claude -p`, em stream e somente
-leitura) e, nas próximas tarefas, o Mastra e a conexão por WebSocket com a nuvem.
+leitura), o Mastra e a conexão por WebSocket com a nuvem.
 
 ## Rodando em desenvolvimento
 
 ```bash
-npm install                          # na raiz do repo
-npm test -w @capricorn/runner        # specs
-npm run test:cov -w @capricorn/runner # specs + cobertura (100%)
-npm run dev -w @capricorn/runner     # ponto de entrada (CLI) chega na Task 6
+npm install                            # na raiz do repo
+npm test -w @capricorn/runner          # specs
+npm run test:cov -w @capricorn/runner  # specs + cobertura (100%)
+npm run cli -w @capricorn/runner -- --help    # CLI pelo tsx (comandos interativos)
+npm run dev -w @capricorn/runner -- start     # tsx watch: religa a cada mudança
+npm run build -w @capricorn/runner && npm run start -w @capricorn/runner -- start
 ```
 
-O ponto de entrada (`src/adapters/inbound/cli/main.ts`) e o `bin`
-`capricorn-runner` entram junto com a CLI.
+`start` roda `node dist/...`. O `@capricorn/agents` exporta `.ts`: funciona porque o
+Node 24 remove os tipos de arquivos `.ts` fora de `node_modules` (o workspace é um
+symlink para `packages/agents`). Instalado como pacote (dentro de `node_modules`),
+isso não vale e o agents precisaria ser compilado.
+
+## CLI `capricorn-runner`
+
+```bash
+capricorn-runner login                 # e-mail, código do e-mail e, se a conta pedir, o do app
+capricorn-runner keys set anthropic    # sem eco no terminal; ou: echo "$KEY" | ... keys set anthropic
+capricorn-runner projects add . --company <companyId> --name "Site"
+capricorn-runner start                 # liga à nuvem; Ctrl+C para sair
+```
+
+- `login` entra como "Runner · <hostname>" (`/auth/login/code/request`,
+  `/auth/login/code/verify` e `/auth/2fa/verify`). O refresh token fica só no keychain;
+  o access token, só em memória.
+- `projects add` cria o projeto na API (`POST /companies/:companyId/projects`) e grava
+  a pasta (caminho absoluto) em `~/.capricorn/runner.json`.
+- `start` conecta em `ws(s)://<api>/runners/connect`, manda o `runner.hello`, responde
+  os `chat.message` em stream (no máximo 3 ao mesmo tempo) e atende `run.cancel`.
 
 ## Claude Code: autenticação
 

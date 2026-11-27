@@ -1,0 +1,24 @@
+import type { CloudCommand, RunnerEvent } from '@capricorn/agents'
+
+/**
+ * Evento runner → nuvem sem o envelope: quem liga com a nuvem cria o envelope (com `id` novo)
+ * em cada `send`. `ack` e `runner.hello` são do próprio link.
+ */
+export type RunEventPayload = Extract<
+  RunnerEvent,
+  { type: 'run.started' | 'run.delta' | 'run.tool' | 'run.finished' }
+>['payload']
+
+/** `CloudCommand` já é o envelope (`{ id, type, payload }`) validado pelo schema. */
+export type CommandHandler = (command: CloudCommand) => Promise<void>
+
+/** Ligação com a nuvem (WebSocket com a API). */
+export interface CloudLinkPort {
+  /** Envia (ou guarda até reconectar) um evento; reenvia até a nuvem confirmar com `ack`. */
+  send(event: RunEventPayload): void
+  /** Quem trata os comandos da nuvem. O `ack` do comando sai depois que o handler resolve. */
+  onCommand(handler: CommandHandler): void
+  /** Abre a ligação; resolve na primeira conexão aceita. */
+  connect(): Promise<void>
+  close(): Promise<void>
+}

@@ -12,7 +12,12 @@ const envelope = <T extends z.ZodObject<{ type: z.ZodLiteral<string> }>>(
   payload: T,
 ) =>
   z
-    .object({ id: z.string().min(1), type: payload.shape.type, payload })
+    .object({
+      id: z.string().min(1),
+      // sem o cast o TS usa o limite genérico (`string`) e os `Extract` por `type` viram `never`
+      type: payload.shape.type as T['shape']['type'],
+      payload,
+    })
     .refine(
       (value) => (value as Matching).type === (value as Matching).payload.type,
       {
