@@ -1033,7 +1033,8 @@
     },
     "summary": {
       "hire": "Contratar a {name}, {role}, para {squad}",
-      "hireMeta": "empieza como Recluta · {model} · {expiry}"
+      "hireMeta": "empieza como Recluta · {model} · {expiry}",
+      "decided": "{state} · {time}"
     },
     "states": {
       "youApproved": "Aprobaste",
@@ -1049,7 +1050,11 @@
       "executed": "Contratado",
       "seeProfile": "Ver la ficha de {name}",
       "failed": "No se pudo contratar: {reason}",
-      "notHired": "No contratado"
+      "notHired": "No contratado",
+      "youRejected": "Rechazaste",
+      "undoFor": "Puedes deshacer durante {seconds} s",
+      "youApprovedAt": "Aprobaste a las {time}.",
+      "youRejectedAt": "Rechazaste a las {time}."
     },
     "detail": {
       "eyebrow": "Solicitud · {type}",

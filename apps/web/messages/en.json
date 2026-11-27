@@ -1033,7 +1033,8 @@
     },
     "summary": {
       "hire": "Hire {name}, {role}, for {squad}",
-      "hireMeta": "starts as Recruit · {model} · {expiry}"
+      "hireMeta": "starts as Recruit · {model} · {expiry}",
+      "decided": "{state} · {time}"
     },
     "states": {
       "youApproved": "You approved",
@@ -1049,7 +1050,11 @@
       "executed": "Hired",
       "seeProfile": "See {name}’s profile",
       "failed": "Couldn’t hire: {reason}",
-      "notHired": "Not hired"
+      "notHired": "Not hired",
+      "youRejected": "You declined",
+      "undoFor": "You can undo for {seconds} s",
+      "youApprovedAt": "You approved at {time}.",
+      "youRejectedAt": "You declined at {time}."
     },
     "detail": {
       "eyebrow": "Request · {type}",

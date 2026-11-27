@@ -17,7 +17,8 @@ const twoDigits = (value: number) => String(value).padStart(2, '0')
 
 /**
  * Horas do Sua vez no horário local, como no Paper: "18h40", "hoje 18h32",
- * "amanhã 14h32"; e o prazo do pedido ("expira em 23 h", amarelo após 20 h).
+ * "amanhã 14h32"; e o prazo do pedido em horas cheias para cima ("expira em 24 h" logo
+ * depois de pedir), amarelo depois de 20 h.
  */
 export function useApprovalClock() {
   const t = useTranslations('approvals')
@@ -48,7 +49,7 @@ export function useApprovalClock() {
 
   const expiry = (item: ApprovalItem) => {
     const left = Date.parse(item.expiresAt) - now.getTime()
-    const hours = Math.max(1, Math.floor(left / HOUR_MS))
+    const hours = Math.max(1, Math.ceil(left / HOUR_MS))
     return {
       label: t('expiresIn', { hours }),
       warn: now.getTime() - Date.parse(item.createdAt) >= APPROVAL_WARN_MS,

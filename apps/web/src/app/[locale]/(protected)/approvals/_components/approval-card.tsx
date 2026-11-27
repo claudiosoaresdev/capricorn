@@ -53,6 +53,22 @@ const TYPE_BADGE: Record<ApprovalItem['type'], string> = {
 /** Nome que dá título ao cartão: o candidato ou, nos outros tipos, o agente. */
 const titleOf = (item: ApprovalItem) => item.hire?.name ?? item.requestedBy.name
 
+/** Rótulo do estado de um pedido decidido (`approvals.states`). */
+function stateKey(item: ApprovalItem) {
+  switch (item.status) {
+    case 'executed':
+      return item.hire ? 'executed' : 'approved'
+    case 'expired':
+      return 'expired'
+    case 'failed':
+      return 'notHired'
+    case 'rejected':
+      return 'rejected'
+    default:
+      return 'approved'
+  }
+}
+
 function TypeBadge({ item }: { item: ApprovalItem }) {
   const t = useTranslations('approvals.types')
   return (
@@ -79,6 +95,7 @@ export function ApprovalSummary({
   const t = useTranslations('approvals')
   const clock = useApprovalClock()
   const expiry = clock.expiry(item)
+  const pending = item.status === 'pending'
   const face = item.hire
     ? { face: item.hire.iconFace, scheme: item.hire.iconScheme }
     : { face: item.requestedBy.iconFace, scheme: item.requestedBy.iconScheme }
@@ -115,12 +132,17 @@ export function ApprovalSummary({
               })}
         </ItemTitle>
         <p className="font-mono text-2xs text-text-muted">
-          {item.hire
-            ? t('summary.hireMeta', {
-                model: item.hire.modelId,
-                expiry: expiry.label,
+          {!pending
+            ? t('summary.decided', {
+                state: t(`states.${stateKey(item)}`),
+                time: clock.day(item.decidedAt ?? item.createdAt),
               })
-            : expiry.label}
+            : item.hire
+              ? t('summary.hireMeta', {
+                  model: item.hire.modelId,
+                  expiry: expiry.label,
+                })
+              : expiry.label}
         </p>
       </ItemContent>
       <ItemActions>
@@ -162,8 +184,11 @@ export function ApprovalCard({
   const [reason, setReason] = useState('')
 
   const pending = item.status === 'pending'
-  const undoing =
-    item.status === 'approved' && item.decidedBy?.userId === meId && seconds > 0
+  const decidedByMe =
+    (item.status === 'approved' || item.status === 'rejected') &&
+    item.decidedBy?.userId !== undefined &&
+    item.decidedBy.userId === meId
+  const undoing = decidedByMe && seconds > 0
   const expiry = clock.expiry(item)
   const error = decide.error ?? undo.error
   const errorCode = error ? errorCodeOf(error) : null
@@ -240,11 +265,20 @@ export function ApprovalCard({
             busy={decide.isPending}
             onCancel={() => setRejecting(false)}
             onConfirm={() =>
-              decide.mutate({
-                approvalId: item.id,
-                decision: 'reject',
-                reason: reason.trim() || undefined,
-              })
+              decide.mutate(
+                {
+                  approvalId: item.id,
+                  decision: 'reject',
+                  reason: reason.trim() || undefined,
+                },
+                {
+                  // desfazer a recusa volta aos botões, não ao motivo
+                  onSuccess: () => {
+                    setRejecting(false)
+                    setReason('')
+                  },
+                },
+              )
             }
           />
         ) : (
@@ -271,12 +305,13 @@ export function ApprovalCard({
         )
       ) : undoing ? (
         <UndoBar
+          rejected={item.status === 'rejected'}
           seconds={seconds}
           pending={undo.isPending}
           onUndo={() => undo.mutate(item.id)}
         />
       ) : (
-        <DecidedState item={item} decidedAt={decidedAt} />
+        <DecidedState item={item} decidedAt={decidedAt} byMe={decidedByMe} />
       )}
 
       {errorCode && !SHOWN_BY_LIST.includes(errorCode) ? (
@@ -294,15 +329,11 @@ function StatusBadge({
   undoing: boolean
 }) {
   const t = useTranslations('approvals.states')
-  if (undoing || item.status === 'approved' || item.status === 'executed') {
+  if (item.status === 'approved' || item.status === 'executed') {
     return (
       <Badge variant="live" shape="tag" className={statusBadge}>
         <CheckIcon aria-hidden="true" />
-        {undoing
-          ? t('youApproved')
-          : item.status === 'executed' && item.hire
-            ? t('executed')
-            : t('approved')}
+        {undoing ? t('youApproved') : t(stateKey(item))}
       </Badge>
     )
   }
@@ -315,7 +346,7 @@ function StatusBadge({
   }
   return (
     <Badge variant="muted" shape="tag" className={statusBadge}>
-      {item.status === 'failed' ? t('notHired') : t('rejected')}
+      {undoing ? t('youRejected') : t(stateKey(item))}
     </Badge>
   )
 }
@@ -324,9 +355,12 @@ function StatusBadge({
 function DecidedState({
   item,
   decidedAt,
+  byMe,
 }: {
   item: ApprovalItem
   decidedAt: string
+  /** Quem decidiu é quem está vendo: "Você aprovou às…". */
+  byMe: boolean
 }) {
   const t = useTranslations('approvals')
   const clock = useApprovalClock()
@@ -359,8 +393,12 @@ function DecidedState({
         <p className={line}>
           {t(
             item.status === 'rejected'
-              ? 'states.rejectedBy'
-              : 'states.approvedBy',
+              ? byMe
+                ? 'states.youRejectedAt'
+                : 'states.rejectedBy'
+              : byMe
+                ? 'states.youApprovedAt'
+                : 'states.approvedBy',
             { name, time: clock.time(decidedAt) },
           )}
         </p>

@@ -10,6 +10,7 @@ import {
   approvalsQueryKey,
   useApprovals,
 } from './use-approvals'
+import { teamsQueryKey } from './use-teams'
 
 vi.mock('@/services/approvals.service', () => ({ listApprovals: vi.fn() }))
 const list = vi.mocked(listApprovals)
@@ -44,5 +45,27 @@ describe('useApprovals', () => {
     const { result } = renderHook(() => useApprovals(undefined), { wrapper })
     expect(result.current.fetchStatus).toBe('idle')
     expect(list).not.toHaveBeenCalled()
+  })
+
+  it('pedido que vira executed pede a árvore da empresa de novo', async () => {
+    list.mockReset()
+    const approved = hireApproval({ status: 'approved' })
+    const other = hireApproval({ id: 'ap2', status: 'executed' })
+    list.mockResolvedValueOnce({ items: [approved, other], pendingCount: 0 })
+    const { wrapper, queryClient } = createHookWrapper()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    const { result } = renderHook(() => useApprovals('c1'), { wrapper })
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(2))
+
+    // nada mudou de status (o ap2 já era executed): não mexe nas equipes
+    list.mockResolvedValueOnce({ items: [approved, other], pendingCount: 0 })
+    await result.current.refetch()
+    expect(invalidate).not.toHaveBeenCalled()
+
+    const executed = { ...approved, status: 'executed' as const }
+    list.mockResolvedValueOnce({ items: [executed, other], pendingCount: 0 })
+    await result.current.refetch()
+    expect(invalidate).toHaveBeenCalledTimes(1)
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: teamsQueryKey('c1') })
   })
 })

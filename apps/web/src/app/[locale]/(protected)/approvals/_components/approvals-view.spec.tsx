@@ -79,7 +79,7 @@ describe('ApprovalsView', () => {
     ).toBeDefined()
     const card = screen.getByRole('article', { name: 'Iara' })
     expect(within(card).getByText('quer contratar')).toBeDefined()
-    expect(within(card).getByText('expira em 23 h')).toBeDefined()
+    expect(within(card).getByText('expira em 24 h')).toBeDefined()
     expect(
       within(card).getByText(
         'Estrategista de campanha · Marketing · Squad Lançamentos',
@@ -176,6 +176,71 @@ describe('ApprovalsView', () => {
     expect(screen.queryByRole('article', { name: 'Lua' })).toBeNull()
   })
 
+  it('recusar mostra Desfazer e desfazer volta Contratar e Recusar', async () => {
+    const rejected = hireApproval({
+      status: 'rejected',
+      decidedBy: { userId: 'u1', name: 'Ana' },
+      decidedAt: NOW.toISOString(),
+      undoUntil: new Date(NOW.getTime() + 30_000).toISOString(),
+    })
+    post.mockImplementation(async (url: string) => {
+      if (url.endsWith('/reject')) {
+        listReturns(rejected)
+        return { data: { approval: rejected } }
+      }
+      listReturns(hireApproval())
+      return { data: { approval: hireApproval() } }
+    })
+    renderView()
+    await contratar()
+    fireEvent.click(screen.getByRole('button', { name: 'Recusar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar recusa' }))
+
+    expect(await screen.findAllByText('Você recusou')).toHaveLength(2)
+    expect(screen.getByText('Dá para desfazer por 30 s')).toBeDefined()
+    expect(
+      screen.getByRole('progressbar', { name: 'Dá para desfazer por 30 s' }),
+    ).toBeDefined()
+    expect(screen.queryByText('A contratação começa em 30 s')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Desfazer' }))
+    expect(await contratar()).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Recusar' })).toBeDefined()
+    expect(post).toHaveBeenCalledWith('/companies/c1/approvals/ap1/undo')
+    expect(screen.queryByText('Você recusou')).toBeNull()
+  })
+
+  it('depois da janela, a própria decisão aparece como Você aprovou/recusou', async () => {
+    const mine = {
+      decidedBy: { userId: 'u1', name: 'Ana' },
+      decidedAt: '2026-11-27T21:40:00Z',
+      undoUntil: '2026-11-27T21:40:30Z',
+    }
+    listReturns(
+      hireApproval({ status: 'approved', ...mine }),
+      hireApproval({ id: 'ap2', status: 'rejected', ...mine }),
+      hireApproval({
+        id: 'ap3',
+        status: 'rejected',
+        ...mine,
+        decidedBy: { userId: 'u3', name: 'Bruno' },
+      }),
+    )
+    renderView()
+    expect(await screen.findByText('Você aprovou às 18h40.')).toBeDefined()
+    expect(screen.getByText('Aprovado')).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull()
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Abrir' })[0]!)
+    expect(screen.getByText('Você recusou às 18h40.')).toBeDefined()
+
+    // recusado por outra pessoa: o nome dela
+    fireEvent.click(screen.getAllByRole('button', { name: 'Abrir' })[1]!)
+    expect(
+      screen.getByText('Bruno recusou às 18h40. Nada para fazer aqui.'),
+    ).toBeDefined()
+  })
+
   it('desfazer tarde demais avisa e mostra o estado do servidor', async () => {
     listReturns(
       hireApproval({
@@ -248,9 +313,7 @@ describe('ApprovalsView', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar recusa' }))
 
-    expect(
-      await screen.findByText('Ana recusou às 19h00. Nada para fazer aqui.'),
-    ).toBeDefined()
+    expect(await screen.findByText('Você recusou às 19h00.')).toBeDefined()
     expect(screen.getByText('Recusado')).toBeDefined()
     expect(screen.getByText('“Ainda não.”')).toBeDefined()
     expect(post).toHaveBeenCalledWith('/companies/c1/approvals/ap1/reject', {
@@ -319,6 +382,11 @@ describe('ApprovalsView', () => {
 
     const rows = screen.getAllByRole('button', { name: 'Abrir' })
     expect(rows).toHaveLength(4)
+    // decididos mostram o estado e a hora no lugar do prazo
+    expect(screen.getByText('Contratado · hoje 18h40')).toBeDefined()
+    expect(screen.getByText('Não contratado · ontem 12h00')).toBeDefined()
+    expect(screen.getByText('Contratado · 20/11 09h00')).toBeDefined()
+    expect(screen.getAllByText(/nasce Recruta/)).toHaveLength(1)
     expect(
       screen.getByText('Contratar Lua, Redatora, para o Squad Lançamentos'),
     ).toBeDefined()
@@ -374,7 +442,9 @@ describe('ApprovalsView', () => {
       screen.getByRole('complementary', { name: 'Pedido · Permissão' }),
     ).toBeDefined()
     expect(screen.getAllByText('Rook pede: Permissão')).toHaveLength(2)
-    expect(screen.getAllByText('expira em 23 h').length).toBeGreaterThan(0)
+    expect(screen.getByText('Expirou · hoje 18h32')).toBeDefined()
+    expect(screen.getByText('Aprovado · hoje 18h32')).toBeDefined()
+    expect(screen.getAllByText('expira em 24 h').length).toBeGreaterThan(0)
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Abrir' })[0]!)
     expect(screen.getByText('Expirou')).toBeDefined()
