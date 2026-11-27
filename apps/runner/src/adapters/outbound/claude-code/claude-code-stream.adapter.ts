@@ -55,6 +55,11 @@ export class ClaudeCodeStream implements ClaudeCodePort {
         'dontAsk',
         '--allowedTools',
         req.allowedTools.join(','),
+        // nega a leitura do `.env` (best effort do Claude Code nas ferramentas de leitura); é variádica,
+        // por isso vem antes de outra flag e nunca por último (não pode engolir o resto)
+        '--disallowedTools',
+        'Read(./.env)',
+        'Read(./.env.*)',
         // só oferece ao modelo as ferramentas liberadas (sem isso o Bash aparece e é negado)
         '--tools',
         req.allowedTools.join(','),

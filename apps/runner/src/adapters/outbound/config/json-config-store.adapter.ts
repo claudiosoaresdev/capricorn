@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import type { ConfigStorePort } from '../../../application/ports/outbound/config-store.port.js'
+import { FolderNotFoundError } from '../../../application/ports/outbound/folder-inspector.port.js'
 import {
   parseRunnerConfig,
   type RunnerConfig,
@@ -73,8 +74,7 @@ export class JsonConfigStore implements ConfigStorePort {
 
 async function assertDirectory(path: string): Promise<void> {
   const info = await stat(path).catch(() => undefined)
-  if (info === undefined)
-    throw new Error(`A pasta do projeto não existe: ${path}`)
+  if (info === undefined) throw new FolderNotFoundError(path)
   if (!info.isDirectory())
     throw new Error(`O caminho do projeto não é uma pasta: ${path}`)
 }

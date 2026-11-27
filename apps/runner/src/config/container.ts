@@ -6,16 +6,25 @@ import { ClaudeCodeStream } from '../adapters/outbound/claude-code/claude-code-s
 import { ApiSession } from '../adapters/outbound/cloud/api-session.adapter.js'
 import { WsCloudLink } from '../adapters/outbound/cloud/ws-cloud-link.adapter.js'
 import { JsonConfigStore } from '../adapters/outbound/config/json-config-store.adapter.js'
+import { FsFolderInspector } from '../adapters/outbound/folders/fs-folder-inspector.adapter.js'
+import { NativeFolderPicker } from '../adapters/outbound/folders/native-folder-picker.adapter.js'
+import { nodeExecFile } from '../adapters/outbound/folders/node-exec-file.js'
+import { nodeFolderFs } from '../adapters/outbound/folders/node-folder-fs.js'
 import { KeyringKeyVault } from '../adapters/outbound/keyring/keyring-key-vault.adapter.js'
 import { agentModel } from '../adapters/outbound/mastra/agent-model.js'
 import { MastraAgentBrain } from '../adapters/outbound/mastra/mastra-agent-brain.adapter.js'
 import type { AgentBrainPort } from '../application/ports/outbound/agent-brain.port.js'
 import type { ClaudeAuthPort } from '../application/ports/outbound/claude-code.port.js'
 import type { ConfigStorePort } from '../application/ports/outbound/config-store.port.js'
+import type { FolderInspectorPort } from '../application/ports/outbound/folder-inspector.port.js'
+import type { FolderPickerPort } from '../application/ports/outbound/folder-picker.port.js'
 import type { KeyVaultPort } from '../application/ports/outbound/key-vault.port.js'
 import { RunRegistry } from '../application/run-registry.js'
 import { CancelRun } from '../application/use-cases/cancel-run.use-case.js'
 import { HandleChatMessage } from '../application/use-cases/handle-chat-message.use-case.js'
+import { InspectFolder } from '../application/use-cases/inspect-folder.use-case.js'
+import { LinkProject } from '../application/use-cases/link-project.use-case.js'
+import { PickFolder } from '../application/use-cases/pick-folder.use-case.js'
 
 export interface ContainerOptions {
   /** Sinal que desliga o `start` (o `main` liga ao SIGINT/SIGTERM só quando o runner sobe). */
@@ -24,6 +33,8 @@ export interface ContainerOptions {
   readonly keys?: KeyVaultPort
   readonly claudeAuth?: ClaudeAuthPort
   readonly brain?: AgentBrainPort
+  readonly picker?: FolderPickerPort
+  readonly inspector?: FolderInspectorPort
   readonly fetch?: typeof fetch
   readonly logger?: Logger
   readonly stdin?: NodeJS.ReadableStream & { isTTY?: boolean }
@@ -35,6 +46,8 @@ export interface ContainerOptions {
 }
 
 const SHUTDOWN_TIMEOUT_MS = 5000
+/** Limite das chamadas ao `git` ao ler a pasta. O seletor de pastas não tem limite. */
+const GIT_TIMEOUT_MS = 10_000
 
 const aborted = (signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -52,6 +65,14 @@ export function createContainer(options: ContainerOptions): CliDeps {
   const claudeAuth = options.claudeAuth ?? new ClaudeAuth()
   const brain =
     options.brain ?? new MastraAgentBrain(new ClaudeCodeStream(), agentModel())
+  const picker =
+    options.picker ?? new NativeFolderPicker(process.platform, nodeExecFile())
+  const inspector =
+    options.inspector ??
+    new FsFolderInspector(
+      nodeExecFile({ timeoutMs: GIT_TIMEOUT_MS }),
+      nodeFolderFs,
+    )
   const logger = options.logger ?? consoleLogger
   const stdin = options.stdin ?? process.stdin
   const stdout = options.stdout ?? process.stdout
@@ -93,11 +114,23 @@ export function createContainer(options: ContainerOptions): CliDeps {
       runs,
     })
     const cancel = new CancelRun(runs)
-    link.onCommand((command) =>
-      command.type === 'chat.message'
-        ? handle.execute(command)
-        : cancel.execute(command),
-    )
+    const pick = new PickFolder({ picker, link })
+    const inspect = new InspectFolder({ inspector, config, link })
+    const linkProject = new LinkProject({ config, link })
+    link.onCommand((command) => {
+      switch (command.type) {
+        case 'chat.message':
+          return handle.execute(command)
+        case 'run.cancel':
+          return cancel.execute(command)
+        case 'folder.pick':
+          return pick.execute(command)
+        case 'folder.inspect':
+          return inspect.execute(command)
+        case 'project.link':
+          return linkProject.execute(command)
+      }
+    })
     try {
       await link.connect()
       logger.info('Runner ligado. Para sair, Ctrl+C.')

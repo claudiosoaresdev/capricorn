@@ -21,9 +21,18 @@ export type ApprovalRequestedPayload = Extract<
   { type: 'approval.requested' }
 >['payload']
 
+/** Resposta a um pedido da nuvem (`runner.reply`), sem o envelope. Não tem `seq`. */
+export type RunnerReplyPayload = Extract<
+  RunnerEvent,
+  { type: 'runner.reply' }
+>['payload']
+
 /** Tudo o que passa pelo outbox: reenviado até a nuvem confirmar com `ack`. */
 export type OutboxEventPayload =
-  RunEventPayload | AgentProfilePayload | ApprovalRequestedPayload
+  | RunEventPayload
+  | AgentProfilePayload
+  | ApprovalRequestedPayload
+  | RunnerReplyPayload
 
 /** `CloudCommand` já é o envelope (`{ id, type, payload }`) validado pelo schema. */
 export type CommandHandler = (command: CloudCommand) => Promise<void>

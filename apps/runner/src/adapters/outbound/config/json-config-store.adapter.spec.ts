@@ -4,6 +4,7 @@ import { join } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { FolderNotFoundError } from '../../../application/ports/outbound/folder-inspector.port.js'
 import type { RunnerConfig } from '../../../domain/runner-config.js'
 import { JsonConfigStore } from './json-config-store.adapter.js'
 
@@ -65,7 +66,7 @@ describe('JsonConfigStore', () => {
           { projectId: 'p1', companyId: 'c1', path: join(root, 'nao-existe') },
         ],
       }),
-    ).rejects.toThrow(/não existe/)
+    ).rejects.toBeInstanceOf(FolderNotFoundError)
   })
 
   it('refuses to save a project path that is a file', async () => {

@@ -107,7 +107,8 @@ const setup = (
     runs,
   })
   const cancel = new CancelRun(runs)
-  const of = (runId: string) => events.filter((event) => event.runId === runId)
+  const of = (runId: string) =>
+    events.filter((event) => 'runId' in event && event.runId === runId)
   return { handle, cancel, events, inputs, of, runs }
 }
 

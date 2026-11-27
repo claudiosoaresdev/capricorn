@@ -87,6 +87,8 @@ const setup = (
   refreshToken?: string,
   shutdownTimeoutMs?: number,
 ) => {
+  const inspected: { path: string; linked: unknown }[] = []
+  const saved: RunnerConfig[] = []
   const config: RunnerConfig = {
     apiUrl,
     runnerId: 'runner-1',
@@ -144,7 +146,17 @@ const setup = (
   const container = createContainer({
     config: {
       load: () => Promise.resolve(config),
-      save: () => Promise.resolve(),
+      save: (next) => {
+        saved.push(next)
+        return Promise.resolve()
+      },
+    },
+    picker: { pick: () => Promise.resolve('/home/ana/escolhida') },
+    inspector: {
+      inspect: (path, linked) => {
+        inspected.push({ path, linked })
+        return Promise.resolve({ path, name: 'x' } as never)
+      },
     },
     keys: vault,
     claudeAuth: { isLoggedIn: () => Promise.resolve(true) },
@@ -162,7 +174,16 @@ const setup = (
     stderr,
     cwd: () => '/tmp/aqui',
   })
-  return { container, stop, logs, keys, signals, printed: () => printed }
+  return {
+    container,
+    stop,
+    logs,
+    keys,
+    signals,
+    inspected,
+    saved,
+    printed: () => printed,
+  }
 }
 
 describe('createContainer', () => {
@@ -239,6 +260,61 @@ describe('createContainer', () => {
         },
       }),
     )
+
+  it('answers folder.pick, folder.inspect and project.link with runner.reply', async () => {
+    const server = await startServer(true)
+    const { container, stop, inspected, saved } = setup(server.url, 'refresh-0')
+    const running = container.startRunner()
+    await waitFor(() => server.connections[0]?.inbox.length === 1)
+    const conn = server.connections[0]!
+    const command = (id: string, payload: Record<string, unknown>) =>
+      conn.socket.send(JSON.stringify({ id, type: payload.type, payload }))
+    command('c1', { type: 'folder.pick', requestId: 'r1' })
+    command('c2', {
+      type: 'folder.inspect',
+      requestId: 'r2',
+      path: '/home/ana/app',
+    })
+    command('c3', {
+      type: 'project.link',
+      requestId: 'r3',
+      projectId: 'p2',
+      companyId: 'c1',
+      path: '/home/ana/app',
+    })
+    await waitFor(() => conn.inbox.filter((m) => m.type === 'ack').length === 3)
+
+    const replies = conn.inbox
+      .filter((m) => m.type === 'runner.reply')
+      .map((m) => m.payload)
+    expect(replies).toEqual([
+      {
+        type: 'runner.reply',
+        requestId: 'r1',
+        ok: true,
+        data: { path: '/home/ana/escolhida' },
+      },
+      {
+        type: 'runner.reply',
+        requestId: 'r2',
+        ok: true,
+        data: { path: '/home/ana/app', name: 'x' },
+      },
+      { type: 'runner.reply', requestId: 'r3', ok: true, data: {} },
+    ])
+    expect(inspected).toEqual([
+      {
+        path: '/home/ana/app',
+        linked: [
+          { projectId: 'p1', companyId: 'c1', path: '/home/ana/projeto' },
+        ],
+      },
+    ])
+    expect(saved[0]?.projects.map((p) => p.projectId)).toEqual(['p1', 'p2'])
+
+    stop.abort()
+    await running
+  })
 
   it('on stop, aborts the runs and delivers run.finished cancelled and the command ack before closing', async () => {
     const server = await startServer(true)

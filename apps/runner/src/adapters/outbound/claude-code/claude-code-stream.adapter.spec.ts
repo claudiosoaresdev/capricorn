@@ -66,6 +66,10 @@ describe('ClaudeCodeStream', () => {
       'dontAsk',
       '--allowedTools',
       'Read,Grep,Glob',
+      // variadica: fica antes de outra flag, para não engolir argumento nenhum
+      '--disallowedTools',
+      'Read(./.env)',
+      'Read(./.env.*)',
       '--tools',
       'Read,Grep,Glob',
       '--setting-sources',

@@ -91,6 +91,20 @@ terminal continua valendo. O do cérebro não tem ferramenta embutida nenhuma e 
 agente como system prompt. Nenhum dos dois roda com
 `--dangerously-skip-permissions`.
 
+## Abrir projeto pela web
+
+A web abre um projeto por pedidos que a API manda ao runner: `folder.pick` (abre o seletor de pastas do
+sistema: `osascript` no macOS, PowerShell no Windows, `zenity` no Linux), `folder.inspect` (lê a pasta: git,
+stack, comandos, regras e segredos) e `project.link` (grava projeto → pasta em `~/.capricorn/runner.json`,
+trocando a entrada do mesmo projeto ou da mesma pasta). Cada um responde com um `runner.reply` (`ok: true` com
+`data`, ou `ok: false` com `code` e `message`) pelo outbox. Códigos: `picker_unavailable`, `picker_failed`,
+`folder_not_found`, `inspect_failed`, `link_failed`. Esses pedidos não são reenviados no `runner.hello`.
+
+O `claude -p` roda com `--disallowedTools "Read(./.env)" "Read(./.env.*)"` (a flag é variádica, por isso vem
+antes de outra flag e nunca por último). Segundo a documentação do Claude Code, as regras `Read` valem para as
+ferramentas embutidas de leitura (Read, Grep, Glob) em regime de melhor esforço, não como garantia: ainda
+falta confirmar ao vivo, com o `claude` instalado (2.1.x), que o Grep e o Glob também respeitam a negação.
+
 ## Sandbox
 
 `sandbox/Dockerfile` descreve o container descartável onde o Claude Code pode
