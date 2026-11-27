@@ -104,6 +104,51 @@ describe('runs', () => {
   })
 })
 
+describe('runs.transition', () => {
+  it('applies the patch only from the given statuses', async () => {
+    await runs.create(aRun())
+
+    expect(
+      await runs.transition('run-1', ['queued'], { status: 'running' }),
+    ).toBe(true)
+    expect(
+      await runs.transition('run-1', ['queued'], { status: 'running' }),
+    ).toBe(false)
+    expect(
+      await runs.transition('run-1', ['queued', 'running'], {
+        status: 'completed',
+        sessionId: 's-1',
+        costUsd: 0.5,
+        inputTokens: 3,
+        outputTokens: 4,
+        finishedAt: NOW,
+      }),
+    ).toBe(true)
+    expect(await runs.findById('run-1')).toMatchObject({
+      status: 'completed',
+      sessionId: 's-1',
+      costUsd: 0.5,
+      finishedAt: NOW,
+    })
+    expect(
+      await runs.transition('run-1', ['queued', 'running'], {
+        status: 'failed',
+      }),
+    ).toBe(false)
+    expect(await runs.transition('nada', ['queued'], {})).toBe(false)
+  })
+
+  it('is atomic: concurrent finishes, only one wins', async () => {
+    await runs.create(aRun())
+    const finish = () =>
+      runs.transition('run-1', ['queued', 'running'], { status: 'completed' })
+
+    const results = await Promise.all([finish(), finish(), finish()])
+
+    expect(results.filter(Boolean)).toHaveLength(1)
+  })
+})
+
 describe('runEvents', () => {
   beforeEach(async () => {
     await runs.create(aRun())

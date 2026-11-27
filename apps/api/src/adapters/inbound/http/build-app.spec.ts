@@ -13,22 +13,21 @@ import { buildApp } from './build-app.js'
 let app: FastifyInstance
 let headers: { authorization: string }
 
-const AGENT_EMAIL = 'ana@exemplo.com'
-
-/** App com Ana liberada nos agentes (e-mail na lista e confirmado) e o token dela em `headers`. */
-async function setup(
-  env: Record<string, string> = {},
-  user: { email?: string; verified?: boolean } = {},
-) {
-  const t = await buildTestApp({ AGENT_ALLOWED_EMAILS: AGENT_EMAIL, ...env })
+/** App com Ana (dona da empresa `acme`) e o token dela em `headers`. */
+async function setup(env: Record<string, string> = {}) {
+  const t = await buildTestApp(env)
   app = t.app
-  const userId = await seedUser(t.deps, {
-    email: user.email ?? AGENT_EMAIL,
-    verified: user.verified ?? true,
+  const userId = await seedUser(t.deps, { email: 'ana@exemplo.com' })
+  await t.deps.memberships.create({
+    id: 'm-ana',
+    userId,
+    companyId: 'acme',
+    role: 'owner',
+    projectIds: [],
   })
   const { accessToken } = await seedSession(t.deps, { userId })
   headers = bearer(accessToken)
-  return { executor: t.executor, brain: t.brain }
+  return t
 }
 
 afterEach(async () => {
@@ -99,80 +98,23 @@ describe('API HTTP', () => {
     ['POST', '/messages'],
     ['POST', '/tasks'],
     ['POST', '/tasks/t1/approval'],
-  ] as const)('%s %s sem token → 401', async (method, url) => {
+  ] as const)(
+    '%s %s não existe mais: a API não executa código',
+    async (method, url) => {
+      await setup()
+      const response = await app.inject({ method, url, headers, payload: {} })
+      expect(response.statusCode).toBe(404)
+    },
+  )
+
+  it('o gateway dos runners é WebSocket: GET comum não abre conexão', async () => {
     await setup()
-    const response = await app.inject({ method, url, payload: {} })
-    expect(response.statusCode).toBe(401)
-    expect(response.json().code).toBe('invalid_token')
-  })
-
-  describe('acesso aos agentes', () => {
-    const denied = {
-      code: 'forbidden',
-      message: 'Você não tem acesso aos agentes.',
-    }
-    const routes = [
-      ['/messages', { text: 'oi' }],
-      ['/tasks', { prompt: 'altere', allowedTools: ['Bash'] }],
-      ['/tasks/t1/approval', { approved: true }],
-    ] as const
-
-    it.each(routes)(
-      'e-mail fora da lista → 403 em %s',
-      async (url, payload) => {
-        const { executor } = await setup({}, { email: 'bia@exemplo.com' })
-        const response = await app.inject({
-          method: 'POST',
-          url,
-          headers,
-          payload,
-        })
-        expect(response.statusCode).toBe(403)
-        expect(response.json()).toEqual(denied)
-        expect(executor.calls).toHaveLength(0)
-      },
-    )
-
-    it.each(routes)(
-      'e-mail liberado sem confirmação → 403 em %s',
-      async (url, payload) => {
-        await setup({}, { verified: false })
-        const response = await app.inject({
-          method: 'POST',
-          url,
-          headers,
-          payload,
-        })
-        expect(response.statusCode).toBe(403)
-        expect(response.json()).toEqual(denied)
-      },
-    )
-
-    it.each(routes)(
-      'sem AGENT_ALLOWED_EMAILS ninguém entra em %s',
-      async (url, payload) => {
-        await setup({ AGENT_ALLOWED_EMAILS: '' })
-        const response = await app.inject({
-          method: 'POST',
-          url,
-          headers,
-          payload,
-        })
-        expect(response.statusCode).toBe(403)
-        expect(response.json()).toEqual(denied)
-      },
-    )
-
-    it('a lista compara o e-mail sem diferenciar caixa nem espaços', async () => {
-      await setup({ AGENT_ALLOWED_EMAILS: ' ANA@Exemplo.com ,outra@x.com' })
-      const response = await app.inject({
-        method: 'POST',
-        url: '/messages',
-        headers,
-        payload: { text: 'oi' },
-      })
-      expect(response.statusCode).toBe(200)
+    const response = await app.inject({
+      method: 'GET',
+      url: '/runners/connect',
+      headers,
     })
+    expect(response.statusCode).toBe(404)
   })
 
   it('fechar o app fecha o container (conexões do banco)', async () => {
@@ -215,7 +157,11 @@ describe('API HTTP', () => {
     await setup()
     const response = await app.inject({ method: 'GET', url: '/docs/json' })
     expect(response.statusCode).toBe(200)
-    expect(response.json().paths).toHaveProperty('/messages')
+    expect(response.json().paths).toHaveProperty(
+      '/companies/{companyId}/projects',
+    )
+    expect(response.json().paths).not.toHaveProperty('/messages')
+    expect(response.json().paths).not.toHaveProperty('/runners/connect')
     expect(response.json().paths).toHaveProperty('/auth/login')
     expect(response.json().paths).toHaveProperty(
       '/companies/{companyId}/invites',
@@ -246,24 +192,13 @@ describe('API HTTP', () => {
     expect(response.headers['x-content-type-options']).toBe('nosniff')
   })
 
-  it('POST /messages devolve a resposta do agente', async () => {
+  it('POST /projects valida o corpo', async () => {
     await setup()
     const response = await app.inject({
       method: 'POST',
-      url: '/messages',
+      url: '/companies/acme/projects',
       headers,
-      payload: { text: 'oi' },
-    })
-    expect(response.json()).toEqual({ reply: 'eco: oi' })
-  })
-
-  it('POST /messages valida o corpo', async () => {
-    await setup()
-    const response = await app.inject({
-      method: 'POST',
-      url: '/messages',
-      headers,
-      payload: { text: '' },
+      payload: { name: '' },
     })
     expect(response.statusCode).toBe(422)
   })
@@ -272,111 +207,16 @@ describe('API HTTP', () => {
     await setup()
     const response = await app.inject({
       method: 'POST',
-      url: '/messages',
+      url: '/companies/acme/invites',
       headers,
-      payload: { text: 42 },
+      payload: { email: 'bia@exemplo.com', role: 'member', projectIds: 42 },
     })
     expect(response.statusCode).toBe(422)
     expect(response.json().issues).toEqual([
       {
-        path: 'text',
-        message: 'Entrada inválida: esperava um texto, recebeu um número',
+        path: 'projectIds',
+        message: 'Entrada inválida: esperava um vetor, recebeu um número',
       },
     ])
-  })
-
-  it('POST /messages devolve 500 quando o cérebro quebra', async () => {
-    const { brain } = await setup()
-    brain.error = new Error('cérebro fora do ar')
-    const response = await app.inject({
-      method: 'POST',
-      url: '/messages',
-      headers,
-      payload: { text: 'oi' },
-    })
-    expect(response.statusCode).toBe(500)
-  })
-
-  it('POST /tasks executa leitura na hora', async () => {
-    await setup()
-    const response = await app.inject({
-      method: 'POST',
-      url: '/tasks',
-      headers,
-      payload: { prompt: 'resuma', allowedTools: ['Read'] },
-    })
-    expect(response.statusCode).toBe(202)
-    expect(response.json()).toMatchObject({
-      status: 'completed',
-      output: 'feito',
-    })
-  })
-
-  it('POST /tasks sem ferramentas usa lista vazia', async () => {
-    await setup()
-    const response = await app.inject({
-      method: 'POST',
-      url: '/tasks',
-      headers,
-      payload: { prompt: 'só conversa' },
-    })
-    expect(response.json().status).toBe('completed')
-  })
-
-  it('fluxo de aprovação: pendente → aprovada', async () => {
-    const { executor } = await setup()
-    const created = await app.inject({
-      method: 'POST',
-      url: '/tasks',
-      headers,
-      payload: { prompt: 'altere', allowedTools: ['Edit'] },
-    })
-    expect(created.json().status).toBe('pending_approval')
-    expect(executor.calls).toHaveLength(0)
-
-    const approved = await app.inject({
-      method: 'POST',
-      url: `/tasks/${created.json().id}/approval`,
-      headers,
-      payload: { approved: true },
-    })
-    expect(approved.statusCode).toBe(200)
-    expect(approved.json().status).toBe('completed')
-  })
-
-  it('aprovar duas vezes devolve 422', async () => {
-    await setup()
-    const created = await app.inject({
-      method: 'POST',
-      url: '/tasks',
-      headers,
-      payload: { prompt: 'altere', allowedTools: ['Edit'] },
-    })
-    const url = `/tasks/${created.json().id}/approval`
-    await app.inject({
-      method: 'POST',
-      url,
-      headers,
-      payload: { approved: true },
-    })
-
-    const again = await app.inject({
-      method: 'POST',
-      url,
-      headers,
-      payload: { approved: true },
-    })
-    expect(again.statusCode).toBe(422)
-  })
-
-  it('aprovar tarefa inexistente devolve 404', async () => {
-    await setup()
-    const response = await app.inject({
-      method: 'POST',
-      url: '/tasks/nada/approval',
-      headers,
-      payload: { approved: true },
-    })
-    expect(response.statusCode).toBe(404)
   })
 })

@@ -25,8 +25,6 @@ describe('loadApiConfig', () => {
       port: 3333,
       logLevel: 'info',
       corsOrigins: ['http://localhost:3000'],
-      claudeBin: 'claude',
-      claudeWorkdir: undefined,
       databaseUrl: REQUIRED_TEST_ENV.DATABASE_URL,
       jwtAccessSecret: REQUIRED_TEST_ENV.JWT_ACCESS_SECRET,
       appUrl: 'http://localhost:3000',
@@ -35,7 +33,6 @@ describe('loadApiConfig', () => {
       trustProxy: false,
       codePepper: REQUIRED_TEST_ENV.CODE_PEPPER,
       totpEncryptionKey: REQUIRED_TEST_ENV.TOTP_ENCRYPTION_KEY,
-      agentAllowedEmails: [],
       apiDocs: true,
     })
   })
@@ -71,7 +68,6 @@ describe('loadApiConfig', () => {
         NODE_ENV: 'production',
         PORT: '8080',
         CORS_ORIGIN: 'https://a.com, https://b.com',
-        CLAUDE_WORKDIR: '/sandbox',
         APP_URL: 'https://capricorn.app',
         EMAIL_FROM: 'Capricorn <oi@capricorn.app>',
         RESEND_API_KEY: 're_123',
@@ -84,7 +80,6 @@ describe('loadApiConfig', () => {
     expect(config.port).toBe(8080)
     expect(config.nodeEnv).toBe('production')
     expect(config.corsOrigins).toEqual(['https://a.com', 'https://b.com'])
-    expect(config.claudeWorkdir).toBe('/sandbox')
     expect(config.appUrl).toBe('https://capricorn.app')
     expect(config.emailFrom).toBe('Capricorn <oi@capricorn.app>')
     expect(config.mail).toEqual({ kind: 'resend', apiKey: 're_123' })
@@ -129,41 +124,11 @@ describe('loadApiConfig', () => {
     )
   })
 
-  it.each([
-    ['', []],
-    ['  ', []],
-    ['ana@exemplo.com', ['ana@exemplo.com']],
-    [
-      ' Ana@Exemplo.COM , bia@exemplo.com,',
-      ['ana@exemplo.com', 'bia@exemplo.com'],
-    ],
-    ['ana@exemplo.com,ANA@exemplo.com', ['ana@exemplo.com']],
-  ] as const)('AGENT_ALLOWED_EMAILS=%j → %j', (raw, expected) => {
-    expect(
-      loadConfig(testEnv({ AGENT_ALLOWED_EMAILS: raw })).agentAllowedEmails,
-    ).toEqual(expected)
-  })
-
-  it.each(['ana', 'ana@exemplo.com, bia', 'ana@@exemplo.com'])(
-    'AGENT_ALLOWED_EMAILS=%j é recusado',
-    (raw) => {
-      expect(() => loadConfig(testEnv({ AGENT_ALLOWED_EMAILS: raw }))).toThrow(
-        'AGENT_ALLOWED_EMAILS',
-      )
-    },
-  )
-
-  it.each(['development', 'test', 'production'])(
-    'sem AGENT_ALLOWED_EMAILS ninguém usa os agentes (NODE_ENV=%s)',
-    (nodeEnv) => {
-      const config = loadConfig(
-        testEnv({
-          NODE_ENV: nodeEnv,
-          APP_URL: 'https://capricorn.app',
-          MAIL_TRANSPORT: 'memory',
-        }),
-      )
-      expect(config.agentAllowedEmails).toEqual([])
+  it.each(['CLAUDE_BIN', 'CLAUDE_WORKDIR', 'AGENT_ALLOWED_EMAILS'])(
+    '%s saiu da API (ela não executa código)',
+    (name) => {
+      const config = loadConfig(testEnv({ [name]: 'x' }))
+      expect(Object.values(config)).not.toContain('x')
     },
   )
 

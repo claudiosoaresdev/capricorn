@@ -38,9 +38,8 @@ describe('OpenAPI (/docs)', () => {
     expect(doc.tags.map((tag) => tag.name)).toEqual([
       'auth',
       'companies',
+      'projects',
       'invites',
-      'messages',
-      'tasks',
       'health',
     ])
 
@@ -92,13 +91,19 @@ describe('errorStatusesFor', () => {
     expect(errorStatusesFor('/health', undefined)).toEqual([429, 500])
   })
 
-  it('agentes podem recusar (403)', () => {
+  it('rotas da empresa podem recusar (403)', () => {
     expect(
-      errorStatusesFor('/tasks/:id/approval', {
+      errorStatusesFor('/companies/:companyId/projects', {
         security: [{ bearerAuth: [] }],
         params: {},
         body: {},
       }),
     ).toEqual([401, 403, 404, 422, 429, 500])
+  })
+
+  it('rotas fora da empresa não respondem 403', () => {
+    expect(
+      errorStatusesFor('/tasks', { security: [{ bearerAuth: [] }] }),
+    ).toEqual([401, 429, 500])
   })
 })

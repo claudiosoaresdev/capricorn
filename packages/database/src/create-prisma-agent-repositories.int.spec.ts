@@ -13,6 +13,7 @@ describe('createPrismaAgentRepositories', () => {
       'chats',
       'cloudCommands',
       'projectRunners',
+      'projects',
       'runEvents',
       'runners',
       'runs',

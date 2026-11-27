@@ -6,9 +6,12 @@ import { createMailer, InMemoryTransport } from '@capricorn/mailer'
 
 import { buildApp } from '../adapters/inbound/http/build-app.js'
 import { MailerAuthEmailSender } from '../adapters/outbound/email/mailer-auth-email-sender.adapter.js'
-import { createContainer } from '../config/container.js'
+import { type Container, createContainer } from '../config/container.js'
 import { testEnv } from './env.js'
-import { FakeAgentBrain, FakeCodeExecutor, RecordingNotifier } from './fakes.js'
+import {
+  createInMemoryAgentRepositories,
+  type InMemoryAgentRepositories,
+} from './in-memory-agent-repositories.js'
 
 export type InMemoryAppDeps = ReturnType<typeof createTestAuthDeps>
 
@@ -26,8 +29,9 @@ export interface TestApp {
   readonly deps: InMemoryAppDeps
   /** E-mails entregues (já renderizados), em ordem. */
   readonly transport: InMemoryTransport
-  readonly executor: FakeCodeExecutor
-  readonly brain: FakeAgentBrain
+  /** Projetos, runners, chats e execuções em memória. */
+  readonly agents: InMemoryAgentRepositories
+  readonly container: Container
   /** Todas as respostas vistas por `call`, para conferir o que nunca pode vazar. */
   readonly responses: LightMyRequestResponse[]
   call(options: {
@@ -48,22 +52,16 @@ export async function buildTestApp(
   )
   const transport = new InMemoryTransport()
   const deps = createTestAuthDeps(transport, config.appUrl)
-  const executor = new FakeCodeExecutor()
-  const brain = new FakeAgentBrain()
-  const container = await createContainer(config, {
-    authDeps: deps,
-    executor,
-    brain,
-    notifier: new RecordingNotifier(),
-  })
+  const agents = createInMemoryAgentRepositories()
+  const container = await createContainer(config, { authDeps: deps, agents })
   const app = await buildApp({ config, container })
   const responses: LightMyRequestResponse[] = []
   return {
     app,
     deps,
     transport,
-    executor,
-    brain,
+    agents,
+    container,
     responses,
     async call({ method, url, payload, token, headers = {} }) {
       const response = await app.inject({

@@ -16,6 +16,7 @@ export { PrismaLoginCodeRepository } from './repositories/prisma-login-code.repo
 export { PrismaMembershipRepository } from './repositories/prisma-membership.repository.ts'
 export { PrismaMfaChallengeRepository } from './repositories/prisma-mfa-challenge.repository.ts'
 export { PrismaPairingCodeRepository } from './repositories/prisma-pairing-code.repository.ts'
+export * from './repositories/prisma-project.repository.ts'
 export { PrismaRecoveryCodeRepository } from './repositories/prisma-recovery-code.repository.ts'
 export { PrismaRefreshTokenRepository } from './repositories/prisma-refresh-token.repository.ts'
 export * from './repositories/prisma-run.repository.ts'

@@ -3,6 +3,7 @@ import cors from '@fastify/cors'
 import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
 import sensible from '@fastify/sensible'
+import websocket from '@fastify/websocket'
 import Fastify, { type FastifyInstance } from 'fastify'
 import {
   serializerCompiler,
@@ -13,18 +14,17 @@ import { z } from 'zod'
 import type { ApiConfig as AppConfig } from '@capricorn/env/api'
 
 import type { Container } from '../../../config/container.js'
+import { runnerGateway } from '../ws/runner-gateway.js'
 import { errorHandler, TooManyRequestsError } from './error-handler.js'
 import { requestLogSerializer } from './log-serializers.js'
 import { registerDocs } from './openapi.js'
-import { agentAccess } from './plugins/agent-access.js'
 import { authenticate } from './plugins/authenticate.js'
 import { authorize } from './plugins/authorize.js'
 import { authRoutes } from './routes/auth.routes.js'
 import { companyRoutes } from './routes/company.routes.js'
 import { healthRoutes } from './routes/health.routes.js'
 import { inviteRoutes } from './routes/invite.routes.js'
-import { messageRoutes } from './routes/message.routes.js'
-import { taskRoutes } from './routes/task.routes.js'
+import { projectRoutes } from './routes/project.routes.js'
 
 // Mensagens padrão do Zod (campos sem texto próprio) em pt-BR nos 422. A configuração é global
 // do Zod: roda uma vez, ao carregar o módulo, e não a cada `buildApp`.
@@ -94,11 +94,6 @@ export async function buildApp({
       authenticateAccessToken: container.auth.authenticateAccessToken,
     })
     await api.register(authorize, { memberships: container.memberships })
-    // `/tasks*` e `/messages*` rodam código no host: só e-mails liberados e confirmados.
-    await api.register(agentAccess, {
-      users: container.users,
-      allowedEmails: config.agentAllowedEmails,
-    })
     await api.register(healthRoutes)
     const cookies = {
       origins: config.corsOrigins,
@@ -107,8 +102,21 @@ export async function buildApp({
     await api.register(authRoutes, { auth: container.auth, cookies })
     await api.register(companyRoutes, { auth: container.auth })
     await api.register(inviteRoutes, { auth: container.auth, cookies })
-    await api.register(messageRoutes, { container })
-    await api.register(taskRoutes, { container })
+    await api.register(projectRoutes, {
+      createProject: container.agents.createProject,
+    })
+  })
+
+  // Gateway dos runners (WebSocket): autentica e exige sessão DESKTOP por conta própria, porque
+  // recusa fechando o socket (4401) em vez de responder HTTP. A API na nuvem não executa
+  // código: a execução é do runner, no computador da pessoa (spec de agentes, 5.1).
+  await app.register(websocket, { options: { maxPayload: 1024 * 1024 } })
+  await app.register(runnerGateway, {
+    authenticateAccessToken: container.auth.authenticateAccessToken,
+    sessions: container.sessions,
+    registerRunner: container.agents.registerRunner,
+    recordRunnerEvent: container.agents.recordRunnerEvent,
+    hub: container.agents.runHub,
   })
 
   return app

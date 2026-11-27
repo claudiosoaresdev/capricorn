@@ -60,6 +60,15 @@ export interface RunRepository {
   create(run: NewRun): Promise<RunRecord>
   update(id: string, patch: RunUpdate): Promise<RunRecord>
   findById(id: string): Promise<RunRecord | null>
+  /**
+   * Atômico: aplica `patch` só se o status atual está em `from` (update condicional). Devolve
+   * `true` só para quem mudou a linha; entregas repetidas e concorrentes perdem.
+   */
+  transition(
+    id: string,
+    from: readonly RunStatusName[],
+    patch: RunUpdate,
+  ): Promise<boolean>
 }
 
 export interface RunEventRepository {
@@ -91,6 +100,11 @@ function toRun(row: RunRow): RunRecord {
   }
 }
 
+function toRunData(patch: RunUpdate) {
+  const { status, ...rest } = patch
+  return { ...rest, ...(status && { status: toPrismaEnum(status) }) }
+}
+
 export function createPrismaRunRepositories(
   prisma: PrismaClient,
 ): PrismaRunRepositories {
@@ -100,13 +114,16 @@ export function createPrismaRunRepositories(
         return toRun(await prisma.run.create({ data: run }))
       },
       async update(id, patch) {
-        const { status, ...rest } = patch
         return toRun(
-          await prisma.run.update({
-            where: { id },
-            data: { ...rest, ...(status && { status: toPrismaEnum(status) }) },
-          }),
+          await prisma.run.update({ where: { id }, data: toRunData(patch) }),
         )
+      },
+      async transition(id, from, patch) {
+        const { count } = await prisma.run.updateMany({
+          where: { id, status: { in: from.map((s) => toPrismaEnum(s)) } },
+          data: toRunData(patch),
+        })
+        return count === 1
       },
       async findById(id) {
         const row = await prisma.run.findUnique({ where: { id } })

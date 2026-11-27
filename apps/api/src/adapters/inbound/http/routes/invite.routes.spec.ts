@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   buildTestApp,
@@ -311,6 +311,25 @@ describe('POST /invites/accept', () => {
     })
     expect(response.statusCode).toBe(401)
     expect(response.json().code).toBe('invalid_token')
+  })
+
+  it('aceite sem sessão nova (caso de uso sem tokens) devolve só o vínculo', async () => {
+    t = await buildTestApp()
+    vi.spyOn(t.container.auth.acceptInvite, 'execute').mockResolvedValueOnce({
+      membershipId: 'm-1',
+    } as Awaited<ReturnType<typeof t.container.auth.acceptInvite.execute>>)
+    const response = await t.call({
+      method: 'POST',
+      url: '/invites/accept',
+      payload: {
+        token: 'qualquer',
+        name: 'Bia',
+        password: 'senha-bem-comprida',
+        deviceName: 'Mac',
+      },
+    })
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toEqual({ membershipId: 'm-1' })
   })
 
   it('nenhuma resposta contém passwordHash ou tokenHash', async () => {

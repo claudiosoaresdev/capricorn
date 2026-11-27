@@ -54,6 +54,12 @@ export interface ChatMessageRepository {
     status: ChatMessageStatusName,
     runId?: string,
   ): Promise<void>
+  /** Muda o status das mensagens de `role` ligadas à execução `runId`. */
+  updateStatusByRun(
+    runId: string,
+    role: ChatMessageRoleName,
+    status: ChatMessageStatusName,
+  ): Promise<void>
 }
 
 export type PrismaChatRepositories = {
@@ -111,6 +117,12 @@ export function createPrismaChatRepositories(
         await prisma.chatMessage.update({
           where: { id },
           data: { status: toPrismaEnum(status), ...(runId && { runId }) },
+        })
+      },
+      async updateStatusByRun(runId, role, status) {
+        await prisma.chatMessage.updateMany({
+          where: { runId, role: toPrismaEnum(role) },
+          data: { status: toPrismaEnum(status) },
         })
       },
     },

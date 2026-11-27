@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   buildTestApp,
@@ -111,6 +111,29 @@ describe('refresh token em cookie para o web', () => {
     })
     expect(response.statusCode).toBe(401)
     expect(refreshCookieOf(response)?.value).toBe('')
+  })
+
+  it('cookie vazio vale como ausente: 401 sem chamar o refresh', async () => {
+    const response = await t.call({
+      method: 'POST',
+      url: '/auth/refresh',
+      headers: { ...WEB, cookie: 'cap_refresh=' },
+    })
+    expect(response.statusCode).toBe(401)
+    expect(response.json().code).toBe('invalid_token')
+  })
+
+  it('falha inesperada no refresh não apaga o cookie', async () => {
+    vi.spyOn(t.container.auth.refreshSession, 'execute').mockRejectedValueOnce(
+      new Error('banco fora'),
+    )
+    const response = await t.call({
+      method: 'POST',
+      url: '/auth/refresh',
+      headers: { ...WEB, cookie: 'cap_refresh=qualquer' },
+    })
+    expect(response.statusCode).toBe(500)
+    expect(refreshCookieOf(response)).toBeUndefined()
   })
 
   it('sair revoga a sessão e apaga o cookie', async () => {

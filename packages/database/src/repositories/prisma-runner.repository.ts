@@ -51,7 +51,8 @@ export interface CloudCommandRepository {
   enqueue(command: NewCloudCommand): Promise<void>
   /** Comandos sem `ack`, do mais antigo para o mais novo. */
   listPending(runnerId: string): Promise<CloudCommandRecord[]>
-  ack(id: string, at: Date): Promise<void>
+  /** Só confirma comandos de `runnerId`: um runner não confirma o comando de outro. */
+  ack(runnerId: string, id: string, at: Date): Promise<void>
 }
 
 export type PrismaRunnerRepositories = {
@@ -108,9 +109,9 @@ export function createPrismaRunnerRepositories(
         })
         return rows.map(({ ackedAt: _ackedAt, ...command }) => command)
       },
-      async ack(id, at) {
+      async ack(runnerId, id, at) {
         await prisma.cloudCommand.updateMany({
-          where: { id, ackedAt: null },
+          where: { id, runnerId, ackedAt: null },
           data: { ackedAt: at },
         })
       },

@@ -4,6 +4,10 @@ import {
   type PrismaChatRepositories,
 } from './repositories/prisma-chat.repository.ts'
 import {
+  createPrismaProjectRepositories,
+  type PrismaProjectRepositories,
+} from './repositories/prisma-project.repository.ts'
+import {
   createPrismaRunRepositories,
   type PrismaRunRepositories,
 } from './repositories/prisma-run.repository.ts'
@@ -14,9 +18,10 @@ import {
 
 export type PrismaAgentRepositories = PrismaRunnerRepositories &
   PrismaChatRepositories &
-  PrismaRunRepositories
+  PrismaRunRepositories &
+  PrismaProjectRepositories
 
-/** Repositórios de runners, chats e execuções dos agentes, todos no mesmo cliente. */
+/** Repositórios de projetos, runners, chats e execuções dos agentes, todos no mesmo cliente. */
 export function createPrismaAgentRepositories(
   prisma: PrismaClient,
 ): PrismaAgentRepositories {
@@ -24,5 +29,6 @@ export function createPrismaAgentRepositories(
     ...createPrismaRunnerRepositories(prisma),
     ...createPrismaChatRepositories(prisma),
     ...createPrismaRunRepositories(prisma),
+    ...createPrismaProjectRepositories(prisma),
   }
 }

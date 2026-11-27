@@ -128,7 +128,7 @@ describe('cloudCommands', () => {
       createdAt: minutesFrom(NOW, 3),
     })
 
-    await cloudCommands.ack('c3', minutesFrom(NOW, 4))
+    await cloudCommands.ack('runner-1', 'c3', minutesFrom(NOW, 4))
 
     const pending = await cloudCommands.listPending('runner-1')
     expect(pending.map((c) => c.id)).toStrictEqual(['c1', 'c2'])
@@ -150,11 +150,25 @@ describe('cloudCommands', () => {
       payload: {},
     })
 
-    await cloudCommands.ack('nada', NOW)
-    await cloudCommands.ack('c1', NOW)
-    await cloudCommands.ack('c1', minutesFrom(NOW, 9))
+    await cloudCommands.ack('runner-1', 'nada', NOW)
+    await cloudCommands.ack('runner-1', 'c1', NOW)
+    await cloudCommands.ack('runner-1', 'c1', minutesFrom(NOW, 9))
 
     const row = await prisma.cloudCommand.findUnique({ where: { id: 'c1' } })
     expect(row?.ackedAt).toEqual(NOW)
+  })
+
+  it('ack only touches commands of the given runner', async () => {
+    await runners.upsert(aRunner())
+    await cloudCommands.enqueue({
+      id: 'c1',
+      runnerId: 'runner-1',
+      type: 'run.start',
+      payload: {},
+    })
+
+    await cloudCommands.ack('outro-runner', 'c1', NOW)
+
+    expect(await cloudCommands.listPending('runner-1')).toHaveLength(1)
   })
 })

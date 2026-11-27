@@ -105,4 +105,38 @@ describe('chatMessages', () => {
       runId: 'run-1',
     })
   })
+
+  it('updateStatusByRun changes only the messages of that run and role', async () => {
+    const chat = await chats.findOrCreate(key())
+    const person = await chatMessages.create({
+      chatId: chat.id,
+      role: 'person',
+      text: 'oi',
+      status: 'queued',
+      runId: 'run-1',
+    })
+    const other = await chatMessages.create({
+      chatId: chat.id,
+      role: 'person',
+      text: 'outra',
+      status: 'queued',
+      runId: 'run-2',
+    })
+    const agent = await chatMessages.create({
+      chatId: chat.id,
+      role: 'agent',
+      text: 'olá',
+      status: 'done',
+      runId: 'run-1',
+    })
+
+    await chatMessages.updateStatusByRun('run-1', 'person', 'delivered')
+
+    const byId = new Map(
+      (await chatMessages.listByChat(chat.id, 10)).map((m) => [m.id, m]),
+    )
+    expect(byId.get(person.id)?.status).toBe('delivered')
+    expect(byId.get(other.id)?.status).toBe('queued')
+    expect(byId.get(agent.id)?.status).toBe('done')
+  })
 })
