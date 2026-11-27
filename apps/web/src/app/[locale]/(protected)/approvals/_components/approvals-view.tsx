@@ -66,6 +66,9 @@ export function ApprovalsView() {
     items.find((item) => item.id === selectedId) ??
     items.find((item) => item.status === 'pending') ??
     items[0]
+  // fixa o pedido aberto: decidir não pode trocar o cartão (o Desfazer some
+  // se o primeiro pendente virar aprovado e o próximo abrir no lugar)
+  if (selected && selected.id !== selectedId) setSelectedId(selected.id)
 
   return (
     <div className="flex flex-1 flex-col md:flex-row">

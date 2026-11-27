@@ -151,6 +151,31 @@ describe('ApprovalsView', () => {
     expect(screen.queryByText('Você aprovou')).toBeNull()
   })
 
+  it('com dois pendentes, aprovar o primeiro mantém o Desfazer aberto', async () => {
+    const second = hireApproval({
+      id: 'ap2',
+      hire: { ...hireApproval().hire!, name: 'Lua' },
+    })
+    listReturns(hireApproval(), second)
+    const approved = hireApproval({
+      status: 'approved',
+      decidedBy: { userId: 'u1', name: 'Ana' },
+      decidedAt: NOW.toISOString(),
+      undoUntil: new Date(NOW.getTime() + 30_000).toISOString(),
+    })
+    post.mockImplementation(async () => {
+      listReturns(approved, second)
+      return { data: { approval: approved } }
+    })
+    renderView()
+    fireEvent.click(await contratar())
+
+    expect(await screen.findByText('Você aprovou')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Desfazer' })).toBeDefined()
+    expect(screen.getByRole('article', { name: 'Iara' })).toBeDefined()
+    expect(screen.queryByRole('article', { name: 'Lua' })).toBeNull()
+  })
+
   it('desfazer tarde demais avisa e mostra o estado do servidor', async () => {
     listReturns(
       hireApproval({
