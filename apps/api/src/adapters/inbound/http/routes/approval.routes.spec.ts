@@ -106,6 +106,24 @@ describe('GET /companies/:companyId/approvals', () => {
     })
   })
 
+  it('contratação executada traz o id do agente que entrou', async () => {
+    const token = await ana('owner')
+    await t.agents.approvals.transition('a1', ['pending'], {
+      status: 'executed',
+      decidedAt: new Date(),
+      executedAt: new Date(),
+      resultAgentId: 'agent-9',
+    })
+
+    const response = await get(token, '?projectId=p1')
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json().items[0]).toMatchObject({
+      status: 'executed',
+      hiredAgentId: 'agent-9',
+    })
+  })
+
   it('filtra por projeto', async () => {
     const token = await ana('admin')
 

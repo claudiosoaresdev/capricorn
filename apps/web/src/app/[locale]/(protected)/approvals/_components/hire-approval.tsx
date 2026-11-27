@@ -7,7 +7,6 @@ import { cn } from 'cn'
 import { AgentFace } from '@/components/agent-face'
 import { RANK_RING } from '@/components/agent-rank'
 import { Button } from '@/components/ui/button'
-import { useTeams } from '@/hooks/use-teams'
 import { Link } from '@/i18n/navigation'
 import { PERSONALITY_AXIS_KEYS } from '@/lib/agents/personality'
 import type { ApprovalItem } from '@/lib/api/types'
@@ -69,30 +68,19 @@ export function HireApproval({ hire }: { hire: Hire }) {
   )
 }
 
-/**
- * "Contratado": o link para a ficha do agente. A API não devolve o id de
- * quem foi contratado; ele vem da árvore da empresa (mesmo nome no squad).
- */
+/** "Contratado": o link para a ficha do agente que entrou; sem o id, nada. */
 export function HiredLink({
-  companyId,
-  hire,
+  agentId,
+  name,
 }: {
-  companyId: string
-  hire: Hire
+  agentId: string | undefined
+  name: string
 }) {
   const t = useTranslations('approvals.states')
-  const teams = useTeams(companyId)
-  const agent = teams.data
-    ?.flatMap((team) => team.squads)
-    .filter((squad) => squad.name === hire.squadName)
-    .flatMap((squad) => squad.agents)
-    .find((candidate) => candidate.name === hire.name)
-  if (!agent) return null
+  if (!agentId) return null
   return (
     <Button asChild variant="link" size="inline" className="self-start">
-      <Link href={agentHref(agent.id)}>
-        {t('seeProfile', { name: hire.name })}
-      </Link>
+      <Link href={agentHref(agentId)}>{t('seeProfile', { name })}</Link>
     </Button>
   )
 }

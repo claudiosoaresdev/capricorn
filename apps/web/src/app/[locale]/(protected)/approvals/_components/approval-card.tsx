@@ -276,7 +276,7 @@ export function ApprovalCard({
           onUndo={() => undo.mutate(item.id)}
         />
       ) : (
-        <DecidedState companyId={companyId} item={item} decidedAt={decidedAt} />
+        <DecidedState item={item} decidedAt={decidedAt} />
       )}
 
       {errorCode && !SHOWN_BY_LIST.includes(errorCode) ? (
@@ -322,11 +322,9 @@ function StatusBadge({
 
 /** Depois da decisão: quem decidiu e quando, sem botões (Paper "Decidido por outra pessoa"). */
 function DecidedState({
-  companyId,
   item,
   decidedAt,
 }: {
-  companyId: string
   item: ApprovalItem
   decidedAt: string
 }) {
@@ -339,7 +337,7 @@ function DecidedState({
   }
   if (item.status === 'executed') {
     return item.hire ? (
-      <HiredLink companyId={companyId} hire={item.hire} />
+      <HiredLink agentId={item.hiredAgentId} name={item.hire.name} />
     ) : null
   }
   if (item.status === 'failed') {

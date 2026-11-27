@@ -55,6 +55,7 @@ const approvalItem = z.object({
   undoUntil: z.string().optional(),
   rejectReason: z.string().optional(),
   failureReason: z.string().optional(),
+  hiredAgentId: z.string().optional(),
   approvers: z.array(
     z.object({
       userId: z.string(),

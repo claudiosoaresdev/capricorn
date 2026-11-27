@@ -70,6 +70,8 @@ export interface ApprovalItem {
   undoUntil?: string
   rejectReason?: string
   failureReason?: string
+  /** Contratação executada: o agente que entrou (link para a ficha). */
+  hiredAgentId?: string
   /** Quem pode decidir: Dono e Admins da empresa e os Membros do projeto do pedido. */
   approvers: ApprovalApprover[]
 }
@@ -272,6 +274,7 @@ export function toApprovalItem(
     ...(view.undoUntil && { undoUntil: view.undoUntil.toISOString() }),
     ...(view.rejectReason !== null && { rejectReason: view.rejectReason }),
     ...(view.failureReason !== null && { failureReason: view.failureReason }),
+    ...(view.resultAgentId !== null && { hiredAgentId: view.resultAgentId }),
     approvers: deciders
       .filter(
         (d) => d.role !== 'member' || d.projectIds.includes(view.projectId),

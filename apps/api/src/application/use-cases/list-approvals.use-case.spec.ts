@@ -260,6 +260,22 @@ describe('ListApprovals', () => {
     })
     expect(view.items[1]).not.toHaveProperty('undoUntil')
     expect(view.items[1]).not.toHaveProperty('failureReason')
+    expect(view.items[1]).not.toHaveProperty('hiredAgentId')
+  })
+
+  it('contratação executada traz o id do agente que entrou', async () => {
+    await request('a-done', 'p1', ago(2 * HOUR))
+    await repos.approvals.transition('a-done', ['pending'], {
+      status: 'executed',
+      decidedByUserId: 'u-ana',
+      decidedAt: ago(HOUR),
+      executedAt: ago(HOUR),
+      resultAgentId: 'ag-iara',
+    })
+
+    const [done] = (await list('owner')).items
+
+    expect(done).toMatchObject({ status: 'executed', hiredAgentId: 'ag-iara' })
   })
 
   it('aprovado com janela de desfazer e falho trazem undoUntil e failureReason', async () => {

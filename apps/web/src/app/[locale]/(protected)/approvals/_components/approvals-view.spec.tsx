@@ -7,7 +7,7 @@ import { getCurrentUser } from '@/services/session.service'
 import { useCompanyStore } from '@/stores/company-store'
 import { apiError } from '@/testing/api-error'
 import { hireApproval } from '@/testing/approval-fixtures'
-import { marketingTeams, sessionAs } from '@/testing/hire-fixtures'
+import { sessionAs } from '@/testing/hire-fixtures'
 import { renderWithProviders } from '@/testing/providers'
 
 import { ApprovalsView } from './approvals-view'
@@ -39,15 +39,12 @@ const listReturns = (...items: ApprovalItem[]) => {
 }
 
 function mockApi() {
-  get.mockImplementation(async (url: string) => {
-    if (url.endsWith('/teams')) return { data: { teams: marketingTeams } }
-    return {
-      data: {
-        items: list,
-        pendingCount: list.filter((i) => i.status === 'pending').length,
-      },
-    }
-  })
+  get.mockImplementation(async () => ({
+    data: {
+      items: list,
+      pendingCount: list.filter((i) => i.status === 'pending').length,
+    },
+  }))
 }
 
 function renderView(role: CompanyRole = 'owner', searchParams?: string) {
@@ -273,6 +270,7 @@ describe('ApprovalsView', () => {
       hireApproval({
         id: 'ap3',
         status: 'executed',
+        hiredAgentId: 'a9',
         decidedBy: { userId: 'u3', name: 'Bruno' },
         decidedAt: '2026-11-27T21:40:00Z',
         hire: { ...hireApproval().hire!, name: 'Vera' },
@@ -325,7 +323,7 @@ describe('ApprovalsView', () => {
     expect(screen.getByText('Não contratado')).toBeDefined()
     expect(screen.getByText('ontem 12h00')).toBeDefined()
 
-    // contratado sem agente na árvore: sem link
+    // contratado sem o id do agente: sem link
     fireEvent.click(screen.getAllByRole('button', { name: 'Abrir' })[3]!)
     expect(screen.getByRole('article', { name: 'Zed' })).toBeDefined()
     expect(screen.queryByRole('link', { name: /Zed/ })).toBeNull()

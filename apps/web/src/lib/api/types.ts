@@ -341,6 +341,8 @@ export type ApprovalItem = {
   undoUntil?: string
   rejectReason?: string
   failureReason?: string
+  /** Contratação executada: o agente que entrou (link para a ficha). */
+  hiredAgentId?: string
   approvers: ApprovalApprover[]
 }
 
