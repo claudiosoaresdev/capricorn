@@ -1,18 +1,57 @@
-import type {
-  AgentRecord,
-  ChatMessageRecord,
-  ChatRecord,
-  CloudCommandRecord,
-  ProjectRecord,
-  ProjectRunnerRecord,
-  RunEventRecord,
-  RunnerRecord,
-  RunRecord,
+import { nameKey, type Sector } from '@capricorn/agents'
+import {
+  type AgentRankName,
+  type AgentRecord,
+  type AgentRoleRecord,
+  type ChatMessageRecord,
+  type ChatRecord,
+  type CloudCommandRecord,
+  NameTakenError,
+  type ProjectRecord,
+  type ProjectRunnerRecord,
+  type RunEventRecord,
+  type RunnerRecord,
+  type RunRecord,
+  SquadNameTakenError,
+  type TeamTree,
 } from '@capricorn/database'
 
 import type { AgentRepositories } from '../application/ports/outbound/agent-repositories.port.js'
 
 const EPOCH = new Date('2026-01-01T00:00:00Z')
+
+/** Agente em memória: os campos da contratação são opcionais (os agentes do marco 1 só têm id, empresa e nome). */
+export type InMemoryAgent = AgentRecord & {
+  rank?: AgentRankName
+  iconFace?: number | null
+  iconScheme?: 'a' | 'b' | null
+  sector?: Sector | null
+  roleId?: string | null
+  personality?: unknown
+  modelId?: string | null
+  workModelId?: string | null
+  squadId?: string | null
+  hiredAt?: Date
+  hiredByUserId?: string | null
+}
+
+export type InMemoryTeam = {
+  id: string
+  companyId: string
+  sector: Sector
+  createdAt: Date
+}
+
+export type InMemorySquad = {
+  id: string
+  companyId: string
+  teamId: string
+  name: string
+  createdAt: Date
+}
+
+const byCreatedAt = <T extends { createdAt: Date }>(a: T, b: T) =>
+  a.createdAt.getTime() - b.createdAt.getTime()
 
 /** Repositórios dos agentes em memória, com os dados expostos para os specs conferirem. */
 export function createInMemoryAgentRepositories() {
@@ -20,7 +59,10 @@ export function createInMemoryAgentRepositories() {
   const nextId = (prefix: string) => `${prefix}-${++sequence}`
   const data = {
     projects: new Map<string, ProjectRecord>(),
-    agents: new Map<string, AgentRecord>(),
+    agents: new Map<string, InMemoryAgent>(),
+    teams: new Map<string, InMemoryTeam>(),
+    squads: new Map<string, InMemorySquad>(),
+    agentRoles: new Map<string, AgentRoleRecord>(),
     runners: new Map<string, RunnerRecord>(),
     projectRunners: new Map<string, ProjectRunnerRecord>(),
     commands: new Map<string, CloudCommandRecord & { ackedAt: Date | null }>(),
@@ -80,12 +122,124 @@ export function createInMemoryAgentRepositories() {
     agents: {
       async findById(id) {
         const agent = data.agents.get(id)
-        return agent ? { ...agent } : null
+        return agent
+          ? { id: agent.id, companyId: agent.companyId, name: agent.name }
+          : null
       },
       async countByCompany(companyId) {
         return [...data.agents.values()].filter(
           (a) => a.companyId === companyId,
         ).length
+      },
+      async listNameKeys(companyId) {
+        return [...data.agents.values()]
+          .filter((a) => a.companyId === companyId)
+          .map((a) => nameKey(a.name))
+      },
+      async hire(input) {
+        // valida tudo antes de gravar: erro não deixa nada pela metade
+        const company = [...data.agents.values()].filter(
+          (a) => a.companyId === input.companyId,
+        )
+        if (company.some((a) => nameKey(a.name) === nameKey(input.name))) {
+          throw new NameTakenError()
+        }
+        let squadId: string
+        if ('newName' in input.squad) {
+          const { newName } = input.squad
+          const taken = [...data.squads.values()].some(
+            (sq) => sq.companyId === input.companyId && sq.name === newName,
+          )
+          if (taken) throw new SquadNameTakenError()
+          let team = [...data.teams.values()].find(
+            (t) => t.companyId === input.companyId && t.sector === input.sector,
+          )
+          if (!team) {
+            team = {
+              id: nextId('team'),
+              companyId: input.companyId,
+              sector: input.sector,
+              createdAt: input.hiredAt,
+            }
+            data.teams.set(team.id, team)
+          }
+          squadId = nextId('squad')
+          data.squads.set(squadId, {
+            id: squadId,
+            companyId: input.companyId,
+            teamId: team.id,
+            name: newName,
+            createdAt: input.hiredAt,
+          })
+        } else {
+          squadId = input.squad.id
+        }
+        const name = input.name.trim()
+        data.agents.set(input.id, {
+          id: input.id,
+          companyId: input.companyId,
+          name,
+          rank: 'recruit',
+          iconFace: input.iconFace,
+          iconScheme: input.iconScheme,
+          sector: input.sector,
+          roleId: input.roleId,
+          personality: input.personality,
+          modelId: input.modelId,
+          workModelId: input.workModelId,
+          squadId,
+          hiredAt: input.hiredAt,
+          hiredByUserId: input.hiredByUserId,
+        })
+        return { id: input.id, name, squadId }
+      },
+    },
+    teams: {
+      async listTree(companyId): Promise<TeamTree[]> {
+        return [...data.teams.values()]
+          .filter((t) => t.companyId === companyId)
+          .sort(byCreatedAt)
+          .map((team) => ({
+            id: team.id,
+            sector: team.sector,
+            createdAt: team.createdAt,
+            squads: [...data.squads.values()]
+              .filter((sq) => sq.teamId === team.id)
+              .sort(byCreatedAt)
+              .map((squad) => ({
+                id: squad.id,
+                name: squad.name,
+                createdAt: squad.createdAt,
+                agents: [...data.agents.values()]
+                  .filter((a) => a.squadId === squad.id)
+                  .map((a) => ({
+                    id: a.id,
+                    name: a.name,
+                    rank: a.rank ?? 'recruit',
+                    iconFace: a.iconFace ?? null,
+                    iconScheme: a.iconScheme ?? null,
+                    roleId: a.roleId ?? null,
+                    hiredAt: a.hiredAt ?? EPOCH,
+                  }))
+                  .sort((x, y) => x.hiredAt.getTime() - y.hiredAt.getTime()),
+              })),
+          }))
+      },
+    },
+    agentRoles: {
+      async listByCompany(companyId) {
+        return [...data.agentRoles.values()]
+          .filter((r) => r.companyId === companyId)
+          .sort(byCreatedAt)
+          .map((r) => structuredClone(r))
+      },
+      async create(role) {
+        data.agentRoles.set(role.id, structuredClone(role))
+        return structuredClone(role)
+      },
+      async findById(id) {
+        const role = data.agentRoles.get(id)
+        return role ? structuredClone(role) : null
       },
     },
     runners: {

@@ -26,6 +26,11 @@ export const OPENAPI_TAGS = [
       'Chat direto com um agente num projeto: mensagens, eventos da execução ao vivo (SSE) e cancelamento. A execução roda no runner, no computador da pessoa.',
   },
   {
+    name: 'agents',
+    description:
+      'Contratação de agentes: funções (catálogo e da empresa), sorteio de nome, rosto e personalidade, equipes com squads e líderes. Ler é de qualquer vínculo; criar, sortear e contratar são de Dono/Admin.',
+  },
+  {
     name: 'invites',
     description:
       'Prévia e aceite de convite (logado só com o token; sem conta, cria a conta e devolve a sessão).',

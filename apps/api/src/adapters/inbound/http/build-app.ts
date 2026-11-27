@@ -20,6 +20,7 @@ import { requestLogSerializer } from './log-serializers.js'
 import { registerDocs } from './openapi.js'
 import { authenticate } from './plugins/authenticate.js'
 import { authorize } from './plugins/authorize.js'
+import { agentRoutes } from './routes/agent.routes.js'
 import { authRoutes } from './routes/auth.routes.js'
 import { chatRoutes } from './routes/chat.routes.js'
 import { companyRoutes } from './routes/company.routes.js'
@@ -108,6 +109,13 @@ export async function buildApp({
     await api.register(inviteRoutes, { auth: container.auth, cookies })
     await api.register(projectRoutes, {
       createProject: container.agents.createProject,
+    })
+    await api.register(agentRoutes, {
+      listRoles: container.agents.listRoles,
+      createRole: container.agents.createRole,
+      drawHire: container.agents.drawHire,
+      listTeams: container.agents.listTeams,
+      hireAgent: container.agents.hireAgent,
     })
     await api.register(chatRoutes, {
       sendChatMessage: container.agents.sendChatMessage,

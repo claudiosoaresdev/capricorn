@@ -9,6 +9,7 @@ import { z } from 'zod'
 
 import { AuthError, type AuthErrorCode } from '@capricorn/auth'
 
+import { UnprocessableError } from '../../../application/errors.js'
 import {
   errorHandler,
   InvalidRequestError,
@@ -126,6 +127,16 @@ describe('errorHandler', () => {
     expect(response.json()).toEqual({
       code: 'invalid_request',
       message: 'Falta o nome.',
+    })
+  })
+
+  it('UnprocessableError → 422 com o código e a mensagem da regra', async () => {
+    setup(() => new UnprocessableError('squad_required', 'Escolha um squad.'))
+    const response = await app.inject({ method: 'GET', url: '/boom' })
+    expect(response.statusCode).toBe(422)
+    expect(response.json()).toEqual({
+      code: 'squad_required',
+      message: 'Escolha um squad.',
     })
   })
 
