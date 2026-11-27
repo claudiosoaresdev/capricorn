@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useFormatter, useNow, useTranslations } from 'next-intl'
 
 import { cn } from 'cn'
-import { ChevronDownIcon, FolderIcon, PlusIcon } from 'lucide-react'
+import { CheckIcon, ChevronDownIcon, FolderIcon, PlusIcon } from 'lucide-react'
 
 import {
   Command,
@@ -36,19 +36,22 @@ import { samePageInProject } from '@/lib/company/paths'
 import { relativeUnit } from '@/lib/relative-time'
 import { useProjectStore } from '@/stores/project-store'
 
-/** Cor da situação (Paper "Situações do projeto"): ponto + palavra. */
+/**
+ * Cor da situação (Paper "Situações do projeto"): ponto ou ícone + palavra.
+ * "Em dia" leva o ✓ 12 em live-text no lugar do ponto.
+ */
 const SITUATION_TONE: Record<
   ProjectSituation['kind'],
-  { text: string; dot: string | null }
+  { text: string; dot: string | null; check?: true }
 > = {
   your_turn: { text: 'text-primary-text', dot: 'bg-primary' },
   working: { text: 'text-live-text', dot: 'bg-live' },
-  up_to_date: { text: 'text-live-text', dot: 'bg-live' },
+  up_to_date: { text: 'text-live-text', dot: null, check: true },
   stopped: { text: 'text-text-muted', dot: 'bg-text-muted' },
   no_computer: { text: 'text-text-muted', dot: null },
 }
 
-/** "Sua vez · 2", "3 trabalhando", "Em dia", "Parado · há 3 dias", "Sem computador". */
+/** "1 sua vez", "3 trabalhando", "Em dia", "Parado · há 3 dias", "Sem computador". */
 function useSituationLabel() {
   const t = useTranslations('shell.project.situation')
   const format = useFormatter()
@@ -200,6 +203,17 @@ export function ProjectSwitcher({
                   {project.name}
                 </span>
                 <span className="truncate text-2xs font-semibold">
+                  {tone.check ? (
+                    <CheckIcon
+                      aria-hidden="true"
+                      data-slot="situation-check"
+                      strokeWidth={2.5}
+                      className={cn(
+                        'mr-1 inline size-3! align-[-2px]',
+                        tone.text,
+                      )}
+                    />
+                  ) : null}
                   {tone.dot ? (
                     <span aria-hidden="true" className={tone.text}>
                       ●{' '}
@@ -255,6 +269,14 @@ export function ProjectSwitcher({
                           ) : null}
                         </span>
                         <span className="flex shrink-0 items-center gap-1">
+                          {itemTone.check ? (
+                            <CheckIcon
+                              aria-hidden="true"
+                              data-slot="situation-check"
+                              strokeWidth={2.5}
+                              className={cn('size-3 shrink-0', itemTone.text)}
+                            />
+                          ) : null}
                           {itemTone.dot ? (
                             <span
                               aria-hidden="true"

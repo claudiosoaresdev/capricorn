@@ -84,10 +84,8 @@ function AgentProfile({
     retry: () => void historyQuery.refetch(),
   }
 
-  const currentProject = useCurrentProject().project
-  // o chat abre no projeto da conversa mais recente, senão no projeto atual
-  const projectId =
-    historyQuery.data?.[0]?.projectId ?? currentProject?.id ?? null
+  // o chat abre no projeto atual (o do seletor), não no da última conversa
+  const projectId = useCurrentProject().project?.id ?? null
   const chatHref = projectId ? agentChatHref(agent.id, projectId) : null
 
   let panel

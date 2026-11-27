@@ -86,6 +86,21 @@ describe('AgentProfileView', () => {
     useProjectStore.setState({ lastProjectIdByCompany: {} })
   })
 
+  it('com conversas em outro projeto, Conversar abre o projeto atual', async () => {
+    // a conversa mais recente é do p1; o projeto atual é o p5
+    mockApi({ history: [historyItem({ projectId: 'p1' })] })
+    renderProfile('owner', ['p5'])
+
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole('link', { name: 'Conversar com Iara' })[0]
+          ?.getAttribute('href'),
+      ).toBe('/projects/p5/agents/a1'),
+    )
+    expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/history$/))
+  })
+
   it('sem conversa, Conversar usa o projeto atual escolhido no seletor', async () => {
     mockApi({ history: [] })
     useProjectStore.setState({ lastProjectIdByCompany: { c1: 'p8' } })
@@ -528,12 +543,14 @@ describe('AgentProfileView', () => {
     // desmarcar o segmento atual não deixa a memória vazia
     fireEvent.click(screen.getByRole('radio', { name: 'Histórico' }))
     expect(screen.getAllByText('Chat com Ana · web-app').length).toBe(2)
-    // o chat usa o projeto da conversa mais recente
+    // sem projeto atual, Conversar fica desligado mesmo com conversas
     expect(
-      screen
-        .getByRole('link', { name: 'Conversar com Iara' })
-        .getAttribute('href'),
-    ).toBe('/projects/p1/agents/a1')
+      (
+        screen.getByRole('button', {
+          name: 'Conversar com Iara',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true)
   })
 
   it('history failure shows a retry and no project disables the chat button', async () => {

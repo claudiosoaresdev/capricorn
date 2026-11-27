@@ -355,7 +355,7 @@
       "loading": "Carregando projetos…",
       "current": "Projeto atual",
       "situation": {
-        "yourTurn": "Sua vez · {count}",
+        "yourTurn": "{count} sua vez",
         "working": "{count} trabalhando",
         "upToDate": "Em dia",
         "stopped": "Parado · {time}",

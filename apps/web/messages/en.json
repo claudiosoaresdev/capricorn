@@ -355,7 +355,7 @@
       "loading": "Loading projects…",
       "current": "Current project",
       "situation": {
-        "yourTurn": "Your turn · {count}",
+        "yourTurn": "{count} your turn",
         "working": "{count} working",
         "upToDate": "Up to date",
         "stopped": "Stopped · {time}",

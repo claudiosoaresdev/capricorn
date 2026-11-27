@@ -121,7 +121,7 @@ describe('ProjectSwitcher', () => {
   })
 
   it.each([
-    [{ kind: 'your_turn', count: 2 }, 'Sua vez · 2', 'text-primary-text'],
+    [{ kind: 'your_turn', count: 2 }, '2 sua vez', 'text-primary-text'],
     [{ kind: 'up_to_date' }, 'Em dia', 'text-live-text'],
     [
       {
@@ -139,10 +139,32 @@ describe('ProjectSwitcher', () => {
     const button = await trigger()
     const label = await within(button).findByText(text)
     expect(label.className).toContain(tone)
-    // "Sem computador" não leva ponto; as outras, sim
-    expect(label.parentElement?.textContent?.startsWith('●')).toBe(
-      situation.kind !== 'no_computer',
+    // ponto nas situações com ponto; "Em dia" leva o ✓; "Sem computador", nada
+    const line = label.parentElement!
+    expect(line.textContent?.startsWith('●')).toBe(
+      !['no_computer', 'up_to_date'].includes(situation.kind),
     )
+    expect(line.querySelector('[data-slot="situation-check"]') !== null).toBe(
+      situation.kind === 'up_to_date',
+    )
+  })
+
+  it('no menu, "Em dia" leva o ✓ em live-text no lugar do ponto', async () => {
+    list.mockResolvedValue([
+      projectItem(),
+      projectItem({
+        id: 'p2',
+        name: 'docs-site',
+        situation: { kind: 'up_to_date' },
+      }),
+    ])
+    renderSwitcher()
+    await openMenu()
+    const docs = screen.getByRole('option', { name: /docs-site/ })
+    const check = docs.querySelector('[data-slot="situation-check"]')
+    expect(check?.getAttribute('class')).toContain('text-live-text')
+    expect(docs.querySelector('.rounded-full')).toBeNull()
+    expect(within(docs).getByText('Em dia')).toBeDefined()
   })
 
   it('menu: busca, projetos com caminho e situação, atual marcado', async () => {
@@ -155,7 +177,7 @@ describe('ProjectSwitcher', () => {
     expect(within(current!).getByText('~/code/web-app')).toBeDefined()
     expect(current!.getAttribute('data-checked')).toBe('true')
     expect(current!.className).toContain('h-11')
-    expect(within(docs!).getByText('Sua vez · 1')).toBeDefined()
+    expect(within(docs!).getByText('1 sua vez')).toBeDefined()
     expect(docs!.getAttribute('data-checked')).toBe('false')
     expect(within(mobile!).getByText(/^Parado · há \d+ dias$/)).toBeDefined()
     expect(screen.getByRole('option', { name: /Abrir pasta…/ })).toBeDefined()
