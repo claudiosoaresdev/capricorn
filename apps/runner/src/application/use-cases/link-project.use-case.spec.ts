@@ -34,18 +34,20 @@ const config: RunnerConfig = {
 const run = async (
   cmd: ProjectLinkCommand,
   save: (config: RunnerConfig) => Promise<void> = () => Promise.resolve(),
+  current: RunnerConfig = config,
 ) => {
   const sent: OutboxEventPayload[] = []
   const saved: RunnerConfig[] = []
   await new LinkProject({
     config: {
-      load: () => Promise.resolve(config),
+      load: () => Promise.resolve(current),
       save: (next) => {
         saved.push(next)
         return save(next)
       },
     },
     link: { send: (event) => sent.push(event) },
+    home: '/home/ana',
   }).execute(cmd)
   return { sent, saved }
 }
@@ -72,6 +74,21 @@ describe('LinkProject', () => {
 
   it('replaces the entry with the same path without duplicating', async () => {
     const { saved, sent } = await run(command({ path: '/home/ana/a' }))
+    expect(saved[0]?.projects).toEqual([
+      { projectId: 'p3', companyId: 'c1', path: '/home/ana/b' },
+      { projectId: 'p2', companyId: 'c1', path: '/home/ana/a' },
+    ])
+    expect(sent).toEqual([ok])
+  })
+
+  it('saves the canonical path (~ and trailing separator) and matches stored paths canonically', async () => {
+    const { saved, sent } = await run(command({ path: '~/a/' }), undefined, {
+      ...config,
+      projects: [
+        { projectId: 'p1', companyId: 'c1', path: '/home/ana/a//' },
+        { projectId: 'p3', companyId: 'c1', path: '/home/ana/b' },
+      ],
+    })
     expect(saved[0]?.projects).toEqual([
       { projectId: 'p3', companyId: 'c1', path: '/home/ana/b' },
       { projectId: 'p2', companyId: 'c1', path: '/home/ana/a' },

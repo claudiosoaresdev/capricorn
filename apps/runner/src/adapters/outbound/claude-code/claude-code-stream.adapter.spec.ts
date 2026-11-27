@@ -70,6 +70,8 @@ describe('ClaudeCodeStream', () => {
       '--disallowedTools',
       'Read(./.env)',
       'Read(./.env.*)',
+      'Read(**/.env)',
+      'Read(**/.env.*)',
       '--tools',
       'Read,Grep,Glob',
       '--setting-sources',

@@ -7,6 +7,7 @@ import {
   FolderNotFoundError,
   type LinkedProject,
 } from '../../../application/ports/outbound/folder-inspector.port.js'
+import { normalizeFolderPath } from '../../../domain/folder-path.js'
 import type { ExecFile } from './exec-file.js'
 
 /** O mínimo do `node:fs/promises` que a leitura usa (falso nos testes). */
@@ -31,6 +32,18 @@ const STACK_LABELS: readonly (readonly [readonly string[], string])[] = [
 const RULE_FILES = ['AGENTS.md', 'CLAUDE.md', 'DESIGN.md', '.cursor/rules']
 const SAMPLE_SUFFIXES = ['.example', '.sample', '.template']
 const MAX_ITEMS = 8
+/**
+ * O git roda com a config do repositório; estes `-c` impedem que um `.git/config` da pasta
+ * execute código (hooks ou fsmonitor) só por ela ter sido lida.
+ */
+export const SAFE_GIT_ARGS = [
+  '-c',
+  'core.fsmonitor=false',
+  '-c',
+  'core.hooksPath=/dev/null',
+] as const
+/** Sem permissão: `EACCES`, ou `EPERM` quando é a Privacidade do macOS que bloqueia. */
+const DENIED_CODES = new Set(['EACCES', 'EPERM'])
 
 type PackageJson = {
   dependencies?: Record<string, unknown>
@@ -44,17 +57,21 @@ export class FsFolderInspector implements FolderInspectorPort {
   constructor(
     private readonly exec: ExecFile,
     private readonly fs: FolderFs,
+    private readonly home?: string,
   ) {}
 
   async inspect(
-    path: string,
+    rawPath: string,
     linked: readonly LinkedProject[],
   ): Promise<FolderInspection> {
+    const path = normalizeFolderPath(rawPath, this.home)
     const base = {
       path,
       name: basename(path),
       existingProjectId:
-        linked.find((project) => project.path === path)?.projectId ?? null,
+        linked.find(
+          (project) => normalizeFolderPath(project.path, this.home) === path,
+        )?.projectId ?? null,
     }
     await this.assertDirectory(path)
 
@@ -62,7 +79,7 @@ export class FsFolderInspector implements FolderInspectorPort {
     try {
       entries = await this.fs.readdir(path)
     } catch (error) {
-      if (errorCode(error) === 'EACCES') return { ...base, ...EMPTY }
+      if (isDenied(error)) return { ...base, ...EMPTY }
       throw error
     }
 
@@ -98,14 +115,16 @@ export class FsFolderInspector implements FolderInspectorPort {
       if (!stats.isDirectory()) throw new FolderNotFoundError(path)
     } catch (error) {
       if (error instanceof FolderNotFoundError) throw error
-      if (errorCode(error) === 'EACCES') return
+      if (isDenied(error)) return
       throw new FolderNotFoundError(path)
     }
   }
 
   private async readGit(path: string): Promise<FolderInspection['git']> {
     const git = async (...args: string[]): Promise<string> =>
-      (await this.exec('git', ['-C', path, ...args])).stdout.trim()
+      (
+        await this.exec('git', [...SAFE_GIT_ARGS, '-C', path, ...args])
+      ).stdout.trim()
     let branch: string
     try {
       branch = await git('rev-parse', '--abbrev-ref', 'HEAD')
@@ -196,8 +215,8 @@ const EMPTY: Omit<FolderInspection, 'path' | 'name' | 'existingProjectId'> = {
   secrets: [],
 }
 
-function errorCode(error: unknown): unknown {
-  return (error as { code?: unknown }).code
+function isDenied(error: unknown): boolean {
+  return DENIED_CODES.has((error as { code?: unknown }).code as string)
 }
 
 function stackOf(pkg: PackageJson | null): string[] {

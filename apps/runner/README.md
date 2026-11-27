@@ -100,9 +100,16 @@ trocando a entrada do mesmo projeto ou da mesma pasta). Cada um responde com um 
 `data`, ou `ok: false` com `code` e `message`) pelo outbox. Códigos: `picker_unavailable`, `picker_failed`,
 `folder_not_found`, `inspect_failed`, `link_failed`. Esses pedidos não são reenviados no `runner.hello`.
 
-O `claude -p` roda com `--disallowedTools "Read(./.env)" "Read(./.env.*)"` (a flag é variádica, por isso vem
-antes de outra flag e nunca por último). Segundo a documentação do Claude Code, as regras `Read` valem para as
-ferramentas embutidas de leitura (Read, Grep, Glob) em regime de melhor esforço, não como garantia: ainda
+O caminho é guardado na forma canônica: `~` vira a pasta da pessoa e o caminho passa por `path.resolve` (sem
+separador no fim, menos na raiz `/`). A inspeção devolve esse caminho e a ligação o grava, então a web, a API e o
+`runner.json` comparam sempre o mesmo texto. Pasta sem permissão (`EACCES`, ou `EPERM` da Privacidade do macOS)
+volta como `readable: false`. O git da inspeção roda como `git -c core.fsmonitor=false -c core.hooksPath=/dev/null
+-C <pasta> …` (argumentos, sem shell), para que a config do repositório não execute código.
+
+O `claude -p` roda com `--disallowedTools "Read(./.env)" "Read(./.env.*)" "Read(**/.env)" "Read(**/.env.*)"`:
+nega o `.env` na raiz do projeto e em qualquer subpasta (por exemplo `apps/api/.env`). A flag é variádica, por
+isso vem antes de outra flag e nunca por último. Segundo a documentação do Claude Code, as regras `Read` valem
+para as ferramentas embutidas de leitura (Read, Grep, Glob) em regime de melhor esforço, não como garantia: ainda
 falta confirmar ao vivo, com o `claude` instalado (2.1.x), que o Grep e o Glob também respeitam a negação.
 
 ## Sandbox

@@ -36,9 +36,19 @@ function fakeFs(
   }
 }
 
+const GIT_PREFIX = [
+  '-c',
+  'core.fsmonitor=false',
+  '-c',
+  'core.hooksPath=/dev/null',
+  '-C',
+]
+
 function gitExec(answers: Record<string, string | Error>): ExecFile {
-  return async (_file, args) => {
-    const key = args.slice(2).join(' ')
+  return async (file, args) => {
+    expect(file).toBe('git')
+    expect(args.slice(0, 5)).toEqual(GIT_PREFIX)
+    const key = args.slice(6).join(' ')
     const answer = answers[key]
     if (answer === undefined || answer instanceof Error)
       throw answer ?? new Error('git?')
@@ -103,6 +113,59 @@ describe('FsFolderInspector', () => {
       featureDocs: true,
       secrets: ['.env', '.env.local'],
       existingProjectId: null,
+    })
+  })
+
+  it('roda o git sem hooks nem fsmonitor, com argumentos e sem shell', async () => {
+    const calls: { file: string; args: readonly string[] }[] = []
+    const exec: ExecFile = async (file, args) => {
+      calls.push({ file, args })
+      return { stdout: 'main\n' }
+    }
+    await new FsFolderInspector(exec, fakeFs({}, { [ROOT]: [] })).inspect(
+      ROOT,
+      [],
+    )
+    expect(calls).toEqual(
+      [
+        ['rev-parse', '--abbrev-ref', 'HEAD'],
+        ['remote', 'get-url', 'origin'],
+        ['status', '--porcelain'],
+      ].map((rest) => ({
+        file: 'git',
+        args: [
+          '-c',
+          'core.fsmonitor=false',
+          '-c',
+          'core.hooksPath=/dev/null',
+          '-C',
+          ROOT,
+          ...rest,
+        ],
+      })),
+    )
+  })
+
+  it('normaliza o caminho (~, separador no fim) e compara com os ligados normalizados', async () => {
+    const fs = fakeFs({}, { [ROOT]: [], '/home/ana/site': [] })
+    const inspector = new FsFolderInspector(gitExec({}), fs, '/home/ana')
+
+    const trailing = await inspector.inspect(`${ROOT}/`, [
+      { projectId: 'p1', path: `${ROOT}//` },
+    ])
+    expect(trailing).toMatchObject({
+      path: ROOT,
+      name: 'capricorn',
+      existingProjectId: 'p1',
+    })
+
+    const tilde = await inspector.inspect('~/site/', [
+      { projectId: 'p2', path: '/home/ana/site' },
+    ])
+    expect(tilde).toMatchObject({
+      path: '/home/ana/site',
+      name: 'site',
+      existingProjectId: 'p2',
     })
   })
 
@@ -269,39 +332,42 @@ describe('FsFolderInspector', () => {
     )
   })
 
-  it('EACCES no stat ou no readdir: readable false e o resto vazio', async () => {
-    const denied = Object.assign(new Error('x'), { code: 'EACCES' })
-    const onStat = fakeFs(
-      {},
-      {},
-      {
-        stat: async () => Promise.reject(denied),
-        readdir: async () => Promise.reject(denied),
-      },
-    )
-    const a = await new FsFolderInspector(gitExec(GIT_OK), onStat).inspect(
-      ROOT,
-      [{ projectId: 'p9', path: ROOT }],
-    )
-    expect(folderInspectionSchema.parse(a)).toMatchObject({
-      readable: false,
-      git: null,
-      stack: [],
-      secrets: [],
-      existingProjectId: 'p9',
-    })
-    const onDir = fakeFs(
-      {},
-      { [ROOT]: [] },
-      {
-        readdir: async () => Promise.reject(denied),
-      },
-    )
-    expect(
-      (await new FsFolderInspector(gitExec(GIT_OK), onDir).inspect(ROOT, []))
-        .readable,
-    ).toBe(false)
-  })
+  it.each(['EACCES', 'EPERM'])(
+    '%s no stat ou no readdir: readable false e o resto vazio',
+    async (code) => {
+      const denied = Object.assign(new Error('x'), { code })
+      const onStat = fakeFs(
+        {},
+        {},
+        {
+          stat: async () => Promise.reject(denied),
+          readdir: async () => Promise.reject(denied),
+        },
+      )
+      const a = await new FsFolderInspector(gitExec(GIT_OK), onStat).inspect(
+        ROOT,
+        [{ projectId: 'p9', path: ROOT }],
+      )
+      expect(folderInspectionSchema.parse(a)).toMatchObject({
+        readable: false,
+        git: null,
+        stack: [],
+        secrets: [],
+        existingProjectId: 'p9',
+      })
+      const onDir = fakeFs(
+        {},
+        { [ROOT]: [] },
+        {
+          readdir: async () => Promise.reject(denied),
+        },
+      )
+      expect(
+        (await new FsFolderInspector(gitExec(GIT_OK), onDir).inspect(ROOT, []))
+          .readable,
+      ).toBe(false)
+    },
+  )
 
   it('outro erro do readdir é repassado', async () => {
     const fs = fakeFs(
