@@ -101,7 +101,7 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (
         security: bearerSecurity,
         summary: 'Manda uma mensagem ao agente',
         description:
-          'Grava a mensagem (`queued`) e a execução, e entrega ao runner do projeto; com o computador desligado, fica na fila até ele voltar. Projeto sem computador: 409 `project_without_runner`.',
+          'Grava a mensagem (`queued`) e a execução, e entrega ao runner do projeto; com o computador desligado, fica na fila até ele voltar. Projeto sem computador: 409 `project_without_runner`. Limite do mês da empresa ou do squad do agente em 100%: 402 `spending_limit_reached`, sem gravar nada.',
         params: chatParams,
         body: z.object({ text: textField }),
         response: {

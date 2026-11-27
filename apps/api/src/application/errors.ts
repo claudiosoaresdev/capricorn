@@ -30,3 +30,14 @@ export class GoneError extends Error {
     this.name = 'GoneError'
   }
 }
+
+/** A ação custaria dinheiro que o limite do mês não cobre mais (402), ex.: `spending_limit_reached`. */
+export class PaymentRequiredError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'PaymentRequiredError'
+  }
+}

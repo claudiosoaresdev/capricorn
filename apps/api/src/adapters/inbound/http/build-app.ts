@@ -28,6 +28,7 @@ import { companyRoutes } from './routes/company.routes.js'
 import { healthRoutes } from './routes/health.routes.js'
 import { inviteRoutes } from './routes/invite.routes.js'
 import { projectRoutes } from './routes/project.routes.js'
+import { spendingRoutes } from './routes/spending.routes.js'
 
 // Mensagens padrão do Zod (campos sem texto próprio) em pt-BR nos 422. A configuração é global
 // do Zod: roda uma vez, ao carregar o módulo, e não a cada `buildApp`.
@@ -126,6 +127,10 @@ export async function buildApp({
       listApprovals: container.agents.listApprovals,
       decideApproval: container.agents.decideApproval,
       undoApproval: container.agents.undoApproval,
+    })
+    await api.register(spendingRoutes, {
+      getSpending: container.agents.getSpending,
+      setSpendingLimit: container.agents.setSpendingLimit,
     })
     await api.register(chatRoutes, {
       sendChatMessage: container.agents.sendChatMessage,

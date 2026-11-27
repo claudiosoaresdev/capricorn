@@ -77,6 +77,7 @@ import { CreateRole } from '../application/use-cases/create-role.use-case.js'
 import { DecideApproval } from '../application/use-cases/decide-approval.use-case.js'
 import { DrawHire } from '../application/use-cases/draw-hire.use-case.js'
 import { GetAgent } from '../application/use-cases/get-agent.use-case.js'
+import { GetSpending } from '../application/use-cases/get-spending.use-case.js'
 import { HireAgent } from '../application/use-cases/hire-agent.use-case.js'
 import { ListAgentEvents } from '../application/use-cases/list-agent-events.use-case.js'
 import { ListAgentHistory } from '../application/use-cases/list-agent-history.use-case.js'
@@ -88,6 +89,7 @@ import { ProcessDueApprovals } from '../application/use-cases/process-due-approv
 import { RecordRunnerEvent } from '../application/use-cases/record-runner-event.use-case.js'
 import { RegisterRunner } from '../application/use-cases/register-runner.use-case.js'
 import { SendChatMessage } from '../application/use-cases/send-chat-message.use-case.js'
+import { SetSpendingLimit } from '../application/use-cases/set-spending-limit.use-case.js'
 import { StreamRunEvents } from '../application/use-cases/stream-run-events.use-case.js'
 import { UndoApproval } from '../application/use-cases/undo-approval.use-case.js'
 import { UpdateAgent } from '../application/use-cases/update-agent.use-case.js'
@@ -152,6 +154,8 @@ export interface AgentUseCases {
   readonly listApprovals: ListApprovals
   readonly decideApproval: DecideApproval
   readonly undoApproval: UndoApproval
+  readonly getSpending: GetSpending
+  readonly setSpendingLimit: SetSpendingLimit
   /** Rodada do varredor do Sua vez; quem liga o varredor é o `main.ts`. */
   readonly processDueApprovals: ProcessDueApprovals
 }
@@ -274,6 +278,8 @@ function createAgentUseCases(
     }),
     sendChatMessage: new SendChatMessage({
       ...agents,
+      // o fuso da empresa fecha o mês do limite de gasto
+      companies: authDeps.companies,
       hub: runHub,
       clock,
       ids,
@@ -298,6 +304,17 @@ function createAgentUseCases(
       ...agents,
       memberships: authDeps.memberships,
       users: authDeps.users,
+      audit: authDeps.audit,
+      clock,
+    }),
+    getSpending: new GetSpending({
+      ...agents,
+      companies: authDeps.companies,
+      clock,
+    }),
+    setSpendingLimit: new SetSpendingLimit({
+      ...agents,
+      companies: authDeps.companies,
       audit: authDeps.audit,
       clock,
     }),

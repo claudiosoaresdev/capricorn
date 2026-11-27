@@ -6,6 +6,7 @@ import { AuthError, type AuthErrorCode } from '@capricorn/auth'
 import {
   ConflictError,
   GoneError,
+  PaymentRequiredError,
   UnprocessableError,
 } from '../../../application/errors.js'
 
@@ -79,7 +80,8 @@ export function mapAuthErrorToStatus(code: AuthErrorCode): number {
 }
 
 /**
- * Traduz erros em respostas HTTP `{ code, message }`: auth (tabela acima), conflito com o estado
+ * Traduz erros em respostas HTTP `{ code, message }`: auth (tabela acima), limite do mês
+ * esgotado (402, `spending_limit_reached`), conflito com o estado
  * (409, ex.: `project_without_runner`), recurso que não vale mais (410, ex.: `approval_expired`), regra de negócio recusada (422, ex.: `squad_required`),
  * validação do schema
  * (422 `invalid_request`, com os campos) e limite de tentativas (429 `rate_limited`). Erros 4xx
@@ -117,6 +119,9 @@ export function errorHandler(
   }
   if (error instanceof ConflictError) {
     return reply.code(409).send({ code: error.code, message: error.message })
+  }
+  if (error instanceof PaymentRequiredError) {
+    return reply.code(402).send({ code: error.code, message: error.message })
   }
   if (error instanceof GoneError) {
     return reply.code(410).send({ code: error.code, message: error.message })

@@ -13,6 +13,10 @@ import type { IdGeneratorPort } from '../ports/outbound/id-generator.port.js'
 import { buildBrief } from '../services/agent-brief.js'
 import type { RunHub } from '../services/run-hub.js'
 import {
+  assertCanSpend,
+  type SpendingGateDeps,
+} from '../services/spending-gate.js'
+import {
   type AgentChatAccessDeps,
   type AgentChatInput,
   openAgentChat,
@@ -33,7 +37,7 @@ export const PROJECT_WITHOUT_RUNNER_MESSAGE =
   'Abra este projeto no Capricorn de um computador.'
 
 export interface SendChatMessageDeps
-  extends AgentChatAccessDeps, RunnerOfProjectDeps {
+  extends AgentChatAccessDeps, RunnerOfProjectDeps, SpendingGateDeps {
   readonly agents: AgentChatAccessDeps['agents'] & AgentDetailDeps['agents']
   readonly agentRoles: AgentDetailDeps['agentRoles'] &
     Pick<AgentRoleRepository, 'listByCompany'>
@@ -56,7 +60,8 @@ export interface SendChatMessageResult {
  * personalidade e perfil da memória: spec 6.6/6.7) montado na hora. Grava a mensagem
  * (`queued`), a execução (`queued`) e o `chat.message` na fila do runner numa transação só;
  * depois entrega na hora se o runner está ligado. Com o computador desligado a mensagem espera na fila: o runner recebe
- * os comandos pendentes ao reconectar. Projeto sem computador → 409, sem gravar nada.
+ * os comandos pendentes ao reconectar. Projeto sem computador → 409; limite do mês da empresa
+ * ou do squad do agente em 100% → 402 (spec 14.2); nos dois casos, sem gravar nada.
  */
 export class SendChatMessage {
   constructor(private readonly deps: SendChatMessageDeps) {}
@@ -79,12 +84,19 @@ export class SendChatMessage {
       project.companyId,
       agent.id,
     )
+    const now = this.deps.clock.now()
+    // "Sem crédito": antes de gravar a mensagem, a execução ou o comando
+    await assertCanSpend(this.deps, {
+      companyId: project.companyId,
+      squadId: detail.squadId,
+      squadName: detail.squadName,
+      now,
+    })
     const brief = buildBrief(
       detail,
       await roleOf(this.deps.agentRoles, detail),
       await this.hiringFor(detail),
     )
-    const now = this.deps.clock.now()
     const runId = this.deps.ids.next()
 
     const { messageId, command } = await this.deps.transaction(async (tx) => {

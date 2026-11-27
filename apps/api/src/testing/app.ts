@@ -35,7 +35,7 @@ export interface TestApp {
   /** Todas as respostas vistas por `call`, para conferir o que nunca pode vazar. */
   readonly responses: LightMyRequestResponse[]
   call(options: {
-    method: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
     url: string
     payload?: object
     token?: string
