@@ -179,6 +179,73 @@ describe('useRunStream', () => {
     expect(fetchMock.mock.calls[1]?.[0]).toBe(eventsUrl(6))
   })
 
+  it('run.started de novo (o runner recomeçou) zera o texto, as ferramentas e o seq', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        sse([
+          { type: 'run.started', seq: 0 },
+          { type: 'run.delta', seq: 1, payload: { text: 'velho' } },
+          {
+            type: 'run.tool',
+            seq: 2,
+            payload: { name: 'Read', summary: 'Lendo a.md' },
+          },
+        ]),
+      )
+      .mockResolvedValueOnce(
+        sse([
+          { type: 'run.started', seq: 0 },
+          { type: 'run.delta', seq: 1, payload: { text: 'novo' } },
+          {
+            type: 'run.finished',
+            seq: 2,
+            payload: { status: 'completed', text: '' },
+          },
+        ]),
+      )
+    const { result } = renderStream()
+
+    await waitFor(() => expect(result.current.status).toBe('completed'))
+
+    expect(result.current).toEqual({
+      text: 'novo',
+      tools: [],
+      status: 'completed',
+    })
+  })
+
+  it('conexão que fecha sem eventos reconecta com espera crescente', async () => {
+    const at: number[] = []
+    fetchMock.mockImplementation(() => {
+      at.push(Date.now())
+      return Promise.resolve(sse([]))
+    })
+    const add = vi.spyOn(AbortSignal.prototype, 'addEventListener')
+    const remove = vi.spyOn(AbortSignal.prototype, 'removeEventListener')
+    const { unmount } = renderStream()
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3), {
+      timeout: 2000,
+    })
+    unmount()
+
+    // 250 ms e depois 500 ms (antes: 250 ms para sempre)
+    expect(at[2]! - at[1]!).toBeGreaterThanOrEqual(450)
+    // a espera não deixa ouvinte de abort para trás
+    const sleeps = add.mock.calls.filter(
+      ([type, , options]) =>
+        type === 'abort' &&
+        typeof options === 'object' &&
+        options.once === true,
+    )
+    expect(sleeps.length).toBeGreaterThanOrEqual(2)
+    for (const [, listener] of sleeps.slice(0, 2)) {
+      expect(remove).toHaveBeenCalledWith('abort', listener)
+    }
+    add.mockRestore()
+    remove.mockRestore()
+  })
+
   it('execução inexistente (404) termina em falha sem tentar de novo', async () => {
     fetchMock.mockResolvedValueOnce(sse([], { status: 404 }))
     const { result } = renderStream()

@@ -46,7 +46,8 @@ function reduce(state: RunStream, action: Action): RunStream {
     case 'reset':
       return idle
     case 'started':
-      return { ...state, status: 'running' }
+      // começo, ou recomeço (o runner caiu e rodou de novo): o que veio antes sai
+      return { ...idle, status: 'running' }
     case 'delta':
       return { ...state, status: 'running', text: state.text + action.text }
     case 'tool':
@@ -124,18 +125,24 @@ export const retryDelay = (attempt: number) =>
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms)
-    signal.addEventListener('abort', () => {
+    const onAbort = () => {
       clearTimeout(timer)
       resolve()
-    })
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', onAbort, { once: true })
   })
 }
 
 /**
  * Acompanha uma execução do agente pelo SSE: junta os `run.delta`, as linhas
  * de ferramenta (`run.tool`) e o fim (`run.finished`). Se a conexão cair,
- * reconecta com `after=<último seq>` (espera crescente, limitada); para no
+ * reconecta com `after=<último seq>` (espera crescente, limitada, também
+ * quando fecha sem entregar nada); um `run.started` depois de outros eventos é
+ * um recomeço (o runner caiu e rodou de novo): zera o texto e o seq. Para no
  * `run.finished` e aborta ao desmontar ou trocar de execução. No começo e no
  * fim recarrega as mensagens do chat (a resposta gravada substitui o texto ao
  * vivo). `onFinished` recebe o estado final.
@@ -169,12 +176,17 @@ export function useRunStream(
       let attempt = 0
       // espelho do estado (o render vem depois)
       let now = idle
+      // esta tentativa entregou algum evento novo?
+      let delivered = false
       const onEvent = (event: SseEvent) => {
         const seq = Number(event.id)
+        // recomeço: o seq volta a contar do 0
+        if (event.type === 'run.started') after = -1
         // sem id, ou repetido numa reconexão (já aplicado)
         if (!Number.isInteger(seq) || seq <= after) return
         after = seq
         attempt = 0
+        delivered = true
         const action = toAction(event.type, event.data)
         if (!action) return
         now = reduce(now, action)
@@ -188,6 +200,8 @@ export function useRunStream(
         }
       }
       while (!signal.aborted) {
+        delivered = false
+        let failed = false
         try {
           await streamRunEvents({ ...key, runId: id, after, signal }, onEvent)
         } catch (error) {
@@ -197,8 +211,10 @@ export function useRunStream(
             dispatch({ type: 'lost' })
             return
           }
-          attempt++
+          failed = true
         }
+        // falhou, ou fechou sem nada novo: espera mais na próxima
+        if (failed || !delivered) attempt++
         await sleep(retryDelay(attempt), signal)
       }
     }

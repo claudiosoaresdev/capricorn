@@ -72,8 +72,10 @@ const twoDigits = (value: number) => String(value).padStart(2, '0')
  * Chat com um agente (Paper: "Agentes - Conversa com agente"): topo com o
  * rosto e o nome, as mensagens (pessoa à direita; agente com as ferramentas
  * e a resposta chegando aos poucos) e o compositor. Computador desligado =
- * faixa amarela acima do compositor; projeto sem computador (409) = o centro
- * explica e o compositor fica desligado.
+ * faixa amarela acima do compositor; projeto sem computador (`runner: null`
+ * na lista, ou 409 ao enviar) = o centro explica e o compositor fica
+ * desligado. A lista é um `log` (leitores de tela ouvem as novas mensagens) e
+ * a resposta ao vivo fica `aria-busy` enquanto chega.
  */
 export function AgentChat({ projectId, agentId, agentName }: AgentChatProps) {
   const t = useTranslations('chat')
@@ -88,11 +90,12 @@ export function AgentChat({ projectId, agentId, agentName }: AgentChatProps) {
   const [finishedRuns, setFinishedRuns] = useState<Record<string, FinishedRun>>(
     {},
   )
-  // 409 project_without_runner: o projeto não está em nenhum computador
-  const [noRunner, setNoRunner] = useState(false)
+  // 409 project_without_runner ao enviar: o projeto não está em nenhum computador
+  const [rejectedNoRunner, setRejectedNoRunner] = useState(false)
 
   const list = messages.data?.messages ?? []
   const runner = messages.data?.runner
+  const noRunner = rejectedNoRunner || runner === null
   const runId = pendingRunId(list)
   const chat = companyId ? { companyId, projectId, agentId } : undefined
   const run = useRunStream(chat, runId, (id, final: RunStream) => {
@@ -130,7 +133,9 @@ export function AgentChat({ projectId, agentId, agentName }: AgentChatProps) {
       await send.mutateAsync(text)
       return true
     } catch (error) {
-      if (errorCodeOf(error) === 'project_without_runner') setNoRunner(true)
+      if (errorCodeOf(error) === 'project_without_runner') {
+        setRejectedNoRunner(true)
+      }
       return false
     }
   }
@@ -200,7 +205,7 @@ export function AgentChat({ projectId, agentId, agentName }: AgentChatProps) {
   // a resposta ao vivo, até a gravada chegar na lista
   const live =
     runId && run.status !== 'idle' ? (
-      <MessageScrollerItem messageId={`live-${runId}`}>
+      <MessageScrollerItem messageId={`live-${runId}`} aria-busy={running}>
         <AgentReplyBlock
           agentId={agentId}
           agentName={agentName}
@@ -242,6 +247,8 @@ export function AgentChat({ projectId, agentId, agentName }: AgentChatProps) {
         <MessageScrollerProvider autoScroll defaultScrollPosition="end">
           <MessageScroller className="flex-1">
             <MessageScrollerViewport
+              role="log"
+              aria-live="polite"
               aria-label={t('messagesLabel', { agent: agentName })}
             >
               <MessageScrollerContent className="mx-auto w-full max-w-chat gap-4.5 px-6 pt-4 pb-4 max-md:gap-4 max-md:px-4">
@@ -262,7 +269,7 @@ export function AgentChat({ projectId, agentId, agentName }: AgentChatProps) {
       )}
 
       <footer className="mx-auto w-full max-w-chat shrink-0 px-6 pt-3 pb-5 max-md:px-2.5 max-md:pb-2">
-        {runner?.online === false && !noRunner ? (
+        {runner?.online === false && !rejectedNoRunner ? (
           <Alert
             variant="warning"
             role="status"

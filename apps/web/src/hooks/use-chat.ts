@@ -10,6 +10,9 @@ import {
   sendChatMessage,
 } from '@/services/chat.service'
 
+/** De quanto em quanto tempo a lista (e o `runner.online`) é conferida de novo. */
+const CHAT_REFETCH_MS = 30_000
+
 export const chatMessagesKey = ({ companyId, projectId, agentId }: ChatKey) =>
   ['chat', companyId, projectId, agentId, 'messages'] as const
 
@@ -37,6 +40,8 @@ export function useChat(
     }),
     queryFn: () => listChatMessages(requireChat(chat)),
     enabled: chat !== undefined,
+    // o computador pode ligar ou desligar com o chat parado; só com a aba visível
+    refetchInterval: CHAT_REFETCH_MS,
   })
 
   const send = useMutation({

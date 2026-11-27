@@ -39,6 +39,21 @@ describe('useChat', () => {
     })
   })
 
+  it('confere o estado do computador de novo a cada 30 s (com a aba visível)', async () => {
+    get.mockResolvedValue({ data: history })
+    const { wrapper, queryClient } = createHookWrapper()
+    const { result } = renderHook(() => useChat('c1', 'p1', 'a1'), {
+      wrapper,
+    })
+    await waitFor(() => expect(result.current.messages.data).toBeDefined())
+
+    const options = queryClient
+      .getQueryCache()
+      .find({ queryKey: chatMessagesKey(chat) })?.observers[0]?.options
+    expect(options?.refetchInterval).toBe(30_000)
+    expect(options?.refetchIntervalInBackground).not.toBe(true)
+  })
+
   it('sem empresa ainda não busca nada', () => {
     const { wrapper } = createHookWrapper()
     const { result } = renderHook(() => useChat(undefined, 'p1', 'a1'), {

@@ -107,8 +107,11 @@ export type ChatMessage = {
 /** O computador (runner) do projeto: ligado e quantos agentes estão parados. */
 export type ChatRunner = { online: boolean; stoppedAgents: number }
 
-/** `GET …/messages`. */
-export type ChatHistory = { messages: ChatMessage[]; runner: ChatRunner }
+/** `GET …/messages`; `runner: null` quando o projeto não tem computador. */
+export type ChatHistory = {
+  messages: ChatMessage[]
+  runner: ChatRunner | null
+}
 
 /** `POST …/messages` (202). */
 export type SentChatMessage = {

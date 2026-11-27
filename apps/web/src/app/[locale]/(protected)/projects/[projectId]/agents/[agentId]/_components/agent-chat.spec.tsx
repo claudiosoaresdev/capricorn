@@ -58,7 +58,7 @@ const agent = (over: Partial<ChatMessage> = {}): ChatMessage => ({
 
 function history(
   messages: ChatMessage[],
-  runner = { online: true, stoppedAgents: 0 },
+  runner: ChatHistory['runner'] = { online: true, stoppedAgents: 0 },
 ): { data: ChatHistory } {
   return { data: { messages, runner } }
 }
@@ -179,6 +179,12 @@ describe('AgentChat', () => {
     expect(composer().value).toBe('')
     const stop = await screen.findByRole('button', { name: 'Parar' })
     expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull()
+    // leitores de tela: a lista é um log que avisa as novas; a resposta ao vivo está ocupada
+    const log = screen.getByRole('log', { name: 'Mensagens com Capri' })
+    expect(log.getAttribute('aria-live')).toBe('polite')
+    await waitFor(() =>
+      expect(log.querySelector('[aria-busy="true"]')).not.toBeNull(),
+    )
     expect(screen.getByText('README.md')).toBeDefined()
     expect(screen.getByText('Lendo')).toBeDefined()
     expect(screen.getByText(/É um mono/)).toBeDefined()
@@ -218,6 +224,7 @@ describe('AgentChat', () => {
     expect(await screen.findByText('Parou em')).toBeDefined()
     expect(screen.getByText('README.md')).toBeDefined()
     expect(await screen.findByRole('button', { name: 'Enviar' })).toBeDefined()
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull()
   })
 
   it('Shift+Enter e mensagem vazia não enviam; o botão Enviar envia', async () => {
@@ -337,6 +344,20 @@ describe('AgentChat', () => {
       (screen.getByRole('button', { name: 'Enviar' }) as HTMLButtonElement)
         .disabled,
     ).toBe(true)
+  })
+
+  it('projeto sem computador (runner null): explica logo, sem faixa de desligado', async () => {
+    get.mockResolvedValue(history([], null))
+    renderChat()
+
+    expect(
+      await screen.findByText('Este projeto não está em nenhum computador'),
+    ).toBeDefined()
+    expect(screen.queryByText(/Computador desligado/)).toBeNull()
+    const disabled = screen.getByPlaceholderText(
+      'Abra o projeto num computador para conversar',
+    )
+    expect((disabled as HTMLTextAreaElement).disabled).toBe(true)
   })
 
   it('outra falha ao enviar: aviso de erro e o texto fica', async () => {
