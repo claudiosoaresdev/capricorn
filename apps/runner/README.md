@@ -69,8 +69,11 @@ para as duas camadas abaixo.
   chamadas da tool (estimativa: o login é por assinatura), e os tokens também somam
   as duas camadas.
 
-Nesta fase o `claude` da tool roda com `--permission-mode dontAsk --allowedTools Read,Grep,Glob`,
-e o do cérebro não tem ferramenta embutida nenhuma. Nenhum dos dois roda com
+Nesta fase o `claude` da tool roda com `--permission-mode dontAsk --allowedTools Read,Grep,Glob
+--tools Read,Grep,Glob --setting-sources ""`: só as ferramentas de leitura são oferecidas e nenhuma
+configuração do disco (hooks, env ou permissões do projeto ou do usuário) é carregada; o login do
+terminal continua valendo. O do cérebro não tem ferramenta embutida nenhuma e usa as instruções da
+Capri como system prompt. Nenhum dos dois roda com
 `--dangerously-skip-permissions`.
 
 ## Sandbox

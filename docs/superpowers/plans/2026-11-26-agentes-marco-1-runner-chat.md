@@ -11,7 +11,7 @@ grava as mensagens e as execuções, manda o comando `chat.message` ao runner do
 aos clientes por SSE. Tipos do protocolo e o parser do stream-json ficam em `packages/agents`, compartilhados. A
 execução de código sai da API.
 
-**Tech Stack:** Node 24, TypeScript 6, ESM, Mastra (`@mastra/core` 1.x), `@ai-sdk/anthropic`, Claude Code CLI
+**Tech Stack:** Node 24, TypeScript 6, ESM, Mastra (`@mastra/core` 1.x), `ai-sdk-provider-claude-code` (sem chave de API, desde 27/11/2026), Claude Code CLI
 2.1.x, Fastify 5 + `@fastify/websocket`, `ws`, `@napi-rs/keyring`, Prisma 7, Vitest 5, Next 16 + TanStack Query.
 
 **Spec:** [`docs/superpowers/specs/2026-11-26-agentes-design.md`](../specs/2026-11-26-agentes-design.md) (seções
@@ -34,7 +34,9 @@ execução de código sai da API.
   interativo com o login do terminal (`ai-sdk-provider-claude-code`). Nenhuma chave da Anthropic é guardada; o keychain
   fica só com o refresh token. Chaves de outros fornecedores para futuros `modelId` ficam fora do escopo por enquanto.
 - O runner nunca recebe credencial do banco.
-- Neste marco a tool `claude_code` só lê: `--permission-mode dontAsk --allowedTools Read,Grep,Glob`. O mapa
+- Neste marco a tool `claude_code` só lê: `--permission-mode dontAsk --allowedTools Read,Grep,Glob --tools Read,Grep,Glob
+--setting-sources ""` (as duas últimas desde 27/11/2026: só as ferramentas liberadas são oferecidas e nenhuma
+  configuração do disco, como hooks ou env do projeto, é carregada; o login do terminal continua valendo). O mapa
   rank → ferramentas fica para o marco 4.
 - Telas: componentes do shadcn de `apps/web/src/components/ui`, conforme o Paper.
 
@@ -157,7 +159,7 @@ apps/web/src/
   - `interface ClaudeRunRequest { prompt: string; cwd: string; model?: string; resumeSessionId?: string; allowedTools: readonly string[]; signal: AbortSignal }`
   - `interface ClaudeCodePort { run(req: ClaudeRunRequest): AsyncIterable<ClaudeEvent> }`
   - `interface ClaudeAuthPort { isLoggedIn(): Promise<boolean> }`
-  - `class ClaudeCodeStream implements ClaudeCodePort` (`{ binary?: string }`). Args exatos: `['-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'dontAsk', '--allowedTools', allowedTools.join(','), ...(model ? ['--model', model] : []), ...(resume ? ['--resume', resume] : [])]`, `stdio: ['ignore','pipe','pipe']`. No `abort`: SIGTERM, e SIGKILL após 5 s. Saída ≠ 0 sem evento `result`: lança `ClaudeRunError` com o stderr aparado.
+  - `class ClaudeCodeStream implements ClaudeCodePort` (`{ binary?: string }`). Args exatos: `['-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'dontAsk', '--allowedTools', allowedTools.join(','), '--tools', allowedTools.join(','), '--setting-sources', '', ...(model ? ['--model', model] : []), ...(resume ? ['--resume', resume] : [])]`, `stdio: ['ignore','pipe','pipe']`. No `abort`: SIGTERM, e SIGKILL após 5 s. Saída ≠ 0 sem evento `result`: lança `ClaudeRunError` com o stderr aparado.
   - `class ClaudeAuth implements ClaudeAuthPort`: roda `claude auth status --json`; `true` só se o JSON tiver `loggedIn === true`. Binário ausente (ENOENT), JSON inválido ou campo ausente → `false`. (Conferir o nome do campo na versão instalada e ajustar o teste à saída real.)
   - `const CLAUDE_LOGIN_REQUIRED = 'Faça login no Claude Code pelo terminal'`
 
@@ -233,7 +235,7 @@ apps/web/src/
   - `WsCloudLink` conecta em `${apiUrl}/runners/connect` (troca `http` por `ws`) com `Authorization: Bearer <access>`. Cada `send` cria o envelope com `id = randomUUID()` e o guarda no outbox até chegar `ack`. Ao conectar, manda `runner.hello` e depois reenvia o outbox em ordem. Reconecta com backoff de 1, 2, 4… até 30 s. Responde `ack` a cada comando **depois** que o handler resolve. Comando com `id` já visto não roda de novo.
   - `ApiSession` faz login por código de e-mail (`POST /auth/login/code/request` e `/auth/login/code/verify`, e `/auth/2fa/verify` se a API pedir), com `deviceKind: 'DESKTOP'` e `deviceName: 'Runner · ' + os.hostname()`. Guarda o refresh no keychain (`refresh-token`) e renova via `POST /auth/refresh` mandando o cookie `cap_refresh`. Expõe `accessToken(): Promise<string>`.
   - `HandleChatMessage.execute(cmd: ChatMessageCommand)`: confere `claudeAuth.isLoggedIn()` (se falso → `run.finished{status:'failed', error: CLAUDE_LOGIN_REQUIRED}`), acha o `path` do projeto na config (se ausente → `failed`, `"Projeto não está neste computador"`), emite `run.started` (`seq` 0), depois `run.delta`/`run.tool` e por fim `run.finished`, com `seq` crescente. Guarda um `AbortController` por `runId` para o `CancelRun`. No máximo **3** execuções ao mesmo tempo; as demais esperam na fila.
-  - CLI `capricorn-runner`: `login` (pergunta e-mail, código e TOTP opcional pelo stdin), `keys set anthropic` (lê do stdin, sem eco), `projects add <path> --company <companyId> --name <nome>` (chama `POST /companies/:companyId/projects` da Task 7 e grava na config), `start`.
+  - CLI `capricorn-runner`: `login` (pergunta e-mail, código e TOTP opcional pelo stdin), `projects add <path> --company <companyId> --name <nome>` (chama `POST /companies/:companyId/projects` da Task 7 e grava na config), `start`.
 
 - [ ] **Step 1: Write failing tests**:
   - `emits started, deltas with increasing seq, finished`

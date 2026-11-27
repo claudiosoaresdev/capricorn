@@ -237,7 +237,9 @@ O `claude` do pensamento é o do `PATH` (o mesmo que o `claude auth status` conf
 embutida nenhuma**: só a tool `claude_code`, que chega a ele por um servidor MCP em processo
 (`mcp__capricorn__claude_code`), com `permissionMode: 'dontAsk'`, sem pedidos de permissão, sem carregar
 configurações do disco nem outros MCPs e com o ambiente limpo de credenciais (`ANTHROPIC_*`, `CLAUDE_CODE_*`,
-`AWS_*`, `GOOGLE_*` removidas). Nunca `--dangerously-skip-permissions`. O custo de cada resposta soma o do
+`AWS_*`, `GOOGLE_*` removidas). As instruções da Capri vão como **system prompt** do Claude Code, no lugar do
+padrão dele (e não repetidas na mensagem). O `claude -p` da tool também não carrega configurações do disco
+(`--setting-sources ""`) e só recebe as ferramentas liberadas (`--tools`). Nunca `--dangerously-skip-permissions`. O custo de cada resposta soma o do
 pensamento e o da tool (os dois como estimativa, ver abaixo).
 
 **Duas camadas de modelo [decisão do Claude]:** o `modelId` vale para o **pensamento** no Mastra (por enquanto,
