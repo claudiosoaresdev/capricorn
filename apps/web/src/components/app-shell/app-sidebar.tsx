@@ -2,7 +2,8 @@
 
 import { useTranslations } from 'next-intl'
 
-import { HomeIcon, SettingsIcon } from 'lucide-react'
+import { cn } from 'cn'
+import { GaugeIcon, HomeIcon, InboxIcon, SettingsIcon } from 'lucide-react'
 
 import { CapricornLogo } from '@/components/auth/capricorn-logo'
 import {
@@ -13,10 +14,14 @@ import {
   SidebarGroupContent,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar'
+import { useApprovals } from '@/hooks/use-approvals'
+import { useCurrentCompany } from '@/hooks/use-current-company'
+import { spendingAlert, useSpending } from '@/hooks/use-spending'
 import { Link, usePathname } from '@/i18n/navigation'
 
 import { CompanySwitcher } from './company-switcher'
@@ -31,6 +36,18 @@ const items = [
     match: (path: string) => path === '/',
   },
   {
+    href: '/approvals',
+    key: 'approvals',
+    icon: InboxIcon,
+    match: (path: string) => path.startsWith('/approvals'),
+  },
+  {
+    href: '/limits',
+    key: 'limits',
+    icon: GaugeIcon,
+    match: (path: string) => path.startsWith('/limits'),
+  },
+  {
     href: '/settings/profile',
     key: 'settings',
     icon: SettingsIcon,
@@ -42,13 +59,19 @@ const items = [
  * Barra lateral (Paper "Menu lateral"): Sidebar do shadcn com fundo fill-1,
  * marca e empresa no topo, navegação (item 32, ícone 16 text-muted; mouse
  * tint-hover, atual tint-selected), a árvore da empresa (equipe → squad →
- * agente) e a conta no rodapé. No celular o próprio
+ * agente) e a conta no rodapé. "Sua vez" leva o número de pedidos pendentes
+ * (ponto e número primary, como "1 sua vez" do Paper; some com 0). "Limites"
+ * leva o aviso dos limites do mês: "Atenção" (algum em 80%) ou "Sem crédito"
+ * (algum em 100%, ganha do 80%), como as etiquetas da tela. No celular o próprio
  * Sidebar vira gaveta; navegar fecha a gaveta.
  */
 export function AppSidebar() {
   const t = useTranslations('shell')
   const pathname = usePathname()
   const { isMobile, setOpenMobile } = useSidebar()
+  const { company } = useCurrentCompany()
+  const pending = useApprovals(company?.companyId).data?.pendingCount ?? 0
+  const limitsAlert = spendingAlert(useSpending(company?.companyId).data)
   const closeMobile = () => {
     if (isMobile) setOpenMobile(false)
   }
@@ -72,6 +95,8 @@ export function AppSidebar() {
               <SidebarMenu className="gap-0.5">
                 {items.map(({ href, key, icon: Icon, match }) => {
                   const active = match(pathname)
+                  const count = key === 'approvals' ? pending : 0
+                  const alert = key === 'limits' ? limitsAlert : null
                   return (
                     <SidebarMenuItem key={key}>
                       <SidebarMenuButton
@@ -87,8 +112,40 @@ export function AppSidebar() {
                         >
                           <Icon aria-hidden="true" />
                           <span>{t(`nav.${key}`)}</span>
+                          {count > 0 ? (
+                            <span className="sr-only">
+                              {t('nav.pending', { count })}
+                            </span>
+                          ) : null}
+                          {alert ? (
+                            <span className="sr-only">
+                              {` · ${t(`nav.limitsAlert.${alert}`)}`}
+                            </span>
+                          ) : null}
                         </Link>
                       </SidebarMenuButton>
+                      {alert ? (
+                        <SidebarMenuBadge
+                          aria-hidden="true"
+                          className={cn(
+                            'top-1.5 h-auto rounded-xs px-1.5 py-px text-2xs leading-2xs font-semibold',
+                            alert === 'warning'
+                              ? 'bg-warn-bg text-warn-text peer-hover/menu-button:text-warn-text peer-data-active/menu-button:text-warn-text'
+                              : 'bg-danger text-on-primary peer-hover/menu-button:text-on-primary peer-data-active/menu-button:text-on-primary',
+                          )}
+                        >
+                          {t(`nav.limitsAlert.${alert}`)}
+                        </SidebarMenuBadge>
+                      ) : null}
+                      {count > 0 ? (
+                        <SidebarMenuBadge
+                          aria-hidden="true"
+                          className="gap-1 font-semibold text-primary-text peer-hover/menu-button:text-primary-text peer-data-active/menu-button:text-primary-text"
+                        >
+                          <span className="size-1.5 shrink-0 rounded-full bg-primary" />
+                          <span>{count}</span>
+                        </SidebarMenuBadge>
+                      ) : null}
                     </SidebarMenuItem>
                   )
                 })}

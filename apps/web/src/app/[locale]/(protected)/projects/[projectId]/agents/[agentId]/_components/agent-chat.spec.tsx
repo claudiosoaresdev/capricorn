@@ -6,6 +6,7 @@ import { api, ensureAccessToken } from '@/lib/api/client'
 import type { ChatHistory, ChatMessage } from '@/lib/api/types'
 import { copyText } from '@/lib/clipboard'
 import { apiError } from '@/testing/api-error'
+import { sessionAs } from '@/testing/hire-fixtures'
 import { renderWithProviders } from '@/testing/providers'
 
 import { AgentChat } from './agent-chat'
@@ -21,6 +22,13 @@ vi.mock('@/lib/api/client', () => ({
 }))
 vi.mock('@/hooks/use-current-company', () => ({ useCurrentCompany: vi.fn() }))
 vi.mock('@/lib/clipboard', () => ({ copyText: vi.fn() }))
+vi.mock('@/i18n/navigation', () => ({
+  Link: ({ href, children, ...props }: { href: string; children: unknown }) => (
+    <a href={href} {...props}>
+      {children as never}
+    </a>
+  ),
+}))
 
 const get = vi.mocked(api.get)
 const post = vi.mocked(api.post)
@@ -431,6 +439,70 @@ describe('AgentChat', () => {
 
     expect(await screen.findByRole('alert')).toBeDefined()
     expect(composer().value).toBe('oi')
+  })
+
+  it('402 no chat mostra Sem crédito e mantém o texto', async () => {
+    get.mockImplementation(async (url: string) =>
+      url === '/me' ? { data: sessionAs('owner') } : history([]),
+    )
+    post.mockRejectedValueOnce(
+      apiError(
+        402,
+        'spending_limit_reached',
+        {},
+        {
+          message:
+            'Os agentes de Squad Lançamentos pararam: o limite do mês acabou.',
+        },
+      ),
+    )
+    renderChat()
+    await waitFor(() => expect(get).toHaveBeenCalled())
+
+    fireEvent.change(composer(), { target: { value: 'Faz o briefing' } })
+    fireEvent.keyDown(composer(), { key: 'Enter' })
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Sem crédito')
+    expect(alert.textContent).toContain(
+      'Os agentes de Squad Lançamentos pararam: o limite do mês acabou.',
+    )
+    const increase = await screen.findByRole('link', {
+      name: 'Aumentar limite',
+    })
+    expect(increase.getAttribute('href')).toBe('/limits')
+    expect(composer().value).toBe('Faz o briefing')
+
+    // mandar de novo e dar certo tira o aviso
+    post.mockResolvedValueOnce({ data: { messageId: 'm9', runId: 'r9' } })
+    fireEvent.keyDown(composer(), { key: 'Enter' })
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+
+  it('402 para Membro: Sem crédito sem Aumentar limite; sem mensagem, a padrão', async () => {
+    const member = { ...company, role: 'member' as const, projectIds: ['p1'] }
+    currentCompany.mockReturnValue({
+      company: member,
+      companies: [member],
+      isLoading: false,
+    })
+    get.mockImplementation(async (url: string) =>
+      url === '/me' ? { data: sessionAs('member', ['p1']) } : history([]),
+    )
+    post.mockRejectedValueOnce(
+      apiError(402, 'spending_limit_reached', {}, { message: '' }),
+    )
+    renderChat()
+    await waitFor(() => expect(get).toHaveBeenCalled())
+    fireEvent.change(composer(), { target: { value: 'oi' } })
+    fireEvent.keyDown(composer(), { key: 'Enter' })
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain(
+      'Os agentes pararam: o limite do mês acabou.',
+    )
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/me'))
+    expect(screen.queryByRole('link', { name: 'Aumentar limite' })).toBeNull()
   })
 
   it('sem login no claude: cartão com o comando, copiar e tentar de novo', async () => {

@@ -57,6 +57,7 @@ describe('runs', () => {
       id: 'run-1',
       status: 'queued',
       error: null,
+      squadId: null,
       sessionId: null,
       costUsd: 0,
       inputTokens: 0,
@@ -65,6 +66,27 @@ describe('runs', () => {
     })
     expect(await runs.findById('run-1')).toStrictEqual(created)
     expect(await runs.findById('nada')).toBeNull()
+  })
+
+  it('create keeps the squad the agent had; deleting the squad clears it', async () => {
+    await prisma.team.create({
+      data: { id: 'team-1', companyId: world.companyId, sector: 'engineering' },
+    })
+    await prisma.squad.create({
+      data: {
+        id: 'squad-1',
+        companyId: world.companyId,
+        teamId: 'team-1',
+        name: 'Alfa',
+      },
+    })
+
+    const created = await runs.create(aRun({ squadId: 'squad-1' }))
+    expect(created.squadId).toBe('squad-1')
+    expect((await runs.findById('run-1'))?.squadId).toBe('squad-1')
+
+    await prisma.squad.delete({ where: { id: 'squad-1' } })
+    expect((await runs.findById('run-1'))?.squadId).toBeNull()
   })
 
   it('update applies only the given fields', async () => {

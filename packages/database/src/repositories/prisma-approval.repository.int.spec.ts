@@ -1,0 +1,296 @@
+import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+
+import {
+  minutesFrom,
+  NOW,
+  seedAgentWorld,
+  seedUser,
+} from '../testing/fixtures.ts'
+import { createTestPrisma, truncateAll } from '../testing/test-database.ts'
+import { createPrismaApprovalRepositories } from './prisma-approval.repository.ts'
+
+const prisma = createTestPrisma()
+const { approvals } = createPrismaApprovalRepositories(prisma)
+
+const DAY = 24 * 60
+
+let world: Awaited<ReturnType<typeof seedAgentWorld>>
+
+function aHire(overrides = {}) {
+  return {
+    id: 'ap-1',
+    companyId: world.companyId,
+    projectId: world.projectId,
+    type: 'hire' as const,
+    requestedByAgentId: world.agentId,
+    payload: { candidate: { name: 'Bia' } },
+    expiresAt: minutesFrom(NOW, DAY),
+    ...overrides,
+  }
+}
+
+const decide = (status: 'approved' | 'rejected', by: string, at = NOW) => ({
+  status,
+  decidedByUserId: by,
+  decidedAt: at,
+  undoUntil: minutesFrom(at, 0.5),
+})
+
+beforeEach(async () => {
+  await truncateAll(prisma)
+  world = await seedAgentWorld(prisma)
+  await seedUser(prisma, {
+    id: 'user-bruno',
+    email: 'bruno@exemplo.com',
+    name: 'Bruno',
+  })
+})
+afterAll(() => prisma.$disconnect())
+
+describe('approvals', () => {
+  it('create nasce pending, opcional, com o payload, e findById lê de volta', async () => {
+    const created = await approvals.create(aHire({ createdAt: NOW }))
+
+    expect(created).toStrictEqual({
+      id: 'ap-1',
+      companyId: world.companyId,
+      projectId: world.projectId,
+      type: 'hire',
+      status: 'pending',
+      requestedByAgentId: world.agentId,
+      runId: null,
+      payload: { candidate: { name: 'Bia' } },
+      optional: true,
+      createdAt: NOW,
+      expiresAt: minutesFrom(NOW, DAY),
+      decidedByUserId: null,
+      decidedAt: null,
+      undoUntil: null,
+      rejectReason: null,
+      executedAt: null,
+      failureReason: null,
+      resultAgentId: null,
+    })
+    expect(await approvals.findById('ap-1')).toStrictEqual(created)
+    expect(await approvals.findById('nada')).toBeNull()
+  })
+
+  it('transition só vale saindo do status esperado (a corrida tem um vencedor)', async () => {
+    await approvals.create(aHire())
+
+    const [a, b] = await Promise.all([
+      approvals.transition(
+        'ap-1',
+        ['pending'],
+        decide('approved', world.userId),
+      ),
+      approvals.transition(
+        'ap-1',
+        ['pending'],
+        decide('rejected', 'user-bruno'),
+      ),
+    ])
+
+    expect([a, b].filter(Boolean)).toHaveLength(1)
+    const winner = (a ?? b)!
+    expect(await approvals.findById('ap-1')).toStrictEqual(winner)
+    expect(winner.decidedAt).toStrictEqual(NOW)
+  })
+
+  it('transition grava o patch (inclusive limpar o undoUntil) e respeita as guardas', async () => {
+    await approvals.create(aHire())
+    await approvals.transition(
+      'ap-1',
+      ['pending'],
+      decide('approved', world.userId),
+    )
+
+    // outra pessoa não desfaz
+    expect(
+      await approvals.transition(
+        'ap-1',
+        ['approved'],
+        { status: 'rejected' },
+        { decidedByUserId: 'user-bruno' },
+      ),
+    ).toBeNull()
+    // a janela ainda não fechou
+    expect(
+      await approvals.transition(
+        'ap-1',
+        ['approved'],
+        { status: 'executed' },
+        { undoUntilBefore: NOW },
+      ),
+    ).toBeNull()
+
+    const executed = await approvals.transition(
+      'ap-1',
+      ['approved'],
+      {
+        status: 'executed',
+        undoUntil: null,
+        executedAt: minutesFrom(NOW, 1),
+        resultAgentId: world.agentId,
+        failureReason: null,
+      },
+      { undoUntilBefore: minutesFrom(NOW, 1) },
+    )
+    expect(executed).toMatchObject({
+      status: 'executed',
+      undoUntil: null,
+      executedAt: minutesFrom(NOW, 1),
+      resultAgentId: world.agentId,
+    })
+    // já saiu de approved
+    expect(
+      await approvals.transition('ap-1', ['approved'], { status: 'failed' }),
+    ).toBeNull()
+
+    const undone = await approvals.create(aHire({ id: 'ap-2' }))
+    await approvals.transition(
+      undone.id,
+      ['pending'],
+      decide('approved', world.userId),
+    )
+    expect(
+      await approvals.transition(
+        undone.id,
+        ['approved'],
+        { status: 'rejected', rejectReason: 'mudei de ideia' },
+        { decidedByUserId: world.userId },
+      ),
+    ).toMatchObject({ status: 'rejected', rejectReason: 'mudei de ideia' })
+  })
+
+  it('listForCompany filtra pelos projetos da pessoa e traz decididos recentes', async () => {
+    await prisma.project.create({
+      data: { id: 'project-2', companyId: world.companyId, name: 'App' },
+    })
+    await prisma.agent.update({
+      where: { id: world.agentId },
+      data: {
+        iconFace: 3,
+        iconScheme: 'b',
+        roleId: 'engineering.dev',
+        rank: 'OPERATOR',
+      },
+    })
+    const at = (min: number) => minutesFrom(NOW, min)
+    // pendente antigo, pendente novo, decidido há 1 h, decidido há 25 h, expirado há 1 h, outro projeto
+    await approvals.create(aHire({ id: 'p-old', createdAt: at(-300) }))
+    await approvals.create(aHire({ id: 'p-new', createdAt: at(-10) }))
+    await approvals.create(aHire({ id: 'd-recent', createdAt: at(-120) }))
+    await approvals.transition(
+      'd-recent',
+      ['pending'],
+      decide('approved', 'user-bruno', at(-60)),
+    )
+    await approvals.create(aHire({ id: 'd-old', createdAt: at(-2000) }))
+    await approvals.transition(
+      'd-old',
+      ['pending'],
+      decide('rejected', 'user-bruno', at(-25 * 60)),
+    )
+    await approvals.create(
+      aHire({ id: 'x-recent', createdAt: at(-2000), expiresAt: at(-60) }),
+    )
+    await approvals.transition('x-recent', ['pending'], { status: 'expired' })
+    await approvals.create(
+      aHire({ id: 'x-old', createdAt: at(-4000), expiresAt: at(-25 * 60) }),
+    )
+    await approvals.transition('x-old', ['pending'], { status: 'expired' })
+    await approvals.create(
+      aHire({ id: 'other', projectId: 'project-2', createdAt: at(-5) }),
+    )
+
+    const since = minutesFrom(NOW, -DAY)
+    const mine = await approvals.listForCompany(world.companyId, {
+      projectIds: [world.projectId],
+      decidedSince: since,
+    })
+    expect(mine.map((v) => v.id)).toStrictEqual([
+      'p-new',
+      'p-old',
+      'd-recent',
+      'x-recent',
+    ])
+    expect(mine[0]).toMatchObject({
+      payload: { candidate: { name: 'Bia' } },
+      project: { id: world.projectId, name: 'Site' },
+      requestedBy: {
+        id: world.agentId,
+        name: 'Zé',
+        iconFace: 3,
+        iconScheme: 'b',
+        rank: 'operator',
+        roleId: 'engineering.dev',
+      },
+      decidedBy: null,
+    })
+    expect(mine[2]?.decidedBy).toStrictEqual({
+      userId: 'user-bruno',
+      name: 'Bruno',
+    })
+
+    const all = await approvals.listForCompany(world.companyId, {
+      projectIds: null,
+      decidedSince: since,
+    })
+    expect(all.map((v) => v.id)).toStrictEqual([
+      'other',
+      'p-new',
+      'p-old',
+      'd-recent',
+      'x-recent',
+    ])
+    expect(
+      await approvals.listForCompany(world.companyId, {
+        projectIds: [],
+        decidedSince: since,
+      }),
+    ).toStrictEqual([])
+  })
+
+  it('listForCompany mostra o id de quem decidiu quando a pessoa não existe mais', async () => {
+    await approvals.create(aHire())
+    await approvals.transition(
+      'ap-1',
+      ['pending'],
+      decide('approved', 'user-sumido'),
+    )
+
+    const [view] = await approvals.listForCompany(world.companyId, {
+      projectIds: null,
+      decidedSince: minutesFrom(NOW, -DAY),
+    })
+
+    expect(view?.decidedBy).toStrictEqual({
+      userId: 'user-sumido',
+      name: 'user-sumido',
+    })
+  })
+
+  it('listDue separa expirados e prontos para executar', async () => {
+    const at = (min: number) => minutesFrom(NOW, min)
+    await approvals.create(aHire({ id: 'pending-due', expiresAt: at(-1) }))
+    await approvals.create(aHire({ id: 'pending-open', expiresAt: at(5) }))
+    await approvals.create(aHire({ id: 'approved-due' }))
+    await approvals.transition('approved-due', ['pending'], {
+      status: 'approved',
+      undoUntil: at(-1),
+    })
+    await approvals.create(aHire({ id: 'approved-open' }))
+    await approvals.transition('approved-open', ['pending'], {
+      status: 'approved',
+      undoUntil: at(1),
+    })
+    await approvals.create(aHire({ id: 'rejected', expiresAt: at(-1) }))
+    await approvals.transition('rejected', ['pending'], { status: 'rejected' })
+
+    expect(await approvals.listDue(NOW)).toStrictEqual({
+      expired: ['pending-due'],
+      toExecute: ['approved-due'],
+    })
+  })
+})

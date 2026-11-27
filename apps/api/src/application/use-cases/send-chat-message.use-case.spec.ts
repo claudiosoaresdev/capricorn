@@ -11,7 +11,8 @@ import { seedAgentWorld } from '../../testing/agent-world.js'
 import { seedAgent, seedSquad } from '../../testing/hiring-world.js'
 import { createInMemoryAgentRepositories } from '../../testing/in-memory-agent-repositories.js'
 import { abilityOf } from '../../testing/people.js'
-import { ConflictError } from '../errors.js'
+import { companiesOf, seedSpend } from '../../testing/spending-world.js'
+import { ConflictError, PaymentRequiredError } from '../errors.js'
 import { RunHub } from '../services/run-hub.js'
 import { SendChatMessage } from './send-chat-message.use-case.js'
 
@@ -27,6 +28,7 @@ beforeEach(async () => {
   let id = 0
   useCase = new SendChatMessage({
     ...repos,
+    companies: companiesOf({ id: 'acme', name: 'Acme' }),
     hub,
     clock: { now: () => NOW },
     ids: { next: () => `id-${++id}` },
@@ -217,6 +219,83 @@ describe('SendChatMessage', () => {
     })
   })
 
+  it('manda hiring só para quem pode contratar e grava o squad na execução', async () => {
+    seedSquad(repos, { id: 'squad-core', name: 'Core', sector: 'technology' })
+    seedSquad(repos, {
+      id: 'squad-mkt',
+      name: 'Lançamentos',
+      sector: 'marketing',
+    })
+    seedSquad(repos, {
+      id: 'squad-beta',
+      name: 'Da Beta',
+      sector: 'technology',
+      companyId: 'beta',
+    })
+    await repos.agentRoles.create({
+      id: 'role-own',
+      companyId: 'acme',
+      sector: 'finance',
+      title: 'Caçador de leads',
+      summary: 'Acha clientes.',
+      responsibilities: ['Lista leads'],
+      tools: [],
+      starterSkills: [],
+      canLeadSquad: false,
+      createdByUserId: 'user-ana',
+      createdAt: NOW,
+    })
+    seedAgent(repos, {
+      id: 'agent-1',
+      name: 'Capri',
+      rank: 'legend',
+      roleId: 'board.director',
+      sector: 'board',
+    })
+    seedAgent(repos, {
+      id: 'agent-2',
+      name: 'Iara',
+      rank: 'recruit',
+      roleId: 'technology.qa',
+      sector: 'technology',
+      squadId: 'squad-core',
+    })
+
+    const capri = await useCase.execute(input())
+    const recruit = await useCase.execute(input({ agentId: 'agent-2' }))
+
+    const [capriBrief, recruitBrief] = (
+      await repos.cloudCommands.listPending('runner-1')
+    ).map(
+      (c) =>
+        (
+          c.payload as Extract<
+            CloudCommand,
+            { type: 'chat.message' }
+          >['payload']
+        ).agent,
+    )
+    const hiring = capriBrief!.hiring!
+    expect(hiring.roles).toContainEqual({
+      id: 'technology.qa',
+      title: findCatalogRole('technology.qa')!.title,
+      sector: 'technology',
+    })
+    expect(hiring.roles).toContainEqual({
+      id: 'role-own',
+      title: 'Caçador de leads',
+      sector: 'finance',
+    })
+    expect(hiring.roles.some((r) => r.id === 'board.director')).toBe(false)
+    expect(hiring.squads).toEqual([
+      { id: 'squad-core', name: 'Core', sector: 'technology' },
+      { id: 'squad-mkt', name: 'Lançamentos', sector: 'marketing' },
+    ])
+    expect(recruitBrief).not.toHaveProperty('hiring')
+    expect(repos.data.runs.get(capri.runId)?.squadId).toBeNull()
+    expect(repos.data.runs.get(recruit.runId)?.squadId).toBe('squad-core')
+  })
+
   it('agent gone before the brief is built gets 404, nothing stored', async () => {
     vi.spyOn(repos.agents, 'findDetail').mockResolvedValueOnce(null)
 
@@ -383,5 +462,86 @@ describe('SendChatMessage', () => {
     )
 
     expect(result.runner).toBe('offline')
+  })
+})
+
+describe('SendChatMessage: limites do mês', () => {
+  const setLimit = (squadId: string | null, amountUsd: number) =>
+    repos.spending.setLimit({
+      companyId: 'acme',
+      squadId,
+      amountUsd,
+      userId: 'u1',
+      now: NOW,
+    })
+
+  beforeEach(() => {
+    seedSquad(repos, { id: 'docs', name: 'Squad Docs', sector: 'technology' })
+    seedSquad(repos, { id: 'busca', name: 'Squad Busca', sector: 'marketing' })
+    seedAgent(repos, { id: 'agent-1', name: 'Iara', squadId: 'docs' })
+    seedAgent(repos, { id: 'agent-2', name: 'Kim', squadId: 'busca' })
+    seedAgent(repos, {
+      id: 'capri',
+      name: 'Capri',
+      rank: 'legend',
+      roleId: 'board.director',
+    })
+  })
+
+  const send = (agentId: string) => useCase.execute(input({ agentId }))
+
+  /** Nada gravado além das execuções já cobradas. */
+  const nothingNew = (runsBefore: number) => {
+    expect(repos.data.chats.size).toBe(0)
+    expect(repos.data.messages).toEqual([])
+    expect(repos.data.runs.size).toBe(runsBefore)
+    expect(repos.data.commands.size).toBe(0)
+  }
+
+  it('squad em 100% → 402 para os agentes dele; outro squad e a Capri seguem', async () => {
+    await setLimit('docs', 10)
+    seedSpend(repos, { usd: 10, squadId: 'docs' })
+
+    const attempt = send('agent-1')
+    await expect(attempt).rejects.toBeInstanceOf(PaymentRequiredError)
+    await expect(attempt).rejects.toMatchObject({
+      code: 'spending_limit_reached',
+      message: 'Os agentes de Squad Docs pararam: o limite do mês acabou.',
+    })
+    nothingNew(1)
+    await expect(send('agent-2')).resolves.toBeDefined()
+    await expect(send('capri')).resolves.toBeDefined()
+  })
+
+  it('empresa em 100% → 402 para todos, sem gravar mensagem nem comando', async () => {
+    await setLimit(null, 20)
+    seedSpend(repos, { usd: 15, squadId: 'docs' })
+    seedSpend(repos, { usd: 5 })
+
+    for (const agentId of ['agent-1', 'agent-2', 'capri']) {
+      await expect(send(agentId)).rejects.toMatchObject({
+        code: 'spending_limit_reached',
+        message: 'Os agentes pararam: o limite do mês da empresa acabou.',
+      })
+    }
+    nothingNew(2)
+  })
+
+  it('gasto do mês passado não conta', async () => {
+    await setLimit(null, 20)
+    await setLimit('docs', 10)
+    seedSpend(repos, {
+      usd: 100,
+      squadId: 'docs',
+      at: new Date('2026-10-31T12:00:00Z'),
+    })
+
+    await expect(send('agent-1')).resolves.toBeDefined()
+  })
+
+  it('a execução nova conta para o squad do agente', async () => {
+    const { runId } = await send('agent-1')
+
+    expect(repos.data.runs.get(runId)?.squadId).toBe('docs')
   })
 })

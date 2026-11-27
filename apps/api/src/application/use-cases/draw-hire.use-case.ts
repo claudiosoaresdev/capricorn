@@ -1,15 +1,11 @@
-import {
-  defaultModelFor,
-  drawAgentIcon,
-  drawAgentName,
-  drawPersonality,
-  type Personality,
-  reportSample,
-} from '@capricorn/agents'
 import type { PersonAbility } from '@capricorn/authz'
 import type { AgentRepository, AgentRoleRepository } from '@capricorn/database'
 
 import type { RandomPort } from '../ports/outbound/random.port.js'
+import {
+  drawHireCandidate,
+  type HireCandidate,
+} from '../services/hire-candidate.js'
 import { assertCanHire, findHireableRole } from './agent-roles.js'
 
 export interface DrawHireDeps {
@@ -18,14 +14,7 @@ export interface DrawHireDeps {
   readonly random: RandomPort
 }
 
-export interface HireDraw {
-  name: string
-  iconFace: number
-  iconScheme: 'a' | 'b'
-  personality: Personality
-  reportSample: string
-  modelId: string
-}
+export type HireDraw = HireCandidate
 
 /**
  * Sorteia nome livre, rosto e personalidade para contratar na função. Não grava nada: dá para
@@ -46,17 +35,6 @@ export class DrawHire {
       input.roleId,
     )
     const taken = new Set(await this.deps.agents.listNameKeys(input.companyId))
-    const { random } = this.deps
-    const name = drawAgentName(taken, random)
-    const icon = drawAgentIcon(random)
-    const personality = drawPersonality(random)
-    return {
-      name,
-      iconFace: icon.face,
-      iconScheme: icon.scheme,
-      personality,
-      reportSample: reportSample(personality, role),
-      modelId: defaultModelFor('recruit'),
-    }
+    return drawHireCandidate(taken, this.deps.random, role)
   }
 }

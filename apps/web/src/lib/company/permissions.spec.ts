@@ -58,4 +58,10 @@ describe('companyPermissions (espelho do CASL de @capricorn/authz)', () => {
     expect(companyPermissions('u1', company('admin')).hireAgent).toBe(true)
     expect(companyPermissions('u1', company('member')).hireAgent).toBe(false)
   })
+
+  it('Dono e Admin mudam os limites do mês; Membro só lê', () => {
+    expect(companyPermissions('u1', company('owner')).editLimits).toBe(true)
+    expect(companyPermissions('u1', company('admin')).editLimits).toBe(true)
+    expect(companyPermissions('u1', company('member')).editLimits).toBe(false)
+  })
 })

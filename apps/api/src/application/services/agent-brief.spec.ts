@@ -151,4 +151,19 @@ describe('buildBrief', () => {
       buildBrief(iara({ roleId: null, sector: null, teamSector: null }), null),
     ).toMatchObject({ roleId: 'none', sector: 'board' })
   })
+
+  it('carries hiring only when given', () => {
+    const hiring = {
+      roles: [
+        { id: 'technology.qa', title: 'QA', sector: 'technology' as const },
+      ],
+      squads: [{ id: 'squad-1', name: 'Core', sector: 'technology' as const }],
+    }
+
+    const brief = buildBrief(iara(), strategist, hiring)
+
+    expect(agentBriefSchema.parse(brief)).toEqual(brief)
+    expect(brief.hiring).toEqual(hiring)
+    expect(buildBrief(iara(), strategist)).not.toHaveProperty('hiring')
+  })
 })

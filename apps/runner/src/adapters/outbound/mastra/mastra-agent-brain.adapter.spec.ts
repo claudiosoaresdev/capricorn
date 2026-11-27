@@ -179,6 +179,38 @@ describe('MastraAgentBrain', () => {
     expect(claude.requests[0]!.model).toBe('haiku')
   })
 
+  it('propose_hire exists only for a brief with hiring and emits an approval chunk', async () => {
+    const proposal = {
+      roleId: 'marketing.copywriter',
+      squad: { id: 's1' },
+      reason: 'Falta redator',
+    }
+    let output: unknown
+    const brain = new MastraAgentBrain(new FakeClaudeCode([]), (request) =>
+      cliModel({
+        before: ['Vou pedir. '],
+        callTool: async () => {
+          output = await request.tools.propose_hire?.execute({
+            roleId: proposal.roleId,
+            squadId: 's1',
+            reason: proposal.reason,
+          })
+        },
+        after: ['Enviado.'],
+      }),
+    )
+    const chunks = await collect(
+      brain.reply(
+        input({ brief: { ...CAPRI_BRIEF, hiring: { roles: [], squads: [] } } }),
+      ),
+    )
+    expect(output).toMatch(/^Pedido de contratação enviado/)
+    expect(chunks.filter((c) => c.kind === 'approval')).toEqual([
+      { kind: 'approval', proposal },
+    ])
+    expect(chunks.at(-1)).not.toHaveProperty('error')
+  })
+
   it('update_profile emits profile chunk; invalid input returns error text', async () => {
     const outputs: unknown[] = []
     const profile = {

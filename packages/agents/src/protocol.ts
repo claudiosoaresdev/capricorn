@@ -103,6 +103,19 @@ const agentProfilePayload = z.object({
   profile: z.unknown(),
 })
 
+/**
+ * O agente pediu algo que precisa de aprovação (por ora, só `hire`). O `request` não é validado
+ * aqui, como o `profile` do `agent.profile`: a API valida com `hireProposalSchema` e confirma
+ * (`ack`) de qualquer jeito, para o runner não reenviar um pedido inválido para sempre.
+ */
+const approvalRequestedPayload = z.object({
+  type: z.literal('approval.requested'),
+  runId: z.string(),
+  agentId: z.string(),
+  kind: z.literal('hire'),
+  request: z.unknown(),
+})
+
 const ackPayload = z.object({ type: z.literal('ack'), id: z.string() })
 
 /** Comandos nuvem → runner. */
@@ -126,6 +139,7 @@ export const runnerEventSchema = z.discriminatedUnion('type', [
   envelope(runToolPayload),
   envelope(runFinishedPayload),
   envelope(agentProfilePayload),
+  envelope(approvalRequestedPayload),
   envelope(ackPayload),
 ])
 
@@ -139,3 +153,7 @@ export type RunEvent = Extract<
   { type: 'run.started' | 'run.delta' | 'run.tool' | 'run.finished' }
 >
 export type AgentProfileEvent = Extract<RunnerEvent, { type: 'agent.profile' }>
+export type ApprovalRequestedEvent = Extract<
+  RunnerEvent,
+  { type: 'approval.requested' }
+>

@@ -52,7 +52,8 @@ export interface HandleChatMessageDeps {
  * erro que o cérebro devolver. Falha (login do Claude Code, projeto fora deste computador,
  * erro do cérebro ou exceção inesperada): `status:'failed'` com `error` em pt-BR.
  * Cada perfil da memória que o agente atualizar (`update_profile`) sai como `agent.profile`
- * pelo mesmo outbox (com ack e reenvio), antes do `run.finished`.
+ * pelo mesmo outbox (com ack e reenvio), antes do `run.finished`; cada pedido de contratação da Capri
+ * (`propose_hire`) sai igual, como `approval.requested`.
  * `execute` resolve depois do `run.finished` e nunca rejeita.
  */
 export class HandleChatMessage {
@@ -137,6 +138,15 @@ export class HandleChatMessage {
           runId,
           agentId,
           profile: chunk.profile,
+        })
+      } else if (chunk.kind === 'approval') {
+        // idem: pedido do Sua vez, fora da sequência do run e antes do `run.finished`
+        this.deps.link.send({
+          type: 'approval.requested',
+          runId,
+          agentId,
+          kind: 'hire',
+          request: chunk.proposal,
         })
       } else
         emit({ type: 'run.tool', name: chunk.name, summary: chunk.summary })

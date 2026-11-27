@@ -1,21 +1,38 @@
 import {
   type AgentProfileEvent,
+  APPROVAL_TTL_MS,
+  type ApprovalRequestedEvent,
+  type HireProposal,
+  hireProposalSchema,
   memoryProfileSchema,
   type RunEvent,
   type RunnerEvent,
+  type Sector,
 } from '@capricorn/agents'
+import type { AuditLog } from '@capricorn/auth'
+import { RANK_DEFAULT_ACTIONS } from '@capricorn/authz'
 import type {
+  AgentRepository,
+  AgentRoleRepository,
   AgentTransactionRepositories,
   ChatMessageStatusName,
   CloudCommandRepository,
   ProjectRunnerRepository,
+  RunRecord,
   RunRepository,
   RunStatusName,
+  TeamRepository,
 } from '@capricorn/database'
 
 import type { AgentRepositories } from '../ports/outbound/agent-repositories.port.js'
 import type { ClockPort } from '../ports/outbound/clock.port.js'
+import type { RandomPort } from '../ports/outbound/random.port.js'
+import {
+  drawHireCandidate,
+  type HireApprovalPayload,
+} from '../services/hire-candidate.js'
 import type { RunHub } from '../services/run-hub.js'
+import { hireableRoleOrNull, tidyName } from './agent-roles.js'
 
 /** Eventos que o runner manda depois do `runner.hello`. */
 export type RecordableRunnerEvent = Exclude<
@@ -27,7 +44,8 @@ export type RecordableRunnerEvent = Exclude<
  * - `applied`: gravado e aplicado (e publicado no `RunHub`).
  * - `duplicate`: o `id` já tinha chegado; nada muda.
  * - `ignored`: execução desconhecida, de projeto de outro runner ou já terminada; ou um
- *   `agent.profile` recusado (execução de outro agente ou runner, perfil fora do schema).
+ *   `agent.profile` / `approval.requested` recusado (execução de outro agente ou runner, fora
+ *   do schema, agente sem a ação `hire`, função ou squad que não valem).
  *
  * Nos três casos o gateway confirma (`ack`): o runner para de reenviar.
  */
@@ -41,14 +59,21 @@ export interface RecordRunnerEventDeps {
   readonly cloudCommands: Pick<CloudCommandRepository, 'ack'>
   readonly hub: Pick<RunHub, 'publish'>
   readonly clock: ClockPort
+  /** Para o pedido de contratação: o rank de quem pede e os nomes já usados na empresa. */
+  readonly agents: Pick<AgentRepository, 'findDetail' | 'listNameKeys'>
+  readonly agentRoles: Pick<AgentRoleRepository, 'findById'>
+  readonly teams: Pick<TeamRepository, 'listTree'>
+  /** Sorteio do candidato do pedido de contratação. */
+  readonly random: RandomPort
+  readonly audit: AuditLog
 }
 
 const ACTIVE: readonly RunStatusName[] = ['queued', 'running']
 /**
- * `seq` do `agent.profile` gravado em `RunEvent` só para descartar o reenvio pelo `id`: fica
- * fora do acompanhamento do chat, que lê `seq > after` com `after >= -1`.
+ * `seq` do `agent.profile` e do `approval.requested` gravados em `RunEvent` só para descartar o
+ * reenvio pelo `id`: ficam fora do acompanhamento do chat, que lê `seq > after` com `after >= -1`.
  */
-const PROFILE_EVENT_SEQ = -1
+const OFF_STREAM_SEQ = -1
 const CANCELLED_TEXT = 'Execução cancelada.'
 
 type Finished = Extract<RunEvent, { type: 'run.finished' }>['payload']
@@ -83,6 +108,9 @@ export class RecordRunnerEvent {
     }
     if (event.type === 'agent.profile') {
       return this.recordProfile(runnerId, event)
+    }
+    if (event.type === 'approval.requested') {
+      return this.recordApprovalRequest(runnerId, event)
     }
     const { runId, seq } = event.payload
     const run = await this.deps.runs.findById(runId)
@@ -139,17 +167,14 @@ export class RecordRunnerEvent {
     const { runId, agentId } = event.payload
     const profile = memoryProfileSchema.safeParse(event.payload.profile)
     if (!profile.success) return 'ignored'
-    const run = await this.deps.runs.findById(runId)
-    if (run?.agentId !== agentId) return 'ignored'
-    const owner = await this.deps.projectRunners.findByProject(run.projectId)
-    if (owner?.runnerId !== runnerId) return 'ignored'
+    if (!(await this.runOfAgent(runnerId, runId, agentId))) return 'ignored'
 
     return this.deps.transaction(async (tx) => {
       // reenvio de um perfil antigo (o ack se perdeu) não volta o perfil para trás
       const inserted = await tx.runEvents.insertIgnoringDuplicate({
         id: event.id,
         runId,
-        seq: PROFILE_EVENT_SEQ,
+        seq: OFF_STREAM_SEQ,
         type: event.type,
         payload: { ...event.payload, profile: profile.data },
       })
@@ -161,6 +186,115 @@ export class RecordRunnerEvent {
       )
       return 'applied'
     })
+  }
+
+  /**
+   * Pedido de contratação da tool `propose_hire` (Sua vez): só se a execução existe, é desse
+   * agente e de um projeto deste runner (como o perfil), o rank do agente tem a ação `hire`, o
+   * pedido passa no schema, a função é contratável e o squad é da equipe do setor dela (ou um
+   * nome novo livre). Nasce `pending`, opcional, no projeto da execução, com o candidato
+   * sorteado agora (nome livre na empresa). Não mexe na execução nem vai para o chat.
+   */
+  private async recordApprovalRequest(
+    runnerId: string,
+    event: ApprovalRequestedEvent,
+  ): Promise<RecordOutcome> {
+    const { runId, agentId } = event.payload
+    const parsed = hireProposalSchema.safeParse(event.payload.request)
+    if (!parsed.success) return 'ignored'
+    const proposal = parsed.data
+    const run = await this.runOfAgent(runnerId, runId, agentId)
+    if (!run) return 'ignored'
+    const agent = await this.deps.agents.findDetail(agentId)
+    if (!agent || !RANK_DEFAULT_ACTIONS[agent.rank].includes('hire')) {
+      return 'ignored'
+    }
+    const role = await hireableRoleOrNull(
+      this.deps.agentRoles,
+      run.companyId,
+      proposal.roleId,
+    )
+    if (!role) return 'ignored'
+    const squadName = await this.squadNameOf(
+      run.companyId,
+      role.sector,
+      proposal.squad,
+    )
+    if (squadName === null) return 'ignored'
+
+    const taken = new Set(await this.deps.agents.listNameKeys(run.companyId))
+    const payload: HireApprovalPayload = {
+      proposal,
+      candidate: drawHireCandidate(taken, this.deps.random, role),
+      role: { id: role.id, title: role.title, sector: role.sector },
+      squadName,
+    }
+    const now = this.deps.clock.now()
+    const created = await this.deps.transaction(async (tx) => {
+      // o reenvio (o ack se perdeu) cai aqui como repetido: um pedido só
+      const inserted = await tx.runEvents.insertIgnoringDuplicate({
+        id: event.id,
+        runId,
+        seq: OFF_STREAM_SEQ,
+        type: event.type,
+        payload: { ...event.payload, request: proposal },
+      })
+      if (!inserted) return null
+      return tx.approvals.create({
+        companyId: run.companyId,
+        projectId: run.projectId,
+        type: 'hire',
+        requestedByAgentId: agentId,
+        runId,
+        payload,
+        optional: true,
+        createdAt: now,
+        expiresAt: new Date(now.getTime() + APPROVAL_TTL_MS),
+      })
+    })
+    if (!created) return 'duplicate'
+    await this.deps.audit.record({
+      companyId: run.companyId,
+      actorType: 'agent',
+      actorId: agentId,
+      action: 'approval.requested',
+      subjectType: 'ApprovalRequest',
+      subjectId: created.id,
+      outcome: 'success',
+      metadata: { type: 'hire', roleId: role.id, runId },
+    })
+    return 'applied'
+  }
+
+  /** A execução, se é do agente e de um projeto atendido por este runner; senão `null`. */
+  private async runOfAgent(
+    runnerId: string,
+    runId: string,
+    agentId: string,
+  ): Promise<RunRecord | null> {
+    const run = await this.deps.runs.findById(runId)
+    if (run?.agentId !== agentId) return null
+    const owner = await this.deps.projectRunners.findByProject(run.projectId)
+    return owner?.runnerId === runnerId ? run : null
+  }
+
+  /**
+   * Nome do squad do pedido: o existente, se é da equipe do setor da função; o novo, se nenhum
+   * squad da empresa já usa esse nome. Senão, `null`.
+   */
+  private async squadNameOf(
+    companyId: string,
+    sector: Sector,
+    squad: HireProposal['squad'],
+  ): Promise<string | null> {
+    const tree = await this.deps.teams.listTree(companyId)
+    if ('id' in squad) {
+      const team = tree.find((t) => t.sector === sector)
+      return team?.squads.find((s) => s.id === squad.id)?.name ?? null
+    }
+    const name = tidyName(squad.newName)
+    const taken = tree.some((t) => t.squads.some((s) => s.name === name))
+    return taken ? null : name
   }
 
   private async finish(

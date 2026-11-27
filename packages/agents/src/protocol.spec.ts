@@ -228,4 +228,20 @@ describe('tipos inferidos', () => {
       'run.started' | 'run.delta' | 'run.tool' | 'run.finished'
     >()
   })
+
+  it('approval.requested passa com request qualquer', () => {
+    expect(
+      runnerEventSchema.safeParse({
+        id: 'e1',
+        type: 'approval.requested',
+        payload: {
+          type: 'approval.requested',
+          runId: 'r1',
+          agentId: 'a1',
+          kind: 'hire',
+          request: { anything: true },
+        },
+      }).success,
+    ).toBe(true)
+  })
 })

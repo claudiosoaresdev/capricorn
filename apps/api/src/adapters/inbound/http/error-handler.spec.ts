@@ -9,7 +9,11 @@ import { z } from 'zod'
 
 import { AuthError, type AuthErrorCode } from '@capricorn/auth'
 
-import { UnprocessableError } from '../../../application/errors.js'
+import {
+  GoneError,
+  PaymentRequiredError,
+  UnprocessableError,
+} from '../../../application/errors.js'
 import {
   errorHandler,
   InvalidRequestError,
@@ -137,6 +141,32 @@ describe('errorHandler', () => {
     expect(response.json()).toEqual({
       code: 'squad_required',
       message: 'Escolha um squad.',
+    })
+  })
+
+  it('GoneError → 410 com o código e a mensagem', async () => {
+    setup(() => new GoneError('approval_expired', 'Este pedido expirou.'))
+    const response = await app.inject({ method: 'GET', url: '/boom' })
+    expect(response.statusCode).toBe(410)
+    expect(response.json()).toEqual({
+      code: 'approval_expired',
+      message: 'Este pedido expirou.',
+    })
+  })
+
+  it('PaymentRequiredError → 402 com o código e a mensagem', async () => {
+    setup(
+      () =>
+        new PaymentRequiredError(
+          'spending_limit_reached',
+          'Os agentes pararam: o limite do mês da empresa acabou.',
+        ),
+    )
+    const response = await app.inject({ method: 'GET', url: '/boom' })
+    expect(response.statusCode).toBe(402)
+    expect(response.json()).toEqual({
+      code: 'spending_limit_reached',
+      message: 'Os agentes pararam: o limite do mês da empresa acabou.',
     })
   })
 

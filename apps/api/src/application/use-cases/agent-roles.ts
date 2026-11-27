@@ -45,18 +45,35 @@ export const companyRoleView = (record: AgentRoleRecord): RoleView => ({
 
 /**
  * A função `roleId`, se dá para contratar nela: do catálogo e contratável, ou própria desta
- * empresa. Senão, 404 (`findById` do repositório não olha a empresa).
+ * empresa. Senão, `null` (`findById` do repositório não olha a empresa).
  */
+export async function hireableRoleOrNull(
+  agentRoles: Pick<AgentRoleRepository, 'findById'>,
+  companyId: string,
+  roleId: string,
+): Promise<RoleView | null> {
+  const catalog = catalogRoleViews().find((role) => role.id === roleId)
+  if (catalog) return catalog
+  const record = await agentRoles.findById(roleId)
+  return record?.companyId === companyId ? companyRoleView(record) : null
+}
+
+/** Como `hireableRoleOrNull`, mas sem a função → 404. */
 export async function findHireableRole(
   agentRoles: Pick<AgentRoleRepository, 'findById'>,
   companyId: string,
   roleId: string,
 ): Promise<RoleView> {
-  const catalog = catalogRoleViews().find((role) => role.id === roleId)
-  if (catalog) return catalog
-  const record = await agentRoles.findById(roleId)
-  if (record?.companyId !== companyId) {
-    throw new AuthError('not_found', 'Função não encontrada.')
-  }
-  return companyRoleView(record)
+  const role = await hireableRoleOrNull(agentRoles, companyId, roleId)
+  if (!role) throw new AuthError('not_found', 'Função não encontrada.')
+  return role
+}
+
+/** Funções que dá para contratar: o catálogo primeiro, depois as da empresa (mais antiga primeiro). */
+export async function listHireableRoles(
+  agentRoles: Pick<AgentRoleRepository, 'listByCompany'>,
+  companyId: string,
+): Promise<RoleView[]> {
+  const own = await agentRoles.listByCompany(companyId)
+  return [...catalogRoleViews(), ...own.map(companyRoleView)]
 }

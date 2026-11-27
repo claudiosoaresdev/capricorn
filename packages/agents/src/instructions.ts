@@ -27,6 +27,14 @@ export interface AgentBrief {
   workModelId: string
   squadName: string | null
   profile: MemoryProfile
+  /** Só vem para agente que pode contratar (rank com a ação `hire`). */
+  hiring?: AgentHiring
+}
+
+/** O que o agente que contrata precisa saber: as funções e os squads que existem. */
+export interface AgentHiring {
+  roles: { id: string; title: string; sector: Sector }[]
+  squads: { id: string; name: string; sector: Sector }[]
 }
 
 const SECTORS = Object.keys(SECTOR_LABELS) as [Sector, ...Sector[]]
@@ -44,6 +52,24 @@ export const agentBriefSchema = z.object({
   workModelId: z.string().min(1),
   squadName: z.string().nullable(),
   profile: memoryProfileSchema,
+  hiring: z
+    .object({
+      roles: z.array(
+        z.object({
+          id: z.string().min(1),
+          title: z.string().min(1),
+          sector: z.enum(SECTORS),
+        }),
+      ),
+      squads: z.array(
+        z.object({
+          id: z.string().min(1),
+          name: z.string().min(1),
+          sector: z.enum(SECTORS),
+        }),
+      ),
+    })
+    .optional(),
 }) satisfies z.ZodType<AgentBrief>
 
 /** Função da Capri: a identidade dela é a da Diretoria, não a de uma equipe. */
@@ -120,6 +146,31 @@ function memory(profile: MemoryProfile): string[] {
   ]
 }
 
+function hiring(value: AgentHiring | undefined): string[] {
+  if (value === undefined) return []
+  const roles = value.roles.map(
+    (role) =>
+      `- ${role.id}: ${toOneLine(role.title)} (${SECTOR_LABELS[role.sector]})`,
+  )
+  const squads =
+    value.squads.length > 0
+      ? value.squads.map(
+          (squad) =>
+            `- ${squad.id}: ${toOneLine(squad.name)} (${SECTOR_LABELS[squad.sector]})`,
+        )
+      : ['- (nenhum ainda)']
+  return [
+    '',
+    'Contratação:',
+    'Para contratar, chame a tool propose_hire com o roleId de uma das funções abaixo (formato id: Título (Setor)), um squad existente (squadId de um dos squads abaixo, do mesmo setor da função) ou o nome de um squad novo, e o motivo em uma ou duas frases.',
+    'Funções:',
+    ...roles,
+    'Squads:',
+    ...squads,
+    'A contratação só acontece se uma pessoa aprovar no Sua vez. Depois de chamar a tool, diga à pessoa que o pedido foi para o Sua vez e não afirme que contratou.',
+  ]
+}
+
 /** Instruções do agente (spec 6.5): identidade, personalidade, regras fixas e perfil da memória. */
 export function buildAgentInstructions(brief: AgentBrief): string {
   const capri = brief.roleId === CAPRI_ROLE_ID
@@ -127,6 +178,7 @@ export function buildAgentInstructions(brief: AgentBrief): string {
     ...identity(brief, capri),
     ...personality(brief.personality),
     ...rules(brief, capri),
+    ...hiring(brief.hiring),
     ...memory(brief.profile),
   ].join('\n')
 }

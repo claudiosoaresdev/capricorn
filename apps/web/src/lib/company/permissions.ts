@@ -28,6 +28,8 @@ export type CompanyPermissions = {
   remove: (member: { role: Role }) => boolean
   /** "Contratar agente" (Dono/Admin). */
   hireAgent: boolean
+  /** Muda os limites do mês da empresa e dos squads (Dono/Admin). */
+  editLimits: boolean
 }
 
 /**
@@ -67,5 +69,6 @@ export function companyPermissions(
     rolesFor,
     remove: ({ role }) => ability.can('delete', membership(role)),
     hireAgent: ability.can('hire', 'Agent'),
+    editLimits: ability.can('update', 'Budget'),
   }
 }

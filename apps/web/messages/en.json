@@ -39,7 +39,12 @@
       "name_taken": "There is already an active agent with this name.",
       "squad_name_taken": "There is already a squad with this name.",
       "model_above_rank": "Model above the agent's rank.",
-      "name_fixed": "Capri's name is fixed."
+      "name_fixed": "Capri's name is fixed.",
+      "approval_already_decided": "Someone else already decided this request.",
+      "approval_expired": "This request expired.",
+      "approval_undo_closed": "It can no longer be undone.",
+      "limit_above_company": "Above the company limit.",
+      "spending_limit_reached": "The agents stopped: the monthly limit ran out."
     },
     "rateLimited": {
       "title": "Too many attempts",
@@ -322,7 +327,14 @@
     "nav": {
       "label": "Main navigation",
       "home": "Home",
-      "settings": "Settings"
+      "settings": "Settings",
+      "approvals": "Your turn",
+      "pending": "{count, plural, one {# request waiting} other {# requests waiting}}",
+      "limits": "Limits",
+      "limitsAlert": {
+        "warning": "Warning",
+        "exhausted": "Out of credit"
+      }
     },
     "company": {
       "switch": "Switch company",
@@ -709,7 +721,11 @@
     },
     "pageTitle": "Chat with the agent",
     "agentLoading": "Loading the agent…",
-    "agentLoadError": "Couldn't load the agent."
+    "agentLoadError": "Couldn't load the agent.",
+    "noCredit": {
+      "title": "Out of credit",
+      "increase": "Raise limit"
+    }
   },
   "hire": {
     "title": "Hire agent",
@@ -970,6 +986,179 @@
       "personality": "Personality changed by {actor}",
       "model": "Model changed to {to} by {actor}",
       "other": "{action} by {actor}"
+    }
+  },
+  "approvals": {
+    "title": "Your turn",
+    "count": "{count, plural, =0 {no requests} one {# request} other {# requests}}",
+    "waiting": "{count, plural, =0 {No requests waiting for anyone} one {# request waiting for someone} other {# requests waiting for someone}}",
+    "description": "They go to everyone who can approve in this project. The first to decide settles it.",
+    "mobileDescription": "Agents stopped waiting for you, across all projects.",
+    "loading": "Loading requests…",
+    "loadError": "Couldn’t load the requests.",
+    "retry": "Try again",
+    "empty": {
+      "title": "Nothing waiting for you right now.",
+      "description": "When an agent needs someone, the request shows up here."
+    },
+    "types": {
+      "permission": "Permission",
+      "hire": "Hiring",
+      "skill_share": "Shared skill",
+      "publish": "Publishing · PUBLISH",
+      "spend": "Spend · SPEND"
+    },
+    "time": "{hour}:{minute}",
+    "day": {
+      "today": "today {time}",
+      "tomorrow": "tomorrow {time}",
+      "yesterday": "yesterday {time}",
+      "other": "{date} {time}"
+    },
+    "expiresIn": "expires in {hours} h",
+    "open": "Open",
+    "card": {
+      "wantsToHire": "wants to hire",
+      "hireSubtitle": "{role} · {sector} · {squad}",
+      "quote": "“{text}”",
+      "personality": "Drawn personality",
+      "hire": "Hire",
+      "approve": "Approve",
+      "reject": "Decline",
+      "rejectReason": "Reason (optional)",
+      "rejectHint": "The reason goes back to {agent}.",
+      "confirmReject": "Confirm decline",
+      "cancel": "Cancel",
+      "asks": "{agent} asks: {type}"
+    },
+    "summary": {
+      "hire": "Hire {name}, {role}, for {squad}",
+      "hireMeta": "starts as Recruit · {model} · {expiry}",
+      "decided": "{state} · {time}"
+    },
+    "states": {
+      "youApproved": "You approved",
+      "startsIn": "Hiring starts in {seconds} s",
+      "undoHint": "You can undo until then.",
+      "undo": "Undo",
+      "approved": "Approved",
+      "rejected": "Declined",
+      "approvedBy": "{name} approved at {time}. Nothing to do here.",
+      "rejectedBy": "{name} declined at {time}. Nothing to do here.",
+      "expired": "Expired",
+      "expiredHire": "Capri goes on without this hire.",
+      "executed": "Hired",
+      "seeProfile": "See {name}’s profile",
+      "failed": "Couldn’t hire: {reason}",
+      "notHired": "Not hired",
+      "youRejected": "You declined",
+      "undoFor": "You can undo for {seconds} s",
+      "youApprovedAt": "You approved at {time}.",
+      "youRejectedAt": "You declined at {time}."
+    },
+    "detail": {
+      "eyebrow": "Request · {type}",
+      "requestedBy": "Requested by",
+      "requester": "{name} · {role}",
+      "project": "Project",
+      "approvers": "Who can approve · {count}",
+      "you": "{name} (you)",
+      "roles": {
+        "owner": "Owner",
+        "admin": "Admin",
+        "member": "Project member"
+      },
+      "firstWins": "The first to decide settles it for everyone.",
+      "deadline": "Deadline",
+      "requested": "Requested",
+      "warnAt": "Reminder at 20 h",
+      "expires": "Expires",
+      "undoNote": "After approving, you can Undo for 30 s."
+    }
+  },
+  "limits": {
+    "title": "Monthly limits",
+    "renews": "{month} · renews in {days, plural, one {# day} other {# days}}",
+    "usd": "US$ {value}",
+    "loading": "Loading the limits…",
+    "loadError": "Couldn't load the limits.",
+    "retry": "Try again",
+    "editCompany": "Edit company limit",
+    "defineCompany": "Set company limit",
+    "readOnly": "Only Owner or Admin change limits",
+    "increase": "Raise limit",
+    "company": {
+      "eyebrow": "{name} · Company",
+      "of": "of {limit}",
+      "spentIn": "spent in {month}",
+      "left": "{left} left · average of {average} per day",
+      "runsOut": "{left} left · at today's pace it runs out in {days, plural, one {# day} other {# days}}",
+      "leftForOthers": "{left} left for the other squads",
+      "leftOnly": "{left} left",
+      "warnAt": "warning at 80%",
+      "passed": "past 80%",
+      "exhausted": "Out of credit",
+      "noLimit": "No limit set. Spending shows here, but nothing warns or pauses the agents.",
+      "define": "Set limit",
+      "usage": "Company limit usage"
+    },
+    "alert": {
+      "warningTitle": "Warning · the company used {percent}% of the monthly limit",
+      "warningDescription": "The agents keep working. At {limit} they all stop with \"Out of credit\" until the 1st.",
+      "exhaustedTitle": "Out of credit",
+      "companyStopped": "The agents stopped: the company's monthly limit ran out.",
+      "squadStopped": "The agents of {squad} stopped: the monthly limit ran out.",
+      "companyHint": "They run again with a higher limit or on the 1st.",
+      "squadHint": "The other squads keep going. They run again with a higher limit or on the 1st."
+    },
+    "squads": {
+      "label": "Squad limits",
+      "heading": "Squads · {count}",
+      "usage": "Usage",
+      "spent": "Spent",
+      "actions": "Edit",
+      "warning": "Warning",
+      "exhausted": "Out of credit",
+      "companyLimit": "{sector} · uses the company limit",
+      "noLimit": "No limit",
+      "noOwnLimit": "No own limit",
+      "define": "Set",
+      "edit": "Edit {squad} limit",
+      "spentOf": "{spent} / {limit}",
+      "usageOf": "{squad} limit usage",
+      "empty": "No squads yet."
+    },
+    "breakdown": {
+      "title": "Where it went",
+      "models": "Models",
+      "modelsHint": "Agents thinking in Mastra",
+      "claudeCli": "claude -p",
+      "estimated": "estimated",
+      "claudeCliHint": "claude -p uses your terminal login; this is an estimate.",
+      "media": "Media",
+      "mediaHint": "Ads approved in Your turn",
+      "top": "Top spenders",
+      "noTop": "No agent spent this month."
+    },
+    "dialog": {
+      "companyTitle": "Company limit",
+      "squadTitle": "{squad} limit",
+      "spent": "Spent this month: {spent}.",
+      "label": "Monthly limit",
+      "aboveCompany": "Can't go above {limit}, the company limit.",
+      "previewSquad": "With {value} the squad is at",
+      "previewCompany": "With {value} the company is at",
+      "thresholds": "Warning at {warn} (80%) · pause at {pause} (100%)",
+      "cancel": "Cancel",
+      "save": "Save limit",
+      "saving": "Saving…",
+      "remove": "Remove limit",
+      "invalid": {
+        "required": "Enter the amount in US$.",
+        "min": "Use at least US$ 0.01.",
+        "max": "Use at most US$ 1,000,000.",
+        "cents": "Use at most 2 decimal places."
+      }
     }
   }
 }

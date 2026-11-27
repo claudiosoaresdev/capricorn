@@ -1,4 +1,8 @@
-import { cliAliasFor, type MemoryProfile } from '@capricorn/agents'
+import {
+  cliAliasFor,
+  type HireProposal,
+  type MemoryProfile,
+} from '@capricorn/agents'
 
 import type {
   AgentBrainPort,
@@ -16,6 +20,7 @@ import {
   type ClaudeToolEvent,
   createClaudeCodeTool,
 } from './claude-code.tool.js'
+import { createProposeHireTool } from './propose-hire.tool.js'
 import { createUpdateProfileTool } from './update-profile.tool.js'
 
 export const REPLY_CANCELLED = 'Resposta cancelada'
@@ -44,6 +49,7 @@ type Item =
   | { from: 'model'; chunk: MastraChunk }
   | { from: 'tool'; event: ClaudeToolEvent }
   | { from: 'profile'; profile: MemoryProfile }
+  | { from: 'approval'; proposal: HireProposal }
   | { from: 'crash'; error: unknown }
 
 /** `providerMetadata['claude-code'].costUsd` do `finish`: o custo do Claude Code que pensou a resposta. */
@@ -66,7 +72,7 @@ const brainCost = (payload: {
  * do Mastra.
  *
  * Mapeia: `text-delta` → `text`; evento `tool` da tool → `tool`; perfil válido do `update_profile` →
- * `profile`; fim → um único `done`, o último.
+ * `profile`; proposta válida do `propose_hire` (só quando o `brief` tem `hiring`) → `approval`; fim → um único `done`, o último.
  * No `done`: `sessionId` é o do último `claude_code` desta resposta; `costUsd` soma o custo do cérebro
  * (`total_cost_usd` do CLI, em `providerMetadata['claude-code'].costUsd`) e o das chamadas da tool; os tokens
  * somam os do cérebro (`usage` do Mastra) e os da tool. Os `delta` da tool não viram texto do chat: o agente
@@ -108,6 +114,14 @@ export class MastraAgentBrain implements AgentBrainPort {
             update_profile: createUpdateProfileTool((profile) =>
               queue.push({ from: 'profile', profile }),
             ),
+            // só a Capri (agente com `hiring`) pede contratação
+            ...(input.brief.hiring === undefined
+              ? {}
+              : {
+                  propose_hire: createProposeHireTool((proposal) =>
+                    queue.push({ from: 'approval', proposal }),
+                  ),
+                }),
           },
         }),
       })
@@ -154,6 +168,8 @@ export class MastraAgentBrain implements AgentBrainPort {
           error = input.signal.aborted ? REPLY_CANCELLED : failure(item.error)
         } else if (item.from === 'profile') {
           yield { kind: 'profile', profile: item.profile }
+        } else if (item.from === 'approval') {
+          yield { kind: 'approval', proposal: item.proposal }
         } else if (item.from === 'tool') {
           const event = item.event
           if (event.kind === 'tool') {

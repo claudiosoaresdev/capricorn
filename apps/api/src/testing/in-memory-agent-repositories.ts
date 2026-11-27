@@ -11,6 +11,8 @@ import {
   type AgentRankName,
   type AgentRecord,
   type AgentRoleRecord,
+  type ApprovalRecord,
+  type ApprovalView,
   type ChatMessageRecord,
   type ChatRecord,
   type CloudCommandRecord,
@@ -20,6 +22,7 @@ import {
   type RunEventRecord,
   type RunnerRecord,
   type RunRecord,
+  type SpendingLimitRecord,
   SquadNameTakenError,
   type TeamTree,
 } from '@capricorn/database'
@@ -87,7 +90,10 @@ export function createInMemoryAgentRepositories(
     messages: [] as ChatMessageRecord[],
     runs: new Map<string, RunRecord>(),
     runEvents: new Map<string, RunEventRecord>(),
-    /** Nome de cada pessoa nos chats (no banco vem da tabela de usuários). */
+    approvals: new Map<string, ApprovalRecord>(),
+    /** Limites de gasto, com o dono da gravação (no banco há uma linha por empresa e squad). */
+    limits: [] as (SpendingLimitRecord & { companyId: string })[],
+    /** Nome de cada pessoa nos chats e nos pedidos (no banco vem da tabela de usuários). */
     userNames: new Map<string, string>(),
   }
 
@@ -105,6 +111,13 @@ export function createInMemoryAgentRepositories(
       }
     }
   }
+
+  /** As execuções da empresa com `createdAt` em `[from, to)`. */
+  const inWindow = (companyId: string, from: Date, to: Date) =>
+    [...data.runs.values()].filter(
+      (r) =>
+        r.companyId === companyId && r.createdAt >= from && r.createdAt < to,
+    )
 
   const repositories: AgentRepositories = {
     transaction<T>(work: (repos: AgentRepositories) => Promise<T>) {
@@ -471,6 +484,7 @@ export function createInMemoryAgentRepositories(
         const record: RunRecord = {
           id: run.id ?? nextId('run'),
           ...run,
+          squadId: run.squadId ?? null,
           status: 'queued',
           error: null,
           sessionId: null,
@@ -498,6 +512,165 @@ export function createInMemoryAgentRepositories(
         if (!run || !from.includes(run.status)) return false
         Object.assign(run, patch)
         return true
+      },
+    },
+    approvals: {
+      async create(record) {
+        const created: ApprovalRecord = {
+          id: record.id ?? nextId('approval'),
+          companyId: record.companyId,
+          projectId: record.projectId,
+          type: record.type,
+          status: 'pending',
+          requestedByAgentId: record.requestedByAgentId,
+          runId: record.runId ?? null,
+          payload: structuredClone(record.payload),
+          optional: record.optional ?? true,
+          createdAt: record.createdAt ?? EPOCH,
+          expiresAt: record.expiresAt,
+          decidedByUserId: null,
+          decidedAt: null,
+          undoUntil: null,
+          rejectReason: null,
+          executedAt: null,
+          failureReason: null,
+          resultAgentId: null,
+        }
+        data.approvals.set(created.id, created)
+        return structuredClone(created)
+      },
+      async findById(id) {
+        const found = data.approvals.get(id)
+        return found ? structuredClone(found) : null
+      },
+      async listForCompany(companyId, { projectIds, decidedSince }) {
+        const since = decidedSince.getTime()
+        const views = [...data.approvals.values()]
+          .filter(
+            (a) =>
+              a.companyId === companyId &&
+              (projectIds === null || projectIds.includes(a.projectId)) &&
+              (a.status === 'pending' ||
+                (a.decidedAt ?? a.expiresAt).getTime() >= since),
+          )
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+          .map((a): ApprovalView => {
+            const agent = data.agents.get(a.requestedByAgentId)!
+            const project = data.projects.get(a.projectId)!
+            return {
+              ...structuredClone(a),
+              project: { id: project.id, name: project.name },
+              requestedBy: {
+                id: agent.id,
+                name: agent.name,
+                iconFace: agent.iconFace ?? null,
+                iconScheme: agent.iconScheme ?? null,
+                rank: agent.rank ?? 'recruit',
+                roleId: agent.roleId ?? null,
+              },
+              decidedBy: a.decidedByUserId
+                ? {
+                    userId: a.decidedByUserId,
+                    name:
+                      data.userNames.get(a.decidedByUserId) ??
+                      a.decidedByUserId,
+                  }
+                : null,
+            }
+          })
+        return [
+          ...views.filter((v) => v.status === 'pending'),
+          ...views.filter((v) => v.status !== 'pending'),
+        ]
+      },
+      async transition(id, from, patch, guard = {}) {
+        const found = data.approvals.get(id)
+        if (!found || !from.includes(found.status)) return null
+        if (
+          guard.undoUntilBefore &&
+          !(found.undoUntil && found.undoUntil <= guard.undoUntilBefore)
+        ) {
+          return null
+        }
+        if (
+          guard.decidedByUserId &&
+          found.decidedByUserId !== guard.decidedByUserId
+        ) {
+          return null
+        }
+        Object.assign(found, patch)
+        return structuredClone(found)
+      },
+      async listDue(now) {
+        const byAge = (a: ApprovalRecord, b: ApprovalRecord) =>
+          a.createdAt.getTime() - b.createdAt.getTime()
+        const all = [...data.approvals.values()].sort(byAge)
+        return {
+          expired: all
+            .filter((a) => a.status === 'pending' && a.expiresAt <= now)
+            .map((a) => a.id),
+          toExecute: all
+            .filter(
+              (a) =>
+                a.status === 'approved' && a.undoUntil && a.undoUntil <= now,
+            )
+            .map((a) => a.id),
+        }
+      },
+    },
+    spending: {
+      async listLimits(companyId) {
+        return data.limits
+          .filter((l) => l.companyId === companyId)
+          .map(({ squadId, amountUsd }) => ({ squadId, amountUsd }))
+      },
+      async setLimit({ companyId, squadId, amountUsd }) {
+        const index = data.limits.findIndex(
+          (l) => l.companyId === companyId && l.squadId === squadId,
+        )
+        const previousUsd = index === -1 ? null : data.limits[index]!.amountUsd
+        if (amountUsd === null) {
+          if (index !== -1) data.limits.splice(index, 1)
+        } else if (index === -1) {
+          data.limits.push({ companyId, squadId, amountUsd })
+        } else {
+          data.limits[index]!.amountUsd = amountUsd
+        }
+        return { previousUsd }
+      },
+      async sumByCompany(companyId, from, to) {
+        return inWindow(companyId, from, to).reduce(
+          (sum, r) => sum + r.costUsd,
+          0,
+        )
+      },
+      async sumBySquad(companyId, from, to) {
+        const sums = new Map<string, number>()
+        for (const run of inWindow(companyId, from, to)) {
+          if (run.squadId) {
+            sums.set(run.squadId, (sums.get(run.squadId) ?? 0) + run.costUsd)
+          }
+        }
+        return sums
+      },
+      async topAgents(companyId, from, to, limit) {
+        const sums = new Map<string, number>()
+        for (const run of inWindow(companyId, from, to)) {
+          sums.set(run.agentId, (sums.get(run.agentId) ?? 0) + run.costUsd)
+        }
+        return [...sums]
+          .sort(([idA, a], [idB, b]) => b - a || idA.localeCompare(idB))
+          .slice(0, limit)
+          .map(([agentId, spentUsd]) => {
+            const agent = data.agents.get(agentId)!
+            return {
+              agentId,
+              name: agent.name,
+              iconFace: agent.iconFace ?? null,
+              iconScheme: agent.iconScheme ?? null,
+              spentUsd,
+            }
+          })
       },
     },
     auditEvents: {

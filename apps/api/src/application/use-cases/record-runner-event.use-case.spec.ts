@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { RunnerEvent } from '@capricorn/agents'
+import { RecordingAuditLog } from '@capricorn/auth/testing'
 
+import { seedAgent, seedSquad } from '../../testing/hiring-world.js'
 import { createInMemoryAgentRepositories } from '../../testing/in-memory-agent-repositories.js'
 import { RunHub } from '../services/run-hub.js'
 import {
@@ -14,15 +16,19 @@ const NOW = new Date('2026-11-27T12:00:00Z')
 let repos: ReturnType<typeof createInMemoryAgentRepositories>
 let published: RunnerEvent[]
 let useCase: RecordRunnerEvent
+let audit: RecordingAuditLog
 
 beforeEach(async () => {
   repos = createInMemoryAgentRepositories()
+  audit = new RecordingAuditLog()
   const hub = new RunHub()
   published = []
   hub.subscribe('run-1', (event) => published.push(event))
   useCase = new RecordRunnerEvent({
     ...repos,
     hub,
+    audit,
+    random: () => 0,
     clock: { now: () => NOW },
   })
   await repos.projectRunners.upsertMany('runner-1', [
@@ -375,6 +381,8 @@ describe('RecordRunnerEvent', () => {
       useCase = new RecordRunnerEvent({
         ...repos,
         hub: new RunHub(),
+        audit,
+        random: () => 0,
         clock: { now: () => later },
       })
 
@@ -479,6 +487,217 @@ describe('RecordRunnerEvent', () => {
       expect(await useCase.execute('runner-1', profileEvent())).toBe('applied')
 
       expect(agent().memoryProfile).toEqual(PROFILE)
+    })
+  })
+
+  describe('approval.requested', () => {
+    type Requested = Extract<
+      RecordableRunnerEvent,
+      { type: 'approval.requested' }
+    >
+
+    const hireRequested = (
+      request: Record<string, unknown> = {},
+      overrides: Partial<Requested['payload']> = {},
+      id = 'ev-hire',
+    ): RecordableRunnerEvent => ({
+      id,
+      type: 'approval.requested',
+      payload: {
+        type: 'approval.requested',
+        runId: 'run-1',
+        agentId: 'agent-1',
+        kind: 'hire',
+        request: {
+          roleId: 'marketing.copywriter',
+          squad: { id: 'squad-mkt' },
+          reason: 'Falta redator',
+          ...request,
+        },
+        ...overrides,
+      },
+    })
+
+    const plus = (date: Date, ms: number) => new Date(date.getTime() + ms)
+    const approvals = () => [...repos.data.approvals.values()]
+
+    beforeEach(async () => {
+      await repos.projects.create({ id: 'p1', companyId: 'acme', name: 'Site' })
+      seedSquad(repos, {
+        id: 'squad-mkt',
+        name: 'Lançamentos',
+        sector: 'marketing',
+      })
+      seedSquad(repos, { id: 'squad-tech', name: 'Core', sector: 'technology' })
+      seedSquad(repos, {
+        id: 'squad-beta',
+        name: 'Da Beta',
+        sector: 'marketing',
+        companyId: 'beta',
+      })
+      seedAgent(repos, {
+        id: 'agent-1',
+        name: 'Capri',
+        rank: 'legend',
+        roleId: 'board.director',
+        sector: 'board',
+      })
+      seedAgent(repos, { id: 'agent-2', name: 'Iara', rank: 'specialist' })
+      await repos.runs.create({
+        id: 'run-2',
+        companyId: 'acme',
+        projectId: 'p1',
+        agentId: 'agent-2',
+        chatId: 'chat-2',
+      })
+      await repos.projectRunners.upsertMany('runner-2', [
+        { projectId: 'p2', path: '/code/p2' },
+      ])
+      await repos.runs.create({
+        id: 'run-p2',
+        companyId: 'acme',
+        projectId: 'p2',
+        agentId: 'agent-1',
+        chatId: 'chat-3',
+      })
+    })
+
+    it('approval.requested da Capri vira pedido pendente com candidato sorteado', async () => {
+      expect(await useCase.execute('runner-1', hireRequested())).toBe('applied')
+
+      const [request] = await repos.approvals.listForCompany('acme', {
+        projectIds: null,
+        decidedSince: NOW,
+      })
+      expect(request).toMatchObject({
+        companyId: 'acme',
+        projectId: 'p1',
+        type: 'hire',
+        status: 'pending',
+        optional: true,
+        requestedByAgentId: 'agent-1',
+        runId: 'run-1',
+        createdAt: NOW,
+        expiresAt: plus(NOW, 86_400_000),
+      })
+      const payload = request!.payload as {
+        candidate: { name: string; modelId: string }
+      }
+      expect(payload).toMatchObject({
+        proposal: {
+          roleId: 'marketing.copywriter',
+          squad: { id: 'squad-mkt' },
+          reason: 'Falta redator',
+        },
+        role: { id: 'marketing.copywriter', sector: 'marketing' },
+        squadName: 'Lançamentos',
+      })
+      expect(payload.candidate.name).not.toBe('')
+      expect(payload.candidate.name).not.toBe('Capri')
+      expect(payload.candidate.modelId).toBe('haiku-5.5')
+      // não mexe na execução nem vai para quem acompanha o chat
+      expect(published).toEqual([])
+      expect(repos.data.runEvents.get('ev-hire')).toMatchObject({ seq: -1 })
+      expect(audit.events).toContainEqual(
+        expect.objectContaining({
+          companyId: 'acme',
+          actorType: 'agent',
+          actorId: 'agent-1',
+          action: 'approval.requested',
+          subjectType: 'ApprovalRequest',
+          subjectId: request!.id,
+          outcome: 'success',
+        }),
+      )
+    })
+
+    it('squad novo com nome livre vira o squadName do pedido', async () => {
+      expect(
+        await useCase.execute(
+          'runner-1',
+          hireRequested({ squad: { newName: '  Growth   Hackers ' } }),
+        ),
+      ).toBe('applied')
+
+      expect(approvals()[0]!.payload).toMatchObject({
+        squadName: 'Growth Hackers',
+      })
+    })
+
+    it('função própria da empresa também vale', async () => {
+      await repos.agentRoles.create({
+        id: 'role-own',
+        companyId: 'acme',
+        sector: 'marketing',
+        title: 'Caçador de leads',
+        summary: 'Acha clientes.',
+        responsibilities: ['Lista leads'],
+        tools: [],
+        starterSkills: [],
+        canLeadSquad: false,
+        createdByUserId: 'user-ana',
+        createdAt: NOW,
+      })
+
+      expect(
+        await useCase.execute(
+          'runner-1',
+          hireRequested({ roleId: 'role-own' }),
+        ),
+      ).toBe('applied')
+      expect(approvals()[0]!.payload).toMatchObject({
+        role: {
+          id: 'role-own',
+          title: 'Caçador de leads',
+          sector: 'marketing',
+        },
+      })
+    })
+
+    it('o mesmo evento reenviado não cria outro pedido', async () => {
+      await useCase.execute('runner-1', hireRequested())
+
+      expect(await useCase.execute('runner-1', hireRequested())).toBe(
+        'duplicate',
+      )
+      expect(approvals()).toHaveLength(1)
+    })
+
+    it('uma falha ao gravar o pedido deixa o reenvio aplicar', async () => {
+      vi.spyOn(repos.approvals, 'create').mockRejectedValueOnce(
+        new Error('banco caiu'),
+      )
+
+      await expect(
+        useCase.execute('runner-1', hireRequested()),
+      ).rejects.toThrow('banco caiu')
+      expect(await useCase.execute('runner-1', hireRequested())).toBe('applied')
+      expect(approvals()).toHaveLength(1)
+    })
+
+    it.each([
+      ['agente sem a ação hire', {}, { runId: 'run-2', agentId: 'agent-2' }],
+      ['função que não existe', { roleId: 'nope' }, {}],
+      ['função não contratável (Diretoria)', { roleId: 'board.director' }, {}],
+      ['squad de outro setor', { squad: { id: 'squad-tech' } }, {}],
+      ['squad de outra empresa', { squad: { id: 'squad-beta' } }, {}],
+      ['squad novo com nome em uso', { squad: { newName: 'Core' } }, {}],
+      ['pedido fora do schema', { reason: '' }, {}],
+      ['execução de projeto de outro runner', {}, { runId: 'run-p2' }],
+      ['execução de outro agente', {}, { agentId: 'agent-2' }],
+      ['execução desconhecida', {}, { runId: 'nada' }],
+    ])('ignora: %s', async (_, request, overrides) => {
+      expect(
+        await useCase.execute('runner-1', hireRequested(request, overrides)),
+      ).toBe('ignored')
+      expect(approvals()).toEqual([])
+      expect(audit.events).toEqual([])
+    })
+
+    it('agente que sumiu é ignorado', async () => {
+      repos.data.agents.delete('agent-1')
+
+      expect(await useCase.execute('runner-1', hireRequested())).toBe('ignored')
     })
   })
 

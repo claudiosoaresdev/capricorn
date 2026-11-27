@@ -182,6 +182,35 @@ describe('HandleChatMessage', () => {
     ])
   })
 
+  it('a proposta sai como approval.requested antes do run.finished', async () => {
+    const proposal = {
+      roleId: 'marketing.copywriter',
+      squad: { newName: 'Lançamento' },
+      reason: 'Falta redator',
+    }
+    const { handle, events } = setup({
+      script: async function* () {
+        yield { kind: 'approval', proposal }
+        yield done({ text: '' })
+      },
+    })
+
+    await handle.execute(message('r1'))
+
+    expect(events.map((e) => e.type)).toEqual([
+      'run.started',
+      'approval.requested',
+      'run.finished',
+    ])
+    expect(events[1]).toEqual({
+      type: 'approval.requested',
+      runId: 'r1',
+      agentId: 'agent-1',
+      kind: 'hire',
+      request: proposal,
+    })
+  })
+
   it('fails with login message when claude not logged in', async () => {
     const { handle, events, inputs } = setup({ loggedIn: false })
 

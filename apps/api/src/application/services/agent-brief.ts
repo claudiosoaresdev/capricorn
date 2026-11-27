@@ -1,5 +1,6 @@
 import {
   type AgentBrief,
+  type AgentHiring,
   type AgentRole,
   defaultModelFor,
   EMPTY_PROFILE,
@@ -14,7 +15,7 @@ export type BriefRole = Pick<
 >
 
 /** Título quando a função do agente não existe mais. */
-const ROLE_FALLBACK_TITLE = 'Agente'
+export const ROLE_FALLBACK_TITLE = 'Agente'
 
 /** O modelo gravado, se o rank ainda permite; senão (ou sem nenhum), o mais forte do rank. */
 function modelFor(
@@ -30,11 +31,12 @@ function modelFor(
  * Resumo do agente que vai no `chat.message` (spec 6.6/6.7): ficha gravada + função. Modelo
  * acima do rank atual (o rank caiu depois) ou sem modelo cai em `defaultModelFor(rank)`; sem
  * perfil, o vazio. `role` `null` (a função sumiu): mantém o id e o setor gravados com um
- * título genérico, para o chat continuar funcionando.
+ * título genérico, para o chat continuar funcionando. `hiring` só para quem pode contratar.
  */
 export function buildBrief(
   detail: AgentDetailRecord,
   role: BriefRole | null,
+  hiring?: AgentHiring,
 ): AgentBrief {
   return {
     agentId: detail.id,
@@ -49,5 +51,6 @@ export function buildBrief(
     workModelId: modelFor(detail.workModelId, detail.rank),
     squadName: detail.squadName,
     profile: detail.memoryProfile ?? EMPTY_PROFILE,
+    ...(hiring && { hiring }),
   }
 }

@@ -14,6 +14,7 @@ import { findClaudeBinary } from '../claude-code/claude-binary.js'
 import { claudeEnvOverrides } from '../claude-code/claude-env.js'
 import type { AgentLanguageModel } from './agent-from-brief.js'
 import type { ClaudeCodeTool } from './claude-code.tool.js'
+import type { ProposeHireTool } from './propose-hire.tool.js'
 import type { UpdateProfileTool } from './update-profile.tool.js'
 
 /** Servidor MCP em processo que leva as tools do runner ao CLI do cérebro. */
@@ -22,6 +23,8 @@ export const AGENT_MCP_SERVER = 'capricorn'
 export const AGENT_CLAUDE_CODE_TOOL = `mcp__${AGENT_MCP_SERVER}__claude_code`
 /** Nome com que o CLI vê a tool `update_profile`. */
 export const AGENT_UPDATE_PROFILE_TOOL = `mcp__${AGENT_MCP_SERVER}__update_profile`
+/** Nome com que o CLI vê a tool `propose_hire` (só a Capri a recebe). */
+export const AGENT_PROPOSE_HIRE_TOOL = `mcp__${AGENT_MCP_SERVER}__propose_hire`
 
 /** O que o cérebro entrega para montar o modelo de uma resposta. */
 export interface AgentModelRequest {
@@ -30,12 +33,14 @@ export interface AgentModelRequest {
   readonly tools: {
     readonly claude_code: ClaudeCodeTool
     readonly update_profile: UpdateProfileTool
+    /** Só para agente que pode contratar (`brief.hiring`). */
+    readonly propose_hire?: ProposeHireTool
   }
 }
 
 /**
  * Configuração do Claude Code que faz o papel de modelo do agente: sem nenhuma ferramenta embutida (`tools: []`),
- * só a `claude_code` e a `update_profile` pela ponte MCP liberadas, `dontAsk` sem pedidos de permissão (o que não
+ * só a `claude_code` e a `update_profile` (e a `propose_hire`, para quem pode contratar) pela ponte MCP liberadas, `dontAsk` sem pedidos de permissão (o que não
  * está liberado é negado), prompts literais, sem carregar configurações do disco nem outros MCPs, sem gravar a
  * sessão em `~/.claude/projects`, e com as instruções do agente como system prompt (no lugar do padrão do Claude
  * Code). Nunca `allowDangerouslySkipPermissions`.
@@ -46,6 +51,8 @@ export function agentModelSettings(options: {
   mcpServers: NonNullable<ClaudeCodeSettings['mcpServers']>
   env: Record<string, string | undefined>
   systemPrompt: string
+  /** Libera a `propose_hire` (só o agente que pode contratar). */
+  canProposeHire: boolean
 }): ClaudeCodeSettings {
   return {
     cwd: options.cwd,
@@ -53,7 +60,11 @@ export function agentModelSettings(options: {
       ? {}
       : { pathToClaudeCodeExecutable: options.claudePath }),
     tools: [],
-    allowedTools: [AGENT_CLAUDE_CODE_TOOL, AGENT_UPDATE_PROFILE_TOOL],
+    allowedTools: [
+      AGENT_CLAUDE_CODE_TOOL,
+      AGENT_UPDATE_PROFILE_TOOL,
+      ...(options.canProposeHire ? [AGENT_PROPOSE_HIRE_TOOL] : []),
+    ],
     permissionMode: 'dontAsk',
     permissionPrompts: 'none',
     verbatimPrompts: true,
@@ -83,6 +94,10 @@ export const agentModel =
   ) =>
   (request: AgentModelRequest): AgentLanguageModel => {
     const claudePath = findBinary(env)
+    const proposeHire =
+      request.brief.hiring === undefined
+        ? undefined
+        : request.tools.propose_hire
     return claudeCode(
       cliAliasFor(request.brief.modelId),
       agentModelSettings({
@@ -92,10 +107,12 @@ export const agentModel =
           [AGENT_MCP_SERVER]: createAiSdkMcpServer(AGENT_MCP_SERVER, {
             claude_code: request.tools.claude_code,
             update_profile: request.tools.update_profile,
+            ...(proposeHire === undefined ? {} : { propose_hire: proposeHire }),
           }),
         },
         env: claudeEnvOverrides(env, process.env),
         systemPrompt: buildAgentInstructions(request.brief),
+        canProposeHire: proposeHire !== undefined,
       }),
     )
   }
