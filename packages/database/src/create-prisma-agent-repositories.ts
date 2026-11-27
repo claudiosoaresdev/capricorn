@@ -1,6 +1,8 @@
 import type { PrismaClient } from './generated/client.ts'
 import {
+  createPrismaAgentMemoryRepository,
   createPrismaAgentRepository,
+  type PrismaAgentMemoryRepository,
   type PrismaAgentRepository,
 } from './repositories/prisma-agent.repository.ts'
 import {
@@ -35,10 +37,14 @@ import {
 } from './repositories/prisma-team.repository.ts'
 import { INTERACTIVE_TRANSACTION } from './repositories/transaction-options.ts'
 
-/** Repositórios disponíveis dentro de `transaction`: execuções, eventos, mensagens e a fila de comandos. */
+/**
+ * Repositórios disponíveis dentro de `transaction`: execuções, eventos, mensagens, a fila de
+ * comandos e o perfil da memória dos agentes.
+ */
 export type AgentTransactionRepositories = PrismaChatRepositories &
   PrismaRunRepositories &
-  PrismaCloudCommandRepository
+  PrismaCloudCommandRepository &
+  PrismaAgentMemoryRepository
 
 export type PrismaAgentRepositories = PrismaRunnerRepositories &
   PrismaChatRepositories &
@@ -78,6 +84,7 @@ export function createPrismaAgentRepositories(
             ...createPrismaChatRepositories(tx),
             ...createPrismaRunRepositories(tx),
             ...createPrismaCloudCommandRepository(tx),
+            ...createPrismaAgentMemoryRepository(tx),
           }),
         INTERACTIVE_TRANSACTION,
       ),

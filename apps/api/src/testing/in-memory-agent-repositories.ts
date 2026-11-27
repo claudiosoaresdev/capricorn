@@ -255,6 +255,12 @@ export function createInMemoryAgentRepositories(
         }
         Object.assign(agent, rest)
       },
+      async updateMemoryProfile(id, profile, at) {
+        const agent = data.agents.get(id)
+        if (!agent) throw new Error(`agente ${id} não existe`)
+        agent.memoryProfile = structuredClone(profile)
+        agent.memoryProfileUpdatedAt = at
+      },
     },
     teams: {
       async listTree(companyId): Promise<TeamTree[]> {

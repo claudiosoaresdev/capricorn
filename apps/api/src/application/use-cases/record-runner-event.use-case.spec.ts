@@ -294,21 +294,174 @@ describe('RecordRunnerEvent', () => {
     expect(repos.data.runEvents.size).toBe(0)
   })
 
-  it('agent.profile ainda não é gravado: ignorado (o gateway confirma)', async () => {
-    const profile: RecordableRunnerEvent = {
-      id: 'ev-profile',
+  describe('agent.profile', () => {
+    const PROFILE = { company: ['Vende café'], people: ['Ana'], work: [] }
+    const OLD = { company: ['Antigo'], people: [], work: [] }
+    const OLD_AT = new Date('2026-11-20T00:00:00Z')
+
+    const profileEvent = (
+      overrides: Partial<
+        Extract<RecordableRunnerEvent, { type: 'agent.profile' }>['payload']
+      > = {},
+      id = 'ev-profile',
+    ): RecordableRunnerEvent => ({
+      id,
       type: 'agent.profile',
       payload: {
         type: 'agent.profile',
         runId: 'run-1',
         agentId: 'agent-1',
-        profile: { company: ['Vende café'], people: [], work: [] },
+        profile: PROFILE,
+        ...overrides,
       },
+    })
+
+    const agent = () => repos.data.agents.get('agent-1')!
+    const untouched = async () => {
+      expect(agent()).toMatchObject({
+        memoryProfile: OLD,
+        memoryProfileUpdatedAt: OLD_AT,
+      })
+      expect((await repos.runs.findById('run-1'))?.status).toBe('queued')
+      expect(published).toEqual([])
     }
 
-    expect(await useCase.execute('runner-1', profile)).toBe('ignored')
-    expect(repos.data.runEvents.size).toBe(0)
-    expect(published).toHaveLength(0)
+    beforeEach(() => {
+      repos.data.agents.set('agent-1', {
+        id: 'agent-1',
+        companyId: 'acme',
+        name: 'Iara',
+        memoryProfile: OLD,
+        memoryProfileUpdatedAt: OLD_AT,
+      })
+      repos.data.agents.set('agent-2', {
+        id: 'agent-2',
+        companyId: 'acme',
+        name: 'Lia',
+      })
+    })
+
+    it('valid agent.profile updates memoryProfile and updatedAt', async () => {
+      expect(await useCase.execute('runner-1', profileEvent())).toBe('applied')
+
+      expect(agent()).toMatchObject({
+        memoryProfile: PROFILE,
+        memoryProfileUpdatedAt: NOW,
+      })
+      // não mexe na execução nem vai para quem acompanha o chat
+      expect((await repos.runs.findById('run-1'))?.status).toBe('queued')
+      expect(published).toEqual([])
+      expect(await repos.runEvents.listAfter('run-1', -1)).toEqual([])
+    })
+
+    it('the last profile of the run wins', async () => {
+      const last = { company: [], people: [], work: ['Posta às terças'] }
+      await useCase.execute('runner-1', profileEvent())
+      await useCase.execute(
+        'runner-1',
+        profileEvent({ profile: last }, 'ev-profile-2'),
+      )
+
+      expect(agent().memoryProfile).toEqual(last)
+    })
+
+    it('repeated agent.profile envelope id is applied once', async () => {
+      const later = new Date('2026-11-28T00:00:00Z')
+      await useCase.execute('runner-1', profileEvent())
+      await useCase.execute(
+        'runner-1',
+        profileEvent({ profile: OLD }, 'ev-profile-2'),
+      )
+      useCase = new RecordRunnerEvent({
+        ...repos,
+        hub: new RunHub(),
+        clock: { now: () => later },
+      })
+
+      // reenvio do primeiro (o ack se perdeu): não volta o perfil para trás
+      expect(await useCase.execute('runner-1', profileEvent())).toBe(
+        'duplicate',
+      )
+
+      expect(agent()).toMatchObject({
+        memoryProfile: OLD,
+        memoryProfileUpdatedAt: NOW,
+      })
+    })
+
+    it('applies to a run that already ended (failed or cancelled)', async () => {
+      await repos.runs.transition('run-1', ['queued'], { status: 'failed' })
+
+      expect(await useCase.execute('runner-1', profileEvent())).toBe('applied')
+
+      expect(agent().memoryProfile).toEqual(PROFILE)
+      expect((await repos.runs.findById('run-1'))?.status).toBe('failed')
+    })
+
+    it('agent.profile from another runner is ignored and acked', async () => {
+      expect(await useCase.execute('runner-2', profileEvent())).toBe('ignored')
+
+      await untouched()
+    })
+
+    it('agent.profile with agentId different from run is ignored', async () => {
+      expect(
+        await useCase.execute('runner-1', profileEvent({ agentId: 'agent-2' })),
+      ).toBe('ignored')
+
+      await untouched()
+      expect(repos.data.agents.get('agent-2')?.memoryProfile).toBeUndefined()
+    })
+
+    it('agent.profile of an unknown run is ignored', async () => {
+      expect(
+        await useCase.execute('runner-1', profileEvent({ runId: 'nada' })),
+      ).toBe('ignored')
+
+      await untouched()
+    })
+
+    it('agent.profile with 25 items is ignored', async () => {
+      const big = {
+        company: Array.from({ length: 25 }, (_, i) => `fato ${i}`),
+        people: [],
+        work: [],
+      }
+
+      expect(
+        await useCase.execute('runner-1', profileEvent({ profile: big })),
+      ).toBe('ignored')
+
+      await untouched()
+    })
+
+    it('agent.profile with an empty or too long item is ignored', async () => {
+      for (const item of ['   ', 'x'.repeat(201)]) {
+        expect(
+          await useCase.execute(
+            'runner-1',
+            profileEvent({
+              profile: { company: [], people: [item], work: [] },
+            }),
+          ),
+        ).toBe('ignored')
+      }
+
+      await untouched()
+    })
+
+    it('a failure while saving the profile lets the resend apply it', async () => {
+      vi.spyOn(repos.agents, 'updateMemoryProfile').mockRejectedValueOnce(
+        new Error('banco caiu'),
+      )
+
+      await expect(useCase.execute('runner-1', profileEvent())).rejects.toThrow(
+        'banco caiu',
+      )
+      expect(await useCase.execute('runner-1', profileEvent())).toBe('applied')
+
+      expect(agent().memoryProfile).toEqual(PROFILE)
+    })
   })
 
   it('ack do runner confirma só os comandos dele', async () => {

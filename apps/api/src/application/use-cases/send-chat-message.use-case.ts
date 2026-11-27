@@ -4,7 +4,7 @@ import { ConflictError } from '../errors.js'
 import type { AgentRepositories } from '../ports/outbound/agent-repositories.port.js'
 import type { ClockPort } from '../ports/outbound/clock.port.js'
 import type { IdGeneratorPort } from '../ports/outbound/id-generator.port.js'
-import { capriBrief } from '../services/agent-brief.js'
+import { buildBrief } from '../services/agent-brief.js'
 import type { RunHub } from '../services/run-hub.js'
 import {
   type AgentChatAccessDeps,
@@ -13,6 +13,7 @@ import {
   runnerOfProject,
   type RunnerOfProjectDeps,
 } from './agent-chat-access.js'
+import { type AgentDetailDeps, roleOf } from './agent-detail.js'
 
 /** Quantas mensagens anteriores vão no `history` do `chat.message`. */
 export const CHAT_HISTORY_SIZE = 20
@@ -22,6 +23,8 @@ export const PROJECT_WITHOUT_RUNNER_MESSAGE =
 
 export interface SendChatMessageDeps
   extends AgentChatAccessDeps, RunnerOfProjectDeps {
+  readonly agents: AgentChatAccessDeps['agents'] & AgentDetailDeps['agents']
+  readonly agentRoles: AgentDetailDeps['agentRoles']
   readonly transaction: AgentRepositories['transaction']
   readonly hub: Pick<RunHub, 'isOnline' | 'send'>
   readonly clock: ClockPort
@@ -36,9 +39,10 @@ export interface SendChatMessageResult {
 }
 
 /**
- * Mensagem da pessoa para um agente (spec 9.1). Grava a mensagem (`queued`), a execução
- * (`queued`) e o `chat.message` na fila do runner numa transação só; depois entrega na hora se
- * o runner está ligado. Com o computador desligado a mensagem espera na fila: o runner recebe
+ * Mensagem da pessoa para um agente (spec 9.1), com o resumo do agente (ficha, função,
+ * personalidade e perfil da memória: spec 6.6/6.7) montado na hora. Grava a mensagem
+ * (`queued`), a execução (`queued`) e o `chat.message` na fila do runner numa transação só;
+ * depois entrega na hora se o runner está ligado. Com o computador desligado a mensagem espera na fila: o runner recebe
  * os comandos pendentes ao reconectar. Projeto sem computador → 409, sem gravar nada.
  */
 export class SendChatMessage {
@@ -55,6 +59,12 @@ export class SendChatMessage {
         PROJECT_WITHOUT_RUNNER_MESSAGE,
       )
     }
+    // o resumo vale como está agora: se a ficha mudar com o comando na fila, vai este
+    const detail = await this.deps.agents.findDetail(agent.id)
+    const brief = buildBrief(
+      detail!,
+      await roleOf(this.deps.agentRoles, detail!),
+    )
     const now = this.deps.clock.now()
     const runId = this.deps.ids.next()
 
@@ -100,7 +110,7 @@ export class SendChatMessage {
           history: previous
             .filter(({ status }) => status !== 'failed')
             .map(({ role, text }) => ({ role, text })),
-          agent: capriBrief(agent),
+          agent: brief,
         },
       }
       // na fila antes de enviar: se o runner cair no meio, ele recebe de novo ao reconectar

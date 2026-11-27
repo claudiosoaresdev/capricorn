@@ -271,6 +271,21 @@ export function createPrismaAgentRepository(
           () => new NameTakenError(),
         )
       },
+      ...createPrismaAgentMemoryRepository(prisma).agents,
+    },
+  }
+}
+
+/** Só a gravação do perfil da memória: também roda dentro de uma transação (`transaction`). */
+export type PrismaAgentMemoryRepository = {
+  agents: Pick<AgentRepository, 'updateMemoryProfile'>
+}
+
+export function createPrismaAgentMemoryRepository(
+  prisma: Prisma.TransactionClient,
+): PrismaAgentMemoryRepository {
+  return {
+    agents: {
       async updateMemoryProfile(id, profile, at) {
         await prisma.agent.update({
           where: { id },

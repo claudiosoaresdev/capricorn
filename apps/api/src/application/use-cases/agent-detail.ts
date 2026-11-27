@@ -79,8 +79,11 @@ export async function findCompanyAgent(
   return record
 }
 
-/** A função do agente: do catálogo ou própria desta empresa (`findById` não olha a empresa). */
-async function roleOf(
+/**
+ * A função do agente: do catálogo ou própria desta empresa (`findById` não olha a empresa).
+ * `null` se ele não tem uma ou ela não existe mais.
+ */
+export async function roleOf(
   agentRoles: AgentDetailDeps['agentRoles'],
   record: AgentDetailRecord,
 ): Promise<AgentDetail['role']> {

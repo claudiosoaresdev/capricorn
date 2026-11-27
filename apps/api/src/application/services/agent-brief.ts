@@ -1,30 +1,53 @@
 import {
   type AgentBrief,
   type AgentRole,
+  defaultModelFor,
   EMPTY_PROFILE,
-  findCatalogRole,
+  isModelAllowed,
 } from '@capricorn/agents'
+import type { AgentDetailRecord } from '@capricorn/database'
 
-const CAPRI_ROLE = findCatalogRole('board.director') as AgentRole
-const CAPRI_MODEL_ID = 'sonnet-5.5'
+/** O que o resumo usa da função do agente (do catálogo ou própria da empresa). */
+export type BriefRole = Pick<
+  AgentRole,
+  'id' | 'title' | 'sector' | 'responsibilities'
+>
+
+/** Título quando a função do agente não existe mais. */
+const ROLE_FALLBACK_TITLE = 'Agente'
+
+/** O modelo gravado, se o rank ainda permite; senão (ou sem nenhum), o mais forte do rank. */
+function modelFor(
+  stored: string | null,
+  rank: AgentDetailRecord['rank'],
+): string {
+  return stored !== null && isModelAllowed(stored, rank)
+    ? stored
+    : defaultModelFor(rank)
+}
 
 /**
- * Resumo do agente no `chat.message`, por enquanto sempre o da Capri (a única contratada até o
- * marco 2), montado com o id e o nome gravados. O resumo pela ficha de cada agente vem depois.
+ * Resumo do agente que vai no `chat.message` (spec 6.6/6.7): ficha gravada + função. Modelo
+ * acima do rank atual (o rank caiu depois) ou sem modelo cai em `defaultModelFor(rank)`; sem
+ * perfil, o vazio. `role` `null` (a função sumiu): mantém o id e o setor gravados com um
+ * título genérico, para o chat continuar funcionando.
  */
-export function capriBrief(agent: { id: string; name: string }): AgentBrief {
+export function buildBrief(
+  detail: AgentDetailRecord,
+  role: BriefRole | null,
+): AgentBrief {
   return {
-    agentId: agent.id,
-    name: agent.name,
-    roleId: CAPRI_ROLE.id,
-    roleTitle: CAPRI_ROLE.title,
-    sector: CAPRI_ROLE.sector,
-    responsibilities: CAPRI_ROLE.responsibilities,
-    personality: null,
-    rank: 'legend',
-    modelId: CAPRI_MODEL_ID,
-    workModelId: CAPRI_MODEL_ID,
-    squadName: null,
-    profile: EMPTY_PROFILE,
+    agentId: detail.id,
+    name: detail.name,
+    roleId: role?.id ?? detail.roleId ?? 'none',
+    roleTitle: role?.title ?? ROLE_FALLBACK_TITLE,
+    sector: role?.sector ?? detail.sector ?? detail.teamSector ?? 'board',
+    responsibilities: role?.responsibilities ?? [],
+    personality: detail.personality,
+    rank: detail.rank,
+    modelId: modelFor(detail.modelId, detail.rank),
+    workModelId: modelFor(detail.workModelId, detail.rank),
+    squadName: detail.squadName,
+    profile: detail.memoryProfile ?? EMPTY_PROFILE,
   }
 }

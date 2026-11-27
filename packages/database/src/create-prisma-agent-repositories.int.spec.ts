@@ -27,6 +27,9 @@ describe('createPrismaAgentRepositories', () => {
   })
 })
 
+const PROFILE = { company: ['Vende café'], people: [], work: [] }
+const PROFILE_AT = new Date('2026-11-27T12:00:00.000Z')
+
 describe('transaction', () => {
   const repos = createPrismaAgentRepositories(prisma)
   let world: Awaited<ReturnType<typeof seedAgentWorld>>
@@ -60,6 +63,7 @@ describe('transaction', () => {
         payload: {},
       }),
       tx.runs.transition('run-1', ['queued'], { status: 'completed' }),
+      tx.agents.updateMemoryProfile(world.agentId, PROFILE, PROFILE_AT),
     ]).then(() =>
       tx.chatMessages.create({
         chatId,
@@ -76,6 +80,10 @@ describe('transaction', () => {
     expect(message.text).toBe('feito')
     expect((await repos.runs.findById('run-1'))?.status).toBe('completed')
     expect(await prisma.runEvent.count()).toBe(1)
+    expect(await repos.agents.findDetail(world.agentId)).toMatchObject({
+      memoryProfile: PROFILE,
+      memoryProfileUpdatedAt: PROFILE_AT,
+    })
   })
 
   it('rolls back every write when one fails', async () => {
@@ -88,6 +96,10 @@ describe('transaction', () => {
     expect((await repos.runs.findById('run-1'))?.status).toBe('queued')
     expect(await prisma.runEvent.count()).toBe(0)
     expect(await prisma.chatMessage.count()).toBe(0)
+    expect(await repos.agents.findDetail(world.agentId)).toMatchObject({
+      memoryProfile: null,
+      memoryProfileUpdatedAt: null,
+    })
   })
 
   it('enqueues cloud commands inside the transaction (rolled back with the rest)', async () => {

@@ -25,6 +25,7 @@ export interface AgentRepositories {
     | 'hire'
     | 'findDetail'
     | 'update'
+    | 'updateMemoryProfile'
   >
   readonly teams: TeamRepository
   readonly agentRoles: AgentRoleRepository
