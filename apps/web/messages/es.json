@@ -349,7 +349,7 @@
       "permissions": "Permisos de los agentes"
     },
     "project": {
-      "switch": "Cambiar de proyecto",
+      "switch": "Cambiar de proyecto: {name}, {situation}",
       "search": "Buscar proyecto",
       "noResults": "Ningún proyecto encontrado",
       "openFolder": "Abrir carpeta",
@@ -401,7 +401,8 @@
         "choose": "Elegir…",
         "recents": "Recientes",
         "help": "Pega la ruta o haz clic en Elegir…",
-        "failed": "No se pudo abrir el selector de carpetas."
+        "failed": "No se pudo abrir el selector de carpetas.",
+        "unavailable": "Esta computadora no tiene selector de carpetas. Pega la ruta."
       },
       "detection": {
         "changeFolder": "Cambiar carpeta",

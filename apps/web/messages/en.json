@@ -349,7 +349,7 @@
       "permissions": "Agent permissions"
     },
     "project": {
-      "switch": "Switch project",
+      "switch": "Switch project: {name}, {situation}",
       "search": "Search project",
       "noResults": "No project found",
       "openFolder": "Open folder",
@@ -401,7 +401,8 @@
         "choose": "Choose…",
         "recents": "Recent",
         "help": "Paste the path or click Choose…",
-        "failed": "Could not open the folder picker."
+        "failed": "Could not open the folder picker.",
+        "unavailable": "This computer has no folder picker. Paste the path."
       },
       "detection": {
         "changeFolder": "Change folder",

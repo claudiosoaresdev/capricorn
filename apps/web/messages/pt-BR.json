@@ -349,7 +349,7 @@
       "permissions": "Permissões dos agentes"
     },
     "project": {
-      "switch": "Trocar de projeto",
+      "switch": "Trocar de projeto: {name}, {situation}",
       "search": "Buscar projeto",
       "noResults": "Nenhum projeto encontrado",
       "openFolder": "Abrir pasta",
@@ -401,7 +401,8 @@
         "choose": "Escolher…",
         "recents": "Recentes",
         "help": "Cole o caminho ou clique em Escolher…",
-        "failed": "Não deu para abrir o seletor de pastas."
+        "failed": "Não deu para abrir o seletor de pastas.",
+        "unavailable": "Este computador não tem seletor de pastas. Cole o caminho."
       },
       "detection": {
         "changeFolder": "Trocar pasta",

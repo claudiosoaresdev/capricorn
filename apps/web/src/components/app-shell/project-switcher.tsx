@@ -181,7 +181,10 @@ export function ProjectSwitcher({
             <SidebarMenuButton
               size="lg"
               data-slot="project-switcher"
-              aria-label={t('switch')}
+              aria-label={t('switch', {
+                name: project.name,
+                situation: situationLabel(project.situation),
+              })}
               className={TRIGGER}
             >
               <span className="flex size-8 shrink-0 items-center justify-center rounded-sm bg-fill-2">

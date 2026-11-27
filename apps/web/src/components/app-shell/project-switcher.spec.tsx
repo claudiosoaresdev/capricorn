@@ -45,7 +45,8 @@ function renderSwitcher(
   )
 }
 
-const trigger = () => screen.findByRole('button', { name: 'Trocar de projeto' })
+const trigger = () =>
+  screen.findByRole('button', { name: /^Trocar de projeto: / })
 
 async function openMenu() {
   fireEvent.click(await trigger())
@@ -120,6 +121,16 @@ describe('ProjectSwitcher', () => {
     expect(button.className).toContain('h-13')
   })
 
+  it('o nome acessível do botão diz o projeto e a situação', async () => {
+    list.mockResolvedValue(threeProjects())
+    renderSwitcher()
+    expect(
+      await screen.findByRole('button', {
+        name: 'Trocar de projeto: web-app, 3 trabalhando',
+      }),
+    ).toBeDefined()
+  })
+
   it.each([
     [{ kind: 'your_turn', count: 2 }, '2 sua vez', 'text-primary-text'],
     [{ kind: 'up_to_date' }, 'Em dia', 'text-live-text'],
@@ -136,7 +147,9 @@ describe('ProjectSwitcher', () => {
   ] as const)('situação %o: "%s"', async (situation, text, tone) => {
     list.mockResolvedValue([projectItem({ situation })])
     renderSwitcher()
-    const button = await trigger()
+    const button = await screen.findByRole('button', {
+      name: `Trocar de projeto: web-app, ${text}`,
+    })
     const label = await within(button).findByText(text)
     expect(label.className).toContain(tone)
     // ponto nas situações com ponto; "Em dia" leva o ✓; "Sem computador", nada

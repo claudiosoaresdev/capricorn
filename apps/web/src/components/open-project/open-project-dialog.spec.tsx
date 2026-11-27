@@ -300,6 +300,29 @@ describe('OpenProjectDialog', () => {
     ).toBeTruthy()
   })
 
+  it('sem seletor de pastas (picker_unavailable): pede para colar o caminho, sem tentar de novo', async () => {
+    runnerAnswers({
+      'pick-1': view({
+        status: 'failed',
+        error: {
+          code: 'picker_unavailable',
+          message: 'Este computador não tem seletor de pastas. Cole o caminho.',
+        },
+      }),
+    })
+    renderDialog()
+    await waitFor(() => expect(myRunner).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: 'Escolher…' }))
+    const note = await screen.findByText(
+      'Este computador não tem seletor de pastas. Cole o caminho.',
+    )
+    expect(note.closest('[role="note"]')).not.toBeNull()
+    expect(
+      screen.queryByText('Não deu para abrir o seletor de pastas.'),
+    ).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+  })
+
   it('seletor falhou: mensagem de falha', async () => {
     runnerAnswers({
       'pick-1': view({ status: 'failed', error: { code: 'x', message: 'x' } }),

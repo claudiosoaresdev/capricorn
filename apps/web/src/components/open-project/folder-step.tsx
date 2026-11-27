@@ -22,7 +22,8 @@ const FOCUS =
   'focus-visible:border-border focus-visible:shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-focus)] focus-visible:ring-0'
 
 /** Por que o seletor não deu certo. */
-export type PickProblem = 'runner_off' | 'expired' | 'failed'
+/** `unavailable`: o runner não tem seletor de pastas (`picker_unavailable`); a pessoa cola o caminho. */
+export type PickProblem = 'runner_off' | 'expired' | 'unavailable' | 'failed'
 
 /**
  * Passo 1 · Pasta (Paper "Os três passos" › 1): campo de caminho 36 em fill-1
@@ -143,6 +144,10 @@ export function FolderStep({
             <span>{t('runnerOff')}</span>
             <code className="font-mono text-xs">{RUNNER_COMMAND}</code>
           </AlertDescription>
+        </Alert>
+      ) : problem === 'unavailable' ? (
+        <Alert role="note" variant="warning">
+          <AlertDescription>{t('folder.unavailable')}</AlertDescription>
         </Alert>
       ) : problem ? (
         <Alert variant="destructive">

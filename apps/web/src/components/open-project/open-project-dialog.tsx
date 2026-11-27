@@ -54,7 +54,8 @@ const baseName = (path: string) =>
 function pickProblemOf(error: unknown): PickProblem | null {
   if (error === null) return null
   if (error instanceof RunnerRequestError) {
-    return error.code === 'expired' ? 'expired' : 'failed'
+    if (error.code === 'expired') return 'expired'
+    return error.code === 'picker_unavailable' ? 'unavailable' : 'failed'
   }
   if (isAxiosError(error) && errorCodeOf(error) === 'runner_offline') {
     return 'runner_off'
