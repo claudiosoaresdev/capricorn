@@ -269,6 +269,56 @@ describe('AgentChat', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('resposta do agente em markdown; a pergunta fica texto puro', async () => {
+    get.mockResolvedValue(
+      history([
+        person({ text: '## não é título\n**nem negrito**' }),
+        agent({
+          text: '## Estrutura\n\n- **api** em `apps/api/src/main.ts:3`',
+        }),
+      ]),
+    )
+    renderChat()
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Estrutura' }),
+    ).toBeDefined()
+    expect(screen.getByText('api').tagName).toBe('STRONG')
+    expect(screen.getByText('apps/api/src/main.ts:3').tagName).toBe('CODE')
+    const asked = screen.getByText(/## não é título/)
+    expect(asked.textContent).toBe('## não é título\n**nem negrito**')
+    expect(asked.className).toContain('whitespace-pre-wrap')
+  })
+
+  it('ao vivo: cerca pela metade vira bloco e o cursor segue no fim', async () => {
+    get.mockResolvedValue(history([person({ status: 'delivered' })]))
+    const stream = sse([{ type: 'run.started', seq: 0 }], true)
+    fetchMock.mockResolvedValueOnce(stream.response)
+    renderChat()
+
+    // nada chegou ainda: só o cursor
+    await waitFor(() =>
+      expect(document.querySelector('[data-live]')?.textContent).toBe('▍'),
+    )
+    stream.push({
+      type: 'run.delta',
+      seq: 1,
+      payload: { text: 'Rode:\n\n```sh\nnpm' },
+    })
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-slot=code-block]')?.textContent,
+      ).toBe('npm'),
+    )
+    expect(document.querySelector('[data-live]')).not.toBeNull()
+    stream.push({ type: 'run.delta', seq: 2, payload: { text: ' i\n```' } })
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-slot=code-block]')?.textContent,
+      ).toBe('npm i'),
+    )
+  })
+
   it('pergunta na fila que já tem resposta não abre o acompanhamento', async () => {
     get.mockResolvedValue(
       history([person({ status: 'delivered' }), agent({ text: 'Pronta' })]),

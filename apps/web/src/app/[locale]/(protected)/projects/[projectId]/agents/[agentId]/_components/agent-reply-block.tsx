@@ -7,6 +7,7 @@ import { Check, CircleAlert } from 'lucide-react'
 
 import { AgentFace } from '@/components/agent-face'
 import { FormAlert } from '@/components/form-alert'
+import { Markdown } from '@/components/markdown'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
 import { Button } from '@/components/ui/button'
@@ -145,17 +146,25 @@ function ToolLines({
   )
 }
 
+/**
+ * A resposta em markdown. Respondendo, o cursor vai no fim do último bloco
+ * (CSS), ou sozinho enquanto nada chegou.
+ */
 function ReplyText({ text, live }: { text: string; live: boolean }) {
   if (text === '' && !live) return null
   return (
-    <Bubble variant="ghost">
-      <BubbleContent className="text-md leading-lg whitespace-pre-wrap text-text max-md:leading-md">
-        {text}
-        {live ? (
+    <Bubble variant="ghost" className="w-full">
+      <BubbleContent
+        data-live={live || undefined}
+        className="w-full text-md leading-lg text-text max-md:leading-md data-live:[&_[data-slot=markdown]>:last-child]:after:text-primary data-live:[&_[data-slot=markdown]>:last-child]:after:content-['_▍']"
+      >
+        {text === '' ? (
           <span aria-hidden="true" className="text-primary">
-            {' ▍'}
+            ▍
           </span>
-        ) : null}
+        ) : (
+          <Markdown>{text}</Markdown>
+        )}
       </BubbleContent>
     </Bubble>
   )
