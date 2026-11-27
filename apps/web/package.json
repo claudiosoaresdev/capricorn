@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@capricorn/agents": "*",
     "@capricorn/authz": "*",
     "@capricorn/design-tokens": "*",
     "@capricorn/env": "*",

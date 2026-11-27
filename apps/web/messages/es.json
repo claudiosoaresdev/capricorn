@@ -44,7 +44,10 @@
       "approval_expired": "Esta solicitud expiró.",
       "approval_undo_closed": "Ya no se puede deshacer.",
       "limit_above_company": "Supera el límite de la empresa.",
-      "spending_limit_reached": "Los agentes se detuvieron: se acabó el límite del mes."
+      "spending_limit_reached": "Los agentes se detuvieron: se acabó el límite del mes.",
+      "runner_offline": "Enciende el runner en esta computadora para abrir una carpeta.",
+      "project_exists": "Esta carpeta ya es un proyecto de la empresa.",
+      "folder_not_found": "Carpeta no encontrada"
     },
     "rateLimited": {
       "title": "Demasiados intentos",
@@ -370,7 +373,77 @@
       "loggingOut": "Saliendo…",
       "loading": "Cargando…"
     },
-    "openSidebar": "Mostrar u ocultar el menú"
+    "openSidebar": "Mostrar u ocultar el menú",
+    "openProject": {
+      "title": "Abrir proyecto",
+      "close": "Cerrar",
+      "steps": {
+        "label": "Pasos",
+        "folder": "Carpeta",
+        "detection": "Detección",
+        "permissions": "Permisos"
+      },
+      "back": "Volver",
+      "continue": "Continuar",
+      "open": "Abrir proyecto",
+      "count": "{read} de {total} elementos leídos",
+      "desktopOnly": "Los proyectos son carpetas en tu computadora. Para abrir uno nuevo, usa Capricorn en la Mac o en la PC.",
+      "runnerOff": "Enciende el runner en esta computadora para abrir una carpeta.",
+      "expired": "El runner se apagó antes de responder.",
+      "retry": "Intentar de nuevo",
+      "exists": "{name} ya está abierto.",
+      "goToProject": "¿Ir al proyecto?",
+      "opened": "{name} abierto.",
+      "linkFailed": "{name} abierto, pero el runner no vinculó la carpeta a esta computadora.",
+      "folder": {
+        "title": "¿Dónde está el proyecto?",
+        "path": "Ruta de la carpeta",
+        "choose": "Elegir…",
+        "recents": "Recientes",
+        "help": "Pega la ruta o haz clic en Elegir…",
+        "failed": "No se pudo abrir el selector de carpetas."
+      },
+      "detection": {
+        "changeFolder": "Cambiar carpeta",
+        "reading": "Leyendo la carpeta…",
+        "git": "Repositorio git",
+        "clean": "limpio",
+        "changed": "{count, plural, one {# archivo modificado} other {# archivos modificados}}",
+        "changedHint": "Sin commit · los agentes los leen antes",
+        "noGit": "Sin git",
+        "monorepo": "Monorepo {tool} · {count, plural, one {# paquete} other {# paquetes}}",
+        "commands": "Comandos",
+        "noCommands": "Sin comandos",
+        "rules": "Reglas de los agentes",
+        "noRules": "Sin reglas de los agentes",
+        "featureDocs": "Fichas de funcionalidad",
+        "noFeatureDocs": "Sin fichas de funcionalidad",
+        "featureDocsHint": "Están en docs/funcionalidades",
+        "secret": "{file} con claves",
+        "secretHint": "Los agentes no van a leer ni copiar este archivo",
+        "unreadableTitle": "No se pudo leer",
+        "unreadable": "Capricorn no tiene acceso a esta carpeta. Habilítalo en Ajustes del sistema › Privacidad.",
+        "notFound": "Carpeta no encontrada",
+        "failed": "No se pudo leer la carpeta."
+      },
+      "permissions": {
+        "title": "Quién puede qué",
+        "caption": "Lo que cada rango puede hacer en este proyecto",
+        "rank": "Rango",
+        "actions": {
+          "READ": "Leer",
+          "EDIT": "Editar",
+          "RUN_COMMAND": "Ejecutar",
+          "PUSH": "Push"
+        },
+        "levels": {
+          "allow": "puede",
+          "ask": "pide tu turno",
+          "deny": "no puede"
+        },
+        "cell": "{rank} · {action}: {level}"
+      }
+    }
   },
   "settings": {
     "title": "Configuración",

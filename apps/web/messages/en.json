@@ -44,7 +44,10 @@
       "approval_expired": "This request expired.",
       "approval_undo_closed": "It can no longer be undone.",
       "limit_above_company": "Above the company limit.",
-      "spending_limit_reached": "The agents stopped: the monthly limit ran out."
+      "spending_limit_reached": "The agents stopped: the monthly limit ran out.",
+      "runner_offline": "Turn on the runner on this computer to open a folder.",
+      "project_exists": "This folder is already a company project.",
+      "folder_not_found": "Folder not found"
     },
     "rateLimited": {
       "title": "Too many attempts",
@@ -370,7 +373,77 @@
       "loggingOut": "Signing out…",
       "loading": "Loading…"
     },
-    "openSidebar": "Show or hide the menu"
+    "openSidebar": "Show or hide the menu",
+    "openProject": {
+      "title": "Open project",
+      "close": "Close",
+      "steps": {
+        "label": "Steps",
+        "folder": "Folder",
+        "detection": "Detection",
+        "permissions": "Permissions"
+      },
+      "back": "Back",
+      "continue": "Continue",
+      "open": "Open project",
+      "count": "{read} of {total} items read",
+      "desktopOnly": "Projects are folders on your computer. To open a new one, use Capricorn on your Mac or PC.",
+      "runnerOff": "Turn on the runner on this computer to open a folder.",
+      "expired": "The runner went offline before answering.",
+      "retry": "Try again",
+      "exists": "{name} is already open.",
+      "goToProject": "Go to the project?",
+      "opened": "{name} opened.",
+      "linkFailed": "{name} opened, but the runner did not link the folder to this computer.",
+      "folder": {
+        "title": "Where is the project?",
+        "path": "Folder path",
+        "choose": "Choose…",
+        "recents": "Recent",
+        "help": "Paste the path or click Choose…",
+        "failed": "Could not open the folder picker."
+      },
+      "detection": {
+        "changeFolder": "Change folder",
+        "reading": "Reading the folder…",
+        "git": "Git repository",
+        "clean": "clean",
+        "changed": "{count, plural, one {# changed file} other {# changed files}}",
+        "changedHint": "Uncommitted · the agents read them first",
+        "noGit": "No git",
+        "monorepo": "{tool} monorepo · {count, plural, one {# package} other {# packages}}",
+        "commands": "Commands",
+        "noCommands": "No commands",
+        "rules": "Agent rules",
+        "noRules": "No agent rules",
+        "featureDocs": "Feature docs",
+        "noFeatureDocs": "No feature docs",
+        "featureDocsHint": "They live in docs/funcionalidades",
+        "secret": "{file} with keys",
+        "secretHint": "The agents will not read or copy this file",
+        "unreadableTitle": "Could not read",
+        "unreadable": "Capricorn has no access to this folder. Allow it in System Settings › Privacy.",
+        "notFound": "Folder not found",
+        "failed": "Could not read the folder."
+      },
+      "permissions": {
+        "title": "Who can do what",
+        "caption": "What each rank can do in this project",
+        "rank": "Rank",
+        "actions": {
+          "READ": "Read",
+          "EDIT": "Edit",
+          "RUN_COMMAND": "Run",
+          "PUSH": "Push"
+        },
+        "levels": {
+          "allow": "can",
+          "ask": "asks your turn",
+          "deny": "cannot"
+        },
+        "cell": "{rank} · {action}: {level}"
+      }
+    }
   },
   "settings": {
     "title": "Settings",

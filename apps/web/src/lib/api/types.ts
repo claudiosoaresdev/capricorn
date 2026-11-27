@@ -404,3 +404,26 @@ export type ProjectItem = {
 
 /** O runner ligado da própria pessoa (`GET /companies/:id/runner`; só Dono e Admin). */
 export type MyRunner = { id: string; name: string; online: true }
+
+/** Pedido ao runner da pessoa (`POST …/runner/requests`): abrir o seletor ou ler uma pasta. */
+export type RunnerRequestInput =
+  { kind: 'pick' } | { kind: 'inspect'; path: string }
+
+/**
+ * `GET …/runner/requests/:id`. `result`: `{ path }` no `pick` (`null` = a pessoa
+ * fechou o seletor), `FolderInspection` no `inspect`.
+ */
+export type RunnerRequestView = {
+  id: string
+  kind: 'pick' | 'inspect' | 'link'
+  status: 'pending' | 'done' | 'failed' | 'expired'
+  result: unknown
+  error: { code: string; message: string } | null
+}
+
+/** `POST /companies/:id/projects` com pasta: `linkRequestId` acompanha o `project.link`. */
+export type CreatedProject = {
+  id: string
+  name: string
+  linkRequestId: string | null
+}

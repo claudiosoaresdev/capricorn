@@ -44,7 +44,10 @@
       "approval_expired": "Este pedido expirou.",
       "approval_undo_closed": "Não dá mais para desfazer.",
       "limit_above_company": "Passou do limite da empresa.",
-      "spending_limit_reached": "Os agentes pararam: o limite do mês acabou."
+      "spending_limit_reached": "Os agentes pararam: o limite do mês acabou.",
+      "runner_offline": "Ligue o runner neste computador para abrir uma pasta.",
+      "project_exists": "Esta pasta já é um projeto da empresa.",
+      "folder_not_found": "Pasta não encontrada"
     },
     "rateLimited": {
       "title": "Muitas tentativas",
@@ -370,7 +373,77 @@
       "loggingOut": "Saindo…",
       "loading": "Carregando…"
     },
-    "openSidebar": "Mostrar ou esconder o menu"
+    "openSidebar": "Mostrar ou esconder o menu",
+    "openProject": {
+      "title": "Abrir projeto",
+      "close": "Fechar",
+      "steps": {
+        "label": "Passos",
+        "folder": "Pasta",
+        "detection": "Detecção",
+        "permissions": "Permissões"
+      },
+      "back": "Voltar",
+      "continue": "Continuar",
+      "open": "Abrir projeto",
+      "count": "{read} de {total} itens lidos",
+      "desktopOnly": "Os projetos são pastas no seu computador. Para abrir um novo, use o Capricorn no Mac ou no PC.",
+      "runnerOff": "Ligue o runner neste computador para abrir uma pasta.",
+      "expired": "O runner desligou antes de responder.",
+      "retry": "Tentar de novo",
+      "exists": "{name} já está aberto.",
+      "goToProject": "Ir para o projeto?",
+      "opened": "{name} aberto.",
+      "linkFailed": "{name} aberto, mas o runner não ligou a pasta a este computador.",
+      "folder": {
+        "title": "Onde está o projeto?",
+        "path": "Caminho da pasta",
+        "choose": "Escolher…",
+        "recents": "Recentes",
+        "help": "Cole o caminho ou clique em Escolher…",
+        "failed": "Não deu para abrir o seletor de pastas."
+      },
+      "detection": {
+        "changeFolder": "Trocar pasta",
+        "reading": "Lendo a pasta…",
+        "git": "Repositório git",
+        "clean": "limpo",
+        "changed": "{count, plural, one {# arquivo alterado} other {# arquivos alterados}}",
+        "changedHint": "Fora de commit · os agentes leem antes",
+        "noGit": "Sem git",
+        "monorepo": "Monorepo {tool} · {count, plural, one {# pacote} other {# pacotes}}",
+        "commands": "Comandos",
+        "noCommands": "Sem comandos",
+        "rules": "Regras dos agentes",
+        "noRules": "Sem regras dos agentes",
+        "featureDocs": "Fichas de funcionalidade",
+        "noFeatureDocs": "Sem fichas de funcionalidade",
+        "featureDocsHint": "Ficam em docs/funcionalidades",
+        "secret": "{file} com chaves",
+        "secretHint": "Os agentes não vão ler nem copiar este arquivo",
+        "unreadableTitle": "Não deu para ler",
+        "unreadable": "O Capricorn não tem acesso a esta pasta. Libere em Ajustes do sistema › Privacidade.",
+        "notFound": "Pasta não encontrada",
+        "failed": "Não deu para ler a pasta."
+      },
+      "permissions": {
+        "title": "Quem pode o quê",
+        "caption": "O que cada rank pode fazer neste projeto",
+        "rank": "Rank",
+        "actions": {
+          "READ": "Ler",
+          "EDIT": "Editar",
+          "RUN_COMMAND": "Rodar",
+          "PUSH": "Push"
+        },
+        "levels": {
+          "allow": "pode",
+          "ask": "pede sua vez",
+          "deny": "não pode"
+        },
+        "cell": "{rank} · {action}: {level}"
+      }
+    }
   },
   "settings": {
     "title": "Configurações",
