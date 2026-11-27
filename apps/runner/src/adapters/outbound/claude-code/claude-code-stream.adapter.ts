@@ -55,6 +55,9 @@ export class ClaudeCodeStream implements ClaudeCodePort {
         'dontAsk',
         '--allowedTools',
         req.allowedTools.join(','),
+        // só oferece ao modelo as ferramentas liberadas (sem isso o Bash aparece e é negado)
+        '--tools',
+        req.allowedTools.join(','),
         ...(req.model ? ['--model', req.model] : []),
         ...(req.resumeSessionId ? ['--resume', req.resumeSessionId] : []),
       ],
