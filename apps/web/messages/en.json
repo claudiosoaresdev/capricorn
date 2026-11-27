@@ -345,6 +345,24 @@
       "people": "People",
       "permissions": "Agent permissions"
     },
+    "project": {
+      "switch": "Switch project",
+      "search": "Search project",
+      "noResults": "No project found",
+      "openFolder": "Open folder",
+      "openFolderMenu": "Open folder…",
+      "none": "No project",
+      "loading": "Loading projects…",
+      "current": "Current project",
+      "situation": {
+        "yourTurn": "Your turn · {count}",
+        "working": "{count} working",
+        "upToDate": "Up to date",
+        "stopped": "Stopped · {time}",
+        "stoppedNever": "Stopped",
+        "noComputer": "No computer"
+      }
+    },
     "user": {
       "menu": "Account menu",
       "settings": "Settings",

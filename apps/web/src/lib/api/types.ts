@@ -384,3 +384,23 @@ export type SpendingView = {
     spentUsd: number
   }[]
 }
+
+/** Situação do projeto na barra lateral (uma frase por vez, nesta ordem de prioridade). */
+export type ProjectSituation =
+  | { kind: 'your_turn'; count: number }
+  | { kind: 'working'; count: number }
+  | { kind: 'up_to_date' }
+  /** `since`: última vez que o runner apareceu (ISO), `null` se nunca. */
+  | { kind: 'stopped'; since: string | null }
+  | { kind: 'no_computer' }
+
+/** Projeto da empresa (`GET /companies/:id/projects`); `path` é a pasta no computador ligado. */
+export type ProjectItem = {
+  id: string
+  name: string
+  path: string | null
+  situation: ProjectSituation
+}
+
+/** O runner ligado da própria pessoa (`GET /companies/:id/runner`; só Dono e Admin). */
+export type MyRunner = { id: string; name: string; online: true }

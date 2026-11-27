@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 
 import { parseAsStringLiteral, useQueryState } from 'nuqs'
@@ -10,6 +9,7 @@ import { LoadError } from '@/components/load-error'
 import { Spinner } from '@/components/ui/spinner'
 import { useCompanyPermissions } from '@/hooks/use-company-permissions'
 import { useCurrentCompany } from '@/hooks/use-current-company'
+import { useCurrentProject } from '@/hooks/use-current-project'
 import { useHireDraw } from '@/hooks/use-hire-draw'
 import { useRoles } from '@/hooks/use-roles'
 import type {
@@ -65,7 +65,7 @@ export function HireView() {
 function HireFlow({ company }: { company: CompanyMembership }) {
   const t = useTranslations('hire')
   const { companyId } = company
-  const params = useParams<{ projectId?: string }>()
+  const currentProject = useCurrentProject().project
   const [stepParam, setStep] = useQueryState('step', stepParser)
   const roles = useRoles(companyId)
   const drawer = useHireDraw(companyId)
@@ -120,8 +120,8 @@ function HireFlow({ company }: { company: CompanyMembership }) {
   }
 
   if (role && draw && hired) {
-    // projeto atual: o da URL, senão o primeiro do vínculo; sem projeto, a ficha
-    const projectId = params.projectId ?? company.projectIds[0] ?? null
+    // projeto atual (o da URL, senão o escolhido no seletor); sem projeto, a ficha
+    const projectId = currentProject?.id ?? null
     return (
       <HiredStep
         companyId={companyId}

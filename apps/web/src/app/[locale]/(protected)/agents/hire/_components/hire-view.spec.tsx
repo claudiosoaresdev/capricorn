@@ -5,6 +5,7 @@ import { CompanyTree } from '@/components/app-shell/company-tree'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { api } from '@/lib/api/client'
 import type { CompanyRole, HireDraw } from '@/lib/api/types'
+import { listProjects } from '@/services/projects.service'
 import { getCurrentUser } from '@/services/session.service'
 import { useCompanyStore } from '@/stores/company-store'
 import { apiError } from '@/testing/api-error'
@@ -32,6 +33,7 @@ vi.mock('@/i18n/navigation', () => ({
   ),
 }))
 vi.mock('@/lib/api/client', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
+vi.mock('@/services/projects.service', () => ({ listProjects: vi.fn() }))
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }))
 const get = vi.mocked(api.get)
 const post = vi.mocked(api.post)
@@ -76,6 +78,7 @@ describe('HireView', () => {
     session.mockReset()
     nav.params = {}
     useCompanyStore.setState({ lastCompanyId: null })
+    vi.mocked(listProjects).mockResolvedValue([])
   })
 
   it('hire flow: picks role, redraws keeping role, hires into existing squad', async () => {

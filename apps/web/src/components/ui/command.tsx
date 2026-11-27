@@ -63,13 +63,36 @@ function CommandDialog({
   )
 }
 
+/**
+ * `line` (Paper: busca do seletor de projeto): campo 36 sem caixa, só o
+ * divisor embaixo, lupa 14 text-muted e placeholder text-placeholder.
+ */
+const commandInputVariants = {
+  default: {
+    wrapper: 'p-1 pb-0',
+    group:
+      'h-8! rounded-sm! border-input/30 bg-input/30 shadow-none! *:data-[slot=input-group-addon]:pl-2!',
+    icon: 'size-4 shrink-0 opacity-50',
+  },
+  line: {
+    wrapper: 'mb-1 border-b border-divider',
+    group:
+      'h-9! rounded-none! border-0 bg-transparent! shadow-none! *:data-[slot=input-group-addon]:pl-2.5!',
+    icon: 'size-3.5 shrink-0 text-text-muted',
+  },
+} as const
+
 function CommandInput({
   className,
+  variant = 'default',
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Input>) {
+}: React.ComponentProps<typeof CommandPrimitive.Input> & {
+  variant?: keyof typeof commandInputVariants
+}) {
+  const styles = commandInputVariants[variant]
   return (
-    <div data-slot="command-input-wrapper" className="p-1 pb-0">
-      <InputGroup className="h-8! rounded-sm! border-input/30 bg-input/30 shadow-none! *:data-[slot=input-group-addon]:pl-2!">
+    <div data-slot="command-input-wrapper" className={styles.wrapper}>
+      <InputGroup className={styles.group}>
         <CommandPrimitive.Input
           data-slot="command-input"
           className={cn(
@@ -79,7 +102,7 @@ function CommandInput({
           {...props}
         />
         <InputGroupAddon>
-          <SearchIcon className="size-4 shrink-0 opacity-50" />
+          <SearchIcon className={styles.icon} />
         </InputGroupAddon>
       </InputGroup>
     </div>

@@ -5,6 +5,7 @@ import {
   agentHref,
   companyHref,
   samePageInCompany,
+  samePageInProject,
 } from './paths'
 
 describe('caminhos da empresa', () => {
@@ -34,5 +35,15 @@ describe('agentHref / agentChatHref', () => {
   it('chat no projeto atual; sem projeto, a ficha', () => {
     expect(agentChatHref('a1', 'p 1')).toBe('/projects/p%201/agents/a1')
     expect(agentChatHref('a1', null)).toBe('/agents/a1')
+  })
+})
+
+describe('samePageInProject', () => {
+  it('troca só o id; fora das telas de projeto é null', () => {
+    expect(samePageInProject('/projects/p1/agents/a1', 'p 2')).toBe(
+      '/projects/p%202/agents/a1',
+    )
+    expect(samePageInProject('/projects/p1', 'p2')).toBe('/projects/p2')
+    expect(samePageInProject('/agents/a1', 'p2')).toBeNull()
   })
 })

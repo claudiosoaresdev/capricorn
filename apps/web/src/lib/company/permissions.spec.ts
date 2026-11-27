@@ -64,4 +64,10 @@ describe('companyPermissions (espelho do CASL de @capricorn/authz)', () => {
     expect(companyPermissions('u1', company('admin')).editLimits).toBe(true)
     expect(companyPermissions('u1', company('member')).editLimits).toBe(false)
   })
+
+  it('Dono e Admin abrem pasta como projeto; Membro não', () => {
+    expect(companyPermissions('u1', company('owner')).openFolder).toBe(true)
+    expect(companyPermissions('u1', company('admin')).openFolder).toBe(true)
+    expect(companyPermissions('u1', company('member')).openFolder).toBe(false)
+  })
 })

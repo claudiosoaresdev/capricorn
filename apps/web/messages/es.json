@@ -345,6 +345,24 @@
       "people": "Personas",
       "permissions": "Permisos de los agentes"
     },
+    "project": {
+      "switch": "Cambiar de proyecto",
+      "search": "Buscar proyecto",
+      "noResults": "Ningún proyecto encontrado",
+      "openFolder": "Abrir carpeta",
+      "openFolderMenu": "Abrir carpeta…",
+      "none": "Ningún proyecto",
+      "loading": "Cargando proyectos…",
+      "current": "Proyecto actual",
+      "situation": {
+        "yourTurn": "Tu turno · {count}",
+        "working": "{count} trabajando",
+        "upToDate": "Al día",
+        "stopped": "Detenido · {time}",
+        "stoppedNever": "Detenido",
+        "noComputer": "Sin computadora"
+      }
+    },
     "user": {
       "menu": "Menú de la cuenta",
       "settings": "Configuración",

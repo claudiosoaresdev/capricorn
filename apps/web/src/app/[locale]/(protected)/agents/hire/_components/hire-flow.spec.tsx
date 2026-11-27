@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api/client'
 import type { HireRole } from '@/lib/api/types'
+import { listProjects } from '@/services/projects.service'
 import { getCurrentUser } from '@/services/session.service'
 import { useCompanyStore } from '@/stores/company-store'
+import { useProjectStore } from '@/stores/project-store'
 import { apiError } from '@/testing/api-error'
 import {
   hireDraw,
@@ -13,6 +15,7 @@ import {
   sessionAs,
   strategist,
 } from '@/testing/hire-fixtures'
+import { projectItem } from '@/testing/project-fixtures'
 import { renderWithProviders } from '@/testing/providers'
 
 import { HireView } from './hire-view'
@@ -28,6 +31,7 @@ vi.mock('@/i18n/navigation', () => ({
   ),
 }))
 vi.mock('@/lib/api/client', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
+vi.mock('@/services/projects.service', () => ({ listProjects: vi.fn() }))
 const get = vi.mocked(api.get)
 const post = vi.mocked(api.post)
 const session = vi.mocked(getCurrentUser)
@@ -94,6 +98,11 @@ describe('HireView · caminhos', () => {
     session.mockReset()
     nav.params = {}
     useCompanyStore.setState({ lastCompanyId: null })
+    useProjectStore.setState({ lastProjectIdByCompany: {} })
+    vi.mocked(listProjects).mockResolvedValue([
+      projectItem({ id: 'p1' }),
+      projectItem({ id: 'p2', name: 'docs-site' }),
+    ])
   })
 
   it.each(['?step=meet', '?step=squad'])(
@@ -223,15 +232,28 @@ describe('HireView · caminhos', () => {
     expect(screen.queryByRole('radio', { checked: true })).toBeNull()
   })
 
-  it('sem projeto na URL usa o primeiro projeto do vínculo', async () => {
+  it('sem projeto na URL usa o projeto atual do seletor', async () => {
     mockApi()
-    renderHire(['p2'])
+    useProjectStore.setState({ lastProjectIdByCompany: { c1: 'p2' } })
+    renderHire()
     await hireIara()
     expect(
       screen
         .getByRole('link', { name: 'Conversar com Iara' })
         .getAttribute('href'),
     ).toBe('/projects/p2/agents/a1')
+  })
+
+  it('sem nenhum projeto, Conversar leva à ficha', async () => {
+    mockApi()
+    vi.mocked(listProjects).mockResolvedValue([])
+    renderHire()
+    await hireIara()
+    expect(
+      screen
+        .getByRole('link', { name: 'Conversar com Iara' })
+        .getAttribute('href'),
+    ).toBe('/agents/a1')
   })
 
   it('cria uma função da empresa no painel lateral e ela fica escolhida', async () => {
