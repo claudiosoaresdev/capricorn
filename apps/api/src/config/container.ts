@@ -79,6 +79,7 @@ import { GetAgent } from '../application/use-cases/get-agent.use-case.js'
 import { HireAgent } from '../application/use-cases/hire-agent.use-case.js'
 import { ListAgentEvents } from '../application/use-cases/list-agent-events.use-case.js'
 import { ListAgentHistory } from '../application/use-cases/list-agent-history.use-case.js'
+import { ListApprovals } from '../application/use-cases/list-approvals.use-case.js'
 import { ListChatMessages } from '../application/use-cases/list-chat-messages.use-case.js'
 import { ListRoles } from '../application/use-cases/list-roles.use-case.js'
 import { ListTeams } from '../application/use-cases/list-teams.use-case.js'
@@ -145,6 +146,7 @@ export interface AgentUseCases {
   readonly listChatMessages: ListChatMessages
   readonly cancelRun: CancelRun
   readonly streamRunEvents: StreamRunEvents
+  readonly listApprovals: ListApprovals
 }
 
 export interface Container {
@@ -259,6 +261,8 @@ function createAgentUseCases(
     recordRunnerEvent: new RecordRunnerEvent({
       ...agents,
       hub: runHub,
+      random,
+      audit: authDeps.audit,
       clock,
     }),
     sendChatMessage: new SendChatMessage({
@@ -270,6 +274,12 @@ function createAgentUseCases(
     listChatMessages: new ListChatMessages({ ...agents, hub: runHub }),
     cancelRun: new CancelRun({ ...agents, hub: runHub, clock, ids }),
     streamRunEvents: new StreamRunEvents({ ...agents, hub: runHub }),
+    listApprovals: new ListApprovals({
+      ...agents,
+      memberships: authDeps.memberships,
+      users: authDeps.users,
+      clock,
+    }),
   }
 }
 

@@ -1,10 +1,6 @@
 import type { AgentRoleRepository } from '@capricorn/database'
 
-import {
-  catalogRoleViews,
-  companyRoleView,
-  type RoleView,
-} from './agent-roles.js'
+import { listHireableRoles, type RoleView } from './agent-roles.js'
 
 export interface ListRolesDeps {
   readonly agentRoles: Pick<AgentRoleRepository, 'listByCompany'>
@@ -14,8 +10,7 @@ export interface ListRolesDeps {
 export class ListRoles {
   constructor(private readonly deps: ListRolesDeps) {}
 
-  async execute(input: { companyId: string }): Promise<RoleView[]> {
-    const own = await this.deps.agentRoles.listByCompany(input.companyId)
-    return [...catalogRoleViews(), ...own.map(companyRoleView)]
+  execute(input: { companyId: string }): Promise<RoleView[]> {
+    return listHireableRoles(this.deps.agentRoles, input.companyId)
   }
 }

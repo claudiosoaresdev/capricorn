@@ -1,4 +1,10 @@
-import type { ChatMessageCommand } from '@capricorn/agents'
+import type { AgentHiring, ChatMessageCommand } from '@capricorn/agents'
+import { RANK_DEFAULT_ACTIONS } from '@capricorn/authz'
+import type {
+  AgentDetailRecord,
+  AgentRoleRepository,
+  TeamRepository,
+} from '@capricorn/database'
 
 import { ConflictError } from '../errors.js'
 import type { AgentRepositories } from '../ports/outbound/agent-repositories.port.js'
@@ -18,6 +24,7 @@ import {
   findCompanyAgent,
   roleOf,
 } from './agent-detail.js'
+import { listHireableRoles } from './agent-roles.js'
 
 /** Quantas mensagens anteriores vão no `history` do `chat.message`. */
 export const CHAT_HISTORY_SIZE = 20
@@ -28,7 +35,9 @@ export const PROJECT_WITHOUT_RUNNER_MESSAGE =
 export interface SendChatMessageDeps
   extends AgentChatAccessDeps, RunnerOfProjectDeps {
   readonly agents: AgentChatAccessDeps['agents'] & AgentDetailDeps['agents']
-  readonly agentRoles: AgentDetailDeps['agentRoles']
+  readonly agentRoles: AgentDetailDeps['agentRoles'] &
+    Pick<AgentRoleRepository, 'listByCompany'>
+  readonly teams: Pick<TeamRepository, 'listTree'>
   readonly transaction: AgentRepositories['transaction']
   readonly hub: Pick<RunHub, 'isOnline' | 'send'>
   readonly clock: ClockPort
@@ -70,7 +79,11 @@ export class SendChatMessage {
       project.companyId,
       agent.id,
     )
-    const brief = buildBrief(detail, await roleOf(this.deps.agentRoles, detail))
+    const brief = buildBrief(
+      detail,
+      await roleOf(this.deps.agentRoles, detail),
+      await this.hiringFor(detail),
+    )
     const now = this.deps.clock.now()
     const runId = this.deps.ids.next()
 
@@ -92,6 +105,8 @@ export class SendChatMessage {
         projectId: project.id,
         agentId: agent.id,
         chatId: chat.id,
+        // o gasto da execução conta para o squad em que o agente está agora
+        squadId: detail.squadId,
       })
       const message = await tx.chatMessages.create({
         id: this.deps.ids.next(),
@@ -132,5 +147,22 @@ export class SendChatMessage {
 
     const sent = this.deps.hub.send(runnerId, command)
     return { messageId, runId, runner: sent ? 'online' : 'offline' }
+  }
+
+  /** Funções contratáveis e squads da empresa, só para quem tem a ação `hire` no rank. */
+  private async hiringFor(
+    detail: AgentDetailRecord,
+  ): Promise<AgentHiring | undefined> {
+    if (!RANK_DEFAULT_ACTIONS[detail.rank].includes('hire')) return undefined
+    const [roles, teams] = await Promise.all([
+      listHireableRoles(this.deps.agentRoles, detail.companyId),
+      this.deps.teams.listTree(detail.companyId),
+    ])
+    return {
+      roles: roles.map(({ id, title, sector }) => ({ id, title, sector })),
+      squads: teams.flatMap((team) =>
+        team.squads.map(({ id, name }) => ({ id, name, sector: team.sector })),
+      ),
+    }
   }
 }

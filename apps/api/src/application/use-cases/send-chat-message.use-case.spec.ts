@@ -217,6 +217,83 @@ describe('SendChatMessage', () => {
     })
   })
 
+  it('manda hiring só para quem pode contratar e grava o squad na execução', async () => {
+    seedSquad(repos, { id: 'squad-core', name: 'Core', sector: 'technology' })
+    seedSquad(repos, {
+      id: 'squad-mkt',
+      name: 'Lançamentos',
+      sector: 'marketing',
+    })
+    seedSquad(repos, {
+      id: 'squad-beta',
+      name: 'Da Beta',
+      sector: 'technology',
+      companyId: 'beta',
+    })
+    await repos.agentRoles.create({
+      id: 'role-own',
+      companyId: 'acme',
+      sector: 'finance',
+      title: 'Caçador de leads',
+      summary: 'Acha clientes.',
+      responsibilities: ['Lista leads'],
+      tools: [],
+      starterSkills: [],
+      canLeadSquad: false,
+      createdByUserId: 'user-ana',
+      createdAt: NOW,
+    })
+    seedAgent(repos, {
+      id: 'agent-1',
+      name: 'Capri',
+      rank: 'legend',
+      roleId: 'board.director',
+      sector: 'board',
+    })
+    seedAgent(repos, {
+      id: 'agent-2',
+      name: 'Iara',
+      rank: 'recruit',
+      roleId: 'technology.qa',
+      sector: 'technology',
+      squadId: 'squad-core',
+    })
+
+    const capri = await useCase.execute(input())
+    const recruit = await useCase.execute(input({ agentId: 'agent-2' }))
+
+    const [capriBrief, recruitBrief] = (
+      await repos.cloudCommands.listPending('runner-1')
+    ).map(
+      (c) =>
+        (
+          c.payload as Extract<
+            CloudCommand,
+            { type: 'chat.message' }
+          >['payload']
+        ).agent,
+    )
+    const hiring = capriBrief!.hiring!
+    expect(hiring.roles).toContainEqual({
+      id: 'technology.qa',
+      title: findCatalogRole('technology.qa')!.title,
+      sector: 'technology',
+    })
+    expect(hiring.roles).toContainEqual({
+      id: 'role-own',
+      title: 'Caçador de leads',
+      sector: 'finance',
+    })
+    expect(hiring.roles.some((r) => r.id === 'board.director')).toBe(false)
+    expect(hiring.squads).toEqual([
+      { id: 'squad-core', name: 'Core', sector: 'technology' },
+      { id: 'squad-mkt', name: 'Lançamentos', sector: 'marketing' },
+    ])
+    expect(recruitBrief).not.toHaveProperty('hiring')
+    expect(repos.data.runs.get(capri.runId)?.squadId).toBeNull()
+    expect(repos.data.runs.get(recruit.runId)?.squadId).toBe('squad-core')
+  })
+
   it('agent gone before the brief is built gets 404, nothing stored', async () => {
     vi.spyOn(repos.agents, 'findDetail').mockResolvedValueOnce(null)
 

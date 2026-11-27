@@ -21,6 +21,7 @@ import { registerDocs } from './openapi.js'
 import { authenticate } from './plugins/authenticate.js'
 import { authorize } from './plugins/authorize.js'
 import { agentRoutes } from './routes/agent.routes.js'
+import { approvalRoutes } from './routes/approval.routes.js'
 import { authRoutes } from './routes/auth.routes.js'
 import { chatRoutes } from './routes/chat.routes.js'
 import { companyRoutes } from './routes/company.routes.js'
@@ -120,6 +121,9 @@ export async function buildApp({
       updateAgent: container.agents.updateAgent,
       listAgentHistory: container.agents.listAgentHistory,
       listAgentEvents: container.agents.listAgentEvents,
+    })
+    await api.register(approvalRoutes, {
+      listApprovals: container.agents.listApprovals,
     })
     await api.register(chatRoutes, {
       sendChatMessage: container.agents.sendChatMessage,
