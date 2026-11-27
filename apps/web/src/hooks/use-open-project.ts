@@ -85,5 +85,7 @@ export function useOpenProject(
     isOpening: mutation.isPending,
     error: mutation.error,
     existingProjectId: existingProjectIdOf(mutation.error),
+    /** Esquece o erro do último `POST` (trocou de pasta ou voltou). */
+    reset: () => mutation.reset(),
   }
 }

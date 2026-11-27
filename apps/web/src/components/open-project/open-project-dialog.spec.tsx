@@ -554,9 +554,88 @@ describe('OpenProjectDialog', () => {
     fireEvent.click(continueButton())
     fireEvent.click(screen.getByRole('button', { name: 'Abrir projeto' }))
     expect(await screen.findByText('mobile-app já está aberto.')).toBeTruthy()
+    expect(
+      (
+        screen.getByRole('button', {
+          name: 'Abrir projeto',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Ir para o projeto?' }))
     expect(useProjectStore.getState().lastProjectIdByCompany.c1).toBe('p3')
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it.each([
+    ['Voltar', 'Voltar'],
+    ['Trocar pasta', 'Trocar pasta'],
+  ])(
+    'depois do 409, %s e outra pasta: passo 3 sem aviso velho e Abrir projeto ligado',
+    async (_, how) => {
+      create
+        .mockRejectedValueOnce(
+          conflict({ code: 'project_exists', message: 'x', projectId: 'p3' }),
+        )
+        .mockReturnValue(new Promise(() => {}))
+      runnerAnswers({
+        'inspect-1': view({ kind: 'inspect', result: inspection() }),
+        'inspect-2': view({
+          kind: 'inspect',
+          result: inspection({ path: '/Users/ana/code/outro', name: 'outro' }),
+        }),
+      })
+      renderDialog()
+      await typePath('/Users/ana/code/payments')
+      fireEvent.click(continueButton())
+      await waitFor(() =>
+        expect((continueButton() as HTMLButtonElement).disabled).toBe(false),
+      )
+      fireEvent.click(continueButton())
+      fireEvent.click(screen.getByRole('button', { name: 'Abrir projeto' }))
+      await screen.findByText('mobile-app já está aberto.')
+
+      // volta ao passo 2, depois ao 1 (Voltar duas vezes, ou Voltar + Trocar pasta)
+      fireEvent.click(screen.getByRole('button', { name: 'Voltar' }))
+      fireEvent.click(screen.getByRole('button', { name: how }))
+      fireEvent.change(pathField(), {
+        target: { value: '/Users/ana/code/outro' },
+      })
+      fireEvent.click(continueButton())
+      await waitFor(() =>
+        expect((continueButton() as HTMLButtonElement).disabled).toBe(false),
+      )
+      fireEvent.click(continueButton())
+
+      expect(screen.queryByText(/já está aberto/)).toBeNull()
+      expect(
+        screen.queryByRole('button', { name: 'Ir para o projeto?' }),
+      ).toBeNull()
+      expect(screen.queryByRole('alert')).toBeNull()
+      const open = screen.getByRole('button', { name: 'Abrir projeto' })
+      expect((open as HTMLButtonElement).disabled).toBe(false)
+      fireEvent.click(open)
+      await waitFor(() =>
+        expect(create).toHaveBeenLastCalledWith('c1', {
+          name: 'outro',
+          path: '/Users/ana/code/outro',
+          permissions: DEFAULT_PROJECT_PERMISSIONS,
+        }),
+      )
+    },
+  )
+
+  it('Voltar do passo 3 ao 2 também apaga o erro do POST', async () => {
+    create.mockRejectedValue(conflict({ code: 'runner_offline', message: 'x' }))
+    await toDetection()
+    await waitFor(() =>
+      expect((continueButton() as HTMLButtonElement).disabled).toBe(false),
+    )
+    fireEvent.click(continueButton())
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir projeto' }))
+    await screen.findByRole('alert')
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar' }))
+    fireEvent.click(continueButton())
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('409 project_exists de projeto fora da lista usa o nome da pasta', async () => {

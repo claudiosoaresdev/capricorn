@@ -168,6 +168,10 @@ describe('useOpenProject', () => {
     await waitFor(() => expect(result.current.existingProjectId).toBe('p1'))
     expect(result.current.error).toBeInstanceOf(AxiosError)
     expect(onOpened).not.toHaveBeenCalled()
+
+    act(() => result.current.reset())
+    await waitFor(() => expect(result.current.existingProjectId).toBeNull())
+    expect(result.current.error).toBeNull()
   })
 
   it.each([

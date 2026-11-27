@@ -187,6 +187,7 @@ function OpenProjectWindow({ onClose }: { onClose: () => void }) {
   }
 
   const inspectFolder = (folder: string) => {
+    opening.reset()
     setPath(folder)
     setStep(2)
     inspect.start({ kind: 'inspect', path: folder })
@@ -218,6 +219,7 @@ function OpenProjectWindow({ onClose }: { onClose: () => void }) {
   }
 
   const back = () => {
+    opening.reset()
     if (step === 2) {
       inspect.reset()
       setStep(1)
