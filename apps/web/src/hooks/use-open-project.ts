@@ -10,10 +10,10 @@ import type { ProjectPermissions } from '@capricorn/agents'
 
 import { queryClient } from '@/lib/query-client'
 import { createProject } from '@/services/projects.service'
-import { useProjectStore } from '@/stores/project-store'
 
 import { projectsQueryKey } from './use-projects'
 import { waitForRunnerRequest } from './use-runner-request'
+import { useSelectProject } from './use-select-project'
 import { sessionQueryKey } from './use-session'
 
 export type OpenProjectInput = {
@@ -42,7 +42,8 @@ function existingProjectIdOf(error: unknown): string | null {
 /**
  * Abrir uma pasta como projeto: `POST /projects` com `{ name, path,
  * permissions }` e depois acompanha o `linkRequestId` (o runner liga a pasta).
- * Ao terminar, recarrega `projects` e o `/me`, deixa o projeto como o atual e
+ * Ao terminar, recarrega `projects` e o `/me`, deixa o projeto como o atual
+ * (numa tela de projeto, abre a mesma tela nele) e
  * mostra o toast "{nome} aberto." — se o runner não ligou a pasta, o projeto
  * existe sem computador: fica escolhido mesmo assim, com um aviso. 409
  * `project_exists` devolve o `existingProjectId` para oferecer "Ir para o
@@ -53,7 +54,7 @@ export function useOpenProject(
   { onOpened }: { onOpened?: (projectId: string) => void } = {},
 ) {
   const t = useTranslations('shell.openProject')
-  const setLastProjectId = useProjectStore((state) => state.setLastProjectId)
+  const selectProject = useSelectProject(companyId)
 
   const mutation = useMutation({
     mutationFn: async (input: OpenProjectInput) => {
@@ -71,7 +72,7 @@ export function useOpenProject(
         queryKey: projectsQueryKey(company),
       })
       void queryClient.invalidateQueries({ queryKey: sessionQueryKey })
-      setLastProjectId(company, project.id)
+      selectProject(project.id)
       if (linked) toast.success(t('opened', { name: project.name }))
       else toast.error(t('linkFailed', { name: project.name }))
       onOpened?.(project.id)

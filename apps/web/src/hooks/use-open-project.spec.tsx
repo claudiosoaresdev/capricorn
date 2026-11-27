@@ -20,6 +20,11 @@ vi.mock('@/services/runner.service', () => ({
   getRunnerRequest: vi.fn(),
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+const nav = vi.hoisted(() => ({ pathname: '/', push: vi.fn() }))
+vi.mock('@/i18n/navigation', () => ({
+  usePathname: () => nav.pathname,
+  useRouter: () => ({ push: nav.push }),
+}))
 const create = vi.mocked(createProject)
 const get = vi.mocked(getRunnerRequest)
 
@@ -61,6 +66,23 @@ describe('useOpenProject', () => {
     vi.mocked(toast.success).mockReset()
     vi.mocked(toast.error).mockReset()
     useProjectStore.setState({ lastProjectIdByCompany: {} })
+    nav.pathname = '/'
+    nav.push.mockReset()
+  })
+
+  it('numa tela de projeto, abre a mesma tela no projeto novo', async () => {
+    nav.pathname = '/projects/p1/agents/a1'
+    create.mockResolvedValueOnce({
+      id: 'p9',
+      name: 'web',
+      linkRequestId: 'rq1',
+    })
+    get.mockResolvedValueOnce(linkView('done'))
+    const { result, onOpened } = renderOpen()
+    act(() => result.current.open(input))
+    await waitFor(() => expect(onOpened).toHaveBeenCalledWith('p9'))
+    expect(nav.push).toHaveBeenCalledWith('/projects/p9/agents/a1')
+    expect(useProjectStore.getState().lastProjectIdByCompany.c1).toBe('p9')
   })
 
   it('POST, acompanha o link e, no done, recarrega, escolhe e avisa', async () => {
@@ -91,6 +113,8 @@ describe('useOpenProject', () => {
     })
     expect(toast.success).toHaveBeenCalledWith('web aberto.')
     expect(result.current.isOpening).toBe(false)
+    // fora de tela de projeto: só guarda a escolha
+    expect(nav.push).not.toHaveBeenCalled()
   })
 
   it('sem linkRequestId termina logo', async () => {

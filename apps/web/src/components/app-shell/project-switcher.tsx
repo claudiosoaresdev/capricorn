@@ -30,9 +30,8 @@ import { useCompanyPermissions } from '@/hooks/use-company-permissions'
 import { useCurrentCompany } from '@/hooks/use-current-company'
 import { useCurrentProject } from '@/hooks/use-current-project'
 import { useProjects } from '@/hooks/use-projects'
-import { usePathname, useRouter } from '@/i18n/navigation'
+import { useSelectProject } from '@/hooks/use-select-project'
 import type { ProjectSituation } from '@/lib/api/types'
-import { samePageInProject } from '@/lib/company/paths'
 import { relativeUnit } from '@/lib/relative-time'
 import { useProjectStore } from '@/stores/project-store'
 
@@ -105,11 +104,10 @@ export function ProjectSwitcher({
   const situationLabel = useSituationLabel()
   const { company } = useCurrentCompany()
   const canOpenFolder = useCompanyPermissions(company)?.openFolder ?? false
-  const { project, isPending, select } = useCurrentProject()
+  const { project, isPending } = useCurrentProject()
   const projects = useProjects(company?.companyId).data ?? []
   const [open, setOpen] = useState(false)
-  const pathname = usePathname()
-  const router = useRouter()
+  const selectProject = useSelectProject(company?.companyId)
 
   useEffect(() => {
     void useProjectStore.persist.rehydrate()
@@ -165,12 +163,7 @@ export function ProjectSwitcher({
   const choose = (projectId: string) => {
     setOpen(false)
     if (projectId === project.id) return
-    select(projectId)
-    const next = samePageInProject(pathname, projectId)
-    if (next) {
-      router.push(next)
-      onNavigate?.()
-    }
+    if (selectProject(projectId)) onNavigate?.()
   }
 
   const openFolder = () => {

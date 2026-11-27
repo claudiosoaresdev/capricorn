@@ -25,7 +25,16 @@ import { OpenProjectDialog } from './open-project-dialog'
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
-vi.mock('next/navigation', () => ({ useParams: () => ({}) }))
+const nav = vi.hoisted(() => ({
+  pathname: '/',
+  params: {} as Record<string, string>,
+  push: vi.fn(),
+}))
+vi.mock('next/navigation', () => ({ useParams: () => nav.params }))
+vi.mock('@/i18n/navigation', () => ({
+  usePathname: () => nav.pathname,
+  useRouter: () => ({ push: nav.push }),
+}))
 vi.mock('@/services/session.service', () => ({ getCurrentUser: vi.fn() }))
 vi.mock('@/services/projects.service', () => ({
   listProjects: vi.fn(),
@@ -129,7 +138,15 @@ describe('OpenProjectDialog', () => {
     myRunner.mockResolvedValue(runner)
     useCompanyStore.setState({ lastCompanyId: null })
     useProjectStore.setState({ lastProjectIdByCompany: {} })
+    nav.pathname = '/'
+    nav.params = {}
   })
+
+  /** Janela aberta numa tela do projeto web-app (p1). */
+  function onProjectPage() {
+    nav.pathname = '/projects/p1/agents/a1'
+    nav.params = { projectId: 'p1' }
+  }
 
   it('janela 640 com título, indicador 1·2·3 e a nota do celular', async () => {
     renderDialog()
@@ -566,6 +583,51 @@ describe('OpenProjectDialog', () => {
     expect((await screen.findByRole('alert')).textContent).toContain(
       'Ligue o runner neste computador para abrir uma pasta.',
     )
+  })
+
+  it('numa tela de projeto, "Ir para o projeto?" abre a mesma tela nele', async () => {
+    onProjectPage()
+    const onOpenChange = vi.fn()
+    runnerAnswers({
+      'inspect-1': view({
+        kind: 'inspect',
+        result: inspection({ existingProjectId: 'p2' }),
+      }),
+    })
+    renderDialog(onOpenChange)
+    await typePath('/Users/ana/code/payments')
+    fireEvent.click(continueButton())
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Ir para o projeto?' }),
+    )
+    expect(nav.push).toHaveBeenCalledWith('/projects/p2/agents/a1')
+    expect(useProjectStore.getState().lastProjectIdByCompany.c1).toBe('p2')
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('numa tela de projeto, abrir leva à mesma tela no projeto novo', async () => {
+    onProjectPage()
+    create.mockResolvedValue({
+      id: 'p9',
+      name: 'payments',
+      linkRequestId: 'link-x',
+    })
+    const onOpenChange = vi.fn()
+    runnerAnswers({
+      'inspect-1': view({ kind: 'inspect', result: inspection() }),
+      'link-x': view({ kind: 'link', result: {} }),
+    })
+    renderDialog(onOpenChange)
+    await typePath('/Users/ana/code/payments')
+    fireEvent.click(continueButton())
+    await waitFor(() =>
+      expect((continueButton() as HTMLButtonElement).disabled).toBe(false),
+    )
+    fireEvent.click(continueButton())
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir projeto' }))
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(nav.push).toHaveBeenCalledWith('/projects/p9/agents/a1')
+    expect(useProjectStore.getState().lastProjectIdByCompany.c1).toBe('p9')
   })
 
   it('o X fecha a janela', async () => {

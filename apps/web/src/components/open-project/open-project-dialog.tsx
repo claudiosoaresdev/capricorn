@@ -32,8 +32,8 @@ import {
   usePickFolder,
   useRunnerJob,
 } from '@/hooks/use-runner-request'
+import { useSelectProject } from '@/hooks/use-select-project'
 import { errorCodeOf, errorMessageKey } from '@/lib/api/errors'
-import { useProjectStore } from '@/stores/project-store'
 
 import {
   type DetectionProblem,
@@ -154,7 +154,7 @@ function OpenProjectWindow({ onClose }: { onClose: () => void }) {
   const companyId = company?.companyId
   const projects = useProjects(companyId).data ?? []
   const runner = useMyRunner(companyId)
-  const setLastProjectId = useProjectStore((state) => state.setLastProjectId)
+  const selectProject = useSelectProject(companyId)
 
   const [step, setStep] = useState<Step>(1)
   const [path, setPath] = useState('')
@@ -182,7 +182,7 @@ function OpenProjectWindow({ onClose }: { onClose: () => void }) {
     projects.find((project) => project.id === projectId)?.name ?? fallback
 
   const goTo = (projectId: string) => {
-    setLastProjectId(companyId as string, projectId)
+    selectProject(projectId)
     onClose()
   }
 
@@ -206,7 +206,7 @@ function OpenProjectWindow({ onClose }: { onClose: () => void }) {
       ? !runnerDown && path.trim() !== '' && !pick.isPending
       : step === 2
         ? inspection?.readable === true && existingId === null
-        : !opening.isOpening
+        : !opening.isOpening && opening.existingProjectId === null
 
   const next = () => {
     if (step === 1) inspectFolder(path.trim())
