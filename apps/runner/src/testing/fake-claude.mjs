@@ -24,6 +24,13 @@ if (args[0]?.startsWith('--auth=')) {
   const mode = args[0].slice('--auth='.length)
   if (args.slice(1).join(' ') !== 'auth status --json') process.exit(2)
   if (mode === 'in') out({ loggedIn: true })
+  else if (mode === 'env-clean')
+    out({
+      loggedIn: !(
+        'ANTHROPIC_API_KEY' in process.env ||
+        'ANTHROPIC_AUTH_TOKEN' in process.env
+      ),
+    })
   else if (mode === 'out') out({ loggedIn: false })
   else if (mode === 'out-exit1') {
     out({ loggedIn: false })
@@ -56,6 +63,17 @@ if (scenario === 'text') {
   await sleep(30)
   process.stdout.write(bytes.subarray(emoji))
   out(result)
+} else if (scenario === 'echo-env') {
+  out(
+    delta(
+      JSON.stringify({
+        key: 'ANTHROPIC_API_KEY' in process.env,
+        token: 'ANTHROPIC_AUTH_TOKEN' in process.env,
+        path: 'PATH' in process.env,
+      }),
+    ),
+  )
+  out(result)
 } else if (scenario === 'fail') {
   process.stderr.write('  boom: sem rede \n')
   process.exit(3)
@@ -66,6 +84,7 @@ if (scenario === 'text') {
   process.exit(1)
 } else if (scenario === 'hang' || scenario === 'hang-ignore-term') {
   if (scenario === 'hang-ignore-term') process.on('SIGTERM', () => {})
-  out(init)
+  // o session_id do init carrega o pid para os specs conferirem se o filho morreu
+  out({ ...init, session_id: String(process.pid) })
   setInterval(() => {}, 1000)
 }

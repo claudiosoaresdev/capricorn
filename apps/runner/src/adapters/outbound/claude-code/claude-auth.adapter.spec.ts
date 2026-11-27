@@ -36,6 +36,13 @@ describe('ClaudeAuth', () => {
     await expect(auth('garbage').isLoggedIn()).resolves.toBe(false)
   })
 
+  it('does not pass Anthropic credentials to the claude process', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-teste')
+    vi.stubEnv('ANTHROPIC_AUTH_TOKEN', 'tok-teste')
+
+    await expect(auth('env-clean').isLoggedIn()).resolves.toBe(true)
+  })
+
   it('isLoggedIn false when binary missing', async () => {
     await expect(
       new ClaudeAuth({ binary: '/nao/existe/claude' }).isLoggedIn(),

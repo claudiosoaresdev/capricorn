@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 
 import type { ClaudeAuthPort } from '../../../application/ports/outbound/claude-code.port.js'
+import { claudeEnv } from './claude-env.js'
 
 export interface ClaudeAuthOptions {
   /** Binário do Claude Code. Padrão: `claude`. */
@@ -24,7 +25,7 @@ export class ClaudeAuth implements ClaudeAuthPort {
       execFile(
         this.binary,
         [...this.prefixArgs, 'auth', 'status', '--json'],
-        { timeout: 15_000 },
+        { timeout: 15_000, env: claudeEnv() },
         // sem login o claude pode sair com código ≠ 0 e ainda assim imprimir o JSON
         (_error, stdout) => resolve(parseLoggedIn(stdout)),
       )

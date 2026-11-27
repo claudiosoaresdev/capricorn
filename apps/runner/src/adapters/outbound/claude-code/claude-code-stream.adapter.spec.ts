@@ -131,7 +131,9 @@ describe('ClaudeCodeStream', () => {
       controller.abort()
     }
 
-    expect(events).toEqual([{ kind: 'init', sessionId: 's1', model: 'm1' }])
+    expect(events).toEqual([
+      { kind: 'init', sessionId: expect.stringMatching(/^\d+$/), model: 'm1' },
+    ])
   })
 
   it('escalates to SIGKILL when the process ignores SIGTERM', async () => {
@@ -166,6 +168,47 @@ describe('ClaudeCodeStream', () => {
       expect(event.kind).toBe('init')
       break
     }
+  })
+
+  it('does not pass Anthropic credentials to the claude process', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-teste')
+    vi.stubEnv('ANTHROPIC_AUTH_TOKEN', 'tok-teste')
+
+    const [delta] = await collect(adapter().run(request('echo-env')))
+
+    expect(JSON.parse((delta as { text: string }).text)).toEqual({
+      key: false,
+      token: false,
+      path: true,
+    })
+  })
+
+  it('SIGKILLs a process that ignores SIGTERM when the consumer stops early', async () => {
+    let pid = 0
+    for await (const event of adapter(50).run(request('hang-ignore-term'))) {
+      pid = Number((event as { sessionId: string }).sessionId)
+      break
+    }
+
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), {
+      timeout: 2000,
+    })
+  })
+
+  it('does not arm the kill timer twice when aborted and then stopped', async () => {
+    const controller = new AbortController()
+    let pid = 0
+    for await (const event of adapter(50).run(
+      request('hang-ignore-term', { signal: controller.signal }),
+    )) {
+      pid = Number((event as { sessionId: string }).sessionId)
+      controller.abort()
+      break
+    }
+
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), {
+      timeout: 2000,
+    })
   })
 
   it('uses the claude binary from PATH by default', async () => {

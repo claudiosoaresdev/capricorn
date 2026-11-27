@@ -7,6 +7,7 @@ import type {
   ClaudeCodePort,
   ClaudeRunRequest,
 } from '../../../application/ports/outbound/claude-code.port.js'
+import { claudeEnv } from './claude-env.js'
 
 export interface ClaudeCodeStreamOptions {
   /** Binário do Claude Code. Padrão: `claude`. */
@@ -54,7 +55,7 @@ export class ClaudeCodeStream implements ClaudeCodePort {
         ...(req.model ? ['--model', req.model] : []),
         ...(req.resumeSessionId ? ['--resume', req.resumeSessionId] : []),
       ],
-      { cwd: req.cwd, stdio: ['ignore', 'pipe', 'pipe'] },
+      { cwd: req.cwd, env: claudeEnv(), stdio: ['ignore', 'pipe', 'pipe'] },
     )
     child.stdout.setEncoding('utf8')
     child.stderr.setEncoding('utf8')
@@ -69,12 +70,15 @@ export class ClaudeCodeStream implements ClaudeCodePort {
     })
 
     let killTimer: NodeJS.Timeout | undefined
-    const onAbort = () => {
-      child.kill('SIGTERM')
-      killTimer = setTimeout(() => child.kill('SIGKILL'), this.killTimeoutMs)
-    }
-    req.signal.addEventListener('abort', onAbort, { once: true })
     let finished = false
+    // SIGTERM e, se o processo ignorar, SIGKILL depois de `killTimeoutMs`
+    const terminate = () => {
+      if (finished) return
+      child.kill('SIGTERM')
+      killTimer ??= setTimeout(() => child.kill('SIGKILL'), this.killTimeoutMs)
+      killTimer.unref()
+    }
+    req.signal.addEventListener('abort', terminate, { once: true })
     void exited.then(() => {
       finished = true
       clearTimeout(killTimer)
@@ -108,8 +112,8 @@ export class ClaudeCodeStream implements ClaudeCodePort {
         )
       }
     } finally {
-      req.signal.removeEventListener('abort', onAbort)
-      if (!finished) child.kill('SIGTERM')
+      req.signal.removeEventListener('abort', terminate)
+      terminate()
     }
   }
 }
