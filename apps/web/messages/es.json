@@ -34,7 +34,10 @@
       "rate_limited": "Demasiados intentos. Espera un poco e inténtalo de nuevo.",
       "network": "No hay conexión con el servidor. Inténtalo de nuevo.",
       "unknown": "Algo salió mal. Inténtalo de nuevo.",
-      "project_without_runner": "Abre este proyecto en Capricorn desde una computadora."
+      "project_without_runner": "Abre este proyecto en Capricorn desde una computadora.",
+      "squad_required": "Elige un squad del equipo de la función.",
+      "name_taken": "Ya existe un agente activo con ese nombre.",
+      "squad_name_taken": "Ya existe un squad con ese nombre."
     },
     "rateLimited": {
       "title": "Demasiados intentos",
@@ -702,5 +705,174 @@
       "detail": "Los agentes trabajan en la carpeta de allí.",
       "placeholder": "Abre el proyecto en una computadora para conversar"
     }
+  },
+  "hire": {
+    "title": "Contratar agente",
+    "scope": "Empresa",
+    "stepsLabel": "Pasos de la contratación",
+    "steps": {
+      "role": "Función",
+      "meet": "Conocer",
+      "squad": "Squad"
+    },
+    "stepDone": "{label} (hecho)",
+    "loading": "Cargando…",
+    "loadError": "No se pudieron cargar las funciones.",
+    "retry": "Intentar de nuevo",
+    "sectors": {
+      "technology": "Tecnología",
+      "marketing": "Marketing",
+      "finance": "Finanzas",
+      "hr": "RR. HH.",
+      "product": "Producto",
+      "board": "Dirección"
+    },
+    "ranks": {
+      "recruit": "Recluta",
+      "operator": "Operador",
+      "specialist": "Especialista",
+      "elite": "Elite",
+      "legend": "Leyenda"
+    },
+    "forbidden": {
+      "title": "Solo Dueño y Admin contratan agentes.",
+      "description": "Eres Miembro de esta empresa. Cuéntale a Capri lo que falta: ella puede proponer la contratación para que un Admin la apruebe.",
+      "back": "Volver a la Empresa",
+      "code": "403 · forbidden"
+    },
+    "role": {
+      "title": "¿Qué función necesitas?",
+      "description": "Elige el sector y la función. Nombre, rostro y forma de ser vienen en el próximo paso.",
+      "sectorsLabel": "Sectores",
+      "catalog": "Catálogo",
+      "company": "De la empresa",
+      "fromCompany": "De la empresa",
+      "canLead": "Puede liderar squad",
+      "skills": "{count, plural, one {# skill} other {# skills}}",
+      "tools": "{count, plural, one {# herramienta} other {# herramientas}}",
+      "createRole": "Crear función",
+      "empty": "Todavía no hay funciones en este sector."
+    },
+    "rolePanel": {
+      "eyebrow": "Función elegida",
+      "catalog": "{sector} · catálogo",
+      "company": "{sector} · de la empresa",
+      "delivers": "Entrega",
+      "tools": "Herramientas",
+      "toolsHint": "La función dice lo que usa el agente. Lo que puede hacer sigue viniendo del rank.",
+      "skills": "Skills iniciales",
+      "lead": "Puede liderar el squad cuando tenga el mayor rank",
+      "none": "Elige una función para ver lo que entrega.",
+      "continue": "Continuar",
+      "cancel": "Cancelar"
+    },
+    "newRole": {
+      "eyebrow": "Nueva función · de la empresa",
+      "name": "Nombre de la función",
+      "sector": "Sector",
+      "canLead": "Puede liderar squad",
+      "yes": "Sí",
+      "no": "No",
+      "summary": "Resumen en una frase",
+      "summaryHint": "Aparece en la tarjeta de contratación.",
+      "delivers": "Qué entrega",
+      "deliversHint": "Una entrega por línea.",
+      "tools": "Herramientas",
+      "skills": "Skills iniciales",
+      "listHint": "Separa con comas.",
+      "toolsHint": "Las skills vienen de la biblioteca de la empresa. Una herramienta por encima del rank aparece bloqueada en el agente.",
+      "submit": "Crear función",
+      "submitting": "Creando…",
+      "cancel": "Cancelar"
+    },
+    "meet": {
+      "title": "Conoce a quien va a llegar",
+      "description": "Nombre, rostro y forma de ser fueron sorteados. Nada se guarda hasta que contrates.",
+      "subtitle": "{role} · {sector}",
+      "drawing": "Sorteando a quien va a llegar…",
+      "drawError": "No se pudo sortear ahora.",
+      "redraw": "Sortear de nuevo",
+      "personality": "Personalidad",
+      "axes": {
+        "tone": "Tono",
+        "pace": "Ritmo",
+        "stance": "Postura",
+        "reporting": "Forma de reportar"
+      },
+      "values": {
+        "direct": "directo",
+        "warm": "cálido",
+        "formal": "formal",
+        "humorous": "con humor",
+        "concise": "conciso",
+        "detailed": "detallista",
+        "cautious": "cauteloso",
+        "bold": "audaz",
+        "bullets": "viñetas",
+        "narrative": "narrativa"
+      },
+      "onlyStyle": "Solo cambia la forma de hablar y reportar. Reglas, permisos y calidad de la entrega son iguales para todos.",
+      "preview": "Vista previa",
+      "report": "Cómo va a reportar {name}",
+      "example": "ejemplo",
+      "reportHint": "Generado a partir de los ejes sorteados. Si sorteas de nuevo, el ejemplo cambia.",
+      "onHire": "Al contratar",
+      "rank": "Rank",
+      "rankValue": "Recluta · solo lee",
+      "grade": "Nota",
+      "gradeValue": "después de 10 tareas",
+      "model": "Piensa con",
+      "face": "Rostro",
+      "faceValue": "queda para siempre",
+      "continue": "Continuar",
+      "back": "Volver"
+    },
+    "squad": {
+      "title": "¿A qué squad entra {name}?",
+      "description": "Squads de {sector}. El líder del squad reparte las tareas.",
+      "emptyDescription": "El squad agrupa a quien trabaja junto. El líder reparte las tareas.",
+      "squadsLabel": "Squads de {sector}",
+      "leader": "líder",
+      "noLeader": "sin líder",
+      "agents": "{count, plural, =0 {ningún agente} one {# agente} other {# agentes}}",
+      "newSquad": "Nuevo squad en {sector}",
+      "emptyTitle": "{sector} todavía no tiene squad",
+      "emptyHint": "Todo agente trabaja en un squad. Crea el primero aquí mismo.",
+      "newName": "Nombre del squad",
+      "newNameRequired": "Dale un nombre al squad.",
+      "leadHint": "{name} va a liderar: es la única persona del squad y la función puede liderar.",
+      "summary": "Resumen",
+      "summarySquad": "Squad",
+      "squadLeader": "{squad} · líder {leader}",
+      "squadNew": "{squad} (nuevo)",
+      "personality": "Personalidad",
+      "model": "Piensa con",
+      "skills": "Skills",
+      "skillsValue": "{count} de la función",
+      "note": "Entra en el Historial de la empresa y Capri ya puede pasarle tareas.",
+      "hire": "Contratar a {name}",
+      "createAndHire": "Crear squad y contratar",
+      "hiring": "Contratando…",
+      "back": "Volver"
+    },
+    "hired": {
+      "title": "Contratado.",
+      "message": "{name} llegó a {squad} como Recluta.",
+      "members": "{squad} · {count}",
+      "leader": "líder",
+      "new": "Nueva",
+      "gradeLater": "recibe nota después de 10 tareas",
+      "panel": "Ficha",
+      "note": "Registrado en el Historial de la empresa.",
+      "chat": "Conversar con {name}",
+      "another": "Contratar otro"
+    }
+  },
+  "companyTree": {
+    "label": "Empresa",
+    "hire": "Contratar agente",
+    "loading": "Cargando equipos…",
+    "loadError": "No se pudieron cargar los equipos.",
+    "empty": "Todavía no hay equipos."
   }
 }

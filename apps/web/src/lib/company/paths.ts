@@ -19,3 +19,13 @@ export function samePageInCompany(
     ? `/settings/companies/${encodeURIComponent(companyId)}${match[1] ?? ''}`
     : null
 }
+
+/** Ficha do agente. */
+export const agentHref = (agentId: string) =>
+  `/agents/${encodeURIComponent(agentId)}`
+
+/** Chat com o agente num projeto; sem projeto, a ficha. */
+export const agentChatHref = (agentId: string, projectId: string | null) =>
+  projectId
+    ? `/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}`
+    : agentHref(agentId)

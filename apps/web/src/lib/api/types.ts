@@ -119,3 +119,102 @@ export type SentChatMessage = {
   runId: string
   runner: 'online' | 'offline'
 }
+
+/** Setores das equipes (a Diretoria é só da Capri). */
+export type Sector =
+  'technology' | 'marketing' | 'finance' | 'hr' | 'product' | 'board'
+
+/** Setores em que dá para contratar, na ordem das abas. */
+export const HIRING_SECTORS = [
+  'technology',
+  'marketing',
+  'finance',
+  'hr',
+  'product',
+] as const satisfies readonly Sector[]
+
+export type HiringSector = (typeof HIRING_SECTORS)[number]
+
+export type AgentRank =
+  'recruit' | 'operator' | 'specialist' | 'elite' | 'legend'
+
+/** Uma função de `GET /companies/:id/roles` (catálogo primeiro, depois as da empresa). */
+export type HireRole = {
+  id: string
+  sector: Sector
+  title: string
+  summary: string
+  responsibilities: string[]
+  tools: string[]
+  starterSkills: string[]
+  canLeadSquad: boolean
+  hireable: true
+  origin: 'catalog' | 'company'
+}
+
+/** `POST /companies/:id/roles`. */
+export type NewRoleInput = {
+  title: string
+  sector: HiringSector
+  summary: string
+  responsibilities: string[]
+  tools: string[]
+  starterSkills: string[]
+  canLeadSquad: boolean
+}
+
+export type Personality = {
+  tone: 'direct' | 'warm' | 'formal' | 'humorous'
+  pace: 'concise' | 'detailed'
+  stance: 'cautious' | 'bold'
+  reporting: 'bullets' | 'narrative'
+  blurb: string
+}
+
+export type AgentIconScheme = 'a' | 'b'
+
+/** `POST /companies/:id/hires/draw`: nada é gravado. */
+export type HireDraw = {
+  name: string
+  iconFace: number
+  iconScheme: AgentIconScheme
+  personality: Personality
+  reportSample: string
+  modelId: string
+}
+
+/** Um agente na árvore da empresa (`GET /companies/:id/teams`). */
+export type AgentCard = {
+  id: string
+  name: string
+  rank: AgentRank
+  iconFace: number
+  iconScheme: AgentIconScheme
+  roleTitle: string | null
+}
+
+export type TeamSquad = {
+  id: string
+  name: string
+  leader: { id: string; name: string; rank: AgentRank } | null
+  agents: AgentCard[]
+}
+
+export type Team = {
+  id: string
+  sector: Sector
+  label: string
+  squads: TeamSquad[]
+}
+
+/** `POST /companies/:id/agents`: squad existente (`id`) ou novo (`newName`). */
+export type HireInput = {
+  roleId: string
+  name: string
+  iconFace: number
+  iconScheme: AgentIconScheme
+  personality: Personality
+  squad?: { id: string } | { newName: string }
+}
+
+export type HiredAgent = { id: string; name: string; squadId: string }

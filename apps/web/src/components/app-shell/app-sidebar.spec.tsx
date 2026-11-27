@@ -1,7 +1,7 @@
-import { screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { SidebarProvider } from '@/components/ui/sidebar'
+import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { renderWithProviders } from '@/testing/providers'
 
 import { AppSidebar } from './app-sidebar'
@@ -19,8 +19,16 @@ vi.mock('./company-switcher', () => ({
   CompanySwitcher: () => <div>empresa</div>,
 }))
 vi.mock('./user-menu', () => ({ UserMenu: () => <div>conta</div> }))
-// jsdom não tem matchMedia; aqui é sempre computador (barra fixa)
-vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }))
+vi.mock('./company-tree', () => ({
+  CompanyTree: ({ onNavigate }: { onNavigate: () => void }) => (
+    <button type="button" onClick={onNavigate}>
+      árvore da empresa
+    </button>
+  ),
+}))
+// jsdom não tem matchMedia; computador (barra fixa) salvo quando o teste muda
+const device = vi.hoisted(() => ({ mobile: false }))
+vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => device.mobile }))
 
 function renderSidebar() {
   return renderWithProviders(
@@ -33,6 +41,7 @@ function renderSidebar() {
 describe('AppSidebar', () => {
   beforeEach(() => {
     pathname = '/'
+    device.mobile = false
   })
 
   it('monta o Sidebar do shadcn com marca, empresa, navegação e conta', () => {
@@ -41,6 +50,7 @@ describe('AppSidebar', () => {
     expect(screen.getByText('CAPRICORN')).toBeDefined()
     expect(screen.getByText('empresa')).toBeDefined()
     expect(screen.getByText('conta')).toBeDefined()
+    expect(screen.getByText('árvore da empresa')).toBeDefined()
     expect(screen.getByRole('navigation')).toBeDefined()
   })
 
@@ -54,5 +64,26 @@ describe('AppSidebar', () => {
     expect(current).toHaveLength(1)
     expect(current[0]?.getAttribute('href')).toBe('/settings/profile')
     expect(current[0]?.getAttribute('data-active')).toBe('true')
+  })
+
+  it('no computador, navegar não mexe na barra', () => {
+    renderSidebar()
+    fireEvent.click(screen.getByRole('button', { name: 'árvore da empresa' }))
+    expect(screen.getByText('conta')).toBeDefined()
+  })
+
+  it('no celular, navegar pela árvore fecha a gaveta', async () => {
+    device.mobile = true
+    renderWithProviders(
+      <SidebarProvider>
+        <SidebarTrigger label="menu" />
+        <AppSidebar />
+      </SidebarProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'menu' }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'árvore da empresa' }),
+    )
+    await waitFor(() => expect(screen.queryByText('conta')).toBeNull())
   })
 })

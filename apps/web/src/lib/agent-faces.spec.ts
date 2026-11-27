@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { agentIconFor, agentIcons } from '@capricorn/design-tokens'
 
-import { agentFaceSrc, assetUrl } from './agent-faces'
+import { agentFaceFileSrc, agentFaceSrc, assetUrl } from './agent-faces'
 
 describe('agentFaceSrc', () => {
   it('rosto sorteado pelo id do agente (agentIconFor)', () => {
@@ -27,5 +27,12 @@ describe('assetUrl', () => {
     expect(assetUrl({ src: '/_next/a.svg', width: 96, height: 96 })).toBe(
       '/_next/a.svg',
     )
+  })
+})
+
+describe('agentFaceFileSrc', () => {
+  it('rosto gravado: face e esquema', () => {
+    expect(agentFaceFileSrc(7, 'b')).toContain('agente-07-b.svg')
+    expect(agentFaceFileSrc(16, 'a')).toContain('agente-16-a.svg')
   })
 })

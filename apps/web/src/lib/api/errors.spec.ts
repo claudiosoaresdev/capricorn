@@ -6,6 +6,7 @@ import {
   errorCodeOf,
   errorMessageKey,
   retryAfterSeconds,
+  SignInError,
 } from './errors'
 
 function responseError(
@@ -77,5 +78,22 @@ describe('retryAfterSeconds', () => {
       retryAfterSeconds(responseError(429, {}, { 'retry-after': 'logo' })),
     ).toBeNull()
     expect(retryAfterSeconds(new Error('x'))).toBeNull()
+  })
+})
+
+describe('SignInError', () => {
+  it('código da API, falha de rede ou desconhecido; e o Retry-After', () => {
+    expect(errorCodeOf(new SignInError('invalid_token'))).toBe('invalid_token')
+    expect(errorCodeOf(new SignInError('network'))).toBe('network')
+    expect(errorCodeOf(new SignInError('outro'))).toBe('unknown')
+    expect(retryAfterSeconds(new SignInError('rate_limited', 30))).toBe(30)
+  })
+})
+
+describe('códigos da contratação', () => {
+  it('squad_required, name_taken e squad_name_taken são da API', () => {
+    for (const code of ['squad_required', 'name_taken', 'squad_name_taken']) {
+      expect(errorCodeOf(responseError(409, { code }))).toBe(code)
+    }
   })
 })
