@@ -1,7 +1,10 @@
 import { Agent } from '@mastra/core/agent'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { AgentBrief } from '@capricorn/agents'
+
 import type { BrainChunk } from '../../../application/ports/outbound/agent-brain.port.js'
+import { CAPRI_BRIEF } from '../../../testing/agent-brief.js'
 import {
   claudeResult,
   FakeClaudeCode,
@@ -11,7 +14,7 @@ import {
   scriptedModel,
   textStep,
 } from '../../../testing/mock-model.js'
-import type { CapriModelRequest } from './capri-model.js'
+import type { AgentModelRequest } from './agent-model.js'
 import { MastraAgentBrain } from './mastra-agent-brain.adapter.js'
 
 const cwd = '/home/ana/projeto'
@@ -22,8 +25,11 @@ const collect = async (iterable: AsyncIterable<BrainChunk>) => {
   return chunks
 }
 
-const input = (overrides: { text?: string; signal?: AbortSignal } = {}) => ({
+const input = (
+  overrides: { text?: string; signal?: AbortSignal; brief?: AgentBrief } = {},
+) => ({
   agentId: 'agent-1',
+  brief: overrides.brief ?? CAPRI_BRIEF,
   cwd,
   text: overrides.text ?? 'Qual o framework?',
   history: [
@@ -55,15 +61,19 @@ describe('MastraAgentBrain', () => {
     const model = scriptedModel([
       textStep(['Olá, ', 'tudo ', 'bem?'], undefined, 0.003),
     ])
-    const createModel = vi.fn((_request: CapriModelRequest) => model)
+    const createModel = vi.fn((_request: AgentModelRequest) => model)
     const brain = new MastraAgentBrain(new FakeClaudeCode([]), createModel)
 
     const chunks = await collect(brain.reply(input({ text: 'Tudo bem?' })))
 
     expect(createModel).toHaveBeenCalledWith({
       cwd,
+      brief: CAPRI_BRIEF,
       tools: {
         claude_code: expect.objectContaining({ execute: expect.any(Function) }),
+        update_profile: expect.objectContaining({
+          execute: expect.any(Function),
+        }),
       },
     })
     expect(chunks).toEqual([
@@ -141,6 +151,87 @@ describe('MastraAgentBrain', () => {
         inputTokens: 110,
         outputTokens: 45,
       },
+    ])
+  })
+
+  it('claude_code tool runs with --model from workModelId', async () => {
+    const claude = new FakeClaudeCode([claudeResult()])
+    const brain = new MastraAgentBrain(claude, (request) =>
+      cliModel({
+        callTool: () => request.tools.claude_code.execute({ prompt: 'x' }),
+        after: ['ok'],
+      }),
+    )
+
+    await collect(
+      brain.reply(
+        input({
+          brief: {
+            ...CAPRI_BRIEF,
+            modelId: 'opus-5.5',
+            workModelId: 'haiku-5.5',
+          },
+        }),
+      ),
+    )
+
+    expect(claude.requests).toHaveLength(1)
+    expect(claude.requests[0]!.model).toBe('haiku')
+  })
+
+  it('update_profile emits profile chunk; invalid input returns error text', async () => {
+    const outputs: unknown[] = []
+    const profile = {
+      company: ['Vende cursos online'],
+      people: ['Ana prefere respostas curtas'],
+      work: ['Cuida do site'],
+    }
+    const brain = new MastraAgentBrain(new FakeClaudeCode([]), (request) =>
+      cliModel({
+        before: ['Anotado. '],
+        callTool: async () => {
+          outputs.push(
+            await request.tools.update_profile.execute({
+              company: [],
+              people: [],
+              work: ['x'.repeat(201)],
+            }),
+          )
+          outputs.push(await request.tools.update_profile.execute(profile))
+        },
+        after: ['Pronto.'],
+      }),
+    )
+
+    const chunks = await collect(brain.reply(input()))
+
+    expect(outputs[0]).toMatch(/^Perfil não atualizado: /)
+    expect(outputs[1]).toBe('Perfil atualizado.')
+    // só o perfil válido vira chunk, uma vez, antes do `done` (que segue sem erro)
+    expect(chunks.filter((c) => c.kind === 'profile')).toEqual([
+      { kind: 'profile', profile },
+    ])
+    expect(chunks.at(-1)).toMatchObject({
+      kind: 'done',
+      text: 'Anotado. Pronto.',
+    })
+    expect(chunks.at(-1)).not.toHaveProperty('error')
+  })
+
+  it('unknown model in the brief yields done with the error', async () => {
+    const brain = new MastraAgentBrain(new FakeClaudeCode([]), () =>
+      scriptedModel([textStep(['x'])]),
+    )
+
+    const chunks = await collect(
+      brain.reply(input({ brief: { ...CAPRI_BRIEF, workModelId: 'gpt-9' } })),
+    )
+
+    expect(chunks).toEqual([
+      expect.objectContaining({
+        kind: 'done',
+        error: 'Falha ao gerar a resposta: Modelo desconhecido: gpt-9',
+      }),
     ])
   })
 
@@ -260,7 +351,7 @@ describe('MastraAgentBrain', () => {
   })
 
   it('stops the model and the tool when the consumer stops reading', async () => {
-    let request: CapriModelRequest | undefined
+    let request: AgentModelRequest | undefined
     const reply = new AbortController()
     const claude = new FakeClaudeCode([])
     const model = scriptedModel([textStep(['um ', 'dois'])])

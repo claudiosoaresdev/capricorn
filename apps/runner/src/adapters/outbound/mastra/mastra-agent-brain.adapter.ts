@@ -1,16 +1,22 @@
+import { cliAliasFor, type MemoryProfile } from '@capricorn/agents'
+
 import type {
   AgentBrainPort,
   AgentReplyInput,
   BrainChunk,
 } from '../../../application/ports/outbound/agent-brain.port.js'
 import type { ClaudeCodePort } from '../../../application/ports/outbound/claude-code.port.js'
+import {
+  type AgentLanguageModel,
+  createAgentFromBrief,
+} from './agent-from-brief.js'
+import type { AgentModelRequest } from './agent-model.js'
 import { AsyncQueue } from './async-queue.js'
-import { type CapriModel, createCapriAgent } from './capri-agent.js'
-import type { CapriModelRequest } from './capri-model.js'
 import {
   type ClaudeToolEvent,
   createClaudeCodeTool,
 } from './claude-code.tool.js'
+import { createUpdateProfileTool } from './update-profile.tool.js'
 
 export const REPLY_CANCELLED = 'Resposta cancelada'
 
@@ -37,6 +43,7 @@ interface MastraChunk {
 type Item =
   | { from: 'model'; chunk: MastraChunk }
   | { from: 'tool'; event: ClaudeToolEvent }
+  | { from: 'profile'; profile: MemoryProfile }
   | { from: 'crash'; error: unknown }
 
 /** `providerMetadata['claude-code'].costUsd` do `finish`: o custo do Claude Code que pensou a resposta. */
@@ -52,14 +59,17 @@ const brainCost = (payload: {
 }
 
 /**
- * Cérebro da Capri: `Agent` do Mastra com o Claude Code como modelo (`ai-sdk-provider-claude-code`, login do
- * terminal, sem chave da Anthropic). A tool `claude_code` roda dentro do CLI do cérebro pela ponte MCP; o
- * progresso dela chega por `emit` e é juntado, na ordem em que acontece, ao `fullStream` do Mastra.
+ * Cérebro dos agentes: `Agent` do Mastra montado pelo resumo (`input.brief`) que chega no `chat.message`, com o
+ * Claude Code como modelo (`ai-sdk-provider-claude-code`, login do terminal, sem chave da Anthropic). As tools
+ * `claude_code` (no modelo de trabalho, `brief.workModelId`) e `update_profile` rodam dentro do CLI do cérebro
+ * pela ponte MCP; o que elas contam chega por callback e é juntado, na ordem em que acontece, ao `fullStream`
+ * do Mastra.
  *
- * Mapeia: `text-delta` → `text`; evento `tool` da tool → `tool`; fim → um único `done`, o último.
+ * Mapeia: `text-delta` → `text`; evento `tool` da tool → `tool`; perfil válido do `update_profile` →
+ * `profile`; fim → um único `done`, o último.
  * No `done`: `sessionId` é o do último `claude_code` desta resposta; `costUsd` soma o custo do cérebro
  * (`total_cost_usd` do CLI, em `providerMetadata['claude-code'].costUsd`) e o das chamadas da tool; os tokens
- * somam os do cérebro (`usage` do Mastra) e os da tool. Os `delta` da tool não viram texto do chat: a Capri
+ * somam os do cérebro (`usage` do Mastra) e os da tool. Os `delta` da tool não viram texto do chat: o agente
  * resume o que o Claude Code leu na própria resposta.
  *
  * Abort: o modelo e a tool usam um sinal local, que cai com o `input.signal` ou quando quem lê para de ler
@@ -68,7 +78,9 @@ const brainCost = (payload: {
 export class MastraAgentBrain implements AgentBrainPort {
   constructor(
     private readonly claude: ClaudeCodePort,
-    private readonly createModel: (request: CapriModelRequest) => CapriModel,
+    private readonly createModel: (
+      request: AgentModelRequest,
+    ) => AgentLanguageModel,
   ) {}
 
   async *reply(input: AgentReplyInput): AsyncIterable<BrainChunk> {
@@ -80,15 +92,21 @@ export class MastraAgentBrain implements AgentBrainPort {
     else input.signal.addEventListener('abort', stop, { once: true })
     let stream
     try {
-      const agent = createCapriAgent({
+      const agent = createAgentFromBrief({
+        brief: input.brief,
         model: this.createModel({
           cwd: input.cwd,
+          brief: input.brief,
           tools: {
             claude_code: createClaudeCodeTool(
               this.claude,
               input.cwd,
+              cliAliasFor(input.brief.workModelId),
               local.signal,
               (event) => queue.push({ from: 'tool', event }),
+            ),
+            update_profile: createUpdateProfileTool((profile) =>
+              queue.push({ from: 'profile', profile }),
             ),
           },
         }),
@@ -134,6 +152,8 @@ export class MastraAgentBrain implements AgentBrainPort {
       for await (const item of queue) {
         if (item.from === 'crash') {
           error = input.signal.aborted ? REPLY_CANCELLED : failure(item.error)
+        } else if (item.from === 'profile') {
+          yield { kind: 'profile', profile: item.profile }
         } else if (item.from === 'tool') {
           const event = item.event
           if (event.kind === 'tool') {

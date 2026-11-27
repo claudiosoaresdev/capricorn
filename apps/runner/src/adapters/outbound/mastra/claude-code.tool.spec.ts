@@ -23,6 +23,7 @@ describe('createClaudeCodeTool', () => {
     const tool = createClaudeCodeTool(
       new FakeClaudeCode([]),
       cwd,
+      'haiku',
       new AbortController().signal,
       () => {},
     )
@@ -31,7 +32,7 @@ describe('createClaudeCodeTool', () => {
     expect(CLAUDE_READ_ONLY_TOOLS).toEqual(['Read', 'Grep', 'Glob'])
   })
 
-  it('runs claude read-only in cwd and emits tool, delta and result events', async () => {
+  it('runs claude read-only in cwd with the given model and emits tool, delta and result events', async () => {
     const claude = new FakeClaudeCode([
       { kind: 'init', sessionId: 'sess-1', model: 'claude' },
       {
@@ -50,6 +51,7 @@ describe('createClaudeCodeTool', () => {
     const output = await createClaudeCodeTool(
       claude,
       cwd,
+      'haiku',
       signal,
       emit,
     ).execute({ prompt: 'Qual o framework?' })
@@ -58,6 +60,7 @@ describe('createClaudeCodeTool', () => {
     expect(claude.requests[0]).toMatchObject({
       prompt: 'Qual o framework?',
       cwd,
+      model: 'haiku',
       allowedTools: ['Read', 'Grep', 'Glob'],
     })
     expect(claude.requests[0]!.signal.aborted).toBe(false)
@@ -84,6 +87,7 @@ describe('createClaudeCodeTool', () => {
     await createClaudeCodeTool(
       claude,
       cwd,
+      'haiku',
       controller.signal,
       () => {},
     ).execute({ prompt: 'x' })
@@ -97,10 +101,13 @@ describe('createClaudeCodeTool', () => {
       return Promise.resolve()
     })
     const reply = new AbortController()
-    await createClaudeCodeTool(claude, cwd, reply.signal, () => {}).execute(
-      { prompt: 'x' },
-      { abortSignal: call.signal },
-    )
+    await createClaudeCodeTool(
+      claude,
+      cwd,
+      'haiku',
+      reply.signal,
+      () => {},
+    ).execute({ prompt: 'x' }, { abortSignal: call.signal })
     expect(claude.requests[0]!.signal.aborted).toBe(true)
     expect(reply.signal.aborted).toBe(false)
   })
@@ -113,6 +120,7 @@ describe('createClaudeCodeTool', () => {
     const output = await createClaudeCodeTool(
       claude,
       cwd,
+      'haiku',
       new AbortController().signal,
       emit,
     ).execute({ prompt: 'x' })
@@ -129,6 +137,7 @@ describe('createClaudeCodeTool', () => {
       createClaudeCodeTool(
         claude,
         cwd,
+        'haiku',
         new AbortController().signal,
         emit,
       ).execute({ prompt: 'x' }),

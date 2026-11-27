@@ -51,6 +51,8 @@ export interface HandleChatMessageDeps {
  * cérebro. Cancelada pelo `CancelRun` enquanto roda: `status:'cancelled'`, com o texto e o
  * erro que o cérebro devolver. Falha (login do Claude Code, projeto fora deste computador,
  * erro do cérebro ou exceção inesperada): `status:'failed'` com `error` em pt-BR.
+ * Cada perfil da memória que o agente atualizar (`update_profile`) sai como `agent.profile`
+ * pelo mesmo outbox (com ack e reenvio), antes do `run.finished`.
  * `execute` resolve depois do `run.finished` e nunca rejeita.
  */
 export class HandleChatMessage {
@@ -109,7 +111,7 @@ export class HandleChatMessage {
         | { type: 'run.tool'; name: string; summary: string },
     ) => void,
   ): Promise<Done> {
-    const { projectId, agentId, text, history } = command.payload
+    const { runId, projectId, agentId, text, history, agent } = command.payload
     if (!(await this.deps.claudeAuth.isLoggedIn())) {
       throw new RunFailure(CLAUDE_LOGIN_REQUIRED)
     }
@@ -119,6 +121,7 @@ export class HandleChatMessage {
 
     const chunks = this.deps.brain.reply({
       agentId,
+      brief: agent,
       cwd: project.path,
       text,
       history,
@@ -127,7 +130,16 @@ export class HandleChatMessage {
     for await (const chunk of chunks) {
       if (chunk.kind === 'done') return chunk
       if (chunk.kind === 'text') emit({ type: 'run.delta', text: chunk.text })
-      else emit({ type: 'run.tool', name: chunk.name, summary: chunk.summary })
+      else if (chunk.kind === 'profile') {
+        // fora da sequência do run (sem `seq`), mas pelo mesmo outbox: sai antes do `run.finished`
+        this.deps.link.send({
+          type: 'agent.profile',
+          runId,
+          agentId,
+          profile: chunk.profile,
+        })
+      } else
+        emit({ type: 'run.tool', name: chunk.name, summary: chunk.summary })
     }
     // contrato do cérebro quebrado: terminou sem `done`
     throw new Error('O cérebro terminou sem done')

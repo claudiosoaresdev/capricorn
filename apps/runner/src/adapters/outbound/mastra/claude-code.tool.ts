@@ -32,7 +32,8 @@ const inputSchema = z.object({ prompt: z.string() })
 /**
  * Tool `claude_code` no formato de tool do AI SDK (`description`, `inputSchema` zod, `execute`), para a ponte
  * MCP do `ai-sdk-provider-claude-code` (`createAiSdkMcpServer`): o CLI do cérebro a chama como
- * `mcp__capricorn__claude_code`. Roda o Claude Code (só leitura) na pasta do projeto e devolve o texto final.
+ * `mcp__capricorn__claude_code`. Roda o Claude Code (só leitura) na pasta do projeto, no modelo de trabalho do
+ * agente (`model`, alias do CLI vindo de `brief.workModelId`), e devolve o texto final.
  *
  * Como a tool roda dentro do transporte MCP, fora do loop do Mastra, o progresso não passa pelo `writer` do
  * Mastra: vai para `emit`, que o cérebro junta ao stream do modelo. Para o `claude` quando a resposta é
@@ -41,6 +42,7 @@ const inputSchema = z.object({ prompt: z.string() })
 export const createClaudeCodeTool = (
   claude: ClaudeCodePort,
   cwd: string,
+  model: string,
   signal: AbortSignal,
   emit: (event: ClaudeToolEvent) => void,
 ) => ({
@@ -55,6 +57,7 @@ export const createClaudeCodeTool = (
     for await (const event of claude.run({
       prompt,
       cwd,
+      model,
       allowedTools: CLAUDE_READ_ONLY_TOOLS,
       signal: options.abortSignal
         ? AbortSignal.any([signal, options.abortSignal])

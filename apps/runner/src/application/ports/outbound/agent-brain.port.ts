@@ -1,7 +1,11 @@
+import type { AgentBrief, MemoryProfile } from '@capricorn/agents'
+
 /** Pedaço da resposta do agente, na ordem em que sai. `done` é sempre o último e vem uma vez só. */
 export type BrainChunk =
   | { kind: 'text'; text: string }
   | { kind: 'tool'; name: string; summary: string }
+  /** O agente atualizou o perfil da memória (`update_profile`): o perfil inteiro, já validado. */
+  | { kind: 'profile'; profile: MemoryProfile }
   | {
       kind: 'done'
       text: string
@@ -23,6 +27,8 @@ export interface BrainHistoryMessage {
 
 export interface AgentReplyInput {
   readonly agentId: string
+  /** Quem responde: o cérebro monta o agente por este resumo (vem no `chat.message`). */
+  readonly brief: AgentBrief
   readonly cwd: string
   readonly text: string
   readonly history: readonly BrainHistoryMessage[]

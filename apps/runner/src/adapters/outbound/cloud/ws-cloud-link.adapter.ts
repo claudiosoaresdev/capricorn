@@ -11,7 +11,7 @@ import {
 import type {
   CloudLinkPort,
   CommandHandler,
-  RunEventPayload,
+  OutboxEventPayload,
 } from '../../../application/ports/outbound/cloud-link.port.js'
 import { consoleLogger, type Logger } from '../../logger.js'
 import { LoginRequiredError } from './api-session.adapter.js'
@@ -103,7 +103,7 @@ export class WsCloudLink implements CloudLinkPort {
     this.logger = options.logger ?? consoleLogger
   }
 
-  send(event: RunEventPayload): void {
+  send(event: OutboxEventPayload): void {
     const message = envelope(event)
     const raw = JSON.stringify(message)
     this.outbox.set(message.id, raw)
