@@ -37,6 +37,8 @@ describe('createContainer', () => {
     })
     const created = await container.agents.createProject.execute({
       ability,
+      userId: 'u1',
+      membershipId: 'm1',
       companyId: 'c1',
       name: 'Site',
     })
@@ -103,6 +105,7 @@ describe('createContainer', () => {
     expect(tokens.login).toBeDefined()
     expect(container.memberships).toBeDefined()
     expect(container.agents.createProject).toBeDefined()
+    expect(container.agents.listProjects).toBeDefined()
     write.mockRestore()
   })
 

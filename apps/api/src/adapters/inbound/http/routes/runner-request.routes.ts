@@ -9,18 +9,10 @@ import {
 import type { CreateRunnerRequest } from '../../../../application/use-cases/create-runner-request.use-case.js'
 import type { GetMyRunner } from '../../../../application/use-cases/get-my-runner.use-case.js'
 import type { GetRunnerRequest } from '../../../../application/use-cases/get-runner-request.use-case.js'
-import { bearerSecurity, idParam } from './schemas.js'
+import { bearerSecurity, idParam, pathField } from './schemas.js'
 
 // parte de abrir um projeto pela interface
 const tags = ['projects']
-
-/** Limite do caminho da pasta pedido ao runner. */
-const PATH_MAX_CHARS = 1024
-
-const pathField = z
-  .string({ error: 'Informe o caminho da pasta.' })
-  .min(1, { error: 'Informe o caminho da pasta.' })
-  .max(PATH_MAX_CHARS, { error: `Use até ${PATH_MAX_CHARS} caracteres.` })
 
 const companyParams = z.object({ companyId: idParam })
 

@@ -112,6 +112,7 @@ export async function buildApp({
     await api.register(inviteRoutes, { auth: container.auth, cookies })
     await api.register(projectRoutes, {
       createProject: container.agents.createProject,
+      listProjects: container.agents.listProjects,
     })
     await api.register(runnerRequestRoutes, {
       getMyRunner: container.agents.getMyRunner,

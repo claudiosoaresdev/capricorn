@@ -16,6 +16,15 @@ export const nameField = z
   .max(100, { error: 'Use até 100 caracteres.' })
 
 /** Só a presença: tamanho mínimo e máximo (code points e bytes) é regra do caso de uso. */
+/** Limite do caminho de uma pasta no computador da pessoa. */
+const PATH_MAX_CHARS = 1024
+
+/** Caminho de pasta no disco do runner (janela "Abrir projeto"). */
+export const pathField = z
+  .string({ error: 'Informe o caminho da pasta.' })
+  .min(1, { error: 'Informe o caminho da pasta.' })
+  .max(PATH_MAX_CHARS, { error: `Use até ${PATH_MAX_CHARS} caracteres.` })
+
 export const passwordField = z
   .string({ error: 'Informe a senha.' })
   .min(1, { error: 'Informe a senha.' })

@@ -87,6 +87,7 @@ import { ListAgentEvents } from '../application/use-cases/list-agent-events.use-
 import { ListAgentHistory } from '../application/use-cases/list-agent-history.use-case.js'
 import { ListApprovals } from '../application/use-cases/list-approvals.use-case.js'
 import { ListChatMessages } from '../application/use-cases/list-chat-messages.use-case.js'
+import { ListProjects } from '../application/use-cases/list-projects.use-case.js'
 import { ListRoles } from '../application/use-cases/list-roles.use-case.js'
 import { ListTeams } from '../application/use-cases/list-teams.use-case.js'
 import { ProcessDueApprovals } from '../application/use-cases/process-due-approvals.use-case.js'
@@ -140,6 +141,8 @@ export interface AuthUseCases {
 export interface AgentUseCases {
   readonly runHub: RunHub
   readonly createProject: CreateProject
+  /** Projetos da barra lateral com a situação de cada um. */
+  readonly listProjects: ListProjects
   readonly listRoles: ListRoles
   readonly createRole: CreateRole
   readonly drawHire: DrawHire
@@ -251,7 +254,14 @@ function createAgentUseCases(
   const ids = new UuidIdGenerator()
   return {
     runHub,
-    createProject: new CreateProject({ projects: agents.projects, clock, ids }),
+    createProject: new CreateProject({
+      ...agents,
+      hub: runHub,
+      audit: authDeps.audit,
+      clock,
+      ids,
+    }),
+    listProjects: new ListProjects({ ...agents, hub: runHub }),
     listRoles: new ListRoles(agents),
     createRole: new CreateRole({ agentRoles: agents.agentRoles, clock, ids }),
     drawHire: new DrawHire({ ...agents, random }),

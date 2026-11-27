@@ -16,6 +16,8 @@ declare module 'fastify' {
     person: PersonContext
     /** Regras CASL da pessoa na empresa da rota. Só em `/companies/:companyId/*`. */
     ability: PersonAbility
+    /** Id do vínculo da pessoa com a empresa da rota. Só em `/companies/:companyId/*`. */
+    membershipId: string
   }
 }
 
@@ -48,6 +50,7 @@ const authorizePlugin: FastifyPluginAsync<AuthorizeOptions> = async (
 ) => {
   app.decorateRequest('person', null as unknown as PersonContext)
   app.decorateRequest('ability', null as unknown as PersonAbility)
+  app.decorateRequest('membershipId', '')
 
   app.addHook('onRoute', ({ url }) => {
     if (
@@ -80,6 +83,7 @@ const authorizePlugin: FastifyPluginAsync<AuthorizeOptions> = async (
       projectIds: membership.projectIds,
     }
     request.ability = defineAbilityForPerson(request.person)
+    request.membershipId = membership.id
   })
 }
 

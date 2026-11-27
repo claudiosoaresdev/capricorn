@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { NOW, seedCompany } from '../testing/fixtures.ts'
 import { createTestPrisma, truncateAll } from '../testing/test-database.ts'
+import { PrismaMembershipRepository } from './prisma-membership.repository.ts'
 import { createPrismaProjectRepositories } from './prisma-project.repository.ts'
 
 const prisma = createTestPrisma()
@@ -112,6 +113,21 @@ describe('projects (open)', () => {
         where: { projectId: 'p-m', membershipId: 'membership-ana' },
       }),
     ).toBe(1)
+  })
+
+  it('the project created with the membership shows up in the projectIds read by /me', async () => {
+    await seedRunner()
+    const memberships = new PrismaMembershipRepository(prisma)
+
+    await projects.create({
+      id: 'p-cli',
+      companyId: 'company-acme',
+      name: 'Pelo CLI',
+      membershipId: 'membership-ana',
+    })
+
+    const [membership] = await memberships.listForUser('user-ana')
+    expect(membership?.projectIds).toStrictEqual(['p-cli'])
   })
 
   it('createOpened stores project, member, runner link and the 5 restrictions', async () => {
