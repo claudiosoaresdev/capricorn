@@ -164,6 +164,77 @@ describe('AgentProfileView', () => {
     ).toBeDefined()
   })
 
+  it('recruit with a stored model above the rank shows it locked and no chip on', async () => {
+    mockApi({ agent: agentDetail({ modelId: 'sonnet-5.5' }) })
+    renderProfile()
+
+    const think = await screen.findByRole('group', { name: 'Pensa com' })
+    expect(within(think).getByText('sonnet-5.5 · Operador')).toBeDefined()
+    expect(
+      within(think).getByLabelText('sonnet-5.5, travado até Operador'),
+    ).toBeDefined()
+    expect(within(think).queryByRole('radio', { name: 'sonnet-5.5' })).toBe(
+      null,
+    )
+    for (const radio of within(think).getAllByRole('radio')) {
+      expect(radio.dataset.state).toBe('off')
+    }
+  })
+
+  it('recruit shows the "Até lá fica Recruta" note; other ranks do not', async () => {
+    mockApi()
+    const { unmount } = renderProfile()
+    expect(await screen.findByText(/Até lá fica Recruta/)).toBeDefined()
+    unmount()
+
+    mockApi({
+      agent: agentDetail({ rank: 'operator', models: modelsFor('operator') }),
+    })
+    renderProfile()
+    await screen.findByRole('group', { name: 'Pensa com' })
+    expect(screen.queryByText(/Até lá fica Recruta/)).toBe(null)
+  })
+
+  it('Capri ficha has no rename pencil nor the recruit note', async () => {
+    mockApi({
+      agent: agentDetail({
+        name: 'Capri',
+        rank: 'legend',
+        role: {
+          id: 'board.director',
+          title: 'Diretora',
+          sector: 'board',
+          summary: 'Coordena os agentes.',
+          responsibilities: ['Coordena'],
+          canLeadSquad: false,
+        },
+        squad: null,
+        models: modelsFor('legend'),
+      }),
+    })
+    renderProfile()
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Capri' }),
+    ).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Renomear' })).toBe(null)
+    expect(screen.queryByText(/Até lá fica Recruta/)).toBe(null)
+  })
+
+  it('breadcrumb separators are siblings of the items (no li inside li)', async () => {
+    mockApi()
+    const { container } = renderProfile()
+
+    await screen.findByRole('heading', { level: 1, name: 'Iara' })
+    expect(container.querySelectorAll('li li')).toHaveLength(0)
+    const path = screen.getByRole('navigation', { name: 'Caminho' })
+    expect(within(path).getByText('Marketing')).toBeDefined()
+    expect(within(path).getByText('Squad Lançamentos')).toBeDefined()
+    expect(
+      path.querySelectorAll('[data-slot=breadcrumb-separator]'),
+    ).toHaveLength(2)
+  })
+
   it('member sees read-only notice and no edit controls', async () => {
     mockApi({ agent: agentDetail({ canEdit: false }) })
     renderProfile('member', ['p9'])

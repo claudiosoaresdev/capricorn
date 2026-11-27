@@ -61,8 +61,8 @@ function ProfileSections({ profile }: { profile: AgentMemoryProfile }) {
           <Eyebrow>{t(`sections.${section}`)}</Eyebrow>
           {profile[section].length > 0 ? (
             <ul className="flex flex-col text-sm leading-base font-medium text-text">
-              {profile[section].map((item) => (
-                <li key={item}>{`• ${item}`}</li>
+              {profile[section].map((item, index) => (
+                <li key={index}>{`• ${item}`}</li>
               ))}
             </ul>
           ) : (

@@ -36,15 +36,27 @@ export function OverviewTab({
 }) {
   return (
     <div className="flex flex-col gap-6">
-      <GradeCard tasksDone={agent.tasksDone} />
+      <GradeCard
+        tasksDone={agent.tasksDone}
+        recruit={agent.rank === 'recruit'}
+      />
       <Models companyId={companyId} agent={agent} />
       <PersonalitySummary agent={agent} editing={editing} onEdit={onEdit} />
     </div>
   )
 }
 
-/** "Rank e nota · sem nota": "—", o texto e os 10 traços das tarefas. */
-function GradeCard({ tasksDone }: { tasksDone: number }) {
+/**
+ * "Rank e nota · sem nota": "—", o texto e os 10 traços das tarefas. O aviso
+ * "Até lá fica Recruta…" só vale para quem ainda é Recruta.
+ */
+function GradeCard({
+  tasksDone,
+  recruit,
+}: {
+  tasksDone: number
+  recruit: boolean
+}) {
   const t = useTranslations('agentProfile.grade')
   const done = Math.min(tasksDone, TASKS_FOR_GRADE)
   return (
@@ -76,7 +88,9 @@ function GradeCard({ tasksDone }: { tasksDone: number }) {
           />
         ))}
       </div>
-      <p className="text-xs font-medium text-text-muted">{t('note')}</p>
+      {recruit ? (
+        <p className="text-xs font-medium text-text-muted">{t('note')}</p>
+      ) : null}
     </section>
   )
 }

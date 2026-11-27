@@ -1,6 +1,6 @@
 'use client'
 
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, Fragment, useState } from 'react'
 import { useFormatter, useTranslations } from 'next-intl'
 
 import { cn } from 'cn'
@@ -23,10 +23,13 @@ import { Link } from '@/i18n/navigation'
 import { errorMessageKey } from '@/lib/api/errors'
 import type { AgentDetail } from '@/lib/api/types'
 
+/** Função da Capri: o nome dela é fixo. */
+const CAPRI_ROLE_ID = 'board.director'
+
 /**
  * Topo da ficha (Paper "Visão geral · Padrão"): caminho setor / squad / nome,
  * rosto grande com o anel do rank, nome, selo e o lápis "Renomear" (só Dono e
- * Admin), a linha "{função} · {squad} · {setor}", "contratado em {data} por
+ * Admin, e nunca na Capri), a linha "{função} · {squad} · {setor}", "contratado em {data} por
  * {pessoa}" e "Conversar com {nome}". Membro vê o aviso de só leitura.
  */
 export function ProfileHeader({
@@ -59,22 +62,23 @@ export function ProfileHeader({
     by: agent.hiredBy?.name ?? t('capri'),
   })
   const chatLabel = t('chat', { name: agent.name })
+  // a Capri tem nome fixo (`422 name_fixed`): sem o lápis
+  const canRename = agent.canEdit && agent.role?.id !== CAPRI_ROLE_ID
 
   return (
     <>
       <div className="flex h-14 shrink-0 items-center border-b border-divider px-6 max-md:px-4">
         <Breadcrumb aria-label={t('pathLabel')}>
           <BreadcrumbList className="gap-2 text-sm">
-            {path.map((part) => (
-              <BreadcrumbItem
-                key={part}
-                className="gap-2 font-medium text-text-muted"
-              >
-                {part}
+            {path.map((part, index) => (
+              <Fragment key={index}>
+                <BreadcrumbItem className="font-medium text-text-muted">
+                  {part}
+                </BreadcrumbItem>
                 <BreadcrumbSeparator className="text-text-disabled">
                   /
                 </BreadcrumbSeparator>
-              </BreadcrumbItem>
+              </Fragment>
             ))}
             <BreadcrumbItem>
               <BreadcrumbPage className="font-display text-lg leading-lg font-semibold text-text">
@@ -108,7 +112,7 @@ export function ProfileHeader({
                 {agent.name}
               </h1>
               <RankBadge rank={agent.rank} />
-              {agent.canEdit ? (
+              {canRename ? (
                 <Button
                   variant="ghost"
                   size="icon-xs"

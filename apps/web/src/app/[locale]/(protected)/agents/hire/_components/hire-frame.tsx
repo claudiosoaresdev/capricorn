@@ -81,7 +81,7 @@ function Steps({ current }: { current: number }) {
               aria-current={isCurrent ? 'step' : undefined}
               className={cn(
                 'h-6 px-2.5 font-mono text-2xs',
-                isCurrent && 'border-text bg-text font-semibold text-on-dark',
+                isCurrent && 'border-text bg-text font-semibold text-surface',
                 !done && !isCurrent && 'font-medium text-text-muted',
               )}
             >

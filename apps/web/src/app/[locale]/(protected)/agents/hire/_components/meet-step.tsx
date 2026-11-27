@@ -141,7 +141,7 @@ export function MeetStep({
                           aria-current={chosen || undefined}
                           className={
                             chosen
-                              ? 'bg-text px-2 py-[3px] text-xs font-semibold text-on-dark hover:bg-text hover:text-on-dark'
+                              ? 'bg-text px-2 py-[3px] text-xs font-semibold text-surface hover:bg-text hover:text-surface'
                               : 'px-2 py-[3px] text-xs font-medium text-text-muted'
                           }
                         >

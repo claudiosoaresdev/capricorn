@@ -273,7 +273,7 @@ function LoginCard({
         <div>
           <Button
             size="default"
-            className="bg-text px-3.5 font-semibold text-on-dark hover:bg-text/90 active:bg-text/80"
+            className="bg-text px-3.5 font-semibold text-surface hover:bg-text/90 active:bg-text/80"
             onClick={onRetry}
           >
             {t('retry')}

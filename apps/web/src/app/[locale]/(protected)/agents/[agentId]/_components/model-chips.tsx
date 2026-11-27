@@ -13,8 +13,8 @@ import type { AgentModel } from '@/lib/api/types'
 /** Chip de modelo (Paper: 26px, mono 11, cantos xs, fill-1). */
 const chip =
   'h-[26px] min-w-0 rounded-xs bg-fill-1 px-2 font-mono text-2xs font-normal text-text-muted'
-/** O escolhido: fundo text e texto on-dark 600. */
-const chosen = 'bg-text font-semibold text-on-dark'
+/** O escolhido: fundo text e texto surface 600 (inverte com o tema). */
+const chosen = 'bg-text font-semibold text-surface'
 
 /**
  * Uma linha de "Modelos" (Paper: rótulo de 132px e os chips). Os três modelos
@@ -80,7 +80,7 @@ export function ModelRow({
                 value={model.id}
                 className={cn(
                   chip,
-                  'hover:bg-fill-2 hover:text-text data-[state=on]:bg-text data-[state=on]:font-semibold data-[state=on]:text-on-dark',
+                  'hover:bg-fill-2 hover:text-text data-[state=on]:bg-text data-[state=on]:font-semibold data-[state=on]:text-surface',
                 )}
               >
                 {chipLabel(model)}

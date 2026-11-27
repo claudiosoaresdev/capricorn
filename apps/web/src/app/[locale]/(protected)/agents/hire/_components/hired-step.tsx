@@ -95,7 +95,7 @@ export function HiredStep({
         <ItemMedia className="size-9 rounded-full bg-live-text">
           <CheckIcon
             aria-hidden="true"
-            className="size-[18px] text-on-dark"
+            className="size-[18px] text-surface"
             strokeWidth={2.4}
           />
         </ItemMedia>
