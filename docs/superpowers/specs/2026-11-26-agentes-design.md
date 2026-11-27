@@ -102,7 +102,7 @@ e produz criativos — tanto entregando tudo pronto para publicar quanto operand
                 │    ├─ Mastra: agentes, Capri, workflows        ├─ memória (via adapters)
                 │    ├─ tool claude_code (spawn, stream-json) ◄──┤─ skills e versões
                 │    ├─ indexador RAG + embeddings locais        ├─ RAG: chunks + pgvector
-                │    ├─ chaves de modelo (keychain do SO)        ├─ Sua vez, Histórico, limites
+                │    ├─ login do Claude Code (terminal)          ├─ Sua vez, Histórico, limites
                 │    └─ pastas dos projetos                      └─ fan-out ao vivo (SSE/WebSocket)
                 │              │  WebSocket de saída (runner → nuvem)       ▲
                 └──────────────┴────────────────────────────────────────────┘
@@ -227,12 +227,22 @@ valer só naquele computador).
 
 ### 6.7 Modelo do agente
 
-O agente Mastra usa o modelo escolhido (`modelId`) com a chave guardada no **keychain do SO** pelo runner
-**[decisão do Claude]** (`@napi-rs/keyring` ou equivalente em Node, já que o runner roda sem Electron na v1).
+**Pensamento sem chave de API (decidido pelo Claudio em 27/11/2026):** o agente continua no Mastra (`Agent`),
+mas o modelo dele é o **Claude Code em modo não interativo com o login do terminal**, pelo provider do AI SDK
+`ai-sdk-provider-claude-code`. **Nenhuma chave da API da Anthropic é guardada** (nem no keychain, nem em variável
+de ambiente) e o runner não tem mais o comando `keys set anthropic`; o keychain fica só com o refresh token.
+Chaves de outros fornecedores para futuros `modelId` ficam fora do escopo por enquanto.
 
-**Duas camadas de modelo [decisão do Claude]:** o `modelId` (qualquer fornecedor conectado) vale para o
-**pensamento** no Mastra. A tool `claude_code` roda **sempre um modelo Claude** (`--model`), escolhido pela mesma
-tabela de rank mínimo, filtrada para os modelos Claude. A tabela de rank continua uma só.
+O `claude` do pensamento é o do `PATH` (o mesmo que o `claude auth status` confere) e roda **sem ferramenta
+embutida nenhuma**: só a tool `claude_code`, que chega a ele por um servidor MCP em processo
+(`mcp__capricorn__claude_code`), com `permissionMode: 'dontAsk'`, sem pedidos de permissão, sem carregar
+configurações do disco nem outros MCPs e com o ambiente limpo de credenciais (`ANTHROPIC_*`, `CLAUDE_CODE_*`,
+`AWS_*`, `GOOGLE_*` removidas). Nunca `--dangerously-skip-permissions`. O custo de cada resposta soma o do
+pensamento e o da tool (os dois como estimativa, ver abaixo).
+
+**Duas camadas de modelo [decisão do Claude]:** o `modelId` vale para o **pensamento** no Mastra (por enquanto,
+um modelo Claude pelo Claude Code). A tool `claude_code` roda **sempre um modelo Claude** (`--model`), escolhido
+pela mesma tabela de rank mínimo, filtrada para os modelos Claude. A tabela de rank continua uma só.
 
 **Autenticação do Claude Code (decidido pelo Claudio):** por enquanto, **só pelo terminal**. A pessoa faz o login
 do Claude Code no terminal do computador (assinatura ou o que ela configurar lá), e o `claude -p` usa esse login.

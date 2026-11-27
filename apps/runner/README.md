@@ -24,7 +24,6 @@ isso não vale e o agents precisaria ser compilado.
 
 ```bash
 capricorn-runner login                 # e-mail, código do e-mail e, se a conta pedir, o do app
-capricorn-runner keys set anthropic    # sem eco no terminal; ou: echo "$KEY" | ... keys set anthropic
 capricorn-runner projects add . --company <companyId> --name "Site"
 capricorn-runner start                 # liga à nuvem; Ctrl+C para sair
 ```
@@ -40,19 +39,39 @@ capricorn-runner start                 # liga à nuvem; Ctrl+C para sair
 ## Claude Code: autenticação
 
 O runner **não lê o `.env` do repositório** nem recebe credencial do banco ou da API:
-a configuração vem de `~/.capricorn/runner.json` e as chaves, do keychain. O `claude`
+a configuração vem de `~/.capricorn/runner.json` e o refresh token, do keychain. O `claude`
 roda só com uma allowlist do ambiente (`PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`,
 `LANG`, `LC_*`, `TMPDIR`, `TERM`, `XDG_*` e, no Windows, `APPDATA`, `LOCALAPPDATA`,
 `USERPROFILE`, `SystemRoot`); qualquer outra variável (como `ANTHROPIC_*`,
 `CLAUDE_CODE_*` ou `DATABASE_URL`) fica de fora.
 
-O runner **não guarda nem injeta credencial da Anthropic**. O login do Claude
-Code é feito só pelo terminal (`claude`), e o runner confere com
-`claude auth status --json`. Sem login, a execução é recusada com
-"Faça login no Claude Code pelo terminal".
+O runner **não guarda nem injeta credencial da Anthropic** (não há chave da API da
+Anthropic em lugar nenhum). O login do Claude Code é feito só pelo terminal
+(`claude`), e o runner confere com `claude auth status --json`. Sem login, a
+execução é recusada com "Faça login no Claude Code pelo terminal". Esse login vale
+para as duas camadas abaixo.
 
-Nesta fase o `claude` roda com `--permission-mode dontAsk --allowedTools Read,Grep,Glob`
-e nunca com `--dangerously-skip-permissions`.
+## Capri: pensamento e trabalho
+
+- **Pensamento:** o `Agent` do Mastra usa como modelo o próprio Claude Code em modo
+  não interativo (`ai-sdk-provider-claude-code`, modelo `sonnet`), com o login do
+  terminal. Esse `claude` do cérebro é o do `PATH` (o mesmo do `claude auth status`),
+  roda **sem nenhuma ferramenta embutida** (`tools: []`), com só
+  `mcp__capricorn__claude_code` liberada, `permissionMode: 'dontAsk'`, sem pedidos
+  de permissão, sem carregar configurações do disco nem outros MCPs, sem gravar a
+  sessão em `~/.claude/projects` e com o mesmo ambiente limpo (allowlist acima; o
+  provider herdaria `ANTHROPIC_*`, `CLAUDE_*`, `AWS_*` e `GOOGLE_*`, e o runner as
+  remove).
+- **Trabalho:** a tool `claude_code` chega ao cérebro por um servidor MCP em
+  processo (`createAiSdkMcpServer`) e roda o `claude -p` em stream, só leitura. As
+  ferramentas que ele usa aparecem no chat com resumo em pt-BR.
+- No fim da resposta, o custo é a soma do `total_cost_usd` do cérebro e o das
+  chamadas da tool (estimativa: o login é por assinatura), e os tokens também somam
+  as duas camadas.
+
+Nesta fase o `claude` da tool roda com `--permission-mode dontAsk --allowedTools Read,Grep,Glob`,
+e o do cérebro não tem ferramenta embutida nenhuma. Nenhum dos dois roda com
+`--dangerously-skip-permissions`.
 
 ## Sandbox
 

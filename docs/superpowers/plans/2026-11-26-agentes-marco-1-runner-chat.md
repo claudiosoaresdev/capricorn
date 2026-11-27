@@ -30,7 +30,9 @@ execução de código sai da API.
 - Claude Code: autenticação **só pelo login feito no terminal**. O runner não guarda nem injeta credencial da
   Anthropic para o `claude`. Se `claude auth status --json` não indicar login, o runner recusa a execução com
   `"Faça login no Claude Code pelo terminal"`.
-- Chaves dos modelos do Mastra ficam no keychain do SO e nunca vão para a API.
+- Sem chave de API de modelo (decidido pelo Claudio em 27/11/2026): o pensamento do Mastra usa o Claude Code em modo não
+  interativo com o login do terminal (`ai-sdk-provider-claude-code`). Nenhuma chave da Anthropic é guardada; o keychain
+  fica só com o refresh token. Chaves de outros fornecedores para futuros `modelId` ficam fora do escopo por enquanto.
 - O runner nunca recebe credencial do banco.
 - Neste marco a tool `claude_code` só lê: `--permission-mode dontAsk --allowedTools Read,Grep,Glob`. O mapa
   rank → ferramentas fica para o marco 4.
@@ -179,7 +181,7 @@ apps/web/src/
 **Interfaces:**
 
 - Produces:
-  - `interface KeyVaultPort { get(name: KeyName): Promise<string | undefined>; set(name: KeyName, value: string): Promise<void> }`, com `type KeyName = 'anthropic' | 'refresh-token'`. O keyring usa o serviço `capricorn-runner`.
+  - `interface KeyVaultPort { get(name: KeyName): Promise<string | undefined>; set(name: KeyName, value: string): Promise<void> }`, com `type KeyName = 'refresh-token'` (a `'anthropic'` saiu em 27/11/2026, ver Global Constraints). O keyring usa o serviço `capricorn-runner`.
   - `interface RunnerConfig { apiUrl: string; runnerId: string; projects: { projectId: string; companyId: string; path: string }[] }` e `parseRunnerConfig(raw: unknown): RunnerConfig` (zod; `path` absoluto e existente é checado no adapter, não no domínio).
   - `JsonConfigStore` lê e grava `~/.capricorn/runner.json` (diretório injetável no teste), com `runnerId` gerado por `randomUUID()` na primeira leitura.
 
@@ -200,18 +202,17 @@ apps/web/src/
 
 **Interfaces:**
 
-- Consumes: `ClaudeCodePort`, `KeyVaultPort`.
+- Consumes: `ClaudeCodePort` (o `KeyVaultPort` deixou de ser usado aqui em 27/11/2026).
 - Produces:
   - `type BrainChunk = { kind: 'text'; text: string } | { kind: 'tool'; name: string; summary: string } | { kind: 'done'; text: string; sessionId?: string; costUsd: number; inputTokens: number; outputTokens: number }`
   - `interface AgentBrainPort { reply(input: { agentId: string; cwd: string; text: string; history: { role: 'person'|'agent'; text: string }[]; signal: AbortSignal }): AsyncIterable<BrainChunk> }`
-  - `createClaudeCodeTool(claude: ClaudeCodePort, cwd: string, signal: AbortSignal)` → `createTool({ id: 'claude_code', inputSchema: z.object({ prompt: z.string() }), outputSchema: z.object({ text: z.string(), sessionId: z.string() }) })`. Para cada `tool-use` ele chama `await context.writer.custom({ type: 'data-claude-tool', data: { name, summary } })`, e para cada `text-delta` chama `data-claude-delta`. `allowedTools` vem fixo `['Read','Grep','Glob']`.
+  - `createClaudeCodeTool(claude: ClaudeCodePort, cwd: string, signal: AbortSignal, emit: (event: ClaudeToolEvent) => void)` → tool no formato do AI SDK (`description`, `inputSchema: z.object({ prompt: z.string() })`, `execute`), levada ao CLI do cérebro pela ponte MCP `createAiSdkMcpServer('capricorn', …)` (o CLI a vê como `mcp__capricorn__claude_code`). Como ela roda fora do loop do Mastra, o progresso não usa `writer.custom`: cada `tool-use` emite `{ kind: 'tool', name, summary }`, cada `text-delta` emite `{ kind: 'delta' }` e o fim emite `{ kind: 'result', sessionId, costUsd, inputTokens, outputTokens }`. `allowedTools` vem fixo `['Read','Grep','Glob']`.
   - `CAPRI_INSTRUCTIONS` em `capri-agent.ts`: identidade Capri (Diretoria), pt-BR, usa `claude_code` para ler o projeto, cita os arquivos de onde tirou a resposta, nunca age acima do que tem permissão.
-  - `MastraAgentBrain` monta o `Agent` com `createAnthropic({ apiKey })` (a chave vem de `keys.get('anthropic')`; sem chave, emite `done` com erro `"Configure a chave da Anthropic: capricorn-runner keys set anthropic"`). Modelo `claude-sonnet-5-5`. Mapeia o `fullStream`: `text-delta` → `text`; `data-claude-tool` → `tool`; `finish` → `done`, somando o custo da tool aos tokens do Mastra.
+  - `MastraAgentBrain(claude, createModel)` monta o `Agent` com o modelo `claudeCode('sonnet', …)` do `ai-sdk-provider-claude-code` (login do terminal, sem chave; decidido pelo Claudio em 27/11/2026): `claude` do `PATH`, `tools: []`, só `mcp__capricorn__claude_code` liberada, `permissionMode: 'dontAsk'`, `permissionPrompts: 'none'`, `settingSources: []` e o ambiente limpo de credenciais. Junta o `fullStream` com os eventos da tool: `text-delta` → `text`; `tool` → `tool`; fim → `done`, somando custo (`providerMetadata['claude-code'].costUsd` do cérebro + custo da tool) e tokens das duas camadas.
 
 - [ ] **Step 1: Write failing tests** (com o modelo fake do `ai/test` (`MockLanguageModelV2` ou o equivalente da versão instalada) e um `ClaudeCodePort` fake):
   - `streams text chunks in order`
   - `tool call emits a tool chunk with summary before done`
-  - `missing anthropic key yields done with pt-BR error`
   - `abort stops claude via signal`
 - [ ] **Step 2: Run** → FAIL.
 - [ ] **Step 3: Implement.** Ler a doc do Mastra instalado para os nomes exatos de chunk e do `writer`. A spec deste plano usa `text-delta` e `writer.custom` conforme o Mastra 1.x.
