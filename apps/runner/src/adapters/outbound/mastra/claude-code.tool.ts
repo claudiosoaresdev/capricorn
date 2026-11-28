@@ -74,6 +74,7 @@ export const createClaudeCodeTool = (
           : {
               ...permission.session,
               denyReads: permission.levels.READ === 'deny',
+              denyCommands: permission.levels.RUN_COMMAND === 'deny',
             },
       signal: options.abortSignal
         ? AbortSignal.any([signal, options.abortSignal])

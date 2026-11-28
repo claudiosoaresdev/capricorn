@@ -15,6 +15,11 @@ export interface ClaudeRunPermission extends ClaudePermission {
    * as regras `Read` às leituras do Bash, que de outro jeito passariam sem perguntar).
    */
   readonly denyReads: boolean
+  /**
+   * `RUN_COMMAND` em `deny`: todo Bash é negado (`--disallowedTools Bash`), também o só-leitura que o
+   * CLI liberaria sozinho sem consultar a tool.
+   */
+  readonly denyCommands: boolean
 }
 
 export interface ClaudeRunRequest {

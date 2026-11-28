@@ -87,6 +87,31 @@ describe('toToolLines', () => {
     ])
   })
 
+  it('recusa imediata toma o lugar da linha comum anterior com o mesmo resumo', () => {
+    expect(
+      toToolLines([
+        tool('Rodando git status'),
+        tool('Recusado · Rodando git status — Sem permissão neste projeto.'),
+        tool('Rodando ls'),
+        tool('Recusado · Rodando outra — Sem permissão neste projeto.'),
+        tool('Liberado · Rodando ls'),
+      ]),
+    ).toEqual([
+      {
+        kind: 'denied',
+        summary: 'Rodando git status',
+        reason: 'Sem permissão neste projeto.',
+      },
+      { kind: 'plain', summary: 'Rodando ls' },
+      {
+        kind: 'denied',
+        summary: 'Rodando outra',
+        reason: 'Sem permissão neste projeto.',
+      },
+      { kind: 'allowed', summary: 'Rodando ls' },
+    ])
+  })
+
   it('Recusado sem motivo não tem reason', () => {
     expect(toToolLines([tool('Recusado · Rodando git push x')])).toEqual([
       { kind: 'denied', summary: 'Rodando git push x' },

@@ -31,6 +31,8 @@ const ENV_FILE_RULES = [
 ]
 /** `READ` em `deny`: nega toda leitura de arquivo, inclusive a do Bash (`cat`, `grep`…). */
 const ALL_READS_RULE = 'Read(**)'
+// nega todo Bash (o CLI libera sozinho o Bash só-leitura sem consultar a tool de permissão)
+const ALL_BASH_RULE = 'Bash'
 /** Ferramentas que o Claude Code vê quando pode perguntar permissão. */
 const PERMISSION_TOOLS = 'Read,Grep,Glob,Edit,Write,Bash'
 const MCP_TOOL_TIMEOUT_VALUE = String(CLAUDE_MCP_TOOL_TIMEOUT_MS)
@@ -100,6 +102,7 @@ export class ClaudeCodeStream implements ClaudeCodePort {
         '--disallowedTools',
         ...ENV_FILE_RULES,
         ...(req.permission?.denyReads === true ? [ALL_READS_RULE] : []),
+        ...(req.permission?.denyCommands === true ? [ALL_BASH_RULE] : []),
         ...(req.permission === null
           ? // só oferece ao modelo as ferramentas liberadas (sem isso o Bash aparece e é negado)
             ['--tools', req.allowedTools.join(',')]

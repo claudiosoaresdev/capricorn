@@ -165,12 +165,23 @@ export class PermissionMcpServer implements PermissionServerPort {
   ): Promise<Reply> {
     // execução fechada (ou cancelada) enquanto o pedido chegava: nada de abrir pedido
     if (closed.signal.aborted || run.signal.aborted) return DENIED
+    const summary = summarizeClaudeToolUse(toolName, input, run.cwd)
+    const name = toolName.slice(0, MAX_TOOL_NAME)
+    // recusa na hora: a linha da ferramenta do stream já saiu, então o chat precisa da linha
+    // "Recusado" para ela não parecer que rodou
+    const deniedNow = (): Reply => {
+      run.onDecided({
+        name,
+        summary: `Recusado · ${summary} — ${PERMISSION_DENIED_MESSAGE}`,
+      })
+      return DENIED
+    }
     const action = actionForTool(toolName, input)
-    if (action === null) return DENIED
+    if (action === null) return deniedNow()
     // só exatamente `allow` libera e só exatamente `ask` pergunta; qualquer outra coisa recusa
     const level: unknown = run.permissions[action]
     if (level === 'allow') return { behavior: 'allow', updatedInput: input }
-    if (level !== 'ask') return DENIED
+    if (level !== 'ask') return deniedNow()
     const req: PermissionRequest = {
       requestKey: randomUUID(),
       action,
@@ -181,8 +192,6 @@ export class PermissionMcpServer implements PermissionServerPort {
         stringField(input, 'file_path', MAX_PATH) ??
         stringField(input, 'notebook_path', MAX_PATH),
     }
-    const summary = summarizeClaudeToolUse(toolName, input, run.cwd)
-    const name = req.toolName
     run.onAsk(req)
     run.onWaiting({ name, summary: `Esperando a Sua vez · ${summary}` })
     const { decision, message, byPerson } = await this.pending.wait(

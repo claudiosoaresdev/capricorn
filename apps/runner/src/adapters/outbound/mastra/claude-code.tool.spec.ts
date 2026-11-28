@@ -93,24 +93,40 @@ describe('createClaudeCodeTool', () => {
 
   it('with permission, passes the MCP tool to claude and pre-allows reads only when READ is allow', async () => {
     const claude = new FakeClaudeCode([claudeResult()])
-    const run = (read: 'allow' | 'ask' | 'deny') =>
+    const run = (
+      read: 'allow' | 'ask' | 'deny',
+      command: 'allow' | 'ask' | 'deny' = 'allow',
+    ) =>
       createClaudeCodeTool(
         claude,
         cwd,
         'haiku',
         new AbortController().signal,
         () => {},
-        { session, levels: { ...levels, READ: read } },
+        { session, levels: { ...levels, READ: read, RUN_COMMAND: command } },
       ).execute({ prompt: 'x' })
 
     await run('allow')
     await run('ask')
     await run('deny')
+    await run('allow', 'deny')
+    await run('allow', 'ask')
 
     expect(claude.requests.map((r) => [r.allowedTools, r.permission])).toEqual([
-      [['Read', 'Grep', 'Glob'], { ...session, denyReads: false }],
-      [[], { ...session, denyReads: false }],
-      [[], { ...session, denyReads: true }],
+      [
+        ['Read', 'Grep', 'Glob'],
+        { ...session, denyReads: false, denyCommands: false },
+      ],
+      [[], { ...session, denyReads: false, denyCommands: false }],
+      [[], { ...session, denyReads: true, denyCommands: false }],
+      [
+        ['Read', 'Grep', 'Glob'],
+        { ...session, denyReads: false, denyCommands: true },
+      ],
+      [
+        ['Read', 'Grep', 'Glob'],
+        { ...session, denyReads: false, denyCommands: false },
+      ],
     ])
   })
 

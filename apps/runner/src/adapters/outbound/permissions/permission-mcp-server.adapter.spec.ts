@@ -234,7 +234,19 @@ describe('PermissionMcpServer', () => {
       denied,
     )
     expect(asks).toEqual([])
-    expect(decided).toEqual([])
+    // cada recusa imediata deixa a linha "Recusado" (a ferramenta do stream já saiu como comum)
+    expect(decided.map((line) => line.summary)).toEqual([
+      expect.stringMatching(
+        /^Recusado · .*git push — Sem permissão neste projeto\.$/,
+      ),
+      expect.stringMatching(/^Recusado · .* — Sem permissão neste projeto\.$/),
+      expect.stringMatching(
+        /^Recusado · .*a\.ts — Sem permissão neste projeto\.$/,
+      ),
+      expect.stringMatching(
+        /^Recusado · .*npm test — Sem permissão neste projeto\.$/,
+      ),
+    ])
   })
 
   it('a deny decision sends its message to the model, or the default one', async () => {

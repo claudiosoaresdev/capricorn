@@ -49,6 +49,7 @@ function lastWaiting(lines: ToolLine[], summary: string): number {
  * comum logo antes da espera, com o mesmo resumo, some (era a mesma ação), e
  * a decisão (Liberado/Recusado) toma o lugar da espera mais recente com o
  * mesmo resumo (com pedidos em paralelo, ela não é necessariamente a última).
+ * Sem espera, a recusa imediata também toma o lugar da linha comum anterior.
  */
 export function toToolLines(tools: RunTool[]): ToolLine[] {
   const lines: ToolLine[] = []
@@ -62,6 +63,15 @@ export function toToolLines(tools: RunTool[]): ToolLine[] {
       if (wait !== -1) {
         lines[wait] = line
         continue
+      }
+      // recusa imediata (sem espera): a linha comum logo antes, do mesmo resumo, era a mesma ação
+      const last = lines[lines.length - 1]
+      if (
+        line.kind === 'denied' &&
+        last?.kind === 'plain' &&
+        last.summary === line.summary
+      ) {
+        lines.pop()
       }
     }
     lines.push(line)

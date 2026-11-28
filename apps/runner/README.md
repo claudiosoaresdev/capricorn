@@ -126,10 +126,13 @@ ganha também `Read(**)`: toda leitura de arquivo é negada sem perguntar, inclu
 `sed -n` num arquivo), porque o CLI aplica as regras `Read` às leituras do Bash. É pelo mesmo motivo que o
 `.env` continua negado também pelo Bash. **Risco aceito:** com `READ` em `ask`, o Bash só-leitura (`cat a.txt`,
 `ls`…) é liberado pelo próprio CLI sem consultar a tool, então o agente ainda pode ler arquivos pelo Bash sem
-pedir a Sua vez (o `.env` segue negado). O resto passa pela tool, que responde
+pedir a Sua vez (o `.env` segue negado). Com `RUN_COMMAND` em `deny` ("—"), o `--disallowedTools` ganha `Bash`:
+todo Bash é bloqueado, até o só-leitura que o CLI liberaria sozinho (push e merge também rodam pelo Bash). Com `ask`
+("!"), o Bash só-leitura ainda pode rodar sem perguntar — risco aceito, como o `READ` em `ask`. O resto passa pela tool, que responde
 `allow`/`deny` na hora ou, em `ask`, manda `approval.requested` (`kind: 'permission'`) para a nuvem e espera o
 `approval.resolved` da mesma execução e do mesmo pedido (uma decisão de outra execução, ou repetida, é
-ignorada). No chat, a espera sai como `run.tool` "Esperando a Sua vez · {resumo}" e a decisão como
+ignorada). Uma recusa imediata (nível `deny` ou ferramenta desconhecida) também sai como "Recusado · {resumo} — Sem
+permissão neste projeto." para o chat não mostrar a ferramenta como se tivesse rodado (a liberação imediata não gera linha). No chat, a espera sai como `run.tool` "Esperando a Sua vez · {resumo}" e a decisão como
 "Liberado · {resumo}" ou "Recusado · {resumo}" (com " — {motivo}" quando há motivo, inclusive
 "O pedido expirou."). Nunca `dontAsk` com a tool (ele recusaria sem perguntar) nem
 `--dangerously-skip-permissions`.

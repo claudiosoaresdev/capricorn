@@ -90,6 +90,7 @@ describe('ClaudeCodeStream', () => {
     mcpConfig: MCP_CONFIG,
     toolName: 'mcp__capricorn_perm__decide',
     denyReads: false,
+    denyCommands: false,
   }
 
   it('with permission, asks the local MCP tool (manual mode) and offers edit and bash', async () => {
@@ -169,6 +170,29 @@ describe('ClaudeCodeStream', () => {
       'Read(**/.env)',
       'Read(**/.env.*)',
       'Read(**)',
+      '--setting-sources',
+    ])
+  })
+
+  it('with RUN_COMMAND denied, denies all of Bash (read-only included)', async () => {
+    const [delta] = await collect(
+      adapter().run(
+        request('echo-args', {
+          permission: { ...PERMISSION, denyCommands: true },
+          allowedTools: [],
+        }),
+      ),
+    )
+    const args = JSON.parse((delta as { text: string }).text) as string[]
+    const from = args.indexOf('--disallowedTools')
+
+    expect(args.slice(from, from + 7)).toEqual([
+      '--disallowedTools',
+      'Read(./.env)',
+      'Read(./.env.*)',
+      'Read(**/.env)',
+      'Read(**/.env.*)',
+      'Bash',
       '--setting-sources',
     ])
   })
