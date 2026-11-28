@@ -35,6 +35,15 @@ function parseTool({ summary }: RunTool): ToolLine {
   return { kind: 'plain', summary }
 }
 
+/** Índice da espera mais recente com esse resumo; nenhuma → -1. */
+function lastWaiting(lines: ToolLine[], summary: string): number {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!
+    if (line.kind === 'waiting' && line.summary === summary) return i
+  }
+  return -1
+}
+
 /**
  * As linhas de ferramenta como o chat as mostra, uma por pedido: a linha
  * comum logo antes da espera, com o mesmo resumo, some (era a mesma ação), e
@@ -49,9 +58,7 @@ export function toToolLines(tools: RunTool[]): ToolLine[] {
       const last = lines[lines.length - 1]
       if (last?.kind === 'plain' && last.summary === line.summary) lines.pop()
     } else if (line.kind === 'allowed' || line.kind === 'denied') {
-      const wait = lines.findLastIndex(
-        (l) => l.kind === 'waiting' && l.summary === line.summary,
-      )
+      const wait = lastWaiting(lines, line.summary)
       if (wait !== -1) {
         lines[wait] = line
         continue
