@@ -47,7 +47,8 @@
       "spending_limit_reached": "The agents stopped: the monthly limit ran out.",
       "runner_offline": "Turn on the runner on this computer to open a folder.",
       "project_exists": "This folder is already a company project.",
-      "folder_not_found": "Folder not found"
+      "folder_not_found": "Folder not found",
+      "exception_already_revoked": "This exception was already revoked."
     },
     "rateLimited": {
       "title": "Too many attempts",
@@ -742,9 +743,13 @@
     },
     "permissions": {
       "title": "Agent permissions",
-      "description": "The default comes from the rank. What the agent can't do becomes a request in Your turn.",
-      "readOnly": "Read-only for now: per-project restrictions and exceptions can't be edited here yet.",
-      "caption": "Default permissions by rank",
+      "description": "The default comes from the rank. In this project you can only take permissions away. What the agent can't do becomes a request in Your turn.",
+      "memberNote": "You're a Member: you can look, but only Owners and Admins change permissions and exceptions.",
+      "project": "Project",
+      "noProject": "No project",
+      "loadError": "Couldn't load the permissions.",
+      "retry": "Try again",
+      "caption": "What each rank can do in this project",
       "rank": "Rank",
       "ranks": {
         "recruit": "Recruit",
@@ -764,8 +769,31 @@
       },
       "cell": {
         "allow": "Can",
-        "none": "Doesn't have",
+        "deny": "Can't",
         "ask": "Asks"
+      },
+      "exceptions": {
+        "title": "Exceptions in this project · {count}",
+        "empty": "No exceptions in this project.",
+        "active": "{agent} · {rank} can {action}",
+        "grantedBy": "Set by {person} on {date} · drops if {agent} loses rank",
+        "revoke": "Revoke",
+        "revokeLabel": "Revoke: {agent} can {action}",
+        "fallenTitle": "{agent} · {rank} could {action}",
+        "dropped": "Dropped on {date}: {agent} went back to {rank}",
+        "droppedNoDate": "Dropped: {agent} went back to {rank}",
+        "revoked": "Revoked on {date}",
+        "droppedBadge": "Dropped",
+        "revokedBadge": "Revoked",
+        "verbs": {
+          "READ": "read",
+          "EDIT": "edit",
+          "RUN_COMMAND": "run commands",
+          "PUSH": "push",
+          "MERGE": "merge",
+          "PLAN": "plan",
+          "HIRE": "hire"
+        }
       }
     },
     "notMember": "You are not part of this company."

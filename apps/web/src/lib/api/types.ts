@@ -310,6 +310,40 @@ export type ApprovalApprover = {
 export type PermissionAction =
   'READ' | 'EDIT' | 'RUN_COMMAND' | 'PUSH' | 'MERGE'
 
+/** Rank e ação da matriz como a API devolve (`OPERATOR`, `RUN_COMMAND`). */
+export type MatrixRank = Uppercase<AgentRank>
+export type MatrixAction =
+  'READ' | 'EDIT' | 'RUN_COMMAND' | 'PUSH' | 'MERGE' | 'PLAN' | 'HIRE'
+/** `allow` o rank faz sozinho; `ask` pede na Sua vez; `deny` o projeto tirou. */
+export type MatrixDecision = 'allow' | 'ask' | 'deny'
+export type PermissionMatrix = Record<
+  MatrixRank,
+  Record<MatrixAction, MatrixDecision>
+>
+
+/** Uma exceção "Sempre para" do projeto; datas em ISO, `agentRank` é o de hoje. */
+export type PermissionExceptionItem = {
+  id: string
+  agentId: string
+  agentName: string
+  agentRank: MatrixRank
+  action: MatrixAction
+  grantedByName: string
+  createdAt: string
+  revokedAt: string | null
+  /** Só nas que caíram: revogada à mão ou o agente perdeu o rank. */
+  reason: 'manual' | 'rank_dropped' | null
+}
+
+/** `GET /companies/:id/projects/:projectId/permissions`. */
+export type ProjectPermissionsView = {
+  matrix: PermissionMatrix
+  /** As que valem hoje. */
+  exceptions: PermissionExceptionItem[]
+  /** Revogadas nos últimos 7 dias ou deixadas para trás pelo rank do agente. */
+  fallen: PermissionExceptionItem[]
+}
+
 /** Um pedido do Sua vez (`GET /companies/:id/approvals`); datas em ISO. */
 export type ApprovalItem = {
   id: string

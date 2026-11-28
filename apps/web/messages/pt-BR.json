@@ -47,7 +47,8 @@
       "spending_limit_reached": "Os agentes pararam: o limite do mês acabou.",
       "runner_offline": "Ligue o runner neste computador para abrir uma pasta.",
       "project_exists": "Esta pasta já é um projeto da empresa.",
-      "folder_not_found": "Pasta não encontrada"
+      "folder_not_found": "Pasta não encontrada",
+      "exception_already_revoked": "Esta exceção já foi revogada."
     },
     "rateLimited": {
       "title": "Muitas tentativas",
@@ -742,9 +743,13 @@
     },
     "permissions": {
       "title": "Permissões dos agentes",
-      "description": "O padrão vem do rank. O que o agente não pode vira pedido na Sua vez.",
-      "readOnly": "Por enquanto é só leitura: restrições por projeto e exceções ainda não se editam por aqui.",
-      "caption": "Permissões padrão por rank",
+      "description": "O padrão vem do rank. Neste projeto você só pode tirar permissões. O que o agente não pode vira pedido na Sua vez.",
+      "memberNote": "Você é Membro: dá para ver, mas só Dono e Admin mudam permissões e exceções.",
+      "project": "Projeto",
+      "noProject": "Nenhum projeto",
+      "loadError": "Não deu para carregar as permissões.",
+      "retry": "Tentar de novo",
+      "caption": "O que cada rank pode fazer neste projeto",
       "rank": "Rank",
       "ranks": {
         "recruit": "Recruta",
@@ -764,8 +769,31 @@
       },
       "cell": {
         "allow": "Pode",
-        "none": "Não tem",
+        "deny": "Não pode",
         "ask": "Pede"
+      },
+      "exceptions": {
+        "title": "Exceções neste projeto · {count}",
+        "empty": "Nenhuma exceção neste projeto.",
+        "active": "{agent} · {rank} pode {action}",
+        "grantedBy": "Marcado por {person} em {date} · cai se {agent} perder rank",
+        "revoke": "Revogar",
+        "revokeLabel": "Revogar: {agent} pode {action}",
+        "fallenTitle": "{agent} · {rank} podia {action}",
+        "dropped": "Caiu em {date}: {agent} voltou a {rank}",
+        "droppedNoDate": "Caiu: {agent} voltou a {rank}",
+        "revoked": "Revogada em {date}",
+        "droppedBadge": "Caiu",
+        "revokedBadge": "Revogada",
+        "verbs": {
+          "READ": "ler",
+          "EDIT": "editar",
+          "RUN_COMMAND": "rodar comandos",
+          "PUSH": "fazer push",
+          "MERGE": "fazer merge",
+          "PLAN": "planejar",
+          "HIRE": "contratar"
+        }
       }
     },
     "notMember": "Você não faz parte desta empresa."

@@ -32,6 +32,7 @@ export const apiErrorCodes = [
   'runner_offline',
   'project_exists',
   'folder_not_found',
+  'exception_already_revoked',
 ] as const
 
 export type ApiErrorCode = (typeof apiErrorCodes)[number]

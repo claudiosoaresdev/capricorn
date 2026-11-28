@@ -70,4 +70,16 @@ describe('companyPermissions (espelho do CASL de @capricorn/authz)', () => {
     expect(companyPermissions('u1', company('admin')).openFolder).toBe(true)
     expect(companyPermissions('u1', company('member')).openFolder).toBe(false)
   })
+
+  it('Dono e Admin revogam exceções do projeto; Membro só vê', () => {
+    expect(companyPermissions('u1', company('owner')).revokeException).toBe(
+      true,
+    )
+    expect(companyPermissions('u1', company('admin')).revokeException).toBe(
+      true,
+    )
+    expect(companyPermissions('u1', company('member')).revokeException).toBe(
+      false,
+    )
+  })
 })

@@ -47,7 +47,8 @@
       "spending_limit_reached": "Los agentes se detuvieron: se acabó el límite del mes.",
       "runner_offline": "Enciende el runner en esta computadora para abrir una carpeta.",
       "project_exists": "Esta carpeta ya es un proyecto de la empresa.",
-      "folder_not_found": "Carpeta no encontrada"
+      "folder_not_found": "Carpeta no encontrada",
+      "exception_already_revoked": "Esta excepción ya fue revocada."
     },
     "rateLimited": {
       "title": "Demasiados intentos",
@@ -742,9 +743,13 @@
     },
     "permissions": {
       "title": "Permisos de los agentes",
-      "description": "El estándar viene del rango. Lo que el agente no puede hacer se vuelve un pedido en Tu turno.",
-      "readOnly": "Por ahora es solo lectura: las restricciones por proyecto y las excepciones aún no se editan aquí.",
-      "caption": "Permisos estándar por rango",
+      "description": "El estándar viene del rango. En este proyecto solo puedes quitar permisos. Lo que el agente no puede hacer se vuelve un pedido en Tu turno.",
+      "memberNote": "Eres Miembro: puedes ver, pero solo Dueño y Admin cambian permisos y excepciones.",
+      "project": "Proyecto",
+      "noProject": "Ningún proyecto",
+      "loadError": "No se pudieron cargar los permisos.",
+      "retry": "Intentar de nuevo",
+      "caption": "Lo que cada rango puede hacer en este proyecto",
       "rank": "Rango",
       "ranks": {
         "recruit": "Recluta",
@@ -764,8 +769,31 @@
       },
       "cell": {
         "allow": "Puede",
-        "none": "No tiene",
+        "deny": "No puede",
         "ask": "Pide"
+      },
+      "exceptions": {
+        "title": "Excepciones en este proyecto · {count}",
+        "empty": "Ninguna excepción en este proyecto.",
+        "active": "{agent} · {rank} puede {action}",
+        "grantedBy": "Marcado por {person} el {date} · cae si {agent} pierde rango",
+        "revoke": "Revocar",
+        "revokeLabel": "Revocar: {agent} puede {action}",
+        "fallenTitle": "{agent} · {rank} podía {action}",
+        "dropped": "Cayó el {date}: {agent} volvió a {rank}",
+        "droppedNoDate": "Cayó: {agent} volvió a {rank}",
+        "revoked": "Revocada el {date}",
+        "droppedBadge": "Cayó",
+        "revokedBadge": "Revocada",
+        "verbs": {
+          "READ": "leer",
+          "EDIT": "editar",
+          "RUN_COMMAND": "ejecutar comandos",
+          "PUSH": "hacer push",
+          "MERGE": "hacer merge",
+          "PLAN": "planificar",
+          "HIRE": "contratar"
+        }
       }
     },
     "notMember": "No formas parte de esta empresa."

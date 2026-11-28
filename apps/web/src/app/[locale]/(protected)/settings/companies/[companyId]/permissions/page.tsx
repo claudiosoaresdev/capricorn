@@ -16,5 +16,6 @@ export default async function AgentPermissionsPage({
   params,
 }: PageProps<'/[locale]/settings/companies/[companyId]/permissions'>) {
   await pageLocale(params)
-  return <AgentPermissionsView />
+  const { companyId } = await params
+  return <AgentPermissionsView companyId={companyId} />
 }
