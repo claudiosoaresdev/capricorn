@@ -192,6 +192,41 @@ describe('AgentChat', () => {
     )
   })
 
+  it('espera de execução parada fica neutra, sem link', async () => {
+    get.mockResolvedValue(history([]))
+    post.mockResolvedValueOnce({
+      data: { messageId: 'm1', runId: 'r1', runner: 'online' },
+    })
+    fetchMock.mockResolvedValueOnce(
+      sse([
+        { type: 'run.started', seq: 0 },
+        {
+          type: 'run.tool',
+          seq: 1,
+          payload: {
+            name: 'Bash',
+            summary: 'Esperando a Sua vez · Rodando ls',
+          },
+        },
+        {
+          type: 'run.finished',
+          seq: 2,
+          payload: { status: 'cancelled', text: '' },
+        },
+      ]).response,
+    )
+    renderChat()
+    await waitFor(() => expect(get).toHaveBeenCalled())
+    get.mockResolvedValue(history([person({ text: 'Olá', status: 'queued' })]))
+    fireEvent.change(composer(), { target: { value: 'Olá' } })
+    fireEvent.keyDown(composer(), { key: 'Enter' })
+
+    const label = await screen.findByText('Esperando a Sua vez')
+    expect(screen.queryByRole('link', { name: 'Abrir pedido' })).toBeNull()
+    expect(label.className).toContain('text-text-muted')
+    expect(label.className).not.toContain('text-warn-text')
+  })
+
   it('Liberado aparece sem link', async () => {
     get.mockResolvedValue(history([]))
     post.mockResolvedValueOnce({

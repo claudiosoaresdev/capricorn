@@ -3,7 +3,7 @@
 import { useDeferredValue, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
-import { ArrowUpRight, Check, CircleAlert, Clock, X } from 'lucide-react'
+import { ArrowUpRight, Check, CircleAlert, X } from 'lucide-react'
 
 import { AgentFace } from '@/components/agent-face'
 import { FormAlert } from '@/components/form-alert'
@@ -118,7 +118,14 @@ function ToolLines({
     <ul className="flex flex-col gap-1.5 border-l-2 border-divider pt-1 pb-1.5 pl-3 max-md:pl-2.5">
       {lines.map((line, index) => {
         if (line.kind !== 'plain') {
-          return <DecidedLine key={index} line={line} projectId={projectId} />
+          return (
+            <DecidedLine
+              key={index}
+              line={line}
+              projectId={projectId}
+              live={live}
+            />
+          )
         }
         const current = index === last && (live || stopped)
         const { verb, target } = toolLabel(line.summary)
@@ -169,36 +176,52 @@ function ToolLines({
 function DecidedLine({
   line,
   projectId,
+  live,
 }: {
-  line: ToolLine
+  line: Exclude<ToolLine, { kind: 'plain' }>
   projectId: string
+  live: boolean
 }) {
   const t = useTranslations('chat.tool')
   const { verb, target } = toolLabel(line.summary)
-  const style = {
-    waiting: { label: t('waiting'), tone: 'text-warn-text' },
-    allowed: { label: t('allowed'), tone: 'text-live-text' },
-    denied: { label: t('denied'), tone: 'text-danger-text' },
-  }[line.kind as 'waiting' | 'allowed' | 'denied']
-  const Icon = { waiting: Clock, allowed: Check, denied: X }[
-    line.kind as 'waiting' | 'allowed' | 'denied'
-  ]
+  // espera de uma execução que já não corre: ninguém mais decide, fica neutra
+  const stale = line.kind === 'waiting' && !live
+  const tone = stale
+    ? 'text-text-muted'
+    : {
+        waiting: 'text-warn-text',
+        allowed: 'text-live-text',
+        denied: 'text-danger-text',
+      }[line.kind]
+  const label = t(line.kind)
   return (
     <li className="flex min-w-0 flex-col gap-0.5">
       <div className="flex min-w-0 items-center gap-2">
-        <Icon
-          aria-hidden="true"
-          strokeWidth={line.kind === 'waiting' ? 1.6 : 1.8}
-          className={`size-3.5 shrink-0 ${style.tone}`}
-        />
-        <span className={`shrink-0 text-sm font-semibold ${style.tone}`}>
-          {style.label}
-        </span>
-        <span className="shrink-0 text-sm text-text-muted">· {verb}</span>
-        {target ? (
-          <span className="truncate font-mono text-xs text-text">{target}</span>
-        ) : null}
         {line.kind === 'waiting' ? (
+          <WaitingClock muted={stale} />
+        ) : line.kind === 'allowed' ? (
+          <Check
+            aria-hidden="true"
+            strokeWidth={1.8}
+            className={`size-3.5 shrink-0 ${tone}`}
+          />
+        ) : (
+          <X
+            aria-hidden="true"
+            strokeWidth={1.8}
+            className={`size-3.5 shrink-0 ${tone}`}
+          />
+        )}
+        <span className={`truncate text-sm font-semibold ${tone}`}>
+          {label}
+        </span>
+        <span className="truncate text-sm text-text-muted">· {verb}</span>
+        {target ? (
+          <span className="min-w-0 truncate font-mono text-xs text-text">
+            {target}
+          </span>
+        ) : null}
+        {line.kind === 'waiting' && !stale ? (
           <Link
             href={`/approvals?projectId=${encodeURIComponent(projectId)}`}
             className="flex shrink-0 items-center gap-1 pl-1 text-sm font-semibold text-primary-text"
@@ -212,10 +235,36 @@ function DecidedLine({
           </Link>
         ) : null}
       </div>
-      {line.reason ? (
+      {line.kind === 'denied' && line.reason ? (
         <p className="pl-[22px] text-sm text-text-muted">{line.reason}</p>
       ) : null}
     </li>
+  )
+}
+
+/** Relógio do Paper em dois tons: círculo em `warn`, ponteiros em `warn-text`. */
+function WaitingClock({ muted }: { muted: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 14 14"
+      fill="none"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-3.5 shrink-0"
+    >
+      <circle
+        cx="7"
+        cy="7"
+        r="5.6"
+        className={muted ? 'stroke-text-muted' : 'stroke-warn'}
+      />
+      <path
+        d="M7 4.2V7l1.9 1.3"
+        className={muted ? 'stroke-text-muted' : 'stroke-warn-text'}
+      />
+    </svg>
   )
 }
 

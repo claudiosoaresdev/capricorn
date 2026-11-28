@@ -3,13 +3,11 @@ import type { RunTool } from '@/hooks/use-run-stream'
 /** Como a linha de ferramenta aparece: comum, esperando a Sua vez, ou decidida. */
 export type ToolLineKind = 'plain' | 'waiting' | 'allowed' | 'denied'
 
-export type ToolLine = {
-  kind: ToolLineKind
-  /** O resumo da ação ("Rodando git push origin x"), sem o prefixo do runner. */
-  summary: string
-  /** Só em `denied`: o motivo da recusa, quando houve. */
-  reason?: string
-}
+export type ToolLine =
+  | { kind: 'plain'; summary: string }
+  | { kind: 'waiting' | 'allowed'; summary: string }
+  /** `reason`: o motivo da recusa, quando houve. */
+  | { kind: 'denied'; summary: string; reason?: string }
 
 const PREFIXES = [
   ['Esperando a Sua vez · ', 'waiting'],
