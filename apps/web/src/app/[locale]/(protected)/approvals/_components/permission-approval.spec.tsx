@@ -164,13 +164,23 @@ describe('Pedido de permissão no Sua vez', () => {
   })
 
   it.each([
-    ['READ', 'Read', null, 'src/app.ts', 'Ler', 'ler o projeto', 'A leitura'],
+    [
+      'READ',
+      'Read',
+      null,
+      'src/app.ts',
+      'leitura',
+      'Leitura',
+      'ler o projeto',
+      'A leitura',
+    ],
     [
       'EDIT',
       'Edit',
       null,
       'src/app.ts',
-      'Editar',
+      'edição',
+      'Edição',
       'editar arquivos do projeto',
       'A edição',
     ],
@@ -179,6 +189,7 @@ describe('Pedido de permissão no Sua vez', () => {
       'Bash',
       'npm run build',
       null,
+      'npm run',
       'npm run',
       'rodar comandos no projeto',
       'O comando',
@@ -189,12 +200,13 @@ describe('Pedido de permissão no Sua vez', () => {
       'git merge main',
       null,
       'git merge',
+      'git merge',
       'juntar a branch',
       'O merge',
     ],
   ] as const)(
     '%s: título, corpo e Desfazer da ação',
-    async (action, toolName, command, path, thing, does, starts) => {
+    async (action, toolName, command, path, thing, title, does, starts) => {
       const permission = { action, toolName, command, path, always: false }
       listReturns(permissionApproval({ permission }))
       post.mockImplementation(async () => {
@@ -214,7 +226,7 @@ describe('Pedido de permissão no Sua vez', () => {
         ),
       ).toBeDefined()
       expect(screen.getByText((command ?? path)!)).toBeDefined()
-      expect(screen.getByText(`${thing} · Rook`)).toBeDefined()
+      expect(screen.getByText(`${title} · Rook`)).toBeDefined()
       expect(
         screen.getByText(
           `claude -p → permission prompt tool · ${toolName}(${command ? thing : path}) · ${action}`,
@@ -246,6 +258,10 @@ describe('Pedido de permissão no Sua vez', () => {
         'claude -p → permission prompt tool · Glob · READ',
       ),
     ).toBeDefined()
+    expect(
+      screen.getByRole('heading', { name: 'Rook quer liberar leitura' }),
+    ).toBeDefined()
+    expect(screen.getByText('Leitura · Rook')).toBeDefined()
     expect(
       screen.getByRole('button', { name: 'Aprovar leitura' }),
     ).toBeDefined()

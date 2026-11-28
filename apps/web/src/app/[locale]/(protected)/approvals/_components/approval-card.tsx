@@ -374,7 +374,7 @@ function PermissionWants({
   permission: NonNullable<ApprovalItem['permission']>
 }) {
   const t = useTranslations('approvals.permission')
-  const thing = usePermissionThing(permission)
+  const { thing } = usePermissionThing(permission)
   return t('wants', { agent: item.requestedBy.name, thing })
 }
 

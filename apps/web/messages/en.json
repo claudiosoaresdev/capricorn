@@ -1203,12 +1203,12 @@
     },
     "permission": {
       "eyebrow": "Permission request",
-      "actions": {
-        "READ": "Read",
-        "EDIT": "Edit",
-        "RUN_COMMAND": "Run command",
-        "PUSH": "Push",
-        "MERGE": "Merge"
+      "things": {
+        "READ": "read",
+        "EDIT": "edit",
+        "RUN_COMMAND": "command",
+        "PUSH": "push",
+        "MERGE": "merge"
       },
       "does": {
         "READ": "read the project",

@@ -14,14 +14,21 @@ import { shortCommand, useApprovalClock } from './approval-format'
 type Permission = NonNullable<ApprovalItem['permission']>
 
 /**
- * O que o agente quer liberar: o comando curto ("git push") quando há
- * comando, senão o nome da ação ("Editar").
+ * O que o agente quer liberar, nas três formas que o pedido mostra:
+ * - `thing`: o comando curto ("git push") ou o nome da ação ("edição"), em
+ *   "{agente} quer liberar {coisa}";
+ * - `title`: o mesmo com a ação em maiúscula ("Edição"), em "{coisa} · {agente}";
+ * - `target`: o comando curto ou o caminho (nenhum → `null`), na linha mono.
  */
 export function usePermissionThing(permission: Permission) {
-  const t = useTranslations('approvals.permission.actions')
-  return permission.command
-    ? shortCommand(permission.command)
-    : t(permission.action)
+  const t = useTranslations('approvals.permission.things')
+  const command = permission.command ? shortCommand(permission.command) : null
+  const noun = t(permission.action)
+  return {
+    thing: command ?? noun,
+    title: command ?? noun.charAt(0).toLocaleUpperCase() + noun.slice(1),
+    target: command ?? permission.path,
+  }
 }
 
 /**
@@ -80,7 +87,7 @@ export function PermissionApproval({
 }) {
   const t = useTranslations('approvals.permission')
   const ranks = useTranslations('hire.ranks')
-  const thing = usePermissionThing(permission)
+  const { thing } = usePermissionThing(permission)
   const target = permission.command ?? permission.path
   return (
     <>
@@ -152,17 +159,14 @@ export function PermissionDetailHeader({
   permission: Permission
 }) {
   const t = useTranslations('approvals.permission')
-  const thing = usePermissionThing(permission)
-  const target = permission.command
-    ? shortCommand(permission.command)
-    : permission.path
+  const { title, target } = usePermissionThing(permission)
   return (
     <div className="flex flex-col gap-1.5">
       <p className="text-xs font-semibold tracking-caps text-text-muted uppercase">
         {t('eyebrow')}
       </p>
       <p className="font-display text-xl font-semibold text-text">
-        {t('title', { thing, agent: item.requestedBy.name })}
+        {t('title', { thing: title, agent: item.requestedBy.name })}
       </p>
       <p className="font-mono text-2xs leading-4 text-text-muted">
         {t('trace', {
