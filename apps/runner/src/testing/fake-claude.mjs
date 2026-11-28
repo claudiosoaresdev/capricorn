@@ -87,14 +87,15 @@ if (scenario === 'text') {
   )
   out(result)
 } else if (scenario === 'fail') {
+  // sem `process.exit`: no macOS o pipe é assíncrono e o exit descarta o que está na fila
   process.stderr.write('  boom: sem rede \n')
-  process.exit(3)
+  process.exitCode = 3
 } else if (scenario === 'fail-huge-stderr') {
-  // 200 KB de stderr em vários pedaços; só o fim importa
+  // 200 KB de stderr em vários pedaços; só o fim importa. O Node sai sozinho depois de esvaziar
+  // o pipe (um `process.exit` descartaria o que ainda está na fila)
   for (let i = 0; i < 50; i++) process.stderr.write('x'.repeat(4096))
   process.stderr.write('FIM')
-  await sleep(10)
-  process.exit(3)
+  process.exitCode = 3
 } else if (scenario === 'fail-silent') {
   process.exit(4)
 } else if (scenario === 'fail-after-result') {
