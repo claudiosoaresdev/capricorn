@@ -19,7 +19,7 @@ const recording = () => {
 }
 
 describe('createClaudeCodeTool', () => {
-  it('is the read-only claude_code tool with a zod object input', () => {
+  it('is the claude_code tool with a zod object input', () => {
     const tool = createClaudeCodeTool(
       new FakeClaudeCode([]),
       cwd,
@@ -62,6 +62,7 @@ describe('createClaudeCodeTool', () => {
       cwd,
       model: 'haiku',
       allowedTools: ['Read', 'Grep', 'Glob'],
+      permission: null,
     })
     expect(claude.requests[0]!.signal.aborted).toBe(false)
     expect(events).toEqual([
@@ -76,6 +77,106 @@ describe('createClaudeCodeTool', () => {
       },
     ])
     expect(output).toBe('O projeto usa Next.js (apps/web/package.json).')
+  })
+
+  const session = {
+    mcpConfig: '{"mcpServers":{}}',
+    toolName: 'mcp__capricorn_perm__decide',
+  }
+  const levels = {
+    READ: 'allow',
+    EDIT: 'ask',
+    RUN_COMMAND: 'allow',
+    PUSH: 'ask',
+    MERGE: 'deny',
+  } as const
+
+  it('with permission, passes the MCP tool to claude and pre-allows reads only when READ is allow', async () => {
+    const claude = new FakeClaudeCode([claudeResult()])
+    const run = (
+      read: 'allow' | 'ask' | 'deny',
+      command: 'allow' | 'ask' | 'deny' = 'allow',
+    ) =>
+      createClaudeCodeTool(
+        claude,
+        cwd,
+        'haiku',
+        new AbortController().signal,
+        () => {},
+        { session, levels: { ...levels, READ: read, RUN_COMMAND: command } },
+      ).execute({ prompt: 'x' })
+
+    await run('allow')
+    await run('ask')
+    await run('deny')
+    await run('allow', 'deny')
+    await run('allow', 'ask')
+
+    expect(claude.requests.map((r) => [r.allowedTools, r.permission])).toEqual([
+      [
+        ['Read', 'Grep', 'Glob'],
+        { ...session, denyReads: false, denyCommands: false },
+      ],
+      [[], { ...session, denyReads: false, denyCommands: false }],
+      [[], { ...session, denyReads: true, denyCommands: false }],
+      [
+        ['Read', 'Grep', 'Glob'],
+        { ...session, denyReads: false, denyCommands: true },
+      ],
+      [
+        ['Read', 'Grep', 'Glob'],
+        { ...session, denyReads: false, denyCommands: false },
+      ],
+    ])
+  })
+
+  it('only promises editing and commands when the run has permissions', () => {
+    const tool = (permission: Parameters<typeof createClaudeCodeTool>[5]) =>
+      createClaudeCodeTool(
+        new FakeClaudeCode([]),
+        cwd,
+        'haiku',
+        new AbortController().signal,
+        () => {},
+        permission,
+      )
+    const readOnly = tool(null).description
+    const withPermission = tool({ session, levels }).description
+    expect(readOnly).toContain('ler o projeto')
+    expect(readOnly).not.toContain('editar')
+    expect(withPermission).toContain('editar')
+    expect(withPermission).toContain('rodar comandos')
+  })
+
+  it('summarizes edits and commands of claude', async () => {
+    const claude = new FakeClaudeCode([
+      {
+        kind: 'tool-use',
+        id: 'u1',
+        name: 'Edit',
+        input: { file_path: `${cwd}/src/a.ts` },
+      },
+      {
+        kind: 'tool-use',
+        id: 'u2',
+        name: 'Bash',
+        input: { command: 'npm test' },
+      },
+      claudeResult(),
+    ])
+    const { events, emit } = recording()
+    await createClaudeCodeTool(
+      claude,
+      cwd,
+      'haiku',
+      new AbortController().signal,
+      emit,
+      { session, levels },
+    ).execute({ prompt: 'x' })
+    expect(events.slice(0, 2)).toEqual([
+      { kind: 'tool', name: 'Edit', summary: 'Editando src/a.ts' },
+      { kind: 'tool', name: 'Bash', summary: 'Rodando npm test' },
+    ])
   })
 
   it('passes the reply signal to claude', async () => {

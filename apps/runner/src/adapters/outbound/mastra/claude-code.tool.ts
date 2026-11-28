@@ -1,10 +1,11 @@
 import { z } from 'zod'
 
 import { ClaudeRunError } from '../../../application/claude-errors.js'
+import type { ClaudeCodePermission } from '../../../application/ports/outbound/agent-brain.port.js'
 import type { ClaudeCodePort } from '../../../application/ports/outbound/claude-code.port.js'
 import { summarizeClaudeToolUse } from '../../../domain/claude-tool-summary.js'
 
-/** Neste marco o Claude Code só lê o projeto (`--permission-mode dontAsk`). */
+/** As ferramentas de leitura, liberadas sem perguntar quando `READ` é `allow`. */
 export const CLAUDE_READ_ONLY_TOOLS = ['Read', 'Grep', 'Glob'] as const
 
 /** O que a tool conta, ao vivo, para quem montou a resposta (o cérebro). */
@@ -32,8 +33,10 @@ const inputSchema = z.object({ prompt: z.string() })
 /**
  * Tool `claude_code` no formato de tool do AI SDK (`description`, `inputSchema` zod, `execute`), para a ponte
  * MCP do `ai-sdk-provider-claude-code` (`createAiSdkMcpServer`): o CLI do cérebro a chama como
- * `mcp__capricorn__claude_code`. Roda o Claude Code (só leitura) na pasta do projeto, no modelo de trabalho do
- * agente (`model`, alias do CLI vindo de `brief.workModelId`), e devolve o texto final.
+ * `mcp__capricorn__claude_code`. Roda o Claude Code na pasta do projeto, no modelo de trabalho do agente
+ * (`model`, alias do CLI vindo de `brief.workModelId`), e devolve o texto final. Com `permission`, ele pode
+ * ler, editar e rodar comandos e pergunta ao MCP local de permissões o que não está liberado (a leitura é
+ * liberada de cara quando `READ` é `allow`); sem `permission`, só lê.
  *
  * Como a tool roda dentro do transporte MCP, fora do loop do Mastra, o progresso não passa pelo `writer` do
  * Mastra: vai para `emit`, que o cérebro junta ao stream do modelo. Para o `claude` quando a resposta é
@@ -45,9 +48,12 @@ export const createClaudeCodeTool = (
   model: string,
   signal: AbortSignal,
   emit: (event: ClaudeToolEvent) => void,
+  permission: ClaudeCodePermission | null = null,
 ) => ({
   description:
-    'Usa o Claude Code para ler o projeto (arquivos, buscas e padrões de arquivos). Passe em `prompt` o que precisa descobrir; a resposta traz o que ele encontrou e de quais arquivos.',
+    permission === null
+      ? 'Usa o Claude Code para ler o projeto (arquivos, buscas e padrões de arquivos). Passe em `prompt` o que precisa descobrir; a resposta traz o que ele encontrou e de quais arquivos.'
+      : 'Usa o Claude Code no projeto: ler arquivos, buscar, editar e rodar comandos, conforme as permissões do projeto (o que precisa de você espera a Sua vez). Passe em `prompt` o que precisa ser feito ou descoberto; a resposta traz o que ele fez ou encontrou e em quais arquivos.',
   inputSchema,
   execute: async (
     { prompt }: z.infer<typeof inputSchema>,
@@ -58,7 +64,18 @@ export const createClaudeCodeTool = (
       prompt,
       cwd,
       model,
-      allowedTools: CLAUDE_READ_ONLY_TOOLS,
+      allowedTools:
+        permission === null || permission.levels.READ === 'allow'
+          ? CLAUDE_READ_ONLY_TOOLS
+          : [],
+      permission:
+        permission === null
+          ? null
+          : {
+              ...permission.session,
+              denyReads: permission.levels.READ === 'deny',
+              denyCommands: permission.levels.RUN_COMMAND === 'deny',
+            },
       signal: options.abortSignal
         ? AbortSignal.any([signal, options.abortSignal])
         : signal,

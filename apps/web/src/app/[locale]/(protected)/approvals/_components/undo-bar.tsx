@@ -6,6 +6,7 @@ import { Undo2Icon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
+import type { PermissionAction } from '@/lib/api/types'
 
 import { UNDO_WINDOW_S } from './approval-format'
 
@@ -14,21 +15,34 @@ import { UNDO_WINDOW_S } from './approval-format'
  * em {s} s" 17/600, a dica 13 text-muted, **Desfazer** com contorno text
  * (36px) e a barra de 4px no pé do cartão, que esvazia com a contagem.
  * Depois de recusar, o mesmo com "Você recusou" e "Dá para desfazer por {s} s".
+ * Num pedido de permissão (`action`), "O push começa em {s} s" e a dica de que
+ * o Desfazer vale até a ação começar.
  */
 export function UndoBar({
   rejected,
+  action,
   seconds,
   pending,
   onUndo,
 }: {
   rejected: boolean
+  action?: PermissionAction | undefined
   seconds: number
   pending: boolean
   onUndo: () => void
 }) {
   const t = useTranslations('approvals.states')
-  const title = rejected ? t('youRejected') : t('startsIn', { seconds })
-  const hint = rejected ? t('undoFor', { seconds }) : t('undoHint')
+  const permission = useTranslations('approvals.permission')
+  const title = rejected
+    ? t('youRejected')
+    : action
+      ? permission('startsIn', { action, seconds })
+      : t('startsIn', { seconds })
+  const hint = rejected
+    ? t('undoFor', { seconds })
+    : action
+      ? permission('undoHint', { action })
+      : t('undoHint')
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">

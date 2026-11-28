@@ -22,6 +22,10 @@ import {
   type PrismaChatRepositories,
 } from './repositories/prisma-chat.repository.ts'
 import {
+  createPrismaPermissionExceptionRepositories,
+  type PrismaPermissionExceptionRepositories,
+} from './repositories/prisma-permission-exception.repository.ts'
+import {
   createPrismaProjectRepositories,
   type PrismaProjectRepositories,
 } from './repositories/prisma-project.repository.ts'
@@ -52,6 +56,7 @@ import { INTERACTIVE_TRANSACTION } from './repositories/transaction-options.ts'
 export type AgentTransactionRepositories = PrismaChatRepositories &
   PrismaRunRepositories &
   PrismaApprovalRepositories &
+  PrismaPermissionExceptionRepositories &
   PrismaCloudCommandRepository &
   PrismaAgentMemoryRepository
 
@@ -63,6 +68,7 @@ export type PrismaAgentRepositories = PrismaRunnerRepositories &
   PrismaTeamRepository &
   PrismaAgentRoleRepository &
   PrismaApprovalRepositories &
+  PrismaPermissionExceptionRepositories &
   PrismaSpendingRepositories & {
     /** Leitura da auditoria (linha do tempo do agente na ficha). */
     auditEvents: AuditEventRepository
@@ -88,6 +94,7 @@ export function createPrismaAgentRepositories(
     ...createPrismaTeamRepository(prisma),
     ...createPrismaAgentRoleRepository(prisma),
     ...createPrismaApprovalRepositories(prisma),
+    ...createPrismaPermissionExceptionRepositories(prisma),
     ...createPrismaSpendingRepositories(prisma),
     auditEvents: new PrismaAuditLog(prisma),
     transaction: (work) =>
@@ -97,6 +104,7 @@ export function createPrismaAgentRepositories(
             ...createPrismaChatRepositories(tx),
             ...createPrismaRunRepositories(tx),
             ...createPrismaApprovalRepositories(tx),
+            ...createPrismaPermissionExceptionRepositories(tx),
             ...createPrismaCloudCommandRepository(tx),
             ...createPrismaAgentMemoryRepository(tx),
           }),

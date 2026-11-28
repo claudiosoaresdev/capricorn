@@ -22,17 +22,21 @@ export async function listApprovals(
 }
 
 /**
- * Aprova (executa quando a janela de desfazer acaba). Erros da API: 409
- * `approval_already_decided`, 410 `approval_expired`.
+ * Aprova (executa quando a janela de desfazer acaba). `always` ("Sempre para",
+ * só Dono ou Admin em pedido de permissão) vira exceção do agente no projeto.
+ * Erros da API: 403 `forbidden`, 409 `approval_already_decided`, 410
+ * `approval_expired`, 422 `always_not_allowed`.
  */
 export async function approve(
   companyId: string,
   approvalId: string,
+  always?: boolean,
 ): Promise<ApprovalItem> {
+  const path = approvalPath(companyId, approvalId, 'approve')
   return (
-    await api.post<{ approval: ApprovalItem }>(
-      approvalPath(companyId, approvalId, 'approve'),
-    )
+    always
+      ? await api.post<{ approval: ApprovalItem }>(path, { always: true })
+      : await api.post<{ approval: ApprovalItem }>(path)
   ).data.approval
 }
 

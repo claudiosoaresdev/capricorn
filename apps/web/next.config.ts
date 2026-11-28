@@ -19,6 +19,7 @@ createWebEnv(process.env)
 const nextConfig: NextConfig = {
   // monorepo: o Next compila os pacotes do workspace que exportam .ts
   transpilePackages: [
+    '@capricorn/agents',
     '@capricorn/design-tokens',
     '@capricorn/authz',
     '@capricorn/env',

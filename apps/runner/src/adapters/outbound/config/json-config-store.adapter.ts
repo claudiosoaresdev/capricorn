@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import type { ConfigStorePort } from '../../../application/ports/outbound/config-store.port.js'
+import { FolderNotFoundError } from '../../../application/ports/outbound/folder-inspector.port.js'
 import {
   parseRunnerConfig,
   type RunnerConfig,
@@ -55,8 +56,17 @@ export class JsonConfigStore implements ConfigStorePort {
 
   async save(config: RunnerConfig): Promise<void> {
     const valid = parseRunnerConfig(config)
+    // Só valida o que entra ou muda: uma pasta já ligada que sumiu depois não impede ligar outra
+    // (e a entrada antiga fica como está, sem a config ser mexida em silêncio).
+    const stored = (await this.load()).projects
     for (const project of valid.projects) {
-      await assertDirectory(project.path)
+      const unchanged = stored.some(
+        (old) =>
+          old.projectId === project.projectId &&
+          old.companyId === project.companyId &&
+          old.path === project.path,
+      )
+      if (!unchanged) await assertDirectory(project.path)
     }
     await this.write(valid)
   }
@@ -73,8 +83,7 @@ export class JsonConfigStore implements ConfigStorePort {
 
 async function assertDirectory(path: string): Promise<void> {
   const info = await stat(path).catch(() => undefined)
-  if (info === undefined)
-    throw new Error(`A pasta do projeto não existe: ${path}`)
+  if (info === undefined) throw new FolderNotFoundError(path)
   if (!info.isDirectory())
     throw new Error(`O caminho do projeto não é uma pasta: ${path}`)
 }

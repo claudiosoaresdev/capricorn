@@ -29,6 +29,10 @@ export const apiErrorCodes = [
   'approval_undo_closed',
   'limit_above_company',
   'spending_limit_reached',
+  'runner_offline',
+  'project_exists',
+  'folder_not_found',
+  'exception_already_revoked',
 ] as const
 
 export type ApiErrorCode = (typeof apiErrorCodes)[number]

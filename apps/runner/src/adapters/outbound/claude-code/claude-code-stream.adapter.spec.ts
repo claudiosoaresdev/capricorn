@@ -26,6 +26,7 @@ const request = (
   prompt,
   cwd: process.cwd(),
   allowedTools: ['Read', 'Grep', 'Glob'],
+  permission: null,
   signal: new AbortController().signal,
   ...overrides,
 })
@@ -66,12 +67,154 @@ describe('ClaudeCodeStream', () => {
       'dontAsk',
       '--allowedTools',
       'Read,Grep,Glob',
+      // variadica: fica antes de outra flag, para não engolir argumento nenhum
+      '--disallowedTools',
+      'Read(./.env)',
+      'Read(./.env.*)',
+      'Read(**/.env)',
+      'Read(**/.env.*)',
       '--tools',
       'Read,Grep,Glob',
       '--setting-sources',
       '',
     ])
     expect(args).not.toContain('--dangerously-skip-permissions')
+  })
+
+  const MCP_CONFIG = JSON.stringify({
+    mcpServers: {
+      capricorn_perm: { type: 'http', url: 'http://127.0.0.1:1/mcp/t' },
+    },
+  })
+  const PERMISSION = {
+    mcpConfig: MCP_CONFIG,
+    toolName: 'mcp__capricorn_perm__decide',
+    denyReads: false,
+    denyCommands: false,
+  }
+
+  it('with permission, asks the local MCP tool (manual mode) and offers edit and bash', async () => {
+    const [delta] = await collect(
+      adapter().run(
+        request('echo-args', { permission: PERMISSION, model: 'sonnet' }),
+      ),
+    )
+    const args = JSON.parse((delta as { text: string }).text) as string[]
+
+    expect(args).toEqual([
+      '-p',
+      'echo-args',
+      '--output-format',
+      'stream-json',
+      '--verbose',
+      '--include-partial-messages',
+      '--permission-mode',
+      'manual',
+      '--permission-prompt-tool',
+      'mcp__capricorn_perm__decide',
+      // variádicas: cada uma vem antes de outra flag
+      '--mcp-config',
+      MCP_CONFIG,
+      '--strict-mcp-config',
+      '--tools',
+      'Read,Grep,Glob,Edit,Write,Bash',
+      '--allowedTools',
+      'Read,Grep,Glob',
+      '--disallowedTools',
+      'Read(./.env)',
+      'Read(./.env.*)',
+      'Read(**/.env)',
+      'Read(**/.env.*)',
+      '--setting-sources',
+      '',
+      '--model',
+      'sonnet',
+    ])
+    expect(args).not.toContain('dontAsk')
+    expect(args).not.toContain('--dangerously-skip-permissions')
+    expect(args.join(' ')).not.toContain('bypassPermissions')
+  })
+
+  it('with permission and nothing pre-allowed, leaves --allowedTools out', async () => {
+    const [delta] = await collect(
+      adapter().run(
+        request('echo-args', { permission: PERMISSION, allowedTools: [] }),
+      ),
+    )
+    const args = JSON.parse((delta as { text: string }).text) as string[]
+
+    expect(args).not.toContain('--allowedTools')
+    expect(args.slice(13, 16)).toEqual([
+      '--tools',
+      'Read,Grep,Glob,Edit,Write,Bash',
+      '--disallowedTools',
+    ])
+  })
+
+  it('with READ denied, denies every file read, also through Bash (Read(**))', async () => {
+    const [delta] = await collect(
+      adapter().run(
+        request('echo-args', {
+          permission: { ...PERMISSION, denyReads: true },
+          allowedTools: [],
+        }),
+      ),
+    )
+    const args = JSON.parse((delta as { text: string }).text) as string[]
+    const from = args.indexOf('--disallowedTools')
+
+    expect(args.slice(from, from + 7)).toEqual([
+      '--disallowedTools',
+      'Read(./.env)',
+      'Read(./.env.*)',
+      'Read(**/.env)',
+      'Read(**/.env.*)',
+      'Read(**)',
+      '--setting-sources',
+    ])
+  })
+
+  it('with RUN_COMMAND denied, denies all of Bash (read-only included)', async () => {
+    const [delta] = await collect(
+      adapter().run(
+        request('echo-args', {
+          permission: { ...PERMISSION, denyCommands: true },
+          allowedTools: [],
+        }),
+      ),
+    )
+    const args = JSON.parse((delta as { text: string }).text) as string[]
+    const from = args.indexOf('--disallowedTools')
+
+    expect(args.slice(from, from + 7)).toEqual([
+      '--disallowedTools',
+      'Read(./.env)',
+      'Read(./.env.*)',
+      'Read(**/.env)',
+      'Read(**/.env.*)',
+      'Bash',
+      '--setting-sources',
+    ])
+  })
+
+  it('without READ denied, there is no Read(**) rule', async () => {
+    const [delta] = await collect(
+      adapter().run(request('echo-args', { permission: PERMISSION })),
+    )
+    const args = JSON.parse((delta as { text: string }).text) as string[]
+    expect(args).not.toContain('Read(**)')
+  })
+
+  it('with permission, the claude process gets MCP_TOOL_TIMEOUT so the tool can wait', async () => {
+    vi.stubEnv('MCP_TOOL_TIMEOUT', '1000')
+    const [withPermission] = await collect(
+      adapter().run(request('echo-mcp-timeout', { permission: PERMISSION })),
+    )
+    expect((withPermission as { text: string }).text).toBe('90000000')
+
+    const [without] = await collect(adapter().run(request('echo-mcp-timeout')))
+    // fora da allowlist: nem o valor do ambiente do runner chega
+    expect((without as { text: string }).text).toBe('none')
   })
 
   it('adds --model and --resume only when given', async () => {

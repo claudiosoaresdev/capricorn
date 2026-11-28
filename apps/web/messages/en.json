@@ -44,7 +44,11 @@
       "approval_expired": "This request expired.",
       "approval_undo_closed": "It can no longer be undone.",
       "limit_above_company": "Above the company limit.",
-      "spending_limit_reached": "The agents stopped: the monthly limit ran out."
+      "spending_limit_reached": "The agents stopped: the monthly limit ran out.",
+      "runner_offline": "Turn on the runner on this computer to open a folder.",
+      "project_exists": "This folder is already a company project.",
+      "folder_not_found": "Folder not found",
+      "exception_already_revoked": "This exception was already revoked."
     },
     "rateLimited": {
       "title": "Too many attempts",
@@ -345,6 +349,24 @@
       "people": "People",
       "permissions": "Agent permissions"
     },
+    "project": {
+      "switch": "Switch project: {name}, {situation}",
+      "search": "Search project",
+      "noResults": "No project found",
+      "openFolder": "Open folder",
+      "openFolderMenu": "Open folder…",
+      "none": "No project",
+      "loading": "Loading projects…",
+      "current": "Current project",
+      "situation": {
+        "yourTurn": "{count} your turn",
+        "working": "{count} working",
+        "upToDate": "Up to date",
+        "stopped": "Stopped · {time}",
+        "stoppedNever": "Stopped",
+        "noComputer": "No computer"
+      }
+    },
     "user": {
       "menu": "Account menu",
       "settings": "Settings",
@@ -352,7 +374,78 @@
       "loggingOut": "Signing out…",
       "loading": "Loading…"
     },
-    "openSidebar": "Show or hide the menu"
+    "openSidebar": "Show or hide the menu",
+    "openProject": {
+      "title": "Open project",
+      "close": "Close",
+      "steps": {
+        "label": "Steps",
+        "folder": "Folder",
+        "detection": "Detection",
+        "permissions": "Permissions"
+      },
+      "back": "Back",
+      "continue": "Continue",
+      "open": "Open project",
+      "count": "{read} of {total} items read",
+      "desktopOnly": "Projects are folders on your computer. To open a new one, use Capricorn on your Mac or PC.",
+      "runnerOff": "Turn on the runner on this computer to open a folder.",
+      "expired": "The runner went offline before answering.",
+      "retry": "Try again",
+      "exists": "{name} is already open.",
+      "goToProject": "Go to the project?",
+      "opened": "{name} opened.",
+      "linkFailed": "{name} opened, but the runner did not link the folder to this computer.",
+      "folder": {
+        "title": "Where is the project?",
+        "path": "Folder path",
+        "choose": "Choose…",
+        "recents": "Recent",
+        "help": "Paste the path or click Choose…",
+        "failed": "Could not open the folder picker.",
+        "unavailable": "This computer has no folder picker. Paste the path."
+      },
+      "detection": {
+        "changeFolder": "Change folder",
+        "reading": "Reading the folder…",
+        "git": "Git repository",
+        "clean": "clean",
+        "changed": "{count, plural, one {# changed file} other {# changed files}}",
+        "changedHint": "Uncommitted · the agents read them first",
+        "noGit": "No git",
+        "monorepo": "{tool} monorepo · {count, plural, one {# package} other {# packages}}",
+        "commands": "Commands",
+        "noCommands": "No commands",
+        "rules": "Agent rules",
+        "noRules": "No agent rules",
+        "featureDocs": "Feature docs",
+        "noFeatureDocs": "No feature docs",
+        "featureDocsHint": "They live in docs/funcionalidades",
+        "secret": "{file} with keys",
+        "secretHint": "The agents will not read or copy this file",
+        "unreadableTitle": "Could not read",
+        "unreadable": "Capricorn has no access to this folder. Allow it in System Settings › Privacy.",
+        "notFound": "Folder not found",
+        "failed": "Could not read the folder."
+      },
+      "permissions": {
+        "title": "Who can do what",
+        "caption": "What each rank can do in this project",
+        "rank": "Rank",
+        "actions": {
+          "READ": "Read",
+          "EDIT": "Edit",
+          "RUN_COMMAND": "Run",
+          "PUSH": "Push"
+        },
+        "levels": {
+          "allow": "can",
+          "ask": "asks your turn",
+          "deny": "cannot"
+        },
+        "cell": "{rank} · {action}: {level}"
+      }
+    }
   },
   "settings": {
     "title": "Settings",
@@ -650,9 +743,13 @@
     },
     "permissions": {
       "title": "Agent permissions",
-      "description": "The default comes from the rank. What the agent can't do becomes a request in Your turn.",
-      "readOnly": "Read-only for now: per-project restrictions and exceptions can't be edited here yet.",
-      "caption": "Default permissions by rank",
+      "description": "The default comes from the rank. In this project you can only take permissions away. What the agent can't do becomes a request in Your turn.",
+      "memberNote": "You're a Member: you can look, but only Owners and Admins change permissions and exceptions.",
+      "project": "Project",
+      "noProject": "No project",
+      "loadError": "Couldn't load the permissions.",
+      "retry": "Try again",
+      "caption": "What each rank can do in this project",
       "rank": "Rank",
       "ranks": {
         "recruit": "Recruit",
@@ -672,8 +769,31 @@
       },
       "cell": {
         "allow": "Can",
-        "none": "Doesn't have",
+        "deny": "Can't",
         "ask": "Asks"
+      },
+      "exceptions": {
+        "title": "Exceptions in this project · {count}",
+        "empty": "No exceptions in this project.",
+        "active": "{agent} · {rank} can {action}",
+        "grantedBy": "Set by {person} on {date} · drops if {agent} loses rank",
+        "revoke": "Revoke",
+        "revokeLabel": "Revoke: {agent} can {action}",
+        "fallenTitle": "{agent} · {rank} could {action}",
+        "dropped": "Dropped on {date}: {agent} went back to {rank}",
+        "droppedNoDate": "Dropped: {agent} went back to {rank}",
+        "revoked": "Revoked on {date}",
+        "droppedBadge": "Dropped",
+        "revokedBadge": "Revoked",
+        "verbs": {
+          "READ": "read",
+          "EDIT": "edit",
+          "RUN_COMMAND": "run commands",
+          "PUSH": "push",
+          "MERGE": "merge",
+          "PLAN": "plan",
+          "HIRE": "hire"
+        }
       }
     },
     "notMember": "You are not part of this company."
@@ -725,6 +845,12 @@
     "noCredit": {
       "title": "Out of credit",
       "increase": "Raise limit"
+    },
+    "tool": {
+      "waiting": "Waiting for your turn",
+      "allowed": "Allowed",
+      "denied": "Denied",
+      "openRequest": "Open request"
     }
   },
   "hire": {
@@ -1074,6 +1200,34 @@
       "warnAt": "Reminder at 20 h",
       "expires": "Expires",
       "undoNote": "After approving, you can Undo for 30 s."
+    },
+    "permission": {
+      "eyebrow": "Permission request",
+      "things": {
+        "READ": "read",
+        "EDIT": "edit",
+        "RUN_COMMAND": "command",
+        "PUSH": "push",
+        "MERGE": "merge"
+      },
+      "does": {
+        "READ": "read the project",
+        "EDIT": "edit project files",
+        "RUN_COMMAND": "run commands in the project",
+        "PUSH": "send the branch to the remote",
+        "MERGE": "merge the branch"
+      },
+      "wants": "{agent} wants to unlock {thing}",
+      "body": "{rank} needs approval to {does}. The task is waiting.",
+      "when": "{time} · {expiry}",
+      "title": "{thing} · {agent}",
+      "trace": "claude -p → permission prompt tool · {tool} · {action}",
+      "approve": "Approve {action, select, READ {read} EDIT {edit} RUN_COMMAND {command} PUSH {push} MERGE {merge} other {}}",
+      "always": "Always for {agent} in this project",
+      "alwaysHint": "Only Owner or Admin can check this. It applies only to {project}, lives in the project's Permissions and drops by itself if {agent} loses rank.",
+      "startsIn": "{action, select, READ {The read} EDIT {The edit} RUN_COMMAND {The command} PUSH {The push} MERGE {The merge} other {The action}} starts in {seconds} s",
+      "undoHint": "Undo works until then or until {action, select, READ {the read} EDIT {the edit} RUN_COMMAND {the command} PUSH {the push} MERGE {the merge} other {the action}} starts, whichever comes first.",
+      "undoNote": "After approving, you can undo for 30 s or until {action, select, READ {the read} EDIT {the edit} RUN_COMMAND {the command} PUSH {the push} MERGE {the merge} other {the action}} starts, whichever comes first."
     }
   },
   "limits": {

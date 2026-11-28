@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAgent } from '@/hooks/use-agent'
 import { useAgentHistory } from '@/hooks/use-agent-history'
 import { useCurrentCompany } from '@/hooks/use-current-company'
+import { useCurrentProject } from '@/hooks/use-current-project'
 import type { AgentDetail, CompanyMembership } from '@/lib/api/types'
 import { agentChatHref } from '@/lib/company/paths'
 
@@ -83,9 +84,8 @@ function AgentProfile({
     retry: () => void historyQuery.refetch(),
   }
 
-  // o chat abre no projeto da conversa mais recente, senão no primeiro do vínculo
-  const projectId =
-    historyQuery.data?.[0]?.projectId ?? company.projectIds[0] ?? null
+  // o chat abre no projeto atual (o do seletor), não no da última conversa
+  const projectId = useCurrentProject().project?.id ?? null
   const chatHref = projectId ? agentChatHref(agent.id, projectId) : null
 
   let panel

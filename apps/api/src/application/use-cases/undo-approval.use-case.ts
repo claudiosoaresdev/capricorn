@@ -1,8 +1,10 @@
 import { type AuditLog, AuthError } from '@capricorn/auth'
+import type { PersonAbility } from '@capricorn/authz'
 import type { ApprovalRepository } from '@capricorn/database'
 
 import { ConflictError } from '../errors.js'
 import type { ClockPort } from '../ports/outbound/clock.port.js'
+import type { PermissionApprovalPayload } from '../services/agent-permissions.js'
 import {
   APPROVAL_NOT_FOUND_MESSAGE,
   type ApprovalItem,
@@ -22,6 +24,8 @@ export interface UndoApprovalDeps extends ApprovalItemDeps {
 }
 
 export interface UndoApprovalInput {
+  /** Para o item devolvido: se quem desfaz pode marcar "Sempre para". */
+  readonly ability: PersonAbility
   readonly userId: string
   readonly companyId: string
   readonly approvalId: string
@@ -29,7 +33,7 @@ export interface UndoApprovalInput {
 
 /**
  * Desfaz a própria decisão (aprovar ou recusar) dentro da janela de desfazer: o pedido volta a
- * `pending`, sem rastro da decisão. Outra pessoa, janela fechada ou pedido já executado → 409
+ * `pending`, sem rastro da decisão (nem do "Sempre para" de uma permissão). Outra pessoa, janela fechada ou pedido já executado → 409
  * `approval_undo_closed`. A volta é condicional (status e quem decidiu): se o varredor executou
  * entre a leitura e a gravação, a execução vence.
  */
@@ -57,8 +61,20 @@ export class UndoApproval {
             decidedAt: null,
             undoUntil: null,
             rejectReason: null,
+            ...(record.type === 'permission' && {
+              payload: {
+                ...(record.payload as PermissionApprovalPayload),
+                always: false,
+              },
+            }),
           },
-          { decidedByUserId: input.userId },
+          // confere de novo na gravação: a janela e o aviso ao runner (o varredor pode ter
+          // avisado a recusa entre a leitura e aqui; aí a recusa já valeu)
+          {
+            decidedByUserId: input.userId,
+            undoUntilAfter: now,
+            runnerNotNotified: true,
+          },
         )
       : null
     if (!undone) {
@@ -78,6 +94,10 @@ export class UndoApproval {
         from: record.status,
       },
     })
-    return loadApprovalItem(this.deps, undone)
+    return loadApprovalItem(
+      this.deps,
+      undone,
+      input.ability.can('create', 'PermissionException'),
+    )
   }
 }

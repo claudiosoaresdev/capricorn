@@ -1,9 +1,10 @@
-import type { ChatMessageCommand } from '@capricorn/agents'
+import { type ChatMessageCommand, RUNNER_GONE_MESSAGE } from '@capricorn/agents'
 
 import { CLAUDE_LOGIN_REQUIRED } from '../claude-errors.js'
 import type {
   AgentBrainPort,
   BrainChunk,
+  ClaudeCodePermission,
 } from '../ports/outbound/agent-brain.port.js'
 import type { ClaudeAuthPort } from '../ports/outbound/claude-code.port.js'
 import type {
@@ -11,7 +12,8 @@ import type {
   RunEventPayload,
 } from '../ports/outbound/cloud-link.port.js'
 import type { ConfigStorePort } from '../ports/outbound/config-store.port.js'
-import type { RunRegistry } from '../run-registry.js'
+import type { PermissionServerPort } from '../ports/outbound/permission-server.port.js'
+import { RunnerGone, type RunRegistry } from '../run-registry.js'
 
 export const PROJECT_NOT_HERE = 'Projeto não está neste computador'
 export const REPLY_FAILED = 'Falha ao gerar a resposta'
@@ -28,6 +30,11 @@ const empty = (error?: string): FinishedFields => ({
   outputTokens: 0,
 })
 
+/** O que sai em sequência durante a resposta (entre `run.started` e `run.finished`). */
+type StreamEvent =
+  | { type: 'run.delta'; text: string }
+  | { type: 'run.tool'; name: string; summary: string }
+
 const fromDone = ({ kind: _, ...fields }: Done): FinishedFields => fields
 
 /** Lança o motivo da falha já como `run.finished` (login, projeto). */
@@ -39,6 +46,7 @@ export interface HandleChatMessageDeps {
   readonly config: ConfigStorePort
   readonly link: Pick<CloudLinkPort, 'send'>
   readonly runs: RunRegistry
+  readonly permissionServer: PermissionServerPort
 }
 
 /**
@@ -54,6 +62,13 @@ export interface HandleChatMessageDeps {
  * Cada perfil da memória que o agente atualizar (`update_profile`) sai como `agent.profile`
  * pelo mesmo outbox (com ack e reenvio), antes do `run.finished`; cada pedido de contratação da Capri
  * (`propose_hire`) sai igual, como `approval.requested`.
+ *
+ * Permissões: cada execução abre uma sessão no servidor MCP local com o nível de cada ação do
+ * `chat.message`, que o Claude Code da tool consulta. Pedido que precisa de você sai como
+ * `approval.requested` (`permission`); a espera e a decisão saem como `run.tool` ("Esperando a Sua
+ * vez · …", "Liberado · …", "Recusado · …"). A sessão fecha antes do `run.finished`. Cancelar recusa
+ * as esperas e para o `claude`; o runner desligando com a execução esperando
+ * ({@link RunRegistry.abandon}) termina `failed` com `RUNNER_GONE_MESSAGE`.
  * `execute` resolve depois do `run.finished` e nunca rejeita.
  */
 export class HandleChatMessage {
@@ -65,8 +80,7 @@ export class HandleChatMessage {
     let seq = 0
     const emit = (
       event:
-        | { type: 'run.delta'; text: string }
-        | { type: 'run.tool'; name: string; summary: string }
+        | StreamEvent
         | ({
             type: 'run.finished'
             status: Finished['status']
@@ -75,12 +89,23 @@ export class HandleChatMessage {
     ) => link.send({ ...event, runId, seq: seq++ } as RunEventPayload)
 
     const controller = runs.register(runId)
-    const finish = (status: Finished['status'], fields: FinishedFields) =>
-      emit({
-        type: 'run.finished',
-        status: controller.signal.aborted ? 'cancelled' : status,
-        ...fields,
-      })
+    const finish = (status: Finished['status'], fields: FinishedFields) => {
+      const { signal } = controller
+      if (signal.aborted && signal.reason instanceof RunnerGone) {
+        emit({
+          type: 'run.finished',
+          status: 'failed',
+          ...fields,
+          error: RUNNER_GONE_MESSAGE,
+        })
+      } else {
+        emit({
+          type: 'run.finished',
+          status: signal.aborted ? 'cancelled' : status,
+          ...fields,
+        })
+      }
+    }
 
     const gotSlot = await runs.acquire(controller.signal)
     emit({ type: 'run.started' })
@@ -106,13 +131,9 @@ export class HandleChatMessage {
   private async reply(
     command: ChatMessageCommand,
     signal: AbortSignal,
-    emit: (
-      event:
-        | { type: 'run.delta'; text: string }
-        | { type: 'run.tool'; name: string; summary: string },
-    ) => void,
+    emit: (event: StreamEvent) => void,
   ): Promise<Done> {
-    const { runId, projectId, agentId, text, history, agent } = command.payload
+    const { runId, projectId, agentId, permissions } = command.payload
     if (!(await this.deps.claudeAuth.isLoggedIn())) {
       throw new RunFailure(CLAUDE_LOGIN_REQUIRED)
     }
@@ -120,12 +141,50 @@ export class HandleChatMessage {
     const project = config.projects.find((p) => p.projectId === projectId)
     if (project === undefined) throw new RunFailure(PROJECT_NOT_HERE)
 
+    const session = await this.deps.permissionServer.open({
+      runId,
+      agentId,
+      cwd: project.path,
+      permissions,
+      // fora da sequência do run (sem `seq`), pelo mesmo outbox, como o pedido de contratação
+      onAsk: (request) =>
+        this.deps.link.send({
+          type: 'approval.requested',
+          runId,
+          agentId,
+          kind: 'permission',
+          request,
+        }),
+      onWaiting: (line) => emit({ type: 'run.tool', ...line }),
+      onDecided: (line) => emit({ type: 'run.tool', ...line }),
+      signal,
+    })
+    try {
+      return await this.stream(command, project.path, signal, emit, {
+        session: { mcpConfig: session.mcpConfig, toolName: session.toolName },
+        levels: permissions,
+      })
+    } finally {
+      // nada desta execução sai depois disto (nem a linha de uma decisão atrasada)
+      await session.close()
+    }
+  }
+
+  private async stream(
+    command: ChatMessageCommand,
+    cwd: string,
+    signal: AbortSignal,
+    emit: (event: StreamEvent) => void,
+    permission: ClaudeCodePermission,
+  ): Promise<Done> {
+    const { runId, agentId, text, history, agent } = command.payload
     const chunks = this.deps.brain.reply({
       agentId,
       brief: agent,
-      cwd: project.path,
+      cwd,
       text,
       history,
+      permission,
       signal,
     })
     for await (const chunk of chunks) {

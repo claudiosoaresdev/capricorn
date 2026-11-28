@@ -42,7 +42,10 @@ export type NewApprovalRecord = {
   expiresAt: Date
 }
 
-/** O que uma transição pode gravar. `undoUntil: null` fecha a janela de desfazer. */
+/**
+ * O que uma transição pode gravar. `undoUntil: null` fecha a janela de desfazer; `payload`
+ * troca o payload inteiro (ex.: o "Sempre para" marcado na aprovação de uma permissão).
+ */
 export type ApprovalPatch = Partial<
   Pick<
     ApprovalRecord,
@@ -55,12 +58,20 @@ export type ApprovalPatch = Partial<
     | 'failureReason'
     | 'resultAgentId'
   >
->
+> & { payload?: Prisma.InputJsonValue }
 
 /** Condições extras da transição, além de o status estar em `from`. */
 export type ApprovalTransitionGuard = {
   /** Só vale se a janela de desfazer já acabou (`undoUntil <= undoUntilBefore`). */
   undoUntilBefore?: Date
+  /** Só vale se a janela de desfazer ainda está aberta (`undoUntil > undoUntilAfter`). */
+  undoUntilAfter?: Date
+  /**
+   * Só vale se o runner ainda não foi avisado da decisão (`runnerNotifiedAt` nulo). Com o
+   * `markRunnerNotified` condicional ao status, um Desfazer e um aviso da mesma recusa não
+   * valem os dois: o primeiro a gravar vence.
+   */
+  runnerNotNotified?: boolean
   /** Só vale se foi essa pessoa quem decidiu. */
   decidedByUserId?: string
 }
@@ -104,8 +115,22 @@ export interface ApprovalRepository {
     patch: ApprovalPatch,
     guard?: ApprovalTransitionGuard,
   ): Promise<ApprovalRecord | null>
-  /** `pending` vencidos (`expiresAt <= now`) e `approved` com a janela de desfazer encerrada. */
-  listDue(now: Date): Promise<{ expired: string[]; toExecute: string[] }>
+  /**
+   * `pending` vencidos (`expiresAt <= now`), `approved` com a janela de desfazer encerrada e
+   * pedidos de permissão já decididos contra (rejeitados fora do Desfazer, ou expirados) que o
+   * runner ainda não foi avisado (`toNotify`).
+   */
+  listDue(now: Date): Promise<{
+    expired: string[]
+    toExecute: string[]
+    toNotify: string[]
+  }>
+  /**
+   * Marca o aviso ao runner, só se a decisão já não volta atrás: executado, recusado com o
+   * Desfazer encerrado (`undoUntil <= at`) ou expirado. `false` se já estava marcado (só um aviso
+   * por pedido) ou se a decisão ainda pode ser desfeita (ou já foi).
+   */
+  markRunnerNotified(id: string, at: Date): Promise<boolean>
 }
 
 export type PrismaApprovalRepositories = { approvals: ApprovalRepository }
@@ -219,6 +244,10 @@ export function createPrismaApprovalRepositories(
             ...(guard.undoUntilBefore && {
               undoUntil: { lte: guard.undoUntilBefore },
             }),
+            ...(guard.undoUntilAfter && {
+              undoUntil: { gt: guard.undoUntilAfter },
+            }),
+            ...(guard.runnerNotNotified && { runnerNotifiedAt: null }),
             ...(guard.decidedByUserId && {
               decidedByUserId: guard.decidedByUserId,
             }),
@@ -232,7 +261,7 @@ export function createPrismaApprovalRepositories(
         return toRecord(row)
       },
       async listDue(now) {
-        const [expired, toExecute] = await Promise.all([
+        const [expired, toExecute, toNotify] = await Promise.all([
           prisma.approvalRequest.findMany({
             where: { status: 'PENDING', expiresAt: { lte: now } },
             select: { id: true },
@@ -243,11 +272,39 @@ export function createPrismaApprovalRepositories(
             select: { id: true },
             orderBy: { createdAt: 'asc' },
           }),
+          prisma.approvalRequest.findMany({
+            where: {
+              type: 'PERMISSION',
+              runnerNotifiedAt: null,
+              OR: [
+                { status: 'REJECTED', undoUntil: { lte: now } },
+                { status: 'EXPIRED' },
+              ],
+            },
+            select: { id: true },
+            orderBy: { createdAt: 'asc' },
+          }),
         ])
         return {
           expired: expired.map((r) => r.id),
           toExecute: toExecute.map((r) => r.id),
+          toNotify: toNotify.map((r) => r.id),
         }
+      },
+      async markRunnerNotified(id, at) {
+        const { count } = await prisma.approvalRequest.updateMany({
+          where: {
+            id,
+            runnerNotifiedAt: null,
+            OR: [
+              { status: 'EXECUTED' },
+              { status: 'EXPIRED' },
+              { status: 'REJECTED', undoUntil: { lte: at } },
+            ],
+          },
+          data: { runnerNotifiedAt: at },
+        })
+        return count === 1
       },
     },
   }

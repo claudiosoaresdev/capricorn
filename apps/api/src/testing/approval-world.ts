@@ -2,6 +2,7 @@ import { findCatalogRole, type Personality } from '@capricorn/agents'
 import type { Membership } from '@capricorn/auth'
 import { defineAbilityForPerson, type Role } from '@capricorn/authz'
 
+import type { PermissionApprovalPayload } from '../application/services/agent-permissions.js'
 import type { HireApprovalPayload } from '../application/services/hire-candidate.js'
 import { seedAgentWorld } from './agent-world.js'
 import { seedAgent, seedSquad } from './hiring-world.js'
@@ -141,6 +142,52 @@ export async function seedApprovalWorld(
     requestedByAgentId: 'agent-1',
     runId: 'run-1',
     payload,
+    createdAt: APPROVAL_CREATED_AT,
+    expiresAt: new Date(APPROVAL_CREATED_AT.getTime() + 86_400_000),
+  })
+}
+
+export const PERMISSION_REQUEST_KEY = '6f1c2a4e-8d3b-4c5a-9e7f-1a2b3c4d5e6f'
+
+/** O pedido da Iara: push em `p1`, pela execução `run-perm`. */
+export const permissionPayload = (
+  overrides: Partial<PermissionApprovalPayload> = {},
+): PermissionApprovalPayload => ({
+  requestKey: PERMISSION_REQUEST_KEY,
+  action: 'PUSH',
+  toolName: 'Bash',
+  command: 'git push origin main',
+  path: null,
+  runId: 'run-perm',
+  ...overrides,
+})
+
+/**
+ * Além de `seedApprovalWorld`: a Iara (`agent-2`, Operadora) com a execução `run-perm` em
+ * andamento em `p1` (servido pelo `runner-1`) e o pedido de permissão pendente `a-perm`.
+ */
+export async function seedPermissionApproval(
+  repos: InMemoryAgentRepositories,
+  payload: PermissionApprovalPayload = permissionPayload(),
+): Promise<void> {
+  seedAgent(repos, { id: 'agent-2', name: 'Iara', rank: 'operator' })
+  await repos.runs.create({
+    id: 'run-perm',
+    companyId: 'acme',
+    projectId: 'p1',
+    agentId: 'agent-2',
+    chatId: 'chat-perm',
+  })
+  await repos.runs.transition('run-perm', ['queued'], { status: 'running' })
+  await repos.approvals.create({
+    id: 'a-perm',
+    companyId: 'acme',
+    projectId: 'p1',
+    type: 'permission',
+    requestedByAgentId: 'agent-2',
+    runId: 'run-perm',
+    payload,
+    optional: false,
     createdAt: APPROVAL_CREATED_AT,
     expiresAt: new Date(APPROVAL_CREATED_AT.getTime() + 86_400_000),
   })

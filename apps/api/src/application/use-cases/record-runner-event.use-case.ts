@@ -1,12 +1,22 @@
+import { z } from 'zod'
+
 import {
   type AgentProfileEvent,
   APPROVAL_TTL_MS,
   type ApprovalRequestedEvent,
+  type ApprovalResolvedCommand,
+  folderInspectionSchema,
   type HireProposal,
   hireProposalSchema,
+  linkResultSchema,
   memoryProfileSchema,
+  PERMISSION_DENIED_MESSAGE,
+  type PermissionRequest,
+  pickResultSchema,
   type RunEvent,
   type RunnerEvent,
+  type RunnerReplyEvent,
+  type RunnerRequestKind,
   type Sector,
 } from '@capricorn/agents'
 import type { AuditLog } from '@capricorn/auth'
@@ -17,7 +27,12 @@ import type {
   AgentTransactionRepositories,
   ChatMessageStatusName,
   CloudCommandRepository,
+  PermissionExceptionRepository,
+  Prisma,
+  ProjectRepository,
   ProjectRunnerRepository,
+  RunnerRequestOutcome,
+  RunnerRequestRepository,
   RunRecord,
   RunRepository,
   RunStatusName,
@@ -26,7 +41,12 @@ import type {
 
 import type { AgentRepositories } from '../ports/outbound/agent-repositories.port.js'
 import type { ClockPort } from '../ports/outbound/clock.port.js'
+import type { IdGeneratorPort } from '../ports/outbound/id-generator.port.js'
 import type { RandomPort } from '../ports/outbound/random.port.js'
+import {
+  type PermissionApprovalPayload,
+  permissionsFor,
+} from '../services/agent-permissions.js'
 import {
   drawHireCandidate,
   type HireApprovalPayload,
@@ -45,7 +65,8 @@ export type RecordableRunnerEvent = Exclude<
  * - `duplicate`: o `id` já tinha chegado; nada muda.
  * - `ignored`: execução desconhecida, de projeto de outro runner ou já terminada; ou um
  *   `agent.profile` / `approval.requested` recusado (execução de outro agente ou runner, fora
- *   do schema, agente sem a ação `hire`, função ou squad que não valem).
+ *   do schema, agente sem a ação `hire`, função ou squad que não valem); ou um `runner.reply`
+ *   a pedido desconhecido, de outro runner ou vencido.
  *
  * Nos três casos o gateway confirma (`ack`): o runner para de reenviar.
  */
@@ -53,18 +74,35 @@ export type RecordOutcome = 'applied' | 'duplicate' | 'ignored'
 
 export interface RecordRunnerEventDeps {
   readonly runs: Pick<RunRepository, 'findById'>
-  readonly projectRunners: Pick<ProjectRunnerRepository, 'findByProject'>
+  readonly projectRunners: Pick<
+    ProjectRunnerRepository,
+    'findByProject' | 'deleteByProject'
+  >
+  /** Pedidos ao runner (escolher pasta, ler pasta, ligar projeto) que o `runner.reply` conclui. */
+  readonly runnerRequests: Pick<
+    RunnerRequestRepository,
+    'findById' | 'complete'
+  >
   /** Gravar o evento e aplicá-lo (execução e mensagens) é uma unidade só. */
   readonly transaction: AgentRepositories['transaction']
   readonly cloudCommands: Pick<CloudCommandRepository, 'ack'>
-  readonly hub: Pick<RunHub, 'publish'>
+  /** `send`: a resposta da política a um pedido de permissão que já não pede a Sua vez. */
+  readonly hub: Pick<RunHub, 'publish' | 'send'>
   readonly clock: ClockPort
+  /** O `id` do `approval.resolved` que a política manda. */
+  readonly ids: IdGeneratorPort
   /** Para o pedido de contratação: o rank de quem pede e os nomes já usados na empresa. */
   readonly agents: Pick<AgentRepository, 'findDetail' | 'listNameKeys'>
   readonly agentRoles: Pick<AgentRoleRepository, 'findById'>
   readonly teams: Pick<TeamRepository, 'listTree'>
   /** Sorteio do candidato do pedido de contratação. */
   readonly random: RandomPort
+  /** Para o pedido de permissão: a matriz do projeto e as exceções do agente, agora. */
+  readonly projects: Pick<ProjectRepository, 'findRankPolicies'>
+  readonly permissionExceptions: Pick<
+    PermissionExceptionRepository,
+    'listActive'
+  >
   readonly audit: AuditLog
 }
 
@@ -75,6 +113,16 @@ const ACTIVE: readonly RunStatusName[] = ['queued', 'running']
  */
 const OFF_STREAM_SEQ = -1
 const CANCELLED_TEXT = 'Execução cancelada.'
+const INVALID_REPLY_MESSAGE = 'O runner respondeu num formato inesperado.'
+
+/** O `data` de um `runner.reply` com `ok: true`, conforme o `kind` do pedido. */
+const REPLY_SCHEMAS: Record<RunnerRequestKind, z.ZodType> = {
+  pick: pickResultSchema,
+  inspect: folderInspectionSchema,
+  link: linkResultSchema,
+}
+
+const linkPayloadSchema = z.object({ projectId: z.string() })
 
 type Finished = Extract<RunEvent, { type: 'run.finished' }>['payload']
 
@@ -110,7 +158,12 @@ export class RecordRunnerEvent {
       return this.recordProfile(runnerId, event)
     }
     if (event.type === 'approval.requested') {
-      return this.recordApprovalRequest(runnerId, event)
+      return event.payload.kind === 'permission'
+        ? this.recordPermissionRequest(runnerId, event, event.payload.request)
+        : this.recordApprovalRequest(runnerId, event)
+    }
+    if (event.type === 'runner.reply') {
+      return this.recordReply(runnerId, event)
     }
     const { runId, seq } = event.payload
     const run = await this.deps.runs.findById(runId)
@@ -266,6 +319,157 @@ export class RecordRunnerEvent {
     return 'applied'
   }
 
+  /**
+   * Pedido de permissão da tool que o `claude -p` consulta (Sua vez): só se a execução existe,
+   * é desse agente e de um projeto deste runner (como o de contratação), com a execução em
+   * andamento. Se a ação pede a Sua vez agora (rank, matriz do projeto e exceções de hoje),
+   * nasce `pending`, obrigatório, com o pedido e a execução no payload. Se já é `allow` ou
+   * `deny` (o runner perguntou com um nível velho, p.ex. depois de um "Sempre para"), nenhum
+   * pedido abre: a política responde na hora com um `approval.resolved` sem `approvalId`. O
+   * reenvio com o mesmo `requestKey` (mesmo em outro envelope) é repetido: um pedido (ou uma
+   * resposta) só.
+   */
+  private async recordPermissionRequest(
+    runnerId: string,
+    event: ApprovalRequestedEvent,
+    request: PermissionRequest,
+  ): Promise<RecordOutcome> {
+    const { runId, agentId } = event.payload
+    const run = await this.runOfAgent(runnerId, runId, agentId)
+    // só a execução em andamento espera a resposta da tool
+    if (run?.status !== 'running') return 'ignored'
+    const agent = await this.deps.agents.findDetail(agentId)
+    if (!agent) return 'ignored'
+    const permissions = await permissionsFor(this.deps, {
+      agentId,
+      rank: agent.rank,
+      projectId: run.projectId,
+    })
+    const level = permissions[request.action]
+    if (level !== 'ask') {
+      return this.resolveByPolicy(runnerId, event, request, level)
+    }
+
+    const payload: PermissionApprovalPayload = { ...request, runId }
+    const now = this.deps.clock.now()
+    const created = await this.deps.transaction(async (tx) => {
+      if (!(await this.firstPermissionRequest(tx, event, request))) return null
+      return tx.approvals.create({
+        companyId: run.companyId,
+        projectId: run.projectId,
+        type: 'permission',
+        requestedByAgentId: agentId,
+        runId,
+        payload,
+        optional: false,
+        createdAt: now,
+        expiresAt: new Date(now.getTime() + APPROVAL_TTL_MS),
+      })
+    })
+    if (!created) return 'duplicate'
+    await this.deps.audit.record({
+      companyId: run.companyId,
+      actorType: 'agent',
+      actorId: agentId,
+      action: 'approval.requested',
+      subjectType: 'ApprovalRequest',
+      subjectId: created.id,
+      outcome: 'success',
+      metadata: { type: 'permission', action: request.action, runId },
+    })
+    return 'applied'
+  }
+
+  /**
+   * A política de agora já decide o pedido: põe o `approval.resolved` (sem `approvalId`) na fila
+   * do runner e entrega na hora. `deny` leva a mensagem de sem permissão; `allow`, nenhuma.
+   */
+  private async resolveByPolicy(
+    runnerId: string,
+    event: ApprovalRequestedEvent,
+    request: PermissionRequest,
+    decision: 'allow' | 'deny',
+  ): Promise<RecordOutcome> {
+    const command: ApprovalResolvedCommand = {
+      id: this.deps.ids.next(),
+      type: 'approval.resolved',
+      payload: {
+        type: 'approval.resolved',
+        approvalId: null,
+        runId: event.payload.runId,
+        requestKey: request.requestKey,
+        decision,
+        message: decision === 'deny' ? PERMISSION_DENIED_MESSAGE : null,
+      },
+    }
+    const queued = await this.deps.transaction(async (tx) => {
+      if (!(await this.firstPermissionRequest(tx, event, request))) return false
+      await tx.cloudCommands.enqueue({
+        id: command.id,
+        runnerId,
+        type: command.type,
+        payload: command.payload,
+        createdAt: this.deps.clock.now(),
+      })
+      return true
+    })
+    if (!queued) return 'duplicate'
+    this.deps.hub.send(runnerId, command)
+    return 'applied'
+  }
+
+  /**
+   * Grava o pedido de permissão para descartar o reenvio: pelo `requestKey`, não pelo envelope
+   * (o mesmo pedido em outro envelope é repetido). `false` se já tinha chegado.
+   */
+  private firstPermissionRequest(
+    tx: AgentTransactionRepositories,
+    event: ApprovalRequestedEvent,
+    request: PermissionRequest,
+  ): Promise<boolean> {
+    const { runId } = event.payload
+    return tx.runEvents.insertIgnoringDuplicate({
+      id: `permission:${runId}:${request.requestKey}`,
+      runId,
+      seq: OFF_STREAM_SEQ,
+      type: event.type,
+      payload: { ...event.payload, request },
+    })
+  }
+
+  /**
+   * Resposta do runner a um pedido (`folder.pick`, `folder.inspect`, `project.link`): só vale
+   * para pedido deste runner, ainda `pending` e no prazo. O `data` passa pelo schema do `kind`
+   * (fora dele, o pedido termina `failed` com `invalid_reply`). Pedido já concluído conta como
+   * reenvio (`duplicate`). Um `project.link` que falhou desliga o projeto do runner: ele fica
+   * sem computador em vez de apontar para uma pasta que o runner não gravou.
+   */
+  private async recordReply(
+    runnerId: string,
+    event: RunnerReplyEvent,
+  ): Promise<RecordOutcome> {
+    const reply = event.payload
+    const request = await this.deps.runnerRequests.findById(reply.requestId)
+    if (request?.runnerId !== runnerId) return 'ignored'
+    if (request.status !== 'pending') return 'duplicate'
+    const now = this.deps.clock.now()
+    if (request.expiresAt <= now) return 'ignored'
+
+    const completed = await this.deps.runnerRequests.complete(
+      request.id,
+      runnerId,
+      replyOutcome(request.kind as RunnerRequestKind, reply),
+      now,
+    )
+    // outra entrega concluiu o pedido entre a leitura e a gravação
+    if (!completed) return 'duplicate'
+    if (request.kind === 'link' && !reply.ok) {
+      const { projectId } = linkPayloadSchema.parse(request.payload)
+      await this.deps.projectRunners.deleteByProject(projectId)
+    }
+    return 'applied'
+  }
+
   /** A execução, se é do agente e de um projeto atendido por este runner; senão `null`. */
   private async runOfAgent(
     runnerId: string,
@@ -324,6 +528,29 @@ export class RecordRunnerEvent {
     })
     await tx.chatMessages.updateStatusByRun(finished.runId, 'person', status)
   }
+}
+
+function replyOutcome(
+  kind: RunnerRequestKind,
+  reply: RunnerReplyEvent['payload'],
+): RunnerRequestOutcome {
+  if (!reply.ok) {
+    return {
+      status: 'failed',
+      errorCode: reply.code,
+      errorMessage: reply.message,
+    }
+  }
+  const parsed = REPLY_SCHEMAS[kind].safeParse(reply.data)
+  if (!parsed.success) {
+    return {
+      status: 'failed',
+      errorCode: 'invalid_reply',
+      errorMessage: INVALID_REPLY_MESSAGE,
+    }
+  }
+  // os schemas de resultado só produzem JSON (objetos, textos, números, booleanos e null)
+  return { status: 'done', result: parsed.data as Prisma.InputJsonValue }
 }
 
 function agentText(finished: Finished): string {

@@ -101,6 +101,83 @@ describe('projectRunners', () => {
   it('findByProject returns null when no runner has the project', async () => {
     expect(await projectRunners.findByProject('nada')).toBeNull()
   })
+
+  it('findByRunnerAndPath finds by the exact path of that runner', async () => {
+    await runners.upsert(aRunner())
+    await projectRunners.upsertMany('runner-1', [
+      { projectId: world.projectId, path: '/a' },
+    ])
+
+    expect(
+      await projectRunners.findByRunnerAndPath('runner-1', '/a'),
+    ).toStrictEqual({
+      projectId: world.projectId,
+      runnerId: 'runner-1',
+      path: '/a',
+    })
+    expect(
+      await projectRunners.findByRunnerAndPath('runner-1', '/a/'),
+    ).toBeNull()
+    expect(
+      await projectRunners.findByRunnerAndPath('runner-2', '/a'),
+    ).toBeNull()
+  })
+
+  it('listByRunner lists the projects linked to the runner', async () => {
+    await runners.upsert(aRunner())
+    await prisma.project.create({
+      data: { id: 'project-2', companyId: world.companyId, name: 'Outro' },
+    })
+    await projectRunners.upsertMany('runner-1', [
+      { projectId: world.projectId, path: '/a' },
+      { projectId: 'project-2', path: '/b' },
+    ])
+
+    const list = await projectRunners.listByRunner('runner-1')
+
+    expect(list.map((p) => p.path).sort()).toStrictEqual(['/a', '/b'])
+    expect(await projectRunners.listByRunner('runner-2')).toStrictEqual([])
+  })
+
+  it('deleteByProject unlinks the project and is a no-op when it is not linked', async () => {
+    await runners.upsert(aRunner())
+    await projectRunners.upsertMany('runner-1', [
+      { projectId: world.projectId, path: '/a' },
+    ])
+
+    await projectRunners.deleteByProject(world.projectId)
+    await projectRunners.deleteByProject(world.projectId)
+
+    expect(await projectRunners.findByProject(world.projectId)).toBeNull()
+  })
+})
+
+describe('runners lookups', () => {
+  it('findLatestByUser lists the runners of the person, most recently seen first', async () => {
+    await prisma.session.create({
+      data: {
+        id: 'session-2',
+        userId: world.userId,
+        deviceName: 'Outro',
+        deviceKind: 'DESKTOP',
+        lastUsedAt: NOW,
+        absoluteExpiresAt: minutesFrom(NOW, 60),
+      },
+    })
+    await runners.upsert(aRunner())
+    await runners.upsert(
+      aRunner({
+        id: 'runner-2',
+        sessionId: 'session-2',
+        lastSeenAt: minutesFrom(NOW, 5),
+      }),
+    )
+
+    const found = await runners.findLatestByUser(world.userId)
+
+    expect(found.map((r) => r.id)).toStrictEqual(['runner-2', 'runner-1'])
+    expect(await runners.findLatestByUser('outra')).toStrictEqual([])
+  })
 })
 
 describe('cloudCommands', () => {

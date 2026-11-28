@@ -3,8 +3,9 @@ import { type AuditLog, AuthError } from '@capricorn/auth'
 import { type PersonAbility, subject } from '@capricorn/authz'
 import type { ApprovalRecord, ApprovalRepository } from '@capricorn/database'
 
-import { ConflictError, GoneError } from '../errors.js'
+import { ConflictError, GoneError, UnprocessableError } from '../errors.js'
 import type { ClockPort } from '../ports/outbound/clock.port.js'
+import type { PermissionApprovalPayload } from '../services/agent-permissions.js'
 import {
   APPROVAL_NOT_FOUND_MESSAGE,
   type ApprovalItem,
@@ -14,6 +15,8 @@ import {
 
 export const ALREADY_DECIDED_MESSAGE = 'Outra pessoa já decidiu este pedido.'
 export const APPROVAL_EXPIRED_MESSAGE = 'Este pedido expirou.'
+export const ALWAYS_NOT_ALLOWED_MESSAGE = 'Este pedido não aceita Sempre para.'
+export const ALWAYS_FORBIDDEN_MESSAGE = 'Só Dono ou Admin marca Sempre para.'
 
 export interface DecideApprovalDeps extends ApprovalItemDeps {
   readonly approvals: Pick<
@@ -32,6 +35,11 @@ export interface DecideApprovalInput {
   readonly decision: 'approve' | 'reject'
   /** Só na recusa (a rota limita a 500 caracteres); na aprovação é descartado. */
   readonly reason?: string | undefined
+  /**
+   * Só na aprovação de um pedido de permissão: "Sempre para {agente} neste projeto" (a exceção
+   * é gravada quando a janela de desfazer acaba). Só Dono e Admin.
+   */
+  readonly always?: boolean | undefined
 }
 
 /**
@@ -45,6 +53,17 @@ export class DecideApproval {
 
   async execute(input: DecideApprovalInput): Promise<ApprovalItem> {
     const record = await findDecidable(this.deps.approvals, input)
+    const always = input.decision === 'approve' && input.always === true
+    if (always && record.type !== 'permission') {
+      throw new UnprocessableError(
+        'always_not_allowed',
+        ALWAYS_NOT_ALLOWED_MESSAGE,
+      )
+    }
+    const canGrant = input.ability.can('create', 'PermissionException')
+    if (always && !canGrant) {
+      throw new AuthError('forbidden', ALWAYS_FORBIDDEN_MESSAGE)
+    }
     const now = this.deps.clock.now()
     if (record.status === 'expired') {
       throw new GoneError('approval_expired', APPROVAL_EXPIRED_MESSAGE)
@@ -64,6 +83,14 @@ export class DecideApproval {
         undoUntil: new Date(now.getTime() + UNDO_WINDOW_MS),
         rejectReason:
           input.decision === 'reject' ? (input.reason ?? null) : null,
+        // a aprovação de uma permissão grava se marcou "Sempre para" (e desmarca o que sobrou)
+        ...(record.type === 'permission' &&
+          input.decision === 'approve' && {
+            payload: {
+              ...(record.payload as PermissionApprovalPayload),
+              always,
+            },
+          }),
       },
     )
     if (!decided) {
@@ -85,7 +112,7 @@ export class DecideApproval {
       outcome: 'success',
       metadata: { type: record.type, projectId: record.projectId },
     })
-    return loadApprovalItem(this.deps, decided)
+    return loadApprovalItem(this.deps, decided, canGrant)
   }
 }
 

@@ -6,14 +6,16 @@ import { RecordingAuditLog } from '@capricorn/auth/testing'
 import {
   APPROVAL_CREATED_AT,
   approvalPeople,
+  permissionPayload,
   personOf,
   seedApprovalWorld,
+  seedPermissionApproval,
 } from '../../testing/approval-world.js'
 import {
   createInMemoryAgentRepositories,
   type InMemoryAgentRepositories,
 } from '../../testing/in-memory-agent-repositories.js'
-import { ConflictError, GoneError } from '../errors.js'
+import { ConflictError, GoneError, UnprocessableError } from '../errors.js'
 import { DecideApproval } from './decide-approval.use-case.js'
 
 const plus = (at: Date, ms: number) => new Date(at.getTime() + ms)
@@ -40,7 +42,12 @@ beforeEach(async () => {
 const decide = (
   userId: string,
   decision: 'approve' | 'reject',
-  extra: { approvalId?: string; companyId?: string; reason?: string } = {},
+  extra: {
+    approvalId?: string
+    companyId?: string
+    reason?: string
+    always?: boolean
+  } = {},
 ) =>
   useCase.execute({
     ...personOf(userId),
@@ -48,6 +55,7 @@ const decide = (
     approvalId: extra.approvalId ?? 'a1',
     decision,
     reason: extra.reason,
+    always: extra.always,
   })
 
 describe('DecideApproval', () => {
@@ -191,5 +199,78 @@ describe('DecideApproval', () => {
       })
     }
     expect((await repos.approvals.findById('a1'))?.status).toBe('pending')
+  })
+
+  describe('Sempre para', () => {
+    beforeEach(async () => {
+      await seedPermissionApproval(repos)
+    })
+
+    const permission = (
+      userId: string,
+      always?: boolean,
+      decision: 'approve' | 'reject' = 'approve',
+    ) => decide(userId, decision, { approvalId: 'a-perm', always })
+
+    it('Dono aprova com always: grava no payload e o item mostra', async () => {
+      const item = await permission('u-ana', true)
+
+      expect(item).toMatchObject({
+        status: 'approved',
+        permission: { action: 'PUSH', always: true },
+        canAlways: true,
+      })
+      expect((await repos.approvals.findById('a-perm'))?.payload).toEqual({
+        ...permissionPayload(),
+        always: true,
+      })
+    })
+
+    it('aprovar sem always grava always falso', async () => {
+      const item = await permission('u-bruno')
+
+      expect(item.permission?.always).toBe(false)
+      expect((await repos.approvals.findById('a-perm'))?.payload).toEqual({
+        ...permissionPayload(),
+        always: false,
+      })
+    })
+
+    it('Membro com always → 403 forbidden e nada muda', async () => {
+      const attempt = permission('u-caio', true)
+
+      await expect(attempt).rejects.toBeInstanceOf(AuthError)
+      await expect(attempt).rejects.toMatchObject({ code: 'forbidden' })
+      expect(await repos.approvals.findById('a-perm')).toMatchObject({
+        status: 'pending',
+        payload: permissionPayload(),
+      })
+      expect(audit.events).toEqual([])
+    })
+
+    it('Membro aprova sem always e o item não deixa marcar', async () => {
+      const item = await permission('u-caio')
+
+      expect(item).toMatchObject({ status: 'approved', canAlways: false })
+    })
+
+    it('recusar não mexe no always', async () => {
+      await permission('u-ana', undefined, 'reject')
+
+      expect((await repos.approvals.findById('a-perm'))?.payload).toEqual(
+        permissionPayload(),
+      )
+    })
+
+    it('always em contratação → 422 always_not_allowed e nada muda', async () => {
+      const attempt = decide('u-ana', 'approve', { always: true })
+
+      await expect(attempt).rejects.toBeInstanceOf(UnprocessableError)
+      await expect(attempt).rejects.toMatchObject({
+        code: 'always_not_allowed',
+        message: 'Este pedido não aceita Sempre para.',
+      })
+      expect((await repos.approvals.findById('a1'))?.status).toBe('pending')
+    })
   })
 })

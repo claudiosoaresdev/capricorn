@@ -44,7 +44,11 @@
       "approval_expired": "Esta solicitud expiró.",
       "approval_undo_closed": "Ya no se puede deshacer.",
       "limit_above_company": "Supera el límite de la empresa.",
-      "spending_limit_reached": "Los agentes se detuvieron: se acabó el límite del mes."
+      "spending_limit_reached": "Los agentes se detuvieron: se acabó el límite del mes.",
+      "runner_offline": "Enciende el runner en esta computadora para abrir una carpeta.",
+      "project_exists": "Esta carpeta ya es un proyecto de la empresa.",
+      "folder_not_found": "Carpeta no encontrada",
+      "exception_already_revoked": "Esta excepción ya fue revocada."
     },
     "rateLimited": {
       "title": "Demasiados intentos",
@@ -345,6 +349,24 @@
       "people": "Personas",
       "permissions": "Permisos de los agentes"
     },
+    "project": {
+      "switch": "Cambiar de proyecto: {name}, {situation}",
+      "search": "Buscar proyecto",
+      "noResults": "Ningún proyecto encontrado",
+      "openFolder": "Abrir carpeta",
+      "openFolderMenu": "Abrir carpeta…",
+      "none": "Ningún proyecto",
+      "loading": "Cargando proyectos…",
+      "current": "Proyecto actual",
+      "situation": {
+        "yourTurn": "{count} tu turno",
+        "working": "{count} trabajando",
+        "upToDate": "Al día",
+        "stopped": "Detenido · {time}",
+        "stoppedNever": "Detenido",
+        "noComputer": "Sin computadora"
+      }
+    },
     "user": {
       "menu": "Menú de la cuenta",
       "settings": "Configuración",
@@ -352,7 +374,78 @@
       "loggingOut": "Saliendo…",
       "loading": "Cargando…"
     },
-    "openSidebar": "Mostrar u ocultar el menú"
+    "openSidebar": "Mostrar u ocultar el menú",
+    "openProject": {
+      "title": "Abrir proyecto",
+      "close": "Cerrar",
+      "steps": {
+        "label": "Pasos",
+        "folder": "Carpeta",
+        "detection": "Detección",
+        "permissions": "Permisos"
+      },
+      "back": "Volver",
+      "continue": "Continuar",
+      "open": "Abrir proyecto",
+      "count": "{read} de {total} elementos leídos",
+      "desktopOnly": "Los proyectos son carpetas en tu computadora. Para abrir uno nuevo, usa Capricorn en la Mac o en la PC.",
+      "runnerOff": "Enciende el runner en esta computadora para abrir una carpeta.",
+      "expired": "El runner se apagó antes de responder.",
+      "retry": "Intentar de nuevo",
+      "exists": "{name} ya está abierto.",
+      "goToProject": "¿Ir al proyecto?",
+      "opened": "{name} abierto.",
+      "linkFailed": "{name} abierto, pero el runner no vinculó la carpeta a esta computadora.",
+      "folder": {
+        "title": "¿Dónde está el proyecto?",
+        "path": "Ruta de la carpeta",
+        "choose": "Elegir…",
+        "recents": "Recientes",
+        "help": "Pega la ruta o haz clic en Elegir…",
+        "failed": "No se pudo abrir el selector de carpetas.",
+        "unavailable": "Esta computadora no tiene selector de carpetas. Pega la ruta."
+      },
+      "detection": {
+        "changeFolder": "Cambiar carpeta",
+        "reading": "Leyendo la carpeta…",
+        "git": "Repositorio git",
+        "clean": "limpio",
+        "changed": "{count, plural, one {# archivo modificado} other {# archivos modificados}}",
+        "changedHint": "Sin commit · los agentes los leen antes",
+        "noGit": "Sin git",
+        "monorepo": "Monorepo {tool} · {count, plural, one {# paquete} other {# paquetes}}",
+        "commands": "Comandos",
+        "noCommands": "Sin comandos",
+        "rules": "Reglas de los agentes",
+        "noRules": "Sin reglas de los agentes",
+        "featureDocs": "Fichas de funcionalidad",
+        "noFeatureDocs": "Sin fichas de funcionalidad",
+        "featureDocsHint": "Están en docs/funcionalidades",
+        "secret": "{file} con claves",
+        "secretHint": "Los agentes no van a leer ni copiar este archivo",
+        "unreadableTitle": "No se pudo leer",
+        "unreadable": "Capricorn no tiene acceso a esta carpeta. Habilítalo en Ajustes del sistema › Privacidad.",
+        "notFound": "Carpeta no encontrada",
+        "failed": "No se pudo leer la carpeta."
+      },
+      "permissions": {
+        "title": "Quién puede qué",
+        "caption": "Lo que cada rango puede hacer en este proyecto",
+        "rank": "Rango",
+        "actions": {
+          "READ": "Leer",
+          "EDIT": "Editar",
+          "RUN_COMMAND": "Ejecutar",
+          "PUSH": "Push"
+        },
+        "levels": {
+          "allow": "puede",
+          "ask": "pide tu turno",
+          "deny": "no puede"
+        },
+        "cell": "{rank} · {action}: {level}"
+      }
+    }
   },
   "settings": {
     "title": "Configuración",
@@ -650,9 +743,13 @@
     },
     "permissions": {
       "title": "Permisos de los agentes",
-      "description": "El estándar viene del rango. Lo que el agente no puede hacer se vuelve un pedido en Tu turno.",
-      "readOnly": "Por ahora es solo lectura: las restricciones por proyecto y las excepciones aún no se editan aquí.",
-      "caption": "Permisos estándar por rango",
+      "description": "El estándar viene del rango. En este proyecto solo puedes quitar permisos. Lo que el agente no puede hacer se vuelve un pedido en Tu turno.",
+      "memberNote": "Eres Miembro: puedes ver, pero solo Dueño y Admin cambian permisos y excepciones.",
+      "project": "Proyecto",
+      "noProject": "Ningún proyecto",
+      "loadError": "No se pudieron cargar los permisos.",
+      "retry": "Intentar de nuevo",
+      "caption": "Lo que cada rango puede hacer en este proyecto",
       "rank": "Rango",
       "ranks": {
         "recruit": "Recluta",
@@ -672,8 +769,31 @@
       },
       "cell": {
         "allow": "Puede",
-        "none": "No tiene",
+        "deny": "No puede",
         "ask": "Pide"
+      },
+      "exceptions": {
+        "title": "Excepciones en este proyecto · {count}",
+        "empty": "Ninguna excepción en este proyecto.",
+        "active": "{agent} · {rank} puede {action}",
+        "grantedBy": "Marcado por {person} el {date} · cae si {agent} pierde rango",
+        "revoke": "Revocar",
+        "revokeLabel": "Revocar: {agent} puede {action}",
+        "fallenTitle": "{agent} · {rank} podía {action}",
+        "dropped": "Cayó el {date}: {agent} volvió a {rank}",
+        "droppedNoDate": "Cayó: {agent} volvió a {rank}",
+        "revoked": "Revocada el {date}",
+        "droppedBadge": "Cayó",
+        "revokedBadge": "Revocada",
+        "verbs": {
+          "READ": "leer",
+          "EDIT": "editar",
+          "RUN_COMMAND": "ejecutar comandos",
+          "PUSH": "hacer push",
+          "MERGE": "hacer merge",
+          "PLAN": "planificar",
+          "HIRE": "contratar"
+        }
       }
     },
     "notMember": "No formas parte de esta empresa."
@@ -725,6 +845,12 @@
     "noCredit": {
       "title": "Sin crédito",
       "increase": "Aumentar límite"
+    },
+    "tool": {
+      "waiting": "Esperando tu turno",
+      "allowed": "Permitido",
+      "denied": "Rechazado",
+      "openRequest": "Abrir pedido"
     }
   },
   "hire": {
@@ -1074,6 +1200,34 @@
       "warnAt": "Aviso a las 20 h",
       "expires": "Expira",
       "undoNote": "Después de aprobar, puedes Deshacer durante 30 s."
+    },
+    "permission": {
+      "eyebrow": "Pedido de permiso",
+      "things": {
+        "READ": "lectura",
+        "EDIT": "edición",
+        "RUN_COMMAND": "comando",
+        "PUSH": "push",
+        "MERGE": "merge"
+      },
+      "does": {
+        "READ": "leer el proyecto",
+        "EDIT": "editar archivos del proyecto",
+        "RUN_COMMAND": "ejecutar comandos en el proyecto",
+        "PUSH": "enviar la rama al remoto",
+        "MERGE": "fusionar la rama"
+      },
+      "wants": "{agent} quiere habilitar {thing}",
+      "body": "{rank} necesita aprobación para {does}. La tarea espera.",
+      "when": "{time} · {expiry}",
+      "title": "{thing} · {agent}",
+      "trace": "claude -p → permission prompt tool · {tool} · {action}",
+      "approve": "Aprobar {action, select, READ {lectura} EDIT {edición} RUN_COMMAND {comando} PUSH {push} MERGE {merge} other {}}",
+      "always": "Siempre para {agent} en este proyecto",
+      "alwaysHint": "Solo Dueño o Admin lo marcan. Vale solo en {project}, queda en Permisos del proyecto y cae sola si {agent} pierde rango.",
+      "startsIn": "{action, select, READ {La lectura} EDIT {La edición} RUN_COMMAND {El comando} PUSH {El push} MERGE {El merge} other {La acción}} empieza en {seconds} s",
+      "undoHint": "Deshacer vale hasta entonces o hasta que {action, select, READ {la lectura} EDIT {la edición} RUN_COMMAND {el comando} PUSH {el push} MERGE {el merge} other {la acción}} empiece, lo que ocurra primero.",
+      "undoNote": "Después de aprobar, se puede deshacer por 30 s o hasta que {action, select, READ {la lectura} EDIT {la edición} RUN_COMMAND {el comando} PUSH {el push} MERGE {el merge} other {la acción}} empiece, lo que ocurra primero."
     }
   },
   "limits": {

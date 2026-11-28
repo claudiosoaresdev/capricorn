@@ -26,6 +26,7 @@ import { Link, usePathname } from '@/i18n/navigation'
 
 import { CompanySwitcher } from './company-switcher'
 import { CompanyTree } from './company-tree'
+import { ProjectSwitcher } from './project-switcher'
 import { UserMenu } from './user-menu'
 
 const items = [
@@ -59,13 +60,19 @@ const items = [
  * Barra lateral (Paper "Menu lateral"): Sidebar do shadcn com fundo fill-1,
  * marca e empresa no topo, navegação (item 32, ícone 16 text-muted; mouse
  * tint-hover, atual tint-selected), a árvore da empresa (equipe → squad →
- * agente) e a conta no rodapé. "Sua vez" leva o número de pedidos pendentes
+ * agente) e a conta no rodapé. Logo abaixo da empresa, o seletor de projeto;
+ * "Abrir pasta" chama `onOpenFolder` (a janela "Abrir projeto"). "Sua vez" leva o número de pedidos pendentes
  * (ponto e número primary, como "1 sua vez" do Paper; some com 0). "Limites"
  * leva o aviso dos limites do mês: "Atenção" (algum em 80%) ou "Sem crédito"
  * (algum em 100%, ganha do 80%), como as etiquetas da tela. No celular o próprio
  * Sidebar vira gaveta; navegar fecha a gaveta.
  */
-export function AppSidebar() {
+export function AppSidebar({
+  onOpenFolder,
+}: {
+  /** Abre a janela "Abrir projeto". */
+  onOpenFolder?: () => void
+} = {}) {
   const t = useTranslations('shell')
   const pathname = usePathname()
   const { isMobile, setOpenMobile } = useSidebar()
@@ -85,7 +92,17 @@ export function AppSidebar() {
             CAPRICORN
           </span>
         </div>
-        <CompanySwitcher onNavigate={closeMobile} />
+        {/* empresa e projeto juntos (Paper: gap 4 entre os itens do menu) */}
+        <div className="flex flex-col gap-1">
+          <CompanySwitcher onNavigate={closeMobile} />
+          <ProjectSwitcher
+            onNavigate={closeMobile}
+            onOpenFolder={() => {
+              closeMobile()
+              onOpenFolder?.()
+            }}
+          />
+        </div>
       </SidebarHeader>
 
       <SidebarContent className="px-2">

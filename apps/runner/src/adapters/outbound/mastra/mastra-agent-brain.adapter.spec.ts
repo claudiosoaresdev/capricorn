@@ -3,7 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { AgentBrief } from '@capricorn/agents'
 
-import type { BrainChunk } from '../../../application/ports/outbound/agent-brain.port.js'
+import type {
+  BrainChunk,
+  ClaudeCodePermission,
+} from '../../../application/ports/outbound/agent-brain.port.js'
 import { CAPRI_BRIEF } from '../../../testing/agent-brief.js'
 import {
   claudeResult,
@@ -26,7 +29,12 @@ const collect = async (iterable: AsyncIterable<BrainChunk>) => {
 }
 
 const input = (
-  overrides: { text?: string; signal?: AbortSignal; brief?: AgentBrief } = {},
+  overrides: {
+    text?: string
+    signal?: AbortSignal
+    brief?: AgentBrief
+    permission?: ClaudeCodePermission
+  } = {},
 ) => ({
   agentId: 'agent-1',
   brief: overrides.brief ?? CAPRI_BRIEF,
@@ -36,6 +44,7 @@ const input = (
     { role: 'person' as const, text: 'oi' },
     { role: 'agent' as const, text: 'Olá! Sou a Capri.' },
   ],
+  permission: overrides.permission ?? null,
   signal: overrides.signal ?? new AbortController().signal,
 })
 
@@ -177,6 +186,37 @@ describe('MastraAgentBrain', () => {
 
     expect(claude.requests).toHaveLength(1)
     expect(claude.requests[0]!.model).toBe('haiku')
+  })
+
+  it('claude_code tool asks through the permission of the run', async () => {
+    const permission: ClaudeCodePermission = {
+      session: { mcpConfig: '{}', toolName: 'mcp__capricorn_perm__decide' },
+      levels: {
+        READ: 'ask',
+        EDIT: 'ask',
+        RUN_COMMAND: 'allow',
+        PUSH: 'ask',
+        MERGE: 'deny',
+      },
+    }
+    const claude = new FakeClaudeCode([claudeResult()])
+    const brain = new MastraAgentBrain(claude, (request) =>
+      cliModel({
+        callTool: () => request.tools.claude_code.execute({ prompt: 'x' }),
+        after: ['ok'],
+      }),
+    )
+
+    await collect(brain.reply(input({ permission })))
+
+    expect(claude.requests[0]).toMatchObject({
+      permission: {
+        ...permission.session,
+        denyReads: false,
+        denyCommands: false,
+      },
+      allowedTools: [],
+    })
   })
 
   it('propose_hire exists only for a brief with hiring and emits an approval chunk', async () => {

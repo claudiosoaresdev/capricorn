@@ -29,3 +29,19 @@ export const agentChatHref = (agentId: string, projectId: string | null) =>
   projectId
     ? `/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}`
     : agentHref(agentId)
+
+const PROJECT_PATH = /^\/projects\/[^/]+(\/.*)?$/
+
+/**
+ * A mesma tela em outro projeto (`/projects/p1/agents/a1` →
+ * `/projects/p2/agents/a1`), ou `null` fora das telas de projeto.
+ */
+export function samePageInProject(
+  pathname: string,
+  projectId: string,
+): string | null {
+  const match = PROJECT_PATH.exec(pathname)
+  return match
+    ? `/projects/${encodeURIComponent(projectId)}${match[1] ?? ''}`
+    : null
+}

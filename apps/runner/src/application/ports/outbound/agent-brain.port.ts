@@ -1,4 +1,11 @@
-import type { AgentBrief, HireProposal, MemoryProfile } from '@capricorn/agents'
+import type {
+  AgentBrief,
+  AgentPermissions,
+  HireProposal,
+  MemoryProfile,
+} from '@capricorn/agents'
+
+import type { ClaudePermission } from './claude-code.port.js'
 
 /** Pedaço da resposta do agente, na ordem em que sai. `done` é sempre o último e vem uma vez só. */
 export type BrainChunk =
@@ -27,6 +34,12 @@ export interface BrainHistoryMessage {
   readonly text: string
 }
 
+/** Permissões do Claude Code numa execução: a tool do MCP local e o nível de cada ação. */
+export interface ClaudeCodePermission {
+  readonly session: ClaudePermission
+  readonly levels: AgentPermissions
+}
+
 export interface AgentReplyInput {
   readonly agentId: string
   /** Quem responde: o cérebro monta o agente por este resumo (vem no `chat.message`). */
@@ -34,6 +47,8 @@ export interface AgentReplyInput {
   readonly cwd: string
   readonly text: string
   readonly history: readonly BrainHistoryMessage[]
+  /** `null`: o Claude Code só lê, sem perguntar nada. */
+  readonly permission: ClaudeCodePermission | null
   readonly signal: AbortSignal
 }
 

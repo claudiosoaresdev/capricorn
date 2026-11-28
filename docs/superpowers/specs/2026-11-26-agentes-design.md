@@ -490,6 +490,35 @@ Definidos no handoff do Paper (26/11/2026). Seguem o padrão `{ code, message }`
 - **Quem abre:** Dono e Admin (`ability.can('create', 'Project')`). Quem cria entra como membro do projeto
   (`ProjectMember`), para o projeto aparecer no `/me` dele.
 
+**Decisões do marco 4 · Permissões no fluxo real (27/11/2026):**
+
+- **Três níveis por (agente, projeto, ação) [escolha do Claudio]:** ✓ pode, ! pede Sua vez, — não pode. O "—" da
+  matriz do projeto é **não pode de vez**: o agente recebe "sem permissão neste projeto" e **não** nasce pedido.
+  Só o "!" (e a ação acima do rank) vira pedido na Sua vez. Isto muda o §7: o `@capricorn/authz` ganha `deny`
+  (`decideAgentAction` devolve `allow | ask | deny`). Ordem: `—` do projeto ganha de tudo; exceção "Sempre para"
+  libera o que seria `ask`; `hire` continua sempre `ask`.
+- **Como o claude -p pergunta [decisão do Claude, testada no CLI 2.1.332]:** `--permission-mode manual` com
+  `--permission-prompt-tool` apontando para um MCP local do runner (HTTP em `127.0.0.1`, um caminho com token por
+  execução, `--mcp-config` + `--strict-mcp-config`). O `dontAsk` nega sozinho e nunca chama a tool, por isso
+  sai. Toda ferramenta além de Read/Grep/Glob passa pela tool, que decide pelo mapa ferramenta → ação
+  (`Bash` → `RUN_COMMAND`, `git push` → `PUSH`, `git merge`/`gh pr merge` → `MERGE`, `Edit`/`Write` → `EDIT`). A
+  espera longa usa `MCP_TOOL_TIMEOUT` acima de 24 h (o padrão do HTTP corta em 60 s).
+- **Esperar a decisão no meio da execução:** o runner manda `approval.requested` do tipo `permission` e segura a
+  resposta da tool até o comando novo `approval.resolved`. A API só manda a decisão **depois da janela de
+  Desfazer** (30 s, mesmo varredor de 5 s), para aprovar e para recusar; pedido expirado volta como recusa
+  ("O pedido expirou."). Pedido de permissão não é opcional: sem decisão, a ação não roda.
+- **"Sempre para {agente} neste projeto":** caixa no cartão, só Dono e Admin. Grava `AgentPermissionException`
+  quando a aprovação passa da janela de Desfazer (desfazer também desfaz a exceção). Vale só naquele projeto e só
+  enquanto o rank do agente for ≥ o rank de quando foi dada.
+- **Tela "Permissões dos agentes" [escolha do Claudio]:** ganha seletor de projeto, a matriz daquele projeto (só
+  leitura) e a lista "Exceções neste projeto" com Revogar, como no Paper. Editar a matriz depois de aberta continua
+  fora.
+- **Espera no chat [escolha do Claudio]:** desenhar no Paper antes de codar uma linha no stream do tipo "Esperando
+  a Sua vez · git push", com link para o pedido.
+- **Runner cai enquanto espera [escolha do Claudio]:** a execução termina `failed` com aviso. O pedido continua na
+  Sua vez, mas aprovar depois só registra (e grava a exceção, se marcada); o agente não retoma.
+- **Vaga de execução [decisão do Claude]:** a execução que espera continua ocupando a vaga do runner (limite 3).
+
 ## 16. Marcos sugeridos
 
 Cada marco vira um plano próprio (`superpowers:writing-plans`):

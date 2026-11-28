@@ -179,6 +179,7 @@ describe('ListApprovals', () => {
         reason: 'Falta redator',
         modelId: 'haiku-5.5',
       },
+      canAlways: false,
       createdAt: ago(HOUR).toISOString(),
       expiresAt: new Date(ago(HOUR).getTime() + 24 * HOUR).toISOString(),
       approvers: [
@@ -368,5 +369,51 @@ describe('ListApprovals', () => {
 
     expect(item).not.toHaveProperty('hire')
     expect(item!.type).toBe('spend')
+  })
+
+  it('pedido de permissão traz a ação e o Sempre para; só Dono e Admin podem marcar', async () => {
+    const permission = (id: string, always?: boolean) =>
+      repos.approvals.create({
+        id,
+        companyId: 'acme',
+        projectId: 'p1',
+        type: 'permission',
+        requestedByAgentId: 'agent-1',
+        runId: 'run-1',
+        payload: {
+          requestKey: '6f1c2a4e-8d3b-4c5a-9e7f-1a2b3c4d5e6f',
+          action: 'EDIT',
+          toolName: 'Edit',
+          command: null,
+          path: 'src/app.ts',
+          runId: 'run-1',
+          ...(always !== undefined && { always }),
+        },
+        optional: false,
+        createdAt: ago(HOUR),
+        expiresAt: NOW,
+      })
+    await permission('a-perm')
+    await permission('a-always', true)
+
+    const owner = (await list('owner')).items
+    expect(owner.find((i) => i.id === 'a-perm')).toMatchObject({
+      type: 'permission',
+      optional: false,
+      permission: {
+        action: 'EDIT',
+        toolName: 'Edit',
+        command: null,
+        path: 'src/app.ts',
+        always: false,
+      },
+      canAlways: true,
+    })
+    expect(owner.find((i) => i.id === 'a-perm')).not.toHaveProperty('hire')
+    expect(owner.find((i) => i.id === 'a-always')?.permission?.always).toBe(
+      true,
+    )
+    expect((await list('admin')).items[0]?.canAlways).toBe(true)
+    expect((await list('member', ['p1'])).items[0]?.canAlways).toBe(false)
   })
 })

@@ -1,8 +1,12 @@
-/** O pedido não cabe no estado atual (409), com o código da spec de agentes (14.1). */
+/**
+ * O pedido não cabe no estado atual (409), com o código da spec de agentes (14.1). `details` vai
+ * junto no corpo da resposta (ex.: o `projectId` do `project_exists`).
+ */
 export class ConflictError extends Error {
   constructor(
     readonly code: string,
     message: string,
+    readonly details: Readonly<Record<string, string>> = {},
   ) {
     super(message)
     this.name = 'ConflictError'

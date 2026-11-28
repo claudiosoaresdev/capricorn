@@ -1,6 +1,9 @@
 /** Execuções ao mesmo tempo no runner inteiro (neste marco não há limite por agente). */
 export const MAX_CONCURRENT_RUNS = 3
 
+/** Motivo do abort quando o runner desliga com a execução esperando a Sua vez (ela termina `failed`). */
+export class RunnerGone extends Error {}
+
 /**
  * Estado compartilhado entre `HandleChatMessage` e `CancelRun`: o `AbortController` de cada
  * execução (pelo `runId`) e as vagas, com fila FIFO para quem passa do limite.
@@ -27,6 +30,16 @@ export class RunRegistry {
   cancel(runId: string): boolean {
     const controller = this.controllers.get(runId)
     controller?.abort()
+    return controller !== undefined
+  }
+
+  /**
+   * Aborta a execução com {@link RunnerGone}: o runner está desligando e ela esperava a Sua vez.
+   * Devolve `false` se o `runId` não existe.
+   */
+  abandon(runId: string): boolean {
+    const controller = this.controllers.get(runId)
+    controller?.abort(new RunnerGone())
     return controller !== undefined
   }
 

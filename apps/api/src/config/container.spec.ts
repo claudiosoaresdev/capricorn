@@ -37,6 +37,8 @@ describe('createContainer', () => {
     })
     const created = await container.agents.createProject.execute({
       ability,
+      userId: 'u1',
+      membershipId: 'm1',
       companyId: 'c1',
       name: 'Site',
     })
@@ -45,6 +47,13 @@ describe('createContainer', () => {
     expect(container.agents.runHub.isOnline('nada')).toBe(false)
     expect(container.agents.registerRunner).toBeDefined()
     expect(container.agents.recordRunnerEvent).toBeDefined()
+    expect(
+      await container.agents.getMyRunner.execute({
+        ability,
+        userId: 'u1',
+        companyId: 'c1',
+      }),
+    ).toBeNull()
   })
 
   it('o sorteio da contratação usa o gerador recebido', async () => {
@@ -96,6 +105,7 @@ describe('createContainer', () => {
     expect(tokens.login).toBeDefined()
     expect(container.memberships).toBeDefined()
     expect(container.agents.createProject).toBeDefined()
+    expect(container.agents.listProjects).toBeDefined()
     write.mockRestore()
   })
 

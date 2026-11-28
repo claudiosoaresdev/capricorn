@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { RunnerEvent } from '@capricorn/agents'
+import {
+  type CloudCommand,
+  PERMISSION_DENIED_MESSAGE,
+  type PermissionRequest,
+  type RunnerEvent,
+} from '@capricorn/agents'
 import { RecordingAuditLog } from '@capricorn/auth/testing'
 
 import { seedAgent, seedSquad } from '../../testing/hiring-world.js'
@@ -17,19 +22,27 @@ let repos: ReturnType<typeof createInMemoryAgentRepositories>
 let published: RunnerEvent[]
 let useCase: RecordRunnerEvent
 let audit: RecordingAuditLog
+let sent: { runnerId: string; command: CloudCommand }[]
 
 beforeEach(async () => {
   repos = createInMemoryAgentRepositories()
   audit = new RecordingAuditLog()
   const hub = new RunHub()
   published = []
+  sent = []
   hub.subscribe('run-1', (event) => published.push(event))
+  vi.spyOn(hub, 'send').mockImplementation((runnerId, command) => {
+    sent.push({ runnerId, command })
+    return true
+  })
+  let ids = 0
   useCase = new RecordRunnerEvent({
     ...repos,
     hub,
     audit,
     random: () => 0,
     clock: { now: () => NOW },
+    ids: { next: () => `cmd-${++ids}` },
   })
   await repos.projectRunners.upsertMany('runner-1', [
     { projectId: 'p1', path: '/code/p1' },
@@ -384,6 +397,7 @@ describe('RecordRunnerEvent', () => {
         audit,
         random: () => 0,
         clock: { now: () => later },
+        ids: { next: () => 'cmd-later' },
       })
 
       // reenvio do primeiro (o ack se perdeu): não volta o perfil para trás
@@ -491,14 +505,9 @@ describe('RecordRunnerEvent', () => {
   })
 
   describe('approval.requested', () => {
-    type Requested = Extract<
-      RecordableRunnerEvent,
-      { type: 'approval.requested' }
-    >
-
     const hireRequested = (
       request: Record<string, unknown> = {},
-      overrides: Partial<Requested['payload']> = {},
+      overrides: { runId?: string; agentId?: string } = {},
       id = 'ev-hire',
     ): RecordableRunnerEvent => ({
       id,
@@ -699,6 +708,293 @@ describe('RecordRunnerEvent', () => {
 
       expect(await useCase.execute('runner-1', hireRequested())).toBe('ignored')
     })
+
+    describe('permission', () => {
+      const REQUEST_KEY = '6f1c2a4e-8d3b-4c5a-9e7f-1a2b3c4d5e6f'
+
+      beforeEach(async () => {
+        await repos.runs.transition('run-2', ['queued'], { status: 'running' })
+      })
+
+      /** A Iara (Especialista, `run-2` em `p1`) quer dar push: acima do rank, pede a Sua vez. */
+      const permissionRequested = (
+        request: Partial<PermissionRequest> = {},
+        overrides: { runId?: string; agentId?: string } = {},
+        id = 'ev-perm',
+      ): RecordableRunnerEvent => ({
+        id,
+        type: 'approval.requested',
+        payload: {
+          type: 'approval.requested',
+          runId: 'run-2',
+          agentId: 'agent-2',
+          kind: 'permission',
+          request: {
+            requestKey: REQUEST_KEY,
+            action: 'PUSH',
+            toolName: 'Bash',
+            command: 'git push origin main',
+            path: null,
+            ...request,
+          },
+          ...overrides,
+        },
+      })
+
+      it('ação em ask vira pedido pendente, obrigatório, com o pedido e a execução', async () => {
+        expect(await useCase.execute('runner-1', permissionRequested())).toBe(
+          'applied',
+        )
+
+        const [request] = approvals()
+        expect(request).toEqual({
+          id: expect.any(String),
+          companyId: 'acme',
+          projectId: 'p1',
+          type: 'permission',
+          status: 'pending',
+          requestedByAgentId: 'agent-2',
+          runId: 'run-2',
+          payload: {
+            requestKey: REQUEST_KEY,
+            action: 'PUSH',
+            toolName: 'Bash',
+            command: 'git push origin main',
+            path: null,
+            runId: 'run-2',
+          },
+          optional: false,
+          createdAt: NOW,
+          expiresAt: plus(NOW, 86_400_000),
+          decidedByUserId: null,
+          decidedAt: null,
+          undoUntil: null,
+          rejectReason: null,
+          executedAt: null,
+          failureReason: null,
+          resultAgentId: null,
+        })
+        expect(published).toEqual([])
+        expect(audit.events).toEqual([
+          {
+            companyId: 'acme',
+            actorType: 'agent',
+            actorId: 'agent-2',
+            action: 'approval.requested',
+            subjectType: 'ApprovalRequest',
+            subjectId: request!.id,
+            outcome: 'success',
+            metadata: { type: 'permission', action: 'PUSH', runId: 'run-2' },
+          },
+        ])
+      })
+
+      it('o mesmo pedido (mesmo requestKey) em outro envelope é repetido', async () => {
+        await useCase.execute('runner-1', permissionRequested())
+
+        expect(
+          await useCase.execute(
+            'runner-1',
+            permissionRequested({}, {}, 'ev-perm-again'),
+          ),
+        ).toBe('duplicate')
+        expect(await useCase.execute('runner-1', permissionRequested())).toBe(
+          'duplicate',
+        )
+        expect(approvals()).toHaveLength(1)
+        expect(audit.events).toHaveLength(1)
+      })
+
+      const grantPush = () =>
+        repos.permissionExceptions.create({
+          agentId: 'agent-2',
+          projectId: 'p1',
+          action: 'PUSH',
+          grantedById: 'user-ana',
+          grantedAtRank: 'SPECIALIST',
+        })
+
+      /** O `approval.resolved` sem pedido que a política de agora manda ao runner. */
+      const byPolicy = (
+        id: string,
+        decision: 'allow' | 'deny',
+        requestKey = REQUEST_KEY,
+      ): CloudCommand => ({
+        id,
+        type: 'approval.resolved',
+        payload: {
+          type: 'approval.resolved',
+          approvalId: null,
+          runId: 'run-2',
+          requestKey,
+          decision,
+          message: decision === 'deny' ? PERMISSION_DENIED_MESSAGE : null,
+        },
+      })
+
+      const pendingCommands = async () =>
+        (await repos.cloudCommands.listPending('runner-1')).map(
+          ({ id, type, payload }) => ({ id, type, payload }),
+        )
+
+      it('ação liberada por exceção ativa não abre pedido: responde allow ao runner na hora', async () => {
+        await grantPush()
+
+        expect(await useCase.execute('runner-1', permissionRequested())).toBe(
+          'applied',
+        )
+
+        expect(approvals()).toEqual([])
+        expect(await pendingCommands()).toEqual([byPolicy('cmd-1', 'allow')])
+        expect(sent).toEqual([
+          { runnerId: 'runner-1', command: byPolicy('cmd-1', 'allow') },
+        ])
+        expect(audit.events).toEqual([])
+      })
+
+      it('ação que já é allow (Especialista edita) responde allow', async () => {
+        expect(
+          await useCase.execute(
+            'runner-1',
+            permissionRequested({ action: 'EDIT' }),
+          ),
+        ).toBe('applied')
+
+        expect(approvals()).toEqual([])
+        expect(sent.map((s) => s.command)).toEqual([byPolicy('cmd-1', 'allow')])
+      })
+
+      it('ação em — no projeto não abre pedido: responde deny com a mensagem de sem permissão', async () => {
+        repos.data.rankRestrictions.set('p1', [
+          {
+            rank: 'SPECIALIST',
+            deniedActions: ['PUSH'],
+            approvalActions: [],
+          },
+        ])
+
+        expect(await useCase.execute('runner-1', permissionRequested())).toBe(
+          'applied',
+        )
+
+        expect(approvals()).toEqual([])
+        expect(await pendingCommands()).toEqual([byPolicy('cmd-1', 'deny')])
+        expect(sent.map((s) => s.command)).toEqual([byPolicy('cmd-1', 'deny')])
+      })
+
+      it('o reenvio de um pedido já decidido pela política é repetido: uma resposta só', async () => {
+        await grantPush()
+        await useCase.execute('runner-1', permissionRequested())
+
+        expect(
+          await useCase.execute(
+            'runner-1',
+            permissionRequested({}, {}, 'ev-perm-again'),
+          ),
+        ).toBe('duplicate')
+        expect(await pendingCommands()).toHaveLength(1)
+        expect(sent).toHaveLength(1)
+      })
+
+      it('segundo pedido na mesma execução depois do Sempre para é liberado na hora', async () => {
+        // o primeiro abre a Sua vez; aprovado com "Sempre para", vira exceção
+        expect(await useCase.execute('runner-1', permissionRequested())).toBe(
+          'applied',
+        )
+        await grantPush()
+        const SECOND_KEY = '7a2d3b5f-9e4c-4d6b-8f80-2b3c4d5e6f70'
+
+        expect(
+          await useCase.execute(
+            'runner-1',
+            permissionRequested(
+              { requestKey: SECOND_KEY },
+              {},
+              'ev-perm-second',
+            ),
+          ),
+        ).toBe('applied')
+
+        expect(approvals()).toHaveLength(1)
+        expect(sent.map((s) => s.command)).toEqual([
+          byPolicy('cmd-1', 'allow', SECOND_KEY),
+        ])
+      })
+
+      it('uma falha ao pôr a resposta na fila não manda nada e deixa o reenvio aplicar', async () => {
+        await grantPush()
+        vi.spyOn(repos.cloudCommands, 'enqueue').mockRejectedValueOnce(
+          new Error('banco caiu'),
+        )
+
+        await expect(
+          useCase.execute('runner-1', permissionRequested()),
+        ).rejects.toThrow('banco caiu')
+        expect(sent).toEqual([])
+        expect(await useCase.execute('runner-1', permissionRequested())).toBe(
+          'applied',
+        )
+        expect(sent).toHaveLength(1)
+      })
+
+      it.each([
+        ['execução de projeto de outro runner', {}, { runId: 'run-p2' }],
+        ['execução de outro agente', {}, { agentId: 'agent-1' }],
+        ['execução desconhecida', {}, { runId: 'nada' }],
+      ] as const)('ignora: %s', async (_, request, overrides) => {
+        expect(
+          await useCase.execute(
+            'runner-1',
+            permissionRequested(request, overrides),
+          ),
+        ).toBe('ignored')
+        expect(approvals()).toEqual([])
+        expect(audit.events).toEqual([])
+        expect(sent).toEqual([])
+      })
+
+      it.each(['queued', 'failed', 'cancelled', 'completed'] as const)(
+        'execução %s (não está esperando) é ignorada',
+        async (status) => {
+          await repos.runs.update('run-2', { status })
+          await grantPush()
+
+          expect(await useCase.execute('runner-1', permissionRequested())).toBe(
+            'ignored',
+          )
+          expect(approvals()).toEqual([])
+          expect(sent).toEqual([])
+        },
+      )
+
+      it('o mesmo requestKey em outra execução é outro pedido', async () => {
+        await repos.runs.create({
+          id: 'run-3',
+          companyId: 'acme',
+          projectId: 'p1',
+          agentId: 'agent-2',
+          chatId: 'chat-2',
+        })
+        await repos.runs.transition('run-3', ['queued'], { status: 'running' })
+        await useCase.execute('runner-1', permissionRequested())
+
+        expect(
+          await useCase.execute(
+            'runner-1',
+            permissionRequested({}, { runId: 'run-3' }, 'ev-perm-3'),
+          ),
+        ).toBe('applied')
+        expect(approvals()).toHaveLength(2)
+      })
+
+      it('agente que sumiu é ignorado', async () => {
+        repos.data.agents.delete('agent-2')
+
+        expect(await useCase.execute('runner-1', permissionRequested())).toBe(
+          'ignored',
+        )
+      })
+    })
   })
 
   it('ack do runner confirma só os comandos dele', async () => {
@@ -723,5 +1019,208 @@ describe('RecordRunnerEvent', () => {
     expect(await repos.cloudCommands.listPending('runner-1')).toEqual([])
     expect(await repos.cloudCommands.listPending('runner-2')).toHaveLength(1)
     expect(repos.data.commands.get('c1')?.ackedAt).toEqual(NOW)
+  })
+})
+
+describe('runner.reply', () => {
+  const seedRequest = (
+    id: string,
+    kind: 'pick' | 'inspect' | 'link',
+    payload: Record<string, string> = {},
+    expiresAt = new Date(NOW.getTime() + 30_000),
+  ) =>
+    repos.runnerRequests.create({
+      id,
+      runnerId: 'runner-1',
+      userId: 'user-ana',
+      companyId: 'acme',
+      kind,
+      payload,
+      createdAt: NOW,
+      expiresAt,
+    })
+
+  const okReply = (
+    requestId: string,
+    data: unknown,
+    id = `reply-${requestId}`,
+  ): RecordableRunnerEvent => ({
+    id,
+    type: 'runner.reply',
+    payload: { type: 'runner.reply', requestId, ok: true, data },
+  })
+
+  const failedReply = (
+    requestId: string,
+    code: string,
+    message: string,
+  ): RecordableRunnerEvent => ({
+    id: `reply-${requestId}`,
+    type: 'runner.reply',
+    payload: { type: 'runner.reply', requestId, ok: false, code, message },
+  })
+
+  const inspection = {
+    path: '/code/site',
+    name: 'site',
+    readable: true,
+    git: { branch: 'main', remote: null, changed: 0 },
+    stack: ['Next.js'],
+    monorepo: null,
+    commands: ['dev'],
+    rules: ['AGENTS.md'],
+    featureDocs: false,
+    secrets: ['.env'],
+    existingProjectId: null,
+  }
+
+  const request = (id: string) => repos.data.runnerRequests.get(id)
+
+  it('pick respondido: o pedido termina done com o caminho', async () => {
+    await seedRequest('req-1', 'pick')
+
+    expect(
+      await useCase.execute('runner-1', okReply('req-1', { path: '/code/x' })),
+    ).toBe('applied')
+
+    expect(request('req-1')).toMatchObject({
+      status: 'done',
+      result: { path: '/code/x' },
+      completedAt: NOW,
+    })
+  })
+
+  it('pick fechado sem escolher: done com path null', async () => {
+    await seedRequest('req-1', 'pick')
+
+    await useCase.execute('runner-1', okReply('req-1', { path: null }))
+
+    expect(request('req-1')).toMatchObject({
+      status: 'done',
+      result: { path: null },
+    })
+  })
+
+  it('inspect válido guarda o que o runner leu', async () => {
+    await seedRequest('req-1', 'inspect', { path: '/code/site' })
+
+    await useCase.execute('runner-1', okReply('req-1', inspection))
+
+    expect(request('req-1')).toMatchObject({
+      status: 'done',
+      result: inspection,
+    })
+  })
+
+  it('inspect com data fora do schema: failed/invalid_reply', async () => {
+    await seedRequest('req-1', 'inspect', { path: '/code/site' })
+
+    expect(
+      await useCase.execute(
+        'runner-1',
+        okReply('req-1', { ...inspection, readable: 'sim' }),
+      ),
+    ).toBe('applied')
+
+    expect(request('req-1')).toMatchObject({
+      status: 'failed',
+      result: null,
+      errorCode: 'invalid_reply',
+      errorMessage: 'O runner respondeu num formato inesperado.',
+    })
+  })
+
+  it('resposta com erro do runner guarda o código e a mensagem dele', async () => {
+    await seedRequest('req-1', 'inspect', { path: '/code/site' })
+
+    await useCase.execute(
+      'runner-1',
+      failedReply('req-1', 'FS_PERMISSION', 'Sem acesso à pasta.'),
+    )
+
+    expect(request('req-1')).toMatchObject({
+      status: 'failed',
+      errorCode: 'FS_PERMISSION',
+      errorMessage: 'Sem acesso à pasta.',
+    })
+  })
+
+  it('link com ok: false apaga a ligação do projeto (fica sem computador)', async () => {
+    await seedRequest('req-1', 'link', {
+      projectId: 'p1',
+      companyId: 'acme',
+      path: '/code/p1',
+    })
+
+    expect(
+      await useCase.execute(
+        'runner-1',
+        failedReply('req-1', 'link_failed', 'Não deu para gravar.'),
+      ),
+    ).toBe('applied')
+
+    expect(request('req-1')?.status).toBe('failed')
+    expect(await repos.projectRunners.findByProject('p1')).toBeNull()
+  })
+
+  it('link com ok: true mantém a ligação', async () => {
+    await seedRequest('req-1', 'link', {
+      projectId: 'p1',
+      companyId: 'acme',
+      path: '/code/p1',
+    })
+
+    await useCase.execute('runner-1', okReply('req-1', {}))
+
+    expect(request('req-1')).toMatchObject({ status: 'done', result: {} })
+    expect(await repos.projectRunners.findByProject('p1')).not.toBeNull()
+  })
+
+  it('resposta de outro runner é ignorada e o pedido continua pending', async () => {
+    await seedRequest('req-1', 'pick')
+
+    expect(
+      await useCase.execute('runner-2', okReply('req-1', { path: '/etc' })),
+    ).toBe('ignored')
+
+    expect(request('req-1')).toMatchObject({ status: 'pending', result: null })
+  })
+
+  it('pedido desconhecido é ignorado', async () => {
+    expect(
+      await useCase.execute('runner-1', okReply('req-9', { path: '/x' })),
+    ).toBe('ignored')
+  })
+
+  it('pedido vencido é ignorado (continua pending, a leitura mostra expired)', async () => {
+    await seedRequest('req-1', 'pick', {}, NOW)
+
+    expect(
+      await useCase.execute('runner-1', okReply('req-1', { path: '/x' })),
+    ).toBe('ignored')
+
+    expect(request('req-1')?.status).toBe('pending')
+  })
+
+  it('runner.reply repetido (mesmo envelope) → duplicate, sem mudar o resultado', async () => {
+    await seedRequest('req-1', 'pick')
+    await useCase.execute('runner-1', okReply('req-1', { path: '/code/x' }))
+
+    expect(
+      await useCase.execute('runner-1', okReply('req-1', { path: '/code/x' })),
+    ).toBe('duplicate')
+    expect(request('req-1')?.result).toEqual({ path: '/code/x' })
+  })
+
+  it('duas respostas ao mesmo tempo: só a primeira vale', async () => {
+    await seedRequest('req-1', 'pick')
+
+    const outcomes = await Promise.all([
+      useCase.execute('runner-1', okReply('req-1', { path: '/a' }, 'r-a')),
+      useCase.execute('runner-1', okReply('req-1', { path: '/b' }, 'r-b')),
+    ])
+
+    expect(outcomes).toEqual(['applied', 'duplicate'])
+    expect(request('req-1')?.result).toEqual({ path: '/a' })
   })
 })

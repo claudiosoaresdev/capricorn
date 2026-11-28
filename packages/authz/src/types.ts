@@ -13,12 +13,21 @@ export interface AgentException {
   grantedAtRank: Rank
 }
 
+export interface ProjectPolicy {
+  /** `—` do projeto: não pode de vez, nem com exceção. */
+  denied: readonly AgentAction[]
+  /** `!` do projeto: pede a Sua vez, a não ser que haja exceção ativa. */
+  ask: readonly AgentAction[]
+}
+
+export type AgentDecision = 'allow' | 'ask' | 'deny'
+
 export interface AgentContext {
   kind: 'agent'
   agentId: string
   companyId: string
   rank: Rank
-  projectRestrictions: Readonly<Record<string, readonly AgentAction[]>>
+  projectPolicies: Readonly<Record<string, ProjectPolicy>>
   exceptions: readonly AgentException[]
 }
 

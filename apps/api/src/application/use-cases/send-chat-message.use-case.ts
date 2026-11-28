@@ -11,6 +11,10 @@ import type { AgentRepositories } from '../ports/outbound/agent-repositories.por
 import type { ClockPort } from '../ports/outbound/clock.port.js'
 import type { IdGeneratorPort } from '../ports/outbound/id-generator.port.js'
 import { buildBrief } from '../services/agent-brief.js'
+import {
+  type AgentPermissionsDeps,
+  permissionsFor,
+} from '../services/agent-permissions.js'
 import type { RunHub } from '../services/run-hub.js'
 import {
   assertCanSpend,
@@ -37,11 +41,17 @@ export const PROJECT_WITHOUT_RUNNER_MESSAGE =
   'Abra este projeto no Capricorn de um computador.'
 
 export interface SendChatMessageDeps
-  extends AgentChatAccessDeps, RunnerOfProjectDeps, SpendingGateDeps {
+  extends
+    AgentChatAccessDeps,
+    RunnerOfProjectDeps,
+    SpendingGateDeps,
+    AgentPermissionsDeps {
   readonly agents: AgentChatAccessDeps['agents'] & AgentDetailDeps['agents']
   readonly agentRoles: AgentDetailDeps['agentRoles'] &
     Pick<AgentRoleRepository, 'listByCompany'>
   readonly teams: Pick<TeamRepository, 'listTree'>
+  readonly projects: AgentChatAccessDeps['projects'] &
+    AgentPermissionsDeps['projects']
   readonly transaction: AgentRepositories['transaction']
   readonly hub: Pick<RunHub, 'isOnline' | 'send'>
   readonly clock: ClockPort
@@ -97,6 +107,12 @@ export class SendChatMessage {
       await roleOf(this.deps.agentRoles, detail),
       await this.hiringFor(detail),
     )
+    // o nível de cada ação vale como está agora (rank, matriz do projeto e exceções)
+    const permissions = await permissionsFor(this.deps, {
+      agentId: agent.id,
+      rank: detail.rank,
+      projectId: project.id,
+    })
     const runId = this.deps.ids.next()
 
     const { messageId, command } = await this.deps.transaction(async (tx) => {
@@ -144,6 +160,7 @@ export class SendChatMessage {
             .filter(({ status }) => status !== 'failed')
             .map(({ role, text }) => ({ role, text })),
           agent: brief,
+          permissions,
         },
       }
       // na fila antes de enviar: se o runner cair no meio, ele recebe de novo ao reconectar

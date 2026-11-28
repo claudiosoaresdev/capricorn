@@ -23,6 +23,13 @@ vi.mock('@/i18n/navigation', () => ({
 vi.mock('./company-switcher', () => ({
   CompanySwitcher: () => <div>empresa</div>,
 }))
+vi.mock('./project-switcher', () => ({
+  ProjectSwitcher: ({ onOpenFolder }: { onOpenFolder: () => void }) => (
+    <button type="button" onClick={onOpenFolder}>
+      abrir pasta
+    </button>
+  ),
+}))
 vi.mock('next/navigation', () => ({ useParams: () => ({}) }))
 vi.mock('@/services/session.service', () => ({ getCurrentUser: vi.fn() }))
 vi.mock('@/services/approvals.service', () => ({ listApprovals: vi.fn() }))
@@ -63,6 +70,7 @@ describe('AppSidebar', () => {
     expect(container.querySelector('[data-slot="sidebar"]')).not.toBeNull()
     expect(screen.getByText('CAPRICORN')).toBeDefined()
     expect(screen.getByText('empresa')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'abrir pasta' })).toBeDefined()
     expect(screen.getByText('conta')).toBeDefined()
     expect(screen.getByText('árvore da empresa')).toBeDefined()
     expect(screen.getByRole('navigation')).toBeDefined()
@@ -162,5 +170,29 @@ describe('AppSidebar', () => {
       badge.closest('[data-slot="sidebar-menu-badge"]')?.className,
     ).toContain('bg-danger')
     expect(screen.queryByText('Atenção')).toBeNull()
+  })
+
+  it('"Abrir pasta" do seletor de projeto chama onOpenFolder', () => {
+    const onOpenFolder = vi.fn()
+    renderWithProviders(
+      <SidebarProvider>
+        <AppSidebar onOpenFolder={onOpenFolder} />
+      </SidebarProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'abrir pasta' }))
+    expect(onOpenFolder).toHaveBeenCalledOnce()
+  })
+
+  it('no celular, "Abrir pasta" fecha a gaveta (sem janela ligada ainda)', async () => {
+    device.mobile = true
+    renderWithProviders(
+      <SidebarProvider>
+        <SidebarTrigger label="menu" />
+        <AppSidebar />
+      </SidebarProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'menu' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'abrir pasta' }))
+    await waitFor(() => expect(screen.queryByText('conta')).toBeNull())
   })
 })

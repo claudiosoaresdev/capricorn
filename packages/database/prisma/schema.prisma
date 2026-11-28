@@ -333,10 +333,12 @@ model AgentRole {
 }
 
 model ProjectRankRestriction {
-  projectId     String
-  rank          Rank
-  deniedActions AgentAction[]
-  project       Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId       String
+  rank            Rank
+  deniedActions   AgentAction[]
+  // ações que pedem "Sua vez" (aprovação) mesmo sem estar negadas
+  approvalActions AgentAction[] @default([])
+  project         Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@id([projectId, rank])
 }
@@ -355,7 +357,7 @@ model AgentPermissionException {
   agent         Agent       @relation(fields: [agentId], references: [id], onDelete: Cascade)
   project       Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
-  @@index([agentId, projectId])
+  @@index([agentId, projectId, revokedAt])
 }
 
 model AuditEvent {
@@ -408,9 +410,32 @@ model Runner {
   session     Session         @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   projects    ProjectRunner[]
   commands    CloudCommand[]
+  requests    RunnerRequest[]
 
   @@index([companyId])
   @@index([userId])
+}
+
+// Pedido da nuvem ao runner que espera resposta (escolher pasta, ler pasta, ligar projeto).
+// Não é um CloudCommand: não é reenviado no `runner.hello`; vence pelo `expiresAt`.
+// O vencido continua `pending` no banco; quem lê mostra `expired` ao comparar com `expiresAt`.
+model RunnerRequest {
+  id           String    @id @default(uuid())
+  runnerId     String
+  userId       String
+  companyId    String
+  kind         String // pick | inspect | link
+  status       String    @default("pending") // pending | done | failed (expired só na leitura)
+  payload      Json
+  result       Json?
+  errorCode    String?
+  errorMessage String?
+  createdAt    DateTime
+  expiresAt    DateTime
+  completedAt  DateTime?
+  runner       Runner    @relation(fields: [runnerId], references: [id], onDelete: Cascade)
+
+  @@index([runnerId, status])
 }
 
 // um runner por projeto
@@ -544,6 +569,7 @@ model ApprovalRequest {
   executedAt         DateTime?
   failureReason      String?
   resultAgentId      String? // o agente criado por um pedido `hire`
+  runnerNotifiedAt   DateTime? // quando o runner foi avisado da decisão de um pedido de permissão
   company            Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
   project            Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
   requestedBy        Agent          @relation(fields: [requestedByAgentId], references: [id], onDelete: Cascade)

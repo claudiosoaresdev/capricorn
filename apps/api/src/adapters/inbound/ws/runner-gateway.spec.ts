@@ -413,6 +413,13 @@ describe('GET /runners/connect', () => {
         text: 'oi',
         history: [],
         agent: capriBriefFixture('agent-1'),
+        permissions: {
+          READ: 'allow',
+          EDIT: 'allow',
+          RUN_COMMAND: 'allow',
+          PUSH: 'allow',
+          MERGE: 'allow',
+        },
       },
     }
     await t.agents.cloudCommands.enqueue({ ...command, runnerId: oldRunnerId })

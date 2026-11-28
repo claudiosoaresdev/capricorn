@@ -41,6 +41,14 @@ describe('approvals.service', () => {
     expect(post).toHaveBeenCalledWith('/companies/c1/approvals/ap%201/approve')
   })
 
+  it('aprova com o Sempre para (exceção no projeto)', async () => {
+    post.mockResolvedValueOnce({ data: { approval: { id: 'ap1' } } })
+    await approve('c1', 'ap1', true)
+    expect(post).toHaveBeenCalledWith('/companies/c1/approvals/ap1/approve', {
+      always: true,
+    })
+  })
+
   it('recusa com e sem motivo', async () => {
     post.mockResolvedValue({ data: { approval: { id: 'ap1' } } })
     await expect(reject('c1', 'ap1', 'Agora não')).resolves.toEqual({

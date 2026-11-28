@@ -7,8 +7,12 @@ import {
   cloudAckSchema,
   type CloudCommand,
   cloudCommandSchema,
+  type FolderInspectCommand,
+  type FolderPickCommand,
+  type ProjectLinkCommand,
   type RunEvent,
   runnerEventSchema,
+  type RunnerReplyEvent,
 } from './protocol'
 
 const agent = {
@@ -41,12 +45,51 @@ const chatMessage = {
       { role: 'agent', text: 'Olá' },
     ],
     agent,
+    permissions: {
+      READ: 'allow',
+      EDIT: 'ask',
+      RUN_COMMAND: 'ask',
+      PUSH: 'deny',
+      MERGE: 'deny',
+    },
   },
 }
 
 describe('cloudCommandSchema', () => {
   it('accepts a valid chat.message', () => {
     expect(cloudCommandSchema.safeParse(chatMessage).success).toBe(true)
+  })
+
+  it('requires permissions in chat.message', () => {
+    const { permissions: _omit, ...without } = chatMessage.payload
+    expect(
+      cloudCommandSchema.safeParse({ ...chatMessage, payload: without })
+        .success,
+    ).toBe(false)
+  })
+
+  it('accepts approval.resolved and refuses an unknown decision', () => {
+    const resolved = (decision: string) => ({
+      id: 'c1',
+      type: 'approval.resolved',
+      payload: {
+        type: 'approval.resolved',
+        approvalId: 'ap1',
+        runId: 'r1',
+        requestKey: '6f1c2a52-8c1e-4f6e-9d57-3f0a2b1c4d5e',
+        decision,
+        message: null,
+      },
+    })
+    expect(cloudCommandSchema.safeParse(resolved('allow')).success).toBe(true)
+    expect(cloudCommandSchema.safeParse(resolved('maybe')).success).toBe(false)
+    // decidido pela política (sem pedido na Sua vez): sem approvalId
+    const byPolicy = resolved('deny') as { payload: { approvalId: unknown } }
+    byPolicy.payload.approvalId = null
+    expect(cloudCommandSchema.safeParse(byPolicy).success).toBe(true)
+    const bad = resolved('allow')
+    bad.payload.requestKey = 'nope'
+    expect(cloudCommandSchema.safeParse(bad).success).toBe(false)
   })
 
   it('requires agent in chat.message', () => {
@@ -216,7 +259,12 @@ describe('runnerEventSchema', () => {
 describe('tipos inferidos', () => {
   it('keep the literal type of the envelope so Extract narrows instead of never', () => {
     expectTypeOf<CloudCommand['type']>().toEqualTypeOf<
-      'chat.message' | 'run.cancel'
+      | 'chat.message'
+      | 'run.cancel'
+      | 'folder.pick'
+      | 'folder.inspect'
+      | 'project.link'
+      | 'approval.resolved'
     >()
     expectTypeOf<
       ChatMessageCommand['payload']['type']
@@ -243,5 +291,125 @@ describe('tipos inferidos', () => {
         },
       }).success,
     ).toBe(true)
+  })
+})
+
+describe('approval.requested permission', () => {
+  const event = (requestKey: string) => ({
+    id: 'e1',
+    type: 'approval.requested',
+    payload: {
+      type: 'approval.requested',
+      runId: 'r1',
+      agentId: 'a1',
+      kind: 'permission',
+      request: {
+        requestKey,
+        action: 'PUSH',
+        toolName: 'Bash',
+        command: 'git push',
+        path: null,
+      },
+    },
+  })
+
+  it('accepts a permission request and refuses a non-uuid requestKey', () => {
+    expect(
+      runnerEventSchema.safeParse(event('6f1c2a52-8c1e-4f6e-9d57-3f0a2b1c4d5e'))
+        .success,
+    ).toBe(true)
+    expect(runnerEventSchema.safeParse(event('nope')).success).toBe(false)
+  })
+
+  it('refuses an unknown kind and a mismatched envelope type', () => {
+    const ok = event('6f1c2a52-8c1e-4f6e-9d57-3f0a2b1c4d5e')
+    expect(
+      runnerEventSchema.safeParse({
+        ...ok,
+        payload: { ...ok.payload, kind: 'other' },
+      }).success,
+    ).toBe(false)
+  })
+})
+
+describe('open project protocol', () => {
+  const wrap = (payload: { type: string } & Record<string, unknown>) => ({
+    id: 'e9',
+    type: payload.type,
+    payload,
+  })
+
+  it('accepts folder.pick, folder.inspect and project.link', () => {
+    for (const payload of [
+      { type: 'folder.pick', requestId: 'q1' },
+      { type: 'folder.inspect', requestId: 'q1', path: '/a' },
+      {
+        type: 'project.link',
+        requestId: 'q1',
+        projectId: 'p1',
+        companyId: 'c1',
+        path: '/a',
+      },
+    ]) {
+      expect(cloudCommandSchema.safeParse(wrap(payload)).success).toBe(true)
+    }
+  })
+
+  it('rejects folder.inspect without path', () => {
+    expect(
+      cloudCommandSchema.safeParse(
+        wrap({ type: 'folder.inspect', requestId: 'q1' }),
+      ).success,
+    ).toBe(false)
+  })
+
+  it('accepts runner.reply ok with data and failed with code and message', () => {
+    expect(
+      runnerEventSchema.safeParse(
+        wrap({
+          type: 'runner.reply',
+          requestId: 'q1',
+          ok: true,
+          data: { a: 1 },
+        }),
+      ).success,
+    ).toBe(true)
+    expect(
+      runnerEventSchema.safeParse(
+        wrap({
+          type: 'runner.reply',
+          requestId: 'q1',
+          ok: false,
+          code: 'FS_PERMISSION',
+          message: 'sem acesso',
+        }),
+      ).success,
+    ).toBe(true)
+  })
+
+  it('rejects runner.reply failed without code', () => {
+    expect(
+      runnerEventSchema.safeParse(
+        wrap({
+          type: 'runner.reply',
+          requestId: 'q1',
+          ok: false,
+          message: 'x',
+        }),
+      ).success,
+    ).toBe(false)
+  })
+
+  it('exposes the command and event types', () => {
+    expectTypeOf<
+      FolderPickCommand['payload']['requestId']
+    >().toEqualTypeOf<string>()
+    expectTypeOf<
+      FolderInspectCommand['payload']['path']
+    >().toEqualTypeOf<string>()
+    expectTypeOf<
+      ProjectLinkCommand['payload']['projectId']
+    >().toEqualTypeOf<string>()
+    expectTypeOf<RunnerReplyEvent['payload']['ok']>().toEqualTypeOf<boolean>()
   })
 })

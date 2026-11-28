@@ -67,3 +67,17 @@ export function useApprovalClock() {
 
   return { time, day, expiry }
 }
+
+/** Segundo termo que é subcomando (`push`, `run`, `test`), não flag nem arquivo. */
+const SUBCOMMAND = /^[a-z][a-z0-9:-]*$/i
+
+/**
+ * O comando curto do pedido de permissão, como no Paper ("git push" de
+ * `git push origin docs/dark-mode`): o primeiro trecho (antes de `&&`, `||`,
+ * `;` ou `|`), o programa e, se houver, o subcomando.
+ */
+export function shortCommand(command: string) {
+  const [first = ''] = command.split(/&&|\|\||;|\|/)
+  const [program = '', sub] = first.trim().split(/\s+/)
+  return sub && SUBCOMMAND.test(sub) ? `${program} ${sub}` : program
+}

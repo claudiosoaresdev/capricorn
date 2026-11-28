@@ -3,7 +3,7 @@
 import { useDeferredValue, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
-import { Check, CircleAlert } from 'lucide-react'
+import { ArrowUpRight, Check, CircleAlert, X } from 'lucide-react'
 
 import { AgentFace } from '@/components/agent-face'
 import { FormAlert } from '@/components/form-alert'
@@ -19,11 +19,14 @@ import {
 } from '@/components/ui/message'
 import { Spinner } from '@/components/ui/spinner'
 import type { RunTool } from '@/hooks/use-run-stream'
+import { Link } from '@/i18n/navigation'
 import type { AgentIconScheme } from '@/lib/api/types'
 import { type AgentReply, toolLabel } from '@/lib/chat/agent-reply'
+import { type ToolLine, toToolLines } from '@/lib/chat/tool-lines'
 import { copyText } from '@/lib/clipboard'
 
 type AgentReplyBlockProps = {
+  projectId: string
   agentId: string
   agentName: string
   /** Rosto gravado na contratação (sem ele, o sorteio estável pelo id). */
@@ -45,6 +48,7 @@ type AgentReplyBlockProps = {
  * runner, a nota de "Parar".
  */
 export function AgentReplyBlock({
+  projectId,
   agentId,
   agentName,
   agentIcon,
@@ -79,6 +83,7 @@ export function AgentReplyBlock({
         </MessageHeader>
         {tools.length > 0 ? (
           <ToolLines
+            projectId={projectId}
             tools={tools}
             live={live}
             stopped={reply.kind === 'stopped'}
@@ -96,21 +101,34 @@ export function AgentReplyBlock({
 }
 
 function ToolLines({
+  projectId,
   tools,
   live,
   stopped,
 }: {
+  projectId: string
   tools: RunTool[]
   live: boolean
   stopped: boolean
 }) {
   const t = useTranslations('chat')
-  const last = tools.length - 1
+  const lines = toToolLines(tools)
+  const last = lines.length - 1
   return (
     <ul className="flex flex-col gap-1.5 border-l-2 border-divider pt-1 pb-1.5 pl-3 max-md:pl-2.5">
-      {tools.map((tool, index) => {
+      {lines.map((line, index) => {
+        if (line.kind !== 'plain') {
+          return (
+            <DecidedLine
+              key={index}
+              line={line}
+              projectId={projectId}
+              live={live}
+            />
+          )
+        }
         const current = index === last && (live || stopped)
-        const { verb, target } = toolLabel(tool.summary)
+        const { verb, target } = toolLabel(line.summary)
         return (
           <li key={index} className="flex min-w-0 items-center gap-2">
             {current ? (
@@ -147,6 +165,109 @@ function ToolLines({
         )
       })}
     </ul>
+  )
+}
+
+/**
+ * Linha de um pedido da Sua vez (Paper: "Conversa · Esperando a Sua vez"):
+ * esperando (relógio, aviso, link "Abrir pedido"), liberado (check) ou
+ * recusado (x, com o motivo embaixo quando houve).
+ */
+function DecidedLine({
+  line,
+  projectId,
+  live,
+}: {
+  line: Exclude<ToolLine, { kind: 'plain' }>
+  projectId: string
+  live: boolean
+}) {
+  const t = useTranslations('chat.tool')
+  const { verb, target } = toolLabel(line.summary)
+  // espera de uma execução que já não corre: ninguém mais decide, fica neutra
+  const stale = line.kind === 'waiting' && !live
+  const tone = stale
+    ? 'text-text-muted'
+    : {
+        waiting: 'text-warn-text',
+        allowed: 'text-live-text',
+        denied: 'text-danger-text',
+      }[line.kind]
+  const label = t(line.kind)
+  return (
+    <li className="flex min-w-0 flex-col gap-0.5">
+      <div className="flex min-w-0 items-center gap-2">
+        {line.kind === 'waiting' ? (
+          <WaitingClock muted={stale} />
+        ) : line.kind === 'allowed' ? (
+          <Check
+            aria-hidden="true"
+            strokeWidth={1.8}
+            className={`size-3.5 shrink-0 ${tone}`}
+          />
+        ) : (
+          <X
+            aria-hidden="true"
+            strokeWidth={1.8}
+            className={`size-3.5 shrink-0 ${tone}`}
+          />
+        )}
+        <span className={`shrink-0 text-sm font-semibold ${tone}`}>
+          {label}
+        </span>
+        <span className="shrink-0 text-sm text-text-muted">· {verb}</span>
+        {target ? (
+          <span
+            title={target}
+            className="min-w-0 truncate font-mono text-xs text-text"
+          >
+            {target}
+          </span>
+        ) : null}
+        {line.kind === 'waiting' && !stale ? (
+          <Link
+            href={`/approvals?projectId=${encodeURIComponent(projectId)}`}
+            className="flex shrink-0 items-center gap-1 pl-1 text-sm font-semibold text-primary-text"
+          >
+            {t('openRequest')}
+            <ArrowUpRight
+              aria-hidden="true"
+              strokeWidth={1.5}
+              className="size-3"
+            />
+          </Link>
+        ) : null}
+      </div>
+      {line.kind === 'denied' && line.reason ? (
+        <p className="pl-[22px] text-sm text-text-muted">{line.reason}</p>
+      ) : null}
+    </li>
+  )
+}
+
+/** Relógio do Paper em dois tons: círculo em `warn`, ponteiros em `warn-text`. */
+function WaitingClock({ muted }: { muted: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 14 14"
+      fill="none"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-3.5 shrink-0"
+    >
+      <circle
+        cx="7"
+        cy="7"
+        r="5.6"
+        className={muted ? 'stroke-text-muted' : 'stroke-warn'}
+      />
+      <path
+        d="M7 4.2V7l1.9 1.3"
+        className={muted ? 'stroke-text-muted' : 'stroke-warn-text'}
+      />
+    </svg>
   )
 }
 

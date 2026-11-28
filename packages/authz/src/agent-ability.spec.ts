@@ -1,7 +1,8 @@
+import { subject } from '@casl/ability'
 import { describe, expect, it } from 'vitest'
 
 import { decideAgentAction, defineAbilityForAgent } from './agent-ability.ts'
-import type { AgentAction, AgentContext, Rank } from './types.ts'
+import type { AgentAction, AgentContext, AgentDecision, Rank } from './types.ts'
 
 function agent(
   rank: Rank,
@@ -12,27 +13,27 @@ function agent(
     agentId: 'a1',
     companyId: 'c1',
     rank,
-    projectRestrictions: {},
+    projectPolicies: {},
     exceptions: [],
     ...overrides,
   }
 }
 
-type Row = [string, AgentContext, AgentAction, string, 'allow' | 'ask']
+type Row = [string, AgentContext, AgentAction, string, AgentDecision]
 
 const rows: Row[] = [
   ['operador edita', agent('operator'), 'edit', 'p1', 'allow'],
   ['operador faz push -> ask', agent('operator'), 'push', 'p1', 'ask'],
   [
     'restrição remove ação do rank (projeto restrito)',
-    agent('elite', { projectRestrictions: { p1: ['push'] } }),
+    agent('elite', { projectPolicies: { p1: { denied: [], ask: ['push'] } } }),
     'push',
     'p1',
     'ask',
   ],
   [
     'restrição não afeta outro projeto',
-    agent('elite', { projectRestrictions: { p1: ['push'] } }),
+    agent('elite', { projectPolicies: { p1: { denied: [], ask: ['push'] } } }),
     'push',
     'p2',
     'allow',
@@ -108,6 +109,87 @@ const rows: Row[] = [
     'p1',
     'allow',
   ],
+  [
+    'ask do projeto com exceção ativa -> allow',
+    agent('specialist', {
+      projectPolicies: { p1: { denied: [], ask: ['push'] } },
+      exceptions: [
+        { projectId: 'p1', action: 'push', grantedAtRank: 'specialist' },
+      ],
+    }),
+    'push',
+    'p1',
+    'allow',
+  ],
+  [
+    'ask do projeto com exceção de rank atual menor -> ask',
+    agent('operator', {
+      projectPolicies: { p1: { denied: [], ask: ['push'] } },
+      exceptions: [
+        { projectId: 'p1', action: 'push', grantedAtRank: 'specialist' },
+      ],
+    }),
+    'push',
+    'p1',
+    'ask',
+  ],
+  [
+    'denied do projeto ganha de exceção -> deny',
+    agent('operator', {
+      projectPolicies: { p1: { denied: ['edit'], ask: [] } },
+      exceptions: [
+        { projectId: 'p1', action: 'edit', grantedAtRank: 'operator' },
+      ],
+    }),
+    'edit',
+    'p1',
+    'deny',
+  ],
+  [
+    'denied do projeto vale para ação fora do rank -> deny',
+    agent('recruit', {
+      projectPolicies: { p1: { denied: ['push'], ask: [] } },
+    }),
+    'push',
+    'p1',
+    'deny',
+  ],
+  [
+    'denied vale mesmo para hire -> deny',
+    agent('legend', {
+      projectPolicies: { p1: { denied: ['hire'], ask: [] } },
+    }),
+    'hire',
+    'p1',
+    'deny',
+  ],
+  [
+    'denied não afeta outro projeto',
+    agent('elite', {
+      projectPolicies: { p1: { denied: ['push'], ask: [] } },
+    }),
+    'push',
+    'p2',
+    'allow',
+  ],
+  [
+    'recruta run_command sem nada -> ask',
+    agent('recruit'),
+    'run_command',
+    'p1',
+    'ask',
+  ],
+  [
+    'exceção de outra ação não libera -> ask',
+    agent('operator', {
+      exceptions: [
+        { projectId: 'p1', action: 'edit', grantedAtRank: 'operator' },
+      ],
+    }),
+    'push',
+    'p1',
+    'ask',
+  ],
 ]
 
 describe('decideAgentAction', () => {
@@ -122,5 +204,32 @@ describe('defineAbilityForAgent', () => {
 
     expect(ability.can('read', 'Project')).toBe(true)
     expect(ability.can('edit', 'Project')).toBe(false)
+  })
+
+  it('ignora exceção concedida em rank acima do atual', () => {
+    const ability = defineAbilityForAgent(
+      agent('operator', {
+        exceptions: [
+          { projectId: 'p1', action: 'push', grantedAtRank: 'elite' },
+        ],
+      }),
+    )
+
+    expect(ability.can('push', subject('Project', { id: 'p1' }))).toBe(false)
+  })
+
+  it('denied e ask do projeto tiram a ação; exceção devolve só o ask', () => {
+    const ability = defineAbilityForAgent(
+      agent('elite', {
+        projectPolicies: { p1: { denied: ['edit'], ask: ['push'] } },
+        exceptions: [
+          { projectId: 'p1', action: 'push', grantedAtRank: 'elite' },
+          { projectId: 'p1', action: 'edit', grantedAtRank: 'elite' },
+        ],
+      }),
+    )
+
+    expect(ability.can('push', subject('Project', { id: 'p1' }))).toBe(true)
+    expect(ability.can('edit', subject('Project', { id: 'p1' }))).toBe(false)
   })
 })

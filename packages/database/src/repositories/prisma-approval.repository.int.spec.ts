@@ -163,6 +163,21 @@ describe('approvals', () => {
     ).toMatchObject({ status: 'rejected', rejectReason: 'mudei de ideia' })
   })
 
+  it('transition troca o payload junto com a decisão (o "Sempre para" do pedido de permissão)', async () => {
+    await approvals.create(aHire({ type: 'permission', optional: false }))
+
+    const approved = await approvals.transition('ap-1', ['pending'], {
+      ...decide('approved', world.userId),
+      payload: { action: 'PUSH', always: true },
+    })
+
+    expect(approved?.payload).toStrictEqual({ action: 'PUSH', always: true })
+    expect((await approvals.findById('ap-1'))?.payload).toStrictEqual({
+      action: 'PUSH',
+      always: true,
+    })
+  })
+
   it('listForCompany filtra pelos projetos da pessoa e traz decididos recentes', async () => {
     await prisma.project.create({
       data: { id: 'project-2', companyId: world.companyId, name: 'App' },
@@ -291,6 +306,149 @@ describe('approvals', () => {
     expect(await approvals.listDue(NOW)).toStrictEqual({
       expired: ['pending-due'],
       toExecute: ['approved-due'],
+      toNotify: [],
     })
+  })
+})
+
+describe('approvals: aviso ao runner', () => {
+  const permission = (overrides = {}) =>
+    aHire({
+      type: 'permission' as const,
+      payload: { action: 'PUSH' },
+      ...overrides,
+    })
+
+  it('listDue.toNotify traz a permissão rejeitada depois do Desfazer e a expirada, ainda não avisadas', async () => {
+    await approvals.create(permission({ id: 'rej-late' }))
+    await approvals.create(permission({ id: 'rej-undo' }))
+    await approvals.create(permission({ id: 'expired' }))
+    await approvals.create(permission({ id: 'approved' }))
+    await approvals.create(permission({ id: 'pending' }))
+    await approvals.create(aHire({ id: 'hire-rej' }))
+    await approvals.transition(
+      'rej-late',
+      ['pending'],
+      decide('rejected', 'user-bruno', minutesFrom(NOW, -5)),
+    )
+    await approvals.transition(
+      'rej-undo',
+      ['pending'],
+      decide('rejected', 'user-bruno', NOW),
+    )
+    await approvals.transition('expired', ['pending'], { status: 'expired' })
+    await approvals.transition(
+      'approved',
+      ['pending'],
+      decide('approved', 'user-bruno', minutesFrom(NOW, -5)),
+    )
+    await approvals.transition(
+      'hire-rej',
+      ['pending'],
+      decide('rejected', 'user-bruno', minutesFrom(NOW, -5)),
+    )
+
+    const due = await approvals.listDue(NOW)
+
+    expect([...due.toNotify].sort()).toStrictEqual(['expired', 'rej-late'])
+    expect(due.toExecute).toStrictEqual(['approved'])
+  })
+
+  it('markRunnerNotified vale uma vez só e tira o pedido de toNotify', async () => {
+    await approvals.create(permission({ id: 'p-1' }))
+    await approvals.transition('p-1', ['pending'], { status: 'expired' })
+
+    expect(await approvals.markRunnerNotified('p-1', NOW)).toBe(true)
+    expect(await approvals.markRunnerNotified('p-1', NOW)).toBe(false)
+    expect((await approvals.listDue(NOW)).toNotify).toStrictEqual([])
+  })
+
+  it('markRunnerNotified só marca quem já está decidido: recusado fora do Desfazer, expirado ou executado', async () => {
+    await approvals.create(permission({ id: 'pending' }))
+    await approvals.create(permission({ id: 'rej-open' }))
+    await approvals.create(permission({ id: 'rej-late' }))
+    await approvals.create(permission({ id: 'approved' }))
+    await approvals.create(permission({ id: 'executed' }))
+    await approvals.transition(
+      'rej-open',
+      ['pending'],
+      decide('rejected', 'user-bruno', NOW),
+    )
+    await approvals.transition(
+      'rej-late',
+      ['pending'],
+      decide('rejected', 'user-bruno', minutesFrom(NOW, -5)),
+    )
+    await approvals.transition(
+      'approved',
+      ['pending'],
+      decide('approved', 'user-bruno', minutesFrom(NOW, -5)),
+    )
+    await approvals.transition('executed', ['pending'], {
+      status: 'executed',
+    })
+
+    // pendente (o Desfazer venceu) ou recusado ainda na janela: não marca
+    expect(await approvals.markRunnerNotified('pending', NOW)).toBe(false)
+    expect(await approvals.markRunnerNotified('rej-open', NOW)).toBe(false)
+    expect(await approvals.markRunnerNotified('approved', NOW)).toBe(false)
+    expect(await approvals.markRunnerNotified('rej-late', NOW)).toBe(true)
+    expect(await approvals.markRunnerNotified('executed', NOW)).toBe(true)
+  })
+
+  it('transition com undoUntilAfter só vale com a janela ainda aberta', async () => {
+    await approvals.create(permission({ id: 'p-1' }))
+    await approvals.transition(
+      'p-1',
+      ['pending'],
+      decide('rejected', world.userId),
+    )
+
+    expect(
+      await approvals.transition(
+        'p-1',
+        ['rejected'],
+        { status: 'pending' },
+        { undoUntilAfter: minutesFrom(NOW, 0.5) },
+      ),
+    ).toBeNull()
+    expect(
+      await approvals.transition(
+        'p-1',
+        ['rejected'],
+        { status: 'pending' },
+        { undoUntilAfter: minutesFrom(NOW, 0.4) },
+      ),
+    ).toMatchObject({ status: 'pending' })
+  })
+
+  it('transition com runnerNotNotified não vale depois do aviso ao runner', async () => {
+    await approvals.create(permission({ id: 'p-1' }))
+    await approvals.create(permission({ id: 'p-2' }))
+    for (const id of ['p-1', 'p-2']) {
+      await approvals.transition(
+        id,
+        ['pending'],
+        decide('rejected', world.userId, minutesFrom(NOW, -5)),
+      )
+    }
+    await approvals.markRunnerNotified('p-1', NOW)
+
+    expect(
+      await approvals.transition(
+        'p-1',
+        ['rejected'],
+        { status: 'pending' },
+        { runnerNotNotified: true },
+      ),
+    ).toBeNull()
+    expect(
+      await approvals.transition(
+        'p-2',
+        ['rejected'],
+        { status: 'pending' },
+        { runnerNotNotified: true },
+      ),
+    ).toMatchObject({ status: 'pending' })
   })
 })

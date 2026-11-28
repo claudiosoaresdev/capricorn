@@ -4,6 +4,7 @@ import { join } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { FolderNotFoundError } from '../../../application/ports/outbound/folder-inspector.port.js'
 import type { RunnerConfig } from '../../../domain/runner-config.js'
 import { JsonConfigStore } from './json-config-store.adapter.js'
 
@@ -55,6 +56,37 @@ describe('JsonConfigStore', () => {
     await expect(store.load()).resolves.toEqual(next)
   })
 
+  it('saves a new project even when another stored entry points to a deleted folder, keeping it', async () => {
+    const store = new JsonConfigStore({ dir })
+    const config = await store.load()
+    const gone = join(root, 'apagada')
+    await mkdir(gone)
+    const old = { projectId: 'p1', companyId: 'c1', path: gone }
+    await store.save({ ...config, projects: [old] })
+    await rm(gone, { recursive: true })
+
+    const added = { projectId: 'p2', companyId: 'c1', path: root }
+    await store.save({ ...config, projects: [old, added] })
+    expect((await store.load()).projects).toEqual([old, added])
+  })
+
+  it('still validates an existing entry whose path changed', async () => {
+    const store = new JsonConfigStore({ dir })
+    const config = await store.load()
+    await store.save({
+      ...config,
+      projects: [{ projectId: 'p1', companyId: 'c1', path: root }],
+    })
+    await expect(
+      store.save({
+        ...config,
+        projects: [
+          { projectId: 'p1', companyId: 'c1', path: join(root, 'nao-existe') },
+        ],
+      }),
+    ).rejects.toBeInstanceOf(FolderNotFoundError)
+  })
+
   it('refuses to save a project whose folder does not exist', async () => {
     const store = new JsonConfigStore({ dir })
     const config = await store.load()
@@ -65,7 +97,7 @@ describe('JsonConfigStore', () => {
           { projectId: 'p1', companyId: 'c1', path: join(root, 'nao-existe') },
         ],
       }),
-    ).rejects.toThrow(/não existe/)
+    ).rejects.toBeInstanceOf(FolderNotFoundError)
   })
 
   it('refuses to save a project path that is a file', async () => {

@@ -35,7 +35,7 @@ describe('useDecideApproval', () => {
     await act(() =>
       result.current.mutateAsync({ approvalId: 'ap1', decision: 'approve' }),
     )
-    expect(approve).toHaveBeenCalledWith('c1', 'ap1')
+    expect(approve).toHaveBeenCalledWith('c1', 'ap1', undefined)
     expect(queryClient.getQueryData(approvalsQueryKey('c1'))).toEqual({
       items: [approved, other],
       pendingCount: 1,
@@ -43,6 +43,21 @@ describe('useDecideApproval', () => {
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: ['companies', 'c1', 'approvals'],
     })
+  })
+
+  it('aprovar com o Sempre para manda always', async () => {
+    vi.mocked(approve).mockResolvedValueOnce(hireApproval())
+    const { wrapper } = createHookWrapper()
+    const { result } = renderHook(() => useDecideApproval('c1'), { wrapper })
+
+    await act(() =>
+      result.current.mutateAsync({
+        approvalId: 'ap1',
+        decision: 'approve',
+        always: true,
+      }),
+    )
+    expect(approve).toHaveBeenCalledWith('c1', 'ap1', true)
   })
 
   it('recusar manda o motivo; erro também recarrega', async () => {

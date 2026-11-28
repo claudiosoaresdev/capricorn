@@ -306,6 +306,44 @@ export type ApprovalApprover = {
   role: CompanyRole
 }
 
+/** Ações do fluxo real que passam pela matriz de permissões (`@capricorn/agents`). */
+export type PermissionAction =
+  'READ' | 'EDIT' | 'RUN_COMMAND' | 'PUSH' | 'MERGE'
+
+/** Rank e ação da matriz como a API devolve (`OPERATOR`, `RUN_COMMAND`). */
+export type MatrixRank = Uppercase<AgentRank>
+export type MatrixAction =
+  'READ' | 'EDIT' | 'RUN_COMMAND' | 'PUSH' | 'MERGE' | 'PLAN' | 'HIRE'
+/** `allow` o rank faz sozinho; `ask` pede na Sua vez; `deny` o projeto tirou. */
+export type MatrixDecision = 'allow' | 'ask' | 'deny'
+export type PermissionMatrix = Record<
+  MatrixRank,
+  Record<MatrixAction, MatrixDecision>
+>
+
+/** Uma exceção "Sempre para" do projeto; datas em ISO, `agentRank` é o de hoje. */
+export type PermissionExceptionItem = {
+  id: string
+  agentId: string
+  agentName: string
+  agentRank: MatrixRank
+  action: MatrixAction
+  grantedByName: string
+  createdAt: string
+  revokedAt: string | null
+  /** Só nas que caíram: revogada à mão ou o agente perdeu o rank. */
+  reason: 'manual' | 'rank_dropped' | null
+}
+
+/** `GET /companies/:id/projects/:projectId/permissions`. */
+export type ProjectPermissionsView = {
+  matrix: PermissionMatrix
+  /** As que valem hoje. */
+  exceptions: PermissionExceptionItem[]
+  /** Revogadas nos últimos 7 dias ou deixadas para trás pelo rank do agente. */
+  fallen: PermissionExceptionItem[]
+}
+
 /** Um pedido do Sua vez (`GET /companies/:id/approvals`); datas em ISO. */
 export type ApprovalItem = {
   id: string
@@ -334,6 +372,18 @@ export type ApprovalItem = {
     reason: string
     modelId: string
   }
+  /** Só nos pedidos de permissão: a ação da matriz e o que o `claude -p` quer rodar. */
+  permission?: {
+    action: PermissionAction
+    /** Ferramenta do Claude Code (`Bash`, `Edit`, `Read`…). */
+    toolName: string
+    command: string | null
+    path: string | null
+    /** Aprovado com "Sempre para": virou exceção do agente no projeto. */
+    always: boolean
+  }
+  /** A pessoa pode marcar "Sempre para" (Dono ou Admin, só em pedido de permissão). */
+  canAlways: boolean
   createdAt: string
   expiresAt: string
   decidedBy?: { userId: string; name: string }
@@ -383,4 +433,47 @@ export type SpendingView = {
     iconScheme: AgentIconScheme
     spentUsd: number
   }[]
+}
+
+/** Situação do projeto na barra lateral (uma frase por vez, nesta ordem de prioridade). */
+export type ProjectSituation =
+  | { kind: 'your_turn'; count: number }
+  | { kind: 'working'; count: number }
+  | { kind: 'up_to_date' }
+  /** `since`: última vez que o runner apareceu (ISO), `null` se nunca. */
+  | { kind: 'stopped'; since: string | null }
+  | { kind: 'no_computer' }
+
+/** Projeto da empresa (`GET /companies/:id/projects`); `path` é a pasta no computador ligado. */
+export type ProjectItem = {
+  id: string
+  name: string
+  path: string | null
+  situation: ProjectSituation
+}
+
+/** O runner ligado da própria pessoa (`GET /companies/:id/runner`; só Dono e Admin). */
+export type MyRunner = { id: string; name: string; online: true }
+
+/** Pedido ao runner da pessoa (`POST …/runner/requests`): abrir o seletor ou ler uma pasta. */
+export type RunnerRequestInput =
+  { kind: 'pick' } | { kind: 'inspect'; path: string }
+
+/**
+ * `GET …/runner/requests/:id`. `result`: `{ path }` no `pick` (`null` = a pessoa
+ * fechou o seletor), `FolderInspection` no `inspect`.
+ */
+export type RunnerRequestView = {
+  id: string
+  kind: 'pick' | 'inspect' | 'link'
+  status: 'pending' | 'done' | 'failed' | 'expired'
+  result: unknown
+  error: { code: string; message: string } | null
+}
+
+/** `POST /companies/:id/projects` com pasta: `linkRequestId` acompanha o `project.link`. */
+export type CreatedProject = {
+  id: string
+  name: string
+  linkRequestId: string | null
 }

@@ -6,7 +6,10 @@ import { RecordingAuditLog } from '@capricorn/auth/testing'
 import {
   APPROVAL_CREATED_AT,
   approvalPeople,
+  permissionPayload,
+  personOf,
   seedApprovalWorld,
+  seedPermissionApproval,
 } from '../../testing/approval-world.js'
 import {
   createInMemoryAgentRepositories,
@@ -47,7 +50,7 @@ const decided = (status: 'approved' | 'rejected', id = 'a1') =>
   })
 
 const undo = (userId: string, approvalId = 'a1', companyId = 'acme') =>
-  useCase.execute({ userId, companyId, approvalId })
+  useCase.execute({ ...personOf(userId), companyId, approvalId })
 
 describe('UndoApproval', () => {
   it('desfaz em 29 s e volta a pendente; em 30 s → 409 approval_undo_closed', async () => {
@@ -157,5 +160,52 @@ describe('UndoApproval', () => {
       await expect(attempt()).rejects.toBeInstanceOf(AuthError)
       await expect(attempt()).rejects.toMatchObject({ code: 'not_found' })
     }
+  })
+
+  it('desfazer uma aprovação com Sempre para desmarca (nenhuma exceção depois)', async () => {
+    await seedPermissionApproval(repos, permissionPayload())
+    await repos.approvals.transition('a-perm', ['pending'], {
+      status: 'approved',
+      decidedByUserId: 'u-ana',
+      decidedAt: DECIDED_AT,
+      undoUntil: plus(DECIDED_AT, 30_000),
+      payload: { ...permissionPayload(), always: true },
+    })
+
+    const item = await undo('u-ana', 'a-perm')
+
+    expect(item).toMatchObject({
+      status: 'pending',
+      permission: { always: false },
+      canAlways: true,
+    })
+    expect((await repos.approvals.findById('a-perm'))?.payload).toEqual({
+      ...permissionPayload(),
+      always: false,
+    })
+  })
+
+  it('recusa já avisada ao runner (o varredor chegou entre a leitura e a volta) → 409 e nada volta', async () => {
+    await seedPermissionApproval(repos)
+    await repos.approvals.transition('a-perm', ['pending'], {
+      status: 'rejected',
+      decidedByUserId: 'u-ana',
+      decidedAt: DECIDED_AT,
+      undoUntil: plus(DECIDED_AT, 30_000),
+    })
+    // leu em 29,9 s; o varredor avisou o runner em 30 s; a volta grava em 30 s
+    now = plus(DECIDED_AT, 29_900)
+    const transition = repos.approvals.transition
+    repos.approvals.transition = async (id, from, patch, guard) => {
+      await repos.approvals.markRunnerNotified(id, plus(DECIDED_AT, 30_000))
+      return transition(id, from, patch, guard)
+    }
+
+    await expect(undo('u-ana', 'a-perm')).rejects.toMatchObject({
+      code: 'approval_undo_closed',
+    })
+    expect((await repos.approvals.findById('a-perm'))?.status).toBe('rejected')
+    expect(repos.data.approvalNotifiedAt.has('a-perm')).toBe(true)
+    expect(audit.events).toEqual([])
   })
 })

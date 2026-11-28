@@ -8,8 +8,10 @@ import type {
   AgentHistoryItem,
   CompanyRole,
 } from '@/lib/api/types'
+import { listProjects } from '@/services/projects.service'
 import { getCurrentUser } from '@/services/session.service'
 import { useCompanyStore } from '@/stores/company-store'
+import { useProjectStore } from '@/stores/project-store'
 import {
   agentDetail,
   agentEvent,
@@ -18,6 +20,7 @@ import {
 } from '@/testing/agent-fixtures'
 import { apiError } from '@/testing/api-error'
 import { sessionAs } from '@/testing/hire-fixtures'
+import { projectItem } from '@/testing/project-fixtures'
 import { renderWithProviders } from '@/testing/providers'
 
 import { AgentProfileView } from './agent-profile-view'
@@ -35,6 +38,7 @@ vi.mock('@/i18n/navigation', () => ({
     </a>
   ),
 }))
+vi.mock('@/services/projects.service', () => ({ listProjects: vi.fn() }))
 vi.mock('@/lib/api/client', () => ({
   api: { get: vi.fn(), patch: vi.fn() },
 }))
@@ -61,8 +65,12 @@ function mockApi({
   })
 }
 
+/** `projectIds`: os projetos da pessoa; o primeiro é o projeto atual. */
 function renderProfile(role: CompanyRole = 'owner', projectIds: string[] = []) {
   session.mockResolvedValue(sessionAs(role, projectIds))
+  vi.mocked(listProjects).mockResolvedValue(
+    projectIds.map((id) => projectItem({ id })),
+  )
   return renderWithProviders(<AgentProfileView agentId="a1" />)
 }
 
@@ -75,6 +83,36 @@ describe('AgentProfileView', () => {
     patch.mockReset()
     session.mockReset()
     useCompanyStore.setState({ lastCompanyId: null })
+    useProjectStore.setState({ lastProjectIdByCompany: {} })
+  })
+
+  it('com conversas em outro projeto, Conversar abre o projeto atual', async () => {
+    // a conversa mais recente é do p1; o projeto atual é o p5
+    mockApi({ history: [historyItem({ projectId: 'p1' })] })
+    renderProfile('owner', ['p5'])
+
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole('link', { name: 'Conversar com Iara' })[0]
+          ?.getAttribute('href'),
+      ).toBe('/projects/p5/agents/a1'),
+    )
+    expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/history$/))
+  })
+
+  it('sem conversa, Conversar usa o projeto atual escolhido no seletor', async () => {
+    mockApi({ history: [] })
+    useProjectStore.setState({ lastProjectIdByCompany: { c1: 'p8' } })
+    renderProfile('owner', ['p7', 'p8'])
+
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole('link', { name: 'Conversar com Iara' })[0]
+          ?.getAttribute('href'),
+      ).toBe('/projects/p8/agents/a1'),
+    )
   })
 
   it('profile shows locked models with rank label and changes model on click when canEdit', async () => {
@@ -476,7 +514,7 @@ describe('AgentProfileView', () => {
     })
     expect(within(panel).getByText('0 conversas')).toBeDefined()
     expect(within(panel).getByText('Sem conversas ainda.')).toBeDefined()
-    // sem conversa, o chat vai para o primeiro projeto do vínculo
+    // sem conversa, o chat vai para o projeto atual
     const chats = screen.getAllByRole('link', { name: 'Conversar com Iara' })
     expect(chats[0]?.getAttribute('href')).toBe('/projects/p7/agents/a1')
   })
@@ -505,12 +543,14 @@ describe('AgentProfileView', () => {
     // desmarcar o segmento atual não deixa a memória vazia
     fireEvent.click(screen.getByRole('radio', { name: 'Histórico' }))
     expect(screen.getAllByText('Chat com Ana · web-app').length).toBe(2)
-    // o chat usa o projeto da conversa mais recente
+    // sem projeto atual, Conversar fica desligado mesmo com conversas
     expect(
-      screen
-        .getByRole('link', { name: 'Conversar com Iara' })
-        .getAttribute('href'),
-    ).toBe('/projects/p1/agents/a1')
+      (
+        screen.getByRole('button', {
+          name: 'Conversar com Iara',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true)
   })
 
   it('history failure shows a retry and no project disables the chat button', async () => {

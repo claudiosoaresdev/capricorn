@@ -1,8 +1,12 @@
 import type { AddressInfo } from 'node:net'
 import { PassThrough } from 'node:stream'
 
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { type WebSocket, WebSocketServer } from 'ws'
+
+import { type AgentPermissions, RUNNER_GONE_MESSAGE } from '@capricorn/agents'
 
 import {
   ApiSession,
@@ -18,6 +22,14 @@ import { CAPRI_BRIEF } from '../testing/agent-brief.js'
 import { createContainer } from './container.js'
 
 type Json = { id: string; type: string; payload: Record<string, unknown> }
+
+const PERMISSIONS: AgentPermissions = {
+  READ: 'allow',
+  EDIT: 'ask',
+  RUN_COMMAND: 'allow',
+  PUSH: 'ask',
+  MERGE: 'deny',
+}
 
 const servers: WebSocketServer[] = []
 
@@ -56,7 +68,11 @@ const startServer = async (autoAck = false) => {
     socket.on('message', (data) => {
       const message = JSON.parse(String(data)) as Json
       conn.inbox.push(message)
-      if (autoAck && message.type.startsWith('run.')) {
+      if (
+        autoAck &&
+        (message.type.startsWith('run.') ||
+          message.type === 'approval.requested')
+      ) {
         socket.send(
           JSON.stringify({
             id: `ack-${message.id}`,
@@ -87,6 +103,8 @@ const setup = (
   refreshToken?: string,
   shutdownTimeoutMs?: number,
 ) => {
+  const inspected: { path: string; linked: unknown }[] = []
+  const saved: RunnerConfig[] = []
   const config: RunnerConfig = {
     apiUrl,
     runnerId: 'runner-1',
@@ -116,9 +134,46 @@ const setup = (
       ),
     )) as unknown as typeof fetch
   const signals: AbortSignal[] = []
+  const mcpUrls: string[] = []
   const brain: AgentBrainPort = {
     async *reply(input) {
       signals.push(input.signal)
+      if (input.text === 'pede') {
+        // o Claude Code da tool consultando o MCP local de permissões: `git push` com PUSH em `ask`
+        const { url } = (
+          JSON.parse(input.permission!.session.mcpConfig) as {
+            mcpServers: Record<string, { url: string }>
+          }
+        ).mcpServers.capricorn_perm!
+        mcpUrls.push(url)
+        const client = new Client({ name: 'claude', version: '0.0.0' })
+        let reply = ''
+        try {
+          await client.connect(new StreamableHTTPClientTransport(new URL(url)))
+          const result = await client.callTool(
+            {
+              name: 'decide',
+              arguments: { tool_name: 'Bash', input: { command: 'git push' } },
+            },
+            undefined,
+            { signal: input.signal },
+          )
+          reply = (result.content as { text: string }[])[0]!.text
+        } catch {
+          reply = 'interrompido'
+        } finally {
+          await client.close()
+        }
+        yield { kind: 'text', text: reply }
+        yield {
+          kind: 'done',
+          text: reply,
+          costUsd: 0,
+          inputTokens: 1,
+          outputTokens: 1,
+        }
+        return
+      }
       if (input.text === 'espera') {
         await new Promise<void>((resolve) =>
           input.signal.addEventListener('abort', () => resolve()),
@@ -144,7 +199,17 @@ const setup = (
   const container = createContainer({
     config: {
       load: () => Promise.resolve(config),
-      save: () => Promise.resolve(),
+      save: (next) => {
+        saved.push(next)
+        return Promise.resolve()
+      },
+    },
+    picker: { pick: () => Promise.resolve('/home/ana/escolhida') },
+    inspector: {
+      inspect: (path, linked) => {
+        inspected.push({ path, linked })
+        return Promise.resolve({ path, name: 'x' } as never)
+      },
     },
     keys: vault,
     claudeAuth: { isLoggedIn: () => Promise.resolve(true) },
@@ -162,7 +227,17 @@ const setup = (
     stderr,
     cwd: () => '/tmp/aqui',
   })
-  return { container, stop, logs, keys, signals, printed: () => printed }
+  return {
+    container,
+    stop,
+    logs,
+    keys,
+    signals,
+    mcpUrls,
+    inspected,
+    saved,
+    printed: () => printed,
+  }
 }
 
 describe('createContainer', () => {
@@ -197,6 +272,7 @@ describe('createContainer', () => {
           text: 'oi',
           history: [],
           agent: CAPRI_BRIEF,
+          permissions: PERMISSIONS,
         },
       }),
     )
@@ -236,9 +312,65 @@ describe('createContainer', () => {
           text,
           history: [],
           agent: CAPRI_BRIEF,
+          permissions: PERMISSIONS,
         },
       }),
     )
+
+  it('answers folder.pick, folder.inspect and project.link with runner.reply', async () => {
+    const server = await startServer(true)
+    const { container, stop, inspected, saved } = setup(server.url, 'refresh-0')
+    const running = container.startRunner()
+    await waitFor(() => server.connections[0]?.inbox.length === 1)
+    const conn = server.connections[0]!
+    const command = (id: string, payload: Record<string, unknown>) =>
+      conn.socket.send(JSON.stringify({ id, type: payload.type, payload }))
+    command('c1', { type: 'folder.pick', requestId: 'r1' })
+    command('c2', {
+      type: 'folder.inspect',
+      requestId: 'r2',
+      path: '/home/ana/app',
+    })
+    command('c3', {
+      type: 'project.link',
+      requestId: 'r3',
+      projectId: 'p2',
+      companyId: 'c1',
+      path: '/home/ana/app',
+    })
+    await waitFor(() => conn.inbox.filter((m) => m.type === 'ack').length === 3)
+
+    const replies = conn.inbox
+      .filter((m) => m.type === 'runner.reply')
+      .map((m) => m.payload)
+    expect(replies).toEqual([
+      {
+        type: 'runner.reply',
+        requestId: 'r1',
+        ok: true,
+        data: { path: '/home/ana/escolhida' },
+      },
+      {
+        type: 'runner.reply',
+        requestId: 'r2',
+        ok: true,
+        data: { path: '/home/ana/app', name: 'x' },
+      },
+      { type: 'runner.reply', requestId: 'r3', ok: true, data: {} },
+    ])
+    expect(inspected).toEqual([
+      {
+        path: '/home/ana/app',
+        linked: [
+          { projectId: 'p1', companyId: 'c1', path: '/home/ana/projeto' },
+        ],
+      },
+    ])
+    expect(saved[0]?.projects.map((p) => p.projectId)).toEqual(['p1', 'p2'])
+
+    stop.abort()
+    await running
+  })
 
   it('on stop, aborts the runs and delivers run.finished cancelled and the command ack before closing', async () => {
     const server = await startServer(true)
@@ -272,6 +404,147 @@ describe('createContainer', () => {
       { type: 'ack', id: 'cmd-1' },
     ])
     expect(server.connections).toHaveLength(1)
+  })
+
+  /** Espera o `approval.requested` da execução e devolve o pedido. */
+  const requested = async (conn: { inbox: Json[] }) => {
+    await waitFor(() => conn.inbox.some((m) => m.type === 'approval.requested'))
+    return conn.inbox.find((m) => m.type === 'approval.requested')!.payload
+  }
+
+  it('a run asks the Sua vez through the local MCP and goes on when approval.resolved arrives', async () => {
+    const server = await startServer(true)
+    const { container, stop } = setup(server.url, 'refresh-0')
+    const running = container.startRunner()
+    await waitFor(() => server.connections[0]?.inbox.length === 1)
+    const conn = server.connections[0]!
+    sendChat(conn.socket, 'cmd-1', 'pede')
+
+    const payload = await requested(conn)
+    expect(payload).toMatchObject({
+      runId: 'run-cmd-1',
+      agentId: 'a1',
+      kind: 'permission',
+      request: { action: 'PUSH', toolName: 'Bash', command: 'git push' },
+    })
+    const request = payload.request as { requestKey: string }
+    // decisão de outra execução: ignorada, a espera continua
+    const resolve = (id: string, runId: string) =>
+      conn.socket.send(
+        JSON.stringify({
+          id,
+          type: 'approval.resolved',
+          payload: {
+            type: 'approval.resolved',
+            approvalId: 'ap1',
+            runId,
+            requestKey: request.requestKey,
+            decision: 'allow',
+            message: null,
+          },
+        }),
+      )
+    resolve('cmd-2', 'outra')
+    await waitFor(() => conn.inbox.some((m) => m.payload.id === 'cmd-2'))
+    resolve('cmd-3', 'run-cmd-1')
+    await waitFor(() =>
+      conn.inbox.some(
+        (m) => m.type === 'run.finished' && m.payload.runId === 'run-cmd-1',
+      ),
+    )
+
+    const run = conn.inbox
+      .filter((m) => m.type.startsWith('run.'))
+      .map((m) => m.payload)
+    expect(run).toEqual([
+      { type: 'run.started', runId: 'run-cmd-1', seq: 0 },
+      {
+        type: 'run.tool',
+        runId: 'run-cmd-1',
+        seq: 1,
+        name: 'Bash',
+        summary: 'Esperando a Sua vez · Rodando git push',
+      },
+      {
+        type: 'run.tool',
+        runId: 'run-cmd-1',
+        seq: 2,
+        name: 'Bash',
+        summary: 'Liberado · Rodando git push',
+      },
+      {
+        type: 'run.delta',
+        runId: 'run-cmd-1',
+        seq: 3,
+        text: JSON.stringify({
+          behavior: 'allow',
+          updatedInput: { command: 'git push' },
+        }),
+      },
+      expect.objectContaining({
+        type: 'run.finished',
+        seq: 4,
+        status: 'completed',
+      }),
+    ])
+
+    stop.abort()
+    await running
+  })
+
+  it('on stop with a run waiting for the Sua vez, the run ends failed with RUNNER_GONE_MESSAGE (Review Focus 1)', async () => {
+    const server = await startServer(true)
+    const { container, stop, mcpUrls } = setup(server.url, 'refresh-0')
+    const running = container.startRunner()
+    await waitFor(() => server.connections[0]?.inbox.length === 1)
+    const conn = server.connections[0]!
+    sendChat(conn.socket, 'cmd-1', 'pede')
+    await requested(conn)
+
+    stop.abort()
+    await running
+    await waitFor(() => conn.closed)
+    // o servidor MCP local também foi desligado: nem conexão ele aceita mais
+    await expect(fetch(mcpUrls[0]!, { method: 'POST' })).rejects.toThrow()
+
+    const finished = conn.inbox.find((m) => m.type === 'run.finished')
+    expect(finished?.payload).toMatchObject({
+      runId: 'run-cmd-1',
+      status: 'failed',
+      error: RUNNER_GONE_MESSAGE,
+    })
+    // a linha da decisão não sai: ninguém decidiu
+    expect(
+      conn.inbox.filter((m) =>
+        String(m.payload.summary).startsWith('Recusado'),
+      ),
+    ).toEqual([])
+    expect(conn.inbox.at(-1)?.payload).toEqual({ type: 'ack', id: 'cmd-1' })
+  })
+
+  it('cancelling a run waiting for the Sua vez ends it cancelled', async () => {
+    const server = await startServer(true)
+    const { container, stop } = setup(server.url, 'refresh-0')
+    const running = container.startRunner()
+    await waitFor(() => server.connections[0]?.inbox.length === 1)
+    const conn = server.connections[0]!
+    sendChat(conn.socket, 'cmd-1', 'pede')
+    await requested(conn)
+    conn.socket.send(
+      JSON.stringify({
+        id: 'cmd-2',
+        type: 'run.cancel',
+        payload: { type: 'run.cancel', runId: 'run-cmd-1' },
+      }),
+    )
+    await waitFor(() => conn.inbox.some((m) => m.type === 'run.finished'))
+
+    expect(
+      conn.inbox.find((m) => m.type === 'run.finished')?.payload,
+    ).toMatchObject({ runId: 'run-cmd-1', status: 'cancelled' })
+
+    stop.abort()
+    await running
   })
 
   it('does not wait forever for acks that never come when stopping', async () => {

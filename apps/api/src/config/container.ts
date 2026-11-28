@@ -52,6 +52,7 @@ import {
   createPrismaAgentRepositories,
   createPrismaAuthRepositories,
   createPrismaClient,
+  createPrismaRunnerRequestRepositories,
   type PrismaClient,
 } from '@capricorn/database'
 import type { ApiConfig as AppConfig } from '@capricorn/env/api'
@@ -74,20 +75,26 @@ import { RunHub } from '../application/services/run-hub.js'
 import { CancelRun } from '../application/use-cases/cancel-run.use-case.js'
 import { CreateProject } from '../application/use-cases/create-project.use-case.js'
 import { CreateRole } from '../application/use-cases/create-role.use-case.js'
+import { CreateRunnerRequest } from '../application/use-cases/create-runner-request.use-case.js'
 import { DecideApproval } from '../application/use-cases/decide-approval.use-case.js'
 import { DrawHire } from '../application/use-cases/draw-hire.use-case.js'
 import { GetAgent } from '../application/use-cases/get-agent.use-case.js'
+import { GetMyRunner } from '../application/use-cases/get-my-runner.use-case.js'
+import { GetProjectPermissions } from '../application/use-cases/get-project-permissions.use-case.js'
+import { GetRunnerRequest } from '../application/use-cases/get-runner-request.use-case.js'
 import { GetSpending } from '../application/use-cases/get-spending.use-case.js'
 import { HireAgent } from '../application/use-cases/hire-agent.use-case.js'
 import { ListAgentEvents } from '../application/use-cases/list-agent-events.use-case.js'
 import { ListAgentHistory } from '../application/use-cases/list-agent-history.use-case.js'
 import { ListApprovals } from '../application/use-cases/list-approvals.use-case.js'
 import { ListChatMessages } from '../application/use-cases/list-chat-messages.use-case.js'
+import { ListProjects } from '../application/use-cases/list-projects.use-case.js'
 import { ListRoles } from '../application/use-cases/list-roles.use-case.js'
 import { ListTeams } from '../application/use-cases/list-teams.use-case.js'
 import { ProcessDueApprovals } from '../application/use-cases/process-due-approvals.use-case.js'
 import { RecordRunnerEvent } from '../application/use-cases/record-runner-event.use-case.js'
 import { RegisterRunner } from '../application/use-cases/register-runner.use-case.js'
+import { RevokePermissionException } from '../application/use-cases/revoke-permission-exception.use-case.js'
 import { SendChatMessage } from '../application/use-cases/send-chat-message.use-case.js'
 import { SetSpendingLimit } from '../application/use-cases/set-spending-limit.use-case.js'
 import { StreamRunEvents } from '../application/use-cases/stream-run-events.use-case.js'
@@ -136,6 +143,8 @@ export interface AuthUseCases {
 export interface AgentUseCases {
   readonly runHub: RunHub
   readonly createProject: CreateProject
+  /** Projetos da barra lateral com a situação de cada um. */
+  readonly listProjects: ListProjects
   readonly listRoles: ListRoles
   readonly createRole: CreateRole
   readonly drawHire: DrawHire
@@ -147,6 +156,10 @@ export interface AgentUseCases {
   readonly listAgentEvents: ListAgentEvents
   readonly registerRunner: RegisterRunner
   readonly recordRunnerEvent: RecordRunnerEvent
+  /** Janela "Abrir projeto": o runner ligado da pessoa e os pedidos a ele (escolher e ler pasta). */
+  readonly getMyRunner: GetMyRunner
+  readonly createRunnerRequest: CreateRunnerRequest
+  readonly getRunnerRequest: GetRunnerRequest
   readonly sendChatMessage: SendChatMessage
   readonly listChatMessages: ListChatMessages
   readonly cancelRun: CancelRun
@@ -154,6 +167,8 @@ export interface AgentUseCases {
   readonly listApprovals: ListApprovals
   readonly decideApproval: DecideApproval
   readonly undoApproval: UndoApproval
+  readonly getProjectPermissions: GetProjectPermissions
+  readonly revokePermissionException: RevokePermissionException
   readonly getSpending: GetSpending
   readonly setSpendingLimit: SetSpendingLimit
   /** Rodada do varredor do Sua vez; quem liga o varredor é o `main.ts`. */
@@ -243,7 +258,14 @@ function createAgentUseCases(
   const ids = new UuidIdGenerator()
   return {
     runHub,
-    createProject: new CreateProject({ projects: agents.projects, clock, ids }),
+    createProject: new CreateProject({
+      ...agents,
+      hub: runHub,
+      audit: authDeps.audit,
+      clock,
+      ids,
+    }),
+    listProjects: new ListProjects({ ...agents, hub: runHub }),
     listRoles: new ListRoles(agents),
     createRole: new CreateRole({ agentRoles: agents.agentRoles, clock, ids }),
     drawHire: new DrawHire({ ...agents, random }),
@@ -275,7 +297,16 @@ function createAgentUseCases(
       random,
       audit: authDeps.audit,
       clock,
+      ids,
     }),
+    getMyRunner: new GetMyRunner({ ...agents, hub: runHub }),
+    createRunnerRequest: new CreateRunnerRequest({
+      ...agents,
+      hub: runHub,
+      clock,
+      ids,
+    }),
+    getRunnerRequest: new GetRunnerRequest({ ...agents, clock }),
     sendChatMessage: new SendChatMessage({
       ...agents,
       // o fuso da empresa fecha o mês do limite de gasto
@@ -307,6 +338,12 @@ function createAgentUseCases(
       audit: authDeps.audit,
       clock,
     }),
+    getProjectPermissions: new GetProjectPermissions({ ...agents, clock }),
+    revokePermissionException: new RevokePermissionException({
+      ...agents,
+      audit: authDeps.audit,
+      clock,
+    }),
     getSpending: new GetSpending({
       ...agents,
       companies: authDeps.companies,
@@ -320,6 +357,7 @@ function createAgentUseCases(
     }),
     processDueApprovals: new ProcessDueApprovals({
       ...agents,
+      hub: runHub,
       audit: authDeps.audit,
       clock,
       ids,
@@ -381,7 +419,10 @@ export async function createContainer(
   const db = () => (prisma ??= createPrismaClient(config.databaseUrl))
   const authDeps =
     overrides.authDeps ?? (await createAuthDeps(config, overrides, db()))
-  const agents = overrides.agents ?? createPrismaAgentRepositories(db())
+  const agents = overrides.agents ?? {
+    ...createPrismaAgentRepositories(db()),
+    ...createPrismaRunnerRequestRepositories(db()),
+  }
 
   return {
     auth: createAuthUseCases(authDeps),

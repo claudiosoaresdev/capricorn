@@ -1,6 +1,10 @@
 import { spawn } from 'node:child_process'
 
-import { type ClaudeEvent, createClaudeStreamParser } from '@capricorn/agents'
+import {
+  CLAUDE_MCP_TOOL_TIMEOUT_MS,
+  type ClaudeEvent,
+  createClaudeStreamParser,
+} from '@capricorn/agents'
 
 import { ClaudeRunError } from '../../../application/claude-errors.js'
 import type {
@@ -18,6 +22,46 @@ export interface ClaudeCodeStreamOptions {
   readonly killTimeoutMs?: number
 }
 
+/** Leitura do `.env` negada sem perguntar, na raiz e em qualquer subpasta. */
+const ENV_FILE_RULES = [
+  'Read(./.env)',
+  'Read(./.env.*)',
+  'Read(**/.env)',
+  'Read(**/.env.*)',
+]
+/** `READ` em `deny`: nega toda leitura de arquivo, inclusive a do Bash (`cat`, `grep`…). */
+const ALL_READS_RULE = 'Read(**)'
+// nega todo Bash (o CLI libera sozinho o Bash só-leitura sem consultar a tool de permissão)
+const ALL_BASH_RULE = 'Bash'
+/** Ferramentas que o Claude Code vê quando pode perguntar permissão. */
+const PERMISSION_TOOLS = 'Read,Grep,Glob,Edit,Write,Bash'
+const MCP_TOOL_TIMEOUT_VALUE = String(CLAUDE_MCP_TOOL_TIMEOUT_MS)
+
+/**
+ * Modo de permissão. Sem `permission`: `dontAsk` (o que não está em `allowedTools` é negado sem
+ * perguntar). Com `permission`: `manual`, que consulta a tool do MCP local de cada execução (só esse
+ * MCP: `--strict-mcp-config`). Nunca `--dangerously-skip-permissions` nem `bypassPermissions`.
+ */
+const permissionArgs = ({ permission, allowedTools }: ClaudeRunRequest) => {
+  const allowed =
+    allowedTools.length === 0 ? [] : ['--allowedTools', allowedTools.join(',')]
+  if (permission === null) {
+    return ['--permission-mode', 'dontAsk', ...allowed]
+  }
+  return [
+    '--permission-mode',
+    'manual',
+    '--permission-prompt-tool',
+    permission.toolName,
+    '--mcp-config',
+    permission.mcpConfig,
+    '--strict-mcp-config',
+    '--tools',
+    PERMISSION_TOOLS,
+    ...allowed,
+  ]
+}
+
 /** Quanto do stderr do `claude` guardamos para a mensagem de erro (o fim). */
 const STDERR_LIMIT = 64 * 1024
 
@@ -26,7 +70,7 @@ interface Exit {
   readonly error?: Error
 }
 
-/** Roda `claude -p` em stream-json, somente leitura, e emite os eventos já parseados. */
+/** Roda `claude -p` em stream-json e emite os eventos já parseados. */
 export class ClaudeCodeStream implements ClaudeCodePort {
   private readonly binary: string
   private readonly prefixArgs: readonly string[]
@@ -51,20 +95,33 @@ export class ClaudeCodeStream implements ClaudeCodePort {
         'stream-json',
         '--verbose',
         '--include-partial-messages',
-        '--permission-mode',
-        'dontAsk',
-        '--allowedTools',
-        req.allowedTools.join(','),
-        // só oferece ao modelo as ferramentas liberadas (sem isso o Bash aparece e é negado)
-        '--tools',
-        req.allowedTools.join(','),
+        ...permissionArgs(req),
+        // nega a leitura do `.env` na raiz e em qualquer subpasta (best effort do Claude Code nas
+        // ferramentas de leitura); é variádica, por isso vem antes de outra flag e nunca por último
+        // (não pode engolir o resto)
+        '--disallowedTools',
+        ...ENV_FILE_RULES,
+        ...(req.permission?.denyReads === true ? [ALL_READS_RULE] : []),
+        ...(req.permission?.denyCommands === true ? [ALL_BASH_RULE] : []),
+        ...(req.permission === null
+          ? // só oferece ao modelo as ferramentas liberadas (sem isso o Bash aparece e é negado)
+            ['--tools', req.allowedTools.join(',')]
+          : []),
         // nenhuma configuração do disco (hooks, env, permissões do projeto ou do usuário); o login continua
         '--setting-sources',
         '',
         ...(req.model ? ['--model', req.model] : []),
         ...(req.resumeSessionId ? ['--resume', req.resumeSessionId] : []),
       ],
-      { cwd: req.cwd, env: claudeEnv(), stdio: ['ignore', 'pipe', 'pipe'] },
+      {
+        cwd: req.cwd,
+        env:
+          req.permission === null
+            ? claudeEnv()
+            : // a tool de permissão espera a Sua vez: sem isto o CLI corta a chamada em 60 s
+              { ...claudeEnv(), MCP_TOOL_TIMEOUT: MCP_TOOL_TIMEOUT_VALUE },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
     )
     child.stdout.setEncoding('utf8')
     child.stderr.setEncoding('utf8')

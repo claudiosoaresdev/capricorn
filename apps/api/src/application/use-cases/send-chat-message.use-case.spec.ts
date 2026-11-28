@@ -107,10 +107,47 @@ describe('SendChatMessage', () => {
             agentId: 'agent-1',
             name: 'agent-1',
           }),
+          // recruta sem restrição no projeto: só ler sozinho
+          permissions: {
+            READ: 'allow',
+            EDIT: 'ask',
+            RUN_COMMAND: 'ask',
+            PUSH: 'ask',
+            MERGE: 'ask',
+          },
         },
         createdAt: NOW,
       },
     ])
+  })
+
+  it('chat.message leva o nível de cada ação: rank, matriz do projeto e exceções', async () => {
+    seedAgent(repos, { id: 'agent-1', name: 'Iara', rank: 'operator' })
+    repos.data.rankRestrictions.set('p1', [
+      { rank: 'OPERATOR', deniedActions: ['PUSH'], approvalActions: ['EDIT'] },
+    ])
+    await repos.permissionExceptions.create({
+      agentId: 'agent-1',
+      projectId: 'p1',
+      action: 'MERGE',
+      grantedById: 'user-ana',
+      grantedAtRank: 'OPERATOR',
+    })
+
+    await useCase.execute(input())
+
+    const [command] = await repos.cloudCommands.listPending('runner-1')
+    const payload = command!.payload as Extract<
+      CloudCommand,
+      { type: 'chat.message' }
+    >['payload']
+    expect(payload.permissions).toEqual({
+      READ: 'allow',
+      EDIT: 'ask',
+      RUN_COMMAND: 'ask',
+      PUSH: 'deny',
+      MERGE: 'allow',
+    })
   })
 
   it('chat.message carries the hired agent brief with personality and profile', async () => {

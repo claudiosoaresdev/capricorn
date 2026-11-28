@@ -2,6 +2,7 @@ import {
   type ApprovalStatus,
   type ApprovalType,
   findCatalogRole,
+  type FlowAction,
   type Personality,
   type Sector,
 } from '@capricorn/agents'
@@ -19,6 +20,7 @@ import { agentIconFor } from '@capricorn/design-tokens'
 
 import type { ClockPort } from '../ports/outbound/clock.port.js'
 import { ROLE_FALLBACK_TITLE } from '../services/agent-brief.js'
+import type { PermissionApprovalPayload } from '../services/agent-permissions.js'
 import type { HireApprovalPayload } from '../services/hire-candidate.js'
 import type { PersonNames } from './agent-detail.js'
 
@@ -63,6 +65,17 @@ export interface ApprovalItem {
     reason: string
     modelId: string
   }
+  /** Só nos pedidos de permissão: a ação, a ferramenta e o que ela ia fazer. */
+  permission?: {
+    action: FlowAction
+    toolName: string
+    command: string | null
+    path: string | null
+    /** "Sempre para {agente} neste projeto" marcado na aprovação. */
+    always: boolean
+  }
+  /** Quem vê pode marcar "Sempre para" (pedido de permissão, Dono ou Admin). */
+  canAlways: boolean
   createdAt: string
   expiresAt: string
   decidedBy?: { userId: string; name: string }
@@ -115,7 +128,12 @@ export class ListApprovals {
       projectIds,
       decidedSince: new Date(now.getTime() - DECIDED_WINDOW_MS),
     })
-    const items = await presentApprovals(this.deps, input.companyId, views)
+    const items = await presentApprovals(
+      this.deps,
+      input.companyId,
+      views,
+      input.ability.can('create', 'PermissionException'),
+    )
     return {
       items,
       pendingCount: items.filter((item) => item.status === 'pending').length,
@@ -145,11 +163,15 @@ export type ApprovalItemDeps = Pick<
   'approvals' | 'agentRoles' | 'memberships' | 'users'
 >
 
-/** Os pedidos lidos do banco como a tela vê, na mesma ordem. */
+/**
+ * Os pedidos lidos do banco como a tela vê, na mesma ordem. `canGrant`: quem vê pode conceder
+ * exceção (`create PermissionException`), e então marcar "Sempre para" nas permissões.
+ */
 export async function presentApprovals(
   deps: ApprovalItemDeps,
   companyId: string,
   views: readonly ApprovalView[],
+  canGrant: boolean,
 ): Promise<ApprovalItem[]> {
   const deciders = await decidersOf(deps, companyId)
   const roleTitles = new Map<string, string>()
@@ -161,7 +183,7 @@ export async function presentApprovals(
       view.requestedBy.roleId,
       roleTitles,
     )
-    items.push(toApprovalItem(view, roleTitle, deciders))
+    items.push(toApprovalItem(view, roleTitle, deciders, canGrant))
   }
   return items
 }
@@ -173,6 +195,7 @@ export async function presentApprovals(
 export async function loadApprovalItem(
   deps: ApprovalItemDeps,
   record: ApprovalRecord,
+  canGrant: boolean,
 ): Promise<ApprovalItem> {
   const views = await deps.approvals.listForCompany(record.companyId, {
     projectIds: [record.projectId],
@@ -180,7 +203,12 @@ export async function loadApprovalItem(
   })
   const view = views.find((v) => v.id === record.id)
   if (!view) throw new AuthError('not_found', APPROVAL_NOT_FOUND_MESSAGE)
-  const [item] = await presentApprovals(deps, record.companyId, [view])
+  const [item] = await presentApprovals(
+    deps,
+    record.companyId,
+    [view],
+    canGrant,
+  )
   return item!
 }
 
@@ -238,11 +266,18 @@ function hireOf(view: ApprovalView): ApprovalItem['hire'] {
   }
 }
 
+function permissionOf(view: ApprovalView): ApprovalItem['permission'] {
+  const { action, toolName, command, path, always } =
+    view.payload as PermissionApprovalPayload
+  return { action, toolName, command, path, always: always === true }
+}
+
 /** Monta o item da tela a partir do pedido lido do banco (reusado por quem decide). */
 export function toApprovalItem(
   view: ApprovalView,
   roleTitle: string,
   deciders: readonly Decider[],
+  canGrant: boolean,
 ): ApprovalItem {
   const { requestedBy } = view
   const icon =
@@ -267,6 +302,8 @@ export function toApprovalItem(
       roleTitle,
     },
     ...(view.type === 'hire' && { hire: hireOf(view) }),
+    ...(view.type === 'permission' && { permission: permissionOf(view) }),
+    canAlways: view.type === 'permission' && canGrant,
     createdAt: view.createdAt.toISOString(),
     expiresAt: view.expiresAt.toISOString(),
     ...(view.decidedBy && { decidedBy: view.decidedBy }),

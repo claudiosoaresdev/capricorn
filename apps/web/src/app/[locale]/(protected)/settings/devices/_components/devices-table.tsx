@@ -37,6 +37,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import type { DeviceSession } from '@/lib/api/types'
+import { relativeUnit } from '@/lib/relative-time'
 
 /** Ordem da lista na URL (`?ordem=`): último uso, do mais novo ou do mais velho. */
 export const deviceSortOrders = ['recentes', 'antigos'] as const
@@ -66,15 +67,6 @@ const IDENTITY_MEDIA =
 
 /** "Em uso agora" até 2 min sem uso; depois "usado há…". */
 const IN_USE_MS = 2 * 60_000
-const HOUR_MS = 60 * 60_000
-const DAY_MS = 24 * HOUR_MS
-
-/** Unidade do "usado há": minutos, horas e então dias (Paper: "há 12 dias"). */
-function relativeUnit(elapsedMs: number) {
-  if (elapsedMs < HOUR_MS) return 'minute'
-  if (elapsedMs < DAY_MS) return 'hour'
-  return 'day'
-}
 
 type DevicesTableProps = {
   sessions: DeviceSession[]
