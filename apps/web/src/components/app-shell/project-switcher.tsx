@@ -50,6 +50,8 @@ const SITUATION_TONE: Record<
   no_computer: { text: 'text-text-muted', dot: null },
 }
 
+const MIN_ELAPSED_MS = 60_000
+
 /** "1 sua vez", "3 trabalhando", "Em dia", "Parado · há 3 dias", "Sem computador". */
 function useSituationLabel() {
   const t = useTranslations('shell.project.situation')
@@ -68,10 +70,16 @@ function useSituationLabel() {
       case 'stopped': {
         if (!situation.since) return t('stoppedNever')
         const since = new Date(situation.since)
+        // Piso de 1 minuto: com o relógio do navegador atrás do servidor, `since`
+        // pode ser depois de `now`, e o texto sairia "em 1 minuto" (futuro).
+        const elapsed = Math.max(
+          now.getTime() - since.getTime(),
+          MIN_ELAPSED_MS,
+        )
         return t('stopped', {
           time: format.relativeTime(since, {
-            now,
-            unit: relativeUnit(now.getTime() - since.getTime()),
+            now: new Date(since.getTime() + elapsed),
+            unit: relativeUnit(elapsed),
           }),
         })
       }

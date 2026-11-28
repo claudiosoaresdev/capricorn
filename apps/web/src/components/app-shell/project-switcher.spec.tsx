@@ -142,6 +142,15 @@ describe('ProjectSwitcher', () => {
       'Parado · há 3 dias',
       'text-text-muted',
     ],
+    [
+      // relógio do navegador atrás do servidor: nunca "em 1 minuto"
+      {
+        kind: 'stopped',
+        since: new Date(Date.now() + 30_000).toISOString(),
+      },
+      'Parado · há 1 minuto',
+      'text-text-muted',
+    ],
     [{ kind: 'stopped', since: null }, 'Parado', 'text-text-muted'],
     [{ kind: 'no_computer' }, 'Sem computador', 'text-text-muted'],
   ] as const)('situação %o: "%s"', async (situation, text, tone) => {
