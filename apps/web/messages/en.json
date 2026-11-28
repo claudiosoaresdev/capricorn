@@ -817,6 +817,12 @@
     "noCredit": {
       "title": "Out of credit",
       "increase": "Raise limit"
+    },
+    "tool": {
+      "waiting": "Waiting for your turn",
+      "allowed": "Allowed",
+      "denied": "Denied",
+      "openRequest": "Open request"
     }
   },
   "hire": {

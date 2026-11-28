@@ -817,6 +817,12 @@
     "noCredit": {
       "title": "Sem crédito",
       "increase": "Aumentar limite"
+    },
+    "tool": {
+      "waiting": "Esperando a Sua vez",
+      "allowed": "Liberado",
+      "denied": "Recusado",
+      "openRequest": "Abrir pedido"
     }
   },
   "hire": {

@@ -1,0 +1,62 @@
+import type { RunTool } from '@/hooks/use-run-stream'
+
+/** Como a linha de ferramenta aparece: comum, esperando a Sua vez, ou decidida. */
+export type ToolLineKind = 'plain' | 'waiting' | 'allowed' | 'denied'
+
+export type ToolLine = {
+  kind: ToolLineKind
+  /** O resumo da ação ("Rodando git push origin x"), sem o prefixo do runner. */
+  summary: string
+  /** Só em `denied`: o motivo da recusa, quando houve. */
+  reason?: string
+}
+
+const PREFIXES = [
+  ['Esperando a Sua vez · ', 'waiting'],
+  ['Liberado · ', 'allowed'],
+  ['Recusado · ', 'denied'],
+] as const
+
+const REASON_SEPARATOR = ' — '
+
+/** "Liberado · Rodando git push" → `allowed` + "Rodando git push". */
+function parseTool({ summary }: RunTool): ToolLine {
+  for (const [prefix, kind] of PREFIXES) {
+    if (!summary.startsWith(prefix)) continue
+    const rest = summary.slice(prefix.length)
+    if (kind !== 'denied') return { kind, summary: rest }
+    // o comando pode ter " — ": o motivo é o que vem depois do ÚLTIMO
+    const cut = rest.lastIndexOf(REASON_SEPARATOR)
+    if (cut === -1) return { kind, summary: rest }
+    return {
+      kind,
+      summary: rest.slice(0, cut),
+      reason: rest.slice(cut + REASON_SEPARATOR.length),
+    }
+  }
+  return { kind: 'plain', summary }
+}
+
+/**
+ * As linhas de ferramenta como o chat as mostra, uma por pedido: a linha
+ * comum logo antes da espera, com o mesmo resumo, some (era a mesma ação), e
+ * a decisão (Liberado/Recusado) substitui a espera que a antecede.
+ */
+export function toToolLines(tools: RunTool[]): ToolLine[] {
+  const lines: ToolLine[] = []
+  for (const tool of tools) {
+    const line = parseTool(tool)
+    const last = lines[lines.length - 1]
+    if (line.kind === 'waiting') {
+      if (last?.kind === 'plain' && last.summary === line.summary) lines.pop()
+    } else if (
+      (line.kind === 'allowed' || line.kind === 'denied') &&
+      last?.kind === 'waiting' &&
+      last.summary === line.summary
+    ) {
+      lines.pop()
+    }
+    lines.push(line)
+  }
+  return lines
+}

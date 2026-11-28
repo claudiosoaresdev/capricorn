@@ -3,7 +3,7 @@
 import { useDeferredValue, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
-import { Check, CircleAlert } from 'lucide-react'
+import { ArrowUpRight, Check, CircleAlert, Clock, X } from 'lucide-react'
 
 import { AgentFace } from '@/components/agent-face'
 import { FormAlert } from '@/components/form-alert'
@@ -19,11 +19,14 @@ import {
 } from '@/components/ui/message'
 import { Spinner } from '@/components/ui/spinner'
 import type { RunTool } from '@/hooks/use-run-stream'
+import { Link } from '@/i18n/navigation'
 import type { AgentIconScheme } from '@/lib/api/types'
 import { type AgentReply, toolLabel } from '@/lib/chat/agent-reply'
+import { type ToolLine, toToolLines } from '@/lib/chat/tool-lines'
 import { copyText } from '@/lib/clipboard'
 
 type AgentReplyBlockProps = {
+  projectId: string
   agentId: string
   agentName: string
   /** Rosto gravado na contratação (sem ele, o sorteio estável pelo id). */
@@ -45,6 +48,7 @@ type AgentReplyBlockProps = {
  * runner, a nota de "Parar".
  */
 export function AgentReplyBlock({
+  projectId,
   agentId,
   agentName,
   agentIcon,
@@ -79,6 +83,7 @@ export function AgentReplyBlock({
         </MessageHeader>
         {tools.length > 0 ? (
           <ToolLines
+            projectId={projectId}
             tools={tools}
             live={live}
             stopped={reply.kind === 'stopped'}
@@ -96,21 +101,27 @@ export function AgentReplyBlock({
 }
 
 function ToolLines({
+  projectId,
   tools,
   live,
   stopped,
 }: {
+  projectId: string
   tools: RunTool[]
   live: boolean
   stopped: boolean
 }) {
   const t = useTranslations('chat')
-  const last = tools.length - 1
+  const lines = toToolLines(tools)
+  const last = lines.length - 1
   return (
     <ul className="flex flex-col gap-1.5 border-l-2 border-divider pt-1 pb-1.5 pl-3 max-md:pl-2.5">
-      {tools.map((tool, index) => {
+      {lines.map((line, index) => {
+        if (line.kind !== 'plain') {
+          return <DecidedLine key={index} line={line} projectId={projectId} />
+        }
         const current = index === last && (live || stopped)
-        const { verb, target } = toolLabel(tool.summary)
+        const { verb, target } = toolLabel(line.summary)
         return (
           <li key={index} className="flex min-w-0 items-center gap-2">
             {current ? (
@@ -147,6 +158,64 @@ function ToolLines({
         )
       })}
     </ul>
+  )
+}
+
+/**
+ * Linha de um pedido da Sua vez (Paper: "Conversa · Esperando a Sua vez"):
+ * esperando (relógio, aviso, link "Abrir pedido"), liberado (check) ou
+ * recusado (x, com o motivo embaixo quando houve).
+ */
+function DecidedLine({
+  line,
+  projectId,
+}: {
+  line: ToolLine
+  projectId: string
+}) {
+  const t = useTranslations('chat.tool')
+  const { verb, target } = toolLabel(line.summary)
+  const style = {
+    waiting: { label: t('waiting'), tone: 'text-warn-text' },
+    allowed: { label: t('allowed'), tone: 'text-live-text' },
+    denied: { label: t('denied'), tone: 'text-danger-text' },
+  }[line.kind as 'waiting' | 'allowed' | 'denied']
+  const Icon = { waiting: Clock, allowed: Check, denied: X }[
+    line.kind as 'waiting' | 'allowed' | 'denied'
+  ]
+  return (
+    <li className="flex min-w-0 flex-col gap-0.5">
+      <div className="flex min-w-0 items-center gap-2">
+        <Icon
+          aria-hidden="true"
+          strokeWidth={line.kind === 'waiting' ? 1.6 : 1.8}
+          className={`size-3.5 shrink-0 ${style.tone}`}
+        />
+        <span className={`shrink-0 text-sm font-semibold ${style.tone}`}>
+          {style.label}
+        </span>
+        <span className="shrink-0 text-sm text-text-muted">· {verb}</span>
+        {target ? (
+          <span className="truncate font-mono text-xs text-text">{target}</span>
+        ) : null}
+        {line.kind === 'waiting' ? (
+          <Link
+            href={`/approvals?projectId=${encodeURIComponent(projectId)}`}
+            className="flex shrink-0 items-center gap-1 pl-1 text-sm font-semibold text-primary-text"
+          >
+            {t('openRequest')}
+            <ArrowUpRight
+              aria-hidden="true"
+              strokeWidth={1.5}
+              className="size-3"
+            />
+          </Link>
+        ) : null}
+      </div>
+      {line.reason ? (
+        <p className="pl-[22px] text-sm text-text-muted">{line.reason}</p>
+      ) : null}
+    </li>
   )
 }
 

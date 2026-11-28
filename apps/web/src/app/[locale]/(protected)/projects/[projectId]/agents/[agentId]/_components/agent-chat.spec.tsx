@@ -150,6 +150,76 @@ describe('AgentChat', () => {
     ).toBeDefined()
   })
 
+  it('mostra a espera da Sua vez com o link e depois a decisão', async () => {
+    get.mockResolvedValue(history([]))
+    post.mockResolvedValueOnce({
+      data: { messageId: 'm1', runId: 'r1', runner: 'online' },
+    })
+    const tool = (seq: number, summary: string) => ({
+      type: 'run.tool',
+      seq,
+      payload: { name: 'Bash', summary },
+    })
+    fetchMock.mockResolvedValueOnce(
+      sse(
+        [
+          { type: 'run.started', seq: 0 },
+          tool(1, 'Lendo README.md'),
+          tool(2, 'Rodando git push x'),
+          tool(3, 'Esperando a Sua vez · Rodando git push x'),
+          tool(4, 'Esperando a Sua vez · Editando a.ts'),
+          tool(5, 'Recusado · Editando a.ts — Quero revisar.'),
+        ],
+        true,
+      ).response,
+    )
+    renderChat()
+    await waitFor(() => expect(get).toHaveBeenCalled())
+    get.mockResolvedValue(history([person({ text: 'Olá', status: 'queued' })]))
+    fireEvent.change(composer(), { target: { value: 'Olá' } })
+    fireEvent.keyDown(composer(), { key: 'Enter' })
+
+    expect(await screen.findByText('Esperando a Sua vez')).toBeDefined()
+    const link = screen.getByRole('link', { name: 'Abrir pedido' })
+    expect(link.getAttribute('href')).toBe('/approvals?projectId=p1')
+    // a linha comum igual à espera some; as outras ficam
+    expect(screen.getAllByText('git push x')).toHaveLength(1)
+    expect(screen.getByText('README.md')).toBeDefined()
+    expect(screen.getByText('Recusado')).toBeDefined()
+    expect(screen.getByText('Quero revisar.')).toBeDefined()
+    expect(screen.getAllByRole('link', { name: 'Abrir pedido' })).toHaveLength(
+      1,
+    )
+  })
+
+  it('Liberado aparece sem link', async () => {
+    get.mockResolvedValue(history([]))
+    post.mockResolvedValueOnce({
+      data: { messageId: 'm1', runId: 'r1', runner: 'online' },
+    })
+    fetchMock.mockResolvedValueOnce(
+      sse(
+        [
+          { type: 'run.started', seq: 0 },
+          {
+            type: 'run.tool',
+            seq: 1,
+            payload: { name: 'Bash', summary: 'Liberado · WebSearch' },
+          },
+        ],
+        true,
+      ).response,
+    )
+    renderChat()
+    await waitFor(() => expect(get).toHaveBeenCalled())
+    get.mockResolvedValue(history([person({ text: 'Olá', status: 'queued' })]))
+    fireEvent.change(composer(), { target: { value: 'Olá' } })
+    fireEvent.keyDown(composer(), { key: 'Enter' })
+
+    expect(await screen.findByText('Liberado')).toBeDefined()
+    expect(screen.queryByRole('link', { name: 'Abrir pedido' })).toBeNull()
+  })
+
   it('agent-chat sends on Enter and shows Parar while running', async () => {
     get.mockResolvedValue(history([]))
     post.mockResolvedValueOnce({

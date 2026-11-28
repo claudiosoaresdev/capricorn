@@ -205,6 +205,7 @@ export function AgentChat({
       const question = questionOf(message.runId)
       body = (
         <AgentReplyBlock
+          projectId={projectId}
           agentId={agentId}
           agentName={agentName}
           agentIcon={agentIcon}
@@ -231,6 +232,7 @@ export function AgentChat({
     runId && run.status !== 'idle' ? (
       <MessageScrollerItem messageId={`live-${runId}`} aria-busy={running}>
         <AgentReplyBlock
+          projectId={projectId}
           agentId={agentId}
           agentName={agentName}
           agentIcon={agentIcon}
