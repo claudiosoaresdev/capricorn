@@ -139,10 +139,14 @@ const approvalRequestedEnvelope = z.object({
   payload: approvalRequestedPayload,
 })
 
-/** A pessoa decidiu um pedido de permissão: a nuvem manda a resposta à tool que espera no runner. */
+/**
+ * A pessoa decidiu um pedido de permissão: a nuvem manda a resposta à tool que espera no runner.
+ * `approvalId` nulo: a política de agora (exceção ou `—` do projeto) já decide e nenhum pedido
+ * abriu — o runner perguntou com um nível velho.
+ */
 const approvalResolvedPayload = z.object({
   type: z.literal('approval.resolved'),
-  approvalId: z.string(),
+  approvalId: z.string().nullable(),
   runId: z.string(),
   requestKey: z.string().uuid(),
   decision: z.enum(['allow', 'deny']),

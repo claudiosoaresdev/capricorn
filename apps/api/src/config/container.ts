@@ -297,6 +297,7 @@ function createAgentUseCases(
       random,
       audit: authDeps.audit,
       clock,
+      ids,
     }),
     getMyRunner: new GetMyRunner({ ...agents, hub: runHub }),
     createRunnerRequest: new CreateRunnerRequest({

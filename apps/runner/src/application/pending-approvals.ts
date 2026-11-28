@@ -3,7 +3,10 @@ import type { ApprovalResolvedCommand } from '@capricorn/agents'
 export interface ApprovalDecision {
   readonly decision: 'allow' | 'deny'
   readonly message: string | null
-  /** `true` quando a decisão veio da Sua vez; `false` quando a espera acabou por cancelar ou desligar. */
+  /**
+   * `true` quando a decisão veio da nuvem (a Sua vez, ou a política de agora quando o
+   * `approvalId` é nulo); `false` quando a espera acabou por cancelar ou desligar.
+   */
   readonly byPerson: boolean
 }
 

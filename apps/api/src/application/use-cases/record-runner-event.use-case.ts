@@ -4,11 +4,13 @@ import {
   type AgentProfileEvent,
   APPROVAL_TTL_MS,
   type ApprovalRequestedEvent,
+  type ApprovalResolvedCommand,
   folderInspectionSchema,
   type HireProposal,
   hireProposalSchema,
   linkResultSchema,
   memoryProfileSchema,
+  PERMISSION_DENIED_MESSAGE,
   type PermissionRequest,
   pickResultSchema,
   type RunEvent,
@@ -39,6 +41,7 @@ import type {
 
 import type { AgentRepositories } from '../ports/outbound/agent-repositories.port.js'
 import type { ClockPort } from '../ports/outbound/clock.port.js'
+import type { IdGeneratorPort } from '../ports/outbound/id-generator.port.js'
 import type { RandomPort } from '../ports/outbound/random.port.js'
 import {
   type PermissionApprovalPayload,
@@ -83,8 +86,11 @@ export interface RecordRunnerEventDeps {
   /** Gravar o evento e aplicá-lo (execução e mensagens) é uma unidade só. */
   readonly transaction: AgentRepositories['transaction']
   readonly cloudCommands: Pick<CloudCommandRepository, 'ack'>
-  readonly hub: Pick<RunHub, 'publish'>
+  /** `send`: a resposta da política a um pedido de permissão que já não pede a Sua vez. */
+  readonly hub: Pick<RunHub, 'publish' | 'send'>
   readonly clock: ClockPort
+  /** O `id` do `approval.resolved` que a política manda. */
+  readonly ids: IdGeneratorPort
   /** Para o pedido de contratação: o rank de quem pede e os nomes já usados na empresa. */
   readonly agents: Pick<AgentRepository, 'findDetail' | 'listNameKeys'>
   readonly agentRoles: Pick<AgentRoleRepository, 'findById'>
@@ -315,11 +321,13 @@ export class RecordRunnerEvent {
 
   /**
    * Pedido de permissão da tool que o `claude -p` consulta (Sua vez): só se a execução existe,
-   * é desse agente e de um projeto deste runner (como o de contratação) e a ação pede a Sua vez
-   * agora (rank, matriz do projeto e exceções de hoje), com a execução em andamento. Se já é `allow` ou `deny`, o pedido não
-   * vale: o runner decidiu com um nível velho e a tool responde pelo próprio prazo. Nasce
-   * `pending`, obrigatório, com o pedido e a execução no payload. O reenvio com o mesmo
-   * `requestKey` (mesmo em outro envelope) é repetido: um pedido só.
+   * é desse agente e de um projeto deste runner (como o de contratação), com a execução em
+   * andamento. Se a ação pede a Sua vez agora (rank, matriz do projeto e exceções de hoje),
+   * nasce `pending`, obrigatório, com o pedido e a execução no payload. Se já é `allow` ou
+   * `deny` (o runner perguntou com um nível velho, p.ex. depois de um "Sempre para"), nenhum
+   * pedido abre: a política responde na hora com um `approval.resolved` sem `approvalId`. O
+   * reenvio com o mesmo `requestKey` (mesmo em outro envelope) é repetido: um pedido (ou uma
+   * resposta) só.
    */
   private async recordPermissionRequest(
     runnerId: string,
@@ -337,20 +345,15 @@ export class RecordRunnerEvent {
       rank: agent.rank,
       projectId: run.projectId,
     })
-    if (permissions[request.action] !== 'ask') return 'ignored'
+    const level = permissions[request.action]
+    if (level !== 'ask') {
+      return this.resolveByPolicy(runnerId, event, request, level)
+    }
 
     const payload: PermissionApprovalPayload = { ...request, runId }
     const now = this.deps.clock.now()
     const created = await this.deps.transaction(async (tx) => {
-      const inserted = await tx.runEvents.insertIgnoringDuplicate({
-        // pelo `requestKey`, não pelo envelope: o mesmo pedido em outro envelope é repetido
-        id: `permission:${runId}:${request.requestKey}`,
-        runId,
-        seq: OFF_STREAM_SEQ,
-        type: event.type,
-        payload: { ...event.payload, request },
-      })
-      if (!inserted) return null
+      if (!(await this.firstPermissionRequest(tx, event, request))) return null
       return tx.approvals.create({
         companyId: run.companyId,
         projectId: run.projectId,
@@ -375,6 +378,63 @@ export class RecordRunnerEvent {
       metadata: { type: 'permission', action: request.action, runId },
     })
     return 'applied'
+  }
+
+  /**
+   * A política de agora já decide o pedido: põe o `approval.resolved` (sem `approvalId`) na fila
+   * do runner e entrega na hora. `deny` leva a mensagem de sem permissão; `allow`, nenhuma.
+   */
+  private async resolveByPolicy(
+    runnerId: string,
+    event: ApprovalRequestedEvent,
+    request: PermissionRequest,
+    decision: 'allow' | 'deny',
+  ): Promise<RecordOutcome> {
+    const command: ApprovalResolvedCommand = {
+      id: this.deps.ids.next(),
+      type: 'approval.resolved',
+      payload: {
+        type: 'approval.resolved',
+        approvalId: null,
+        runId: event.payload.runId,
+        requestKey: request.requestKey,
+        decision,
+        message: decision === 'deny' ? PERMISSION_DENIED_MESSAGE : null,
+      },
+    }
+    const queued = await this.deps.transaction(async (tx) => {
+      if (!(await this.firstPermissionRequest(tx, event, request))) return false
+      await tx.cloudCommands.enqueue({
+        id: command.id,
+        runnerId,
+        type: command.type,
+        payload: command.payload,
+        createdAt: this.deps.clock.now(),
+      })
+      return true
+    })
+    if (!queued) return 'duplicate'
+    this.deps.hub.send(runnerId, command)
+    return 'applied'
+  }
+
+  /**
+   * Grava o pedido de permissão para descartar o reenvio: pelo `requestKey`, não pelo envelope
+   * (o mesmo pedido em outro envelope é repetido). `false` se já tinha chegado.
+   */
+  private firstPermissionRequest(
+    tx: AgentTransactionRepositories,
+    event: ApprovalRequestedEvent,
+    request: PermissionRequest,
+  ): Promise<boolean> {
+    const { runId } = event.payload
+    return tx.runEvents.insertIgnoringDuplicate({
+      id: `permission:${runId}:${request.requestKey}`,
+      runId,
+      seq: OFF_STREAM_SEQ,
+      type: event.type,
+      payload: { ...event.payload, request },
+    })
   }
 
   /**

@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { PermissionRequest, RunnerEvent } from '@capricorn/agents'
+import {
+  type CloudCommand,
+  PERMISSION_DENIED_MESSAGE,
+  type PermissionRequest,
+  type RunnerEvent,
+} from '@capricorn/agents'
 import { RecordingAuditLog } from '@capricorn/auth/testing'
 
 import { seedAgent, seedSquad } from '../../testing/hiring-world.js'
@@ -17,19 +22,27 @@ let repos: ReturnType<typeof createInMemoryAgentRepositories>
 let published: RunnerEvent[]
 let useCase: RecordRunnerEvent
 let audit: RecordingAuditLog
+let sent: { runnerId: string; command: CloudCommand }[]
 
 beforeEach(async () => {
   repos = createInMemoryAgentRepositories()
   audit = new RecordingAuditLog()
   const hub = new RunHub()
   published = []
+  sent = []
   hub.subscribe('run-1', (event) => published.push(event))
+  vi.spyOn(hub, 'send').mockImplementation((runnerId, command) => {
+    sent.push({ runnerId, command })
+    return true
+  })
+  let ids = 0
   useCase = new RecordRunnerEvent({
     ...repos,
     hub,
     audit,
     random: () => 0,
     clock: { now: () => NOW },
+    ids: { next: () => `cmd-${++ids}` },
   })
   await repos.projectRunners.upsertMany('runner-1', [
     { projectId: 'p1', path: '/code/p1' },
@@ -384,6 +397,7 @@ describe('RecordRunnerEvent', () => {
         audit,
         random: () => 0,
         clock: { now: () => later },
+        ids: { next: () => 'cmd-later' },
       })
 
       // reenvio do primeiro (o ack se perdeu): não volta o perfil para trás
@@ -791,8 +805,8 @@ describe('RecordRunnerEvent', () => {
         expect(audit.events).toHaveLength(1)
       })
 
-      it('ação liberada por exceção ativa não abre pedido', async () => {
-        await repos.permissionExceptions.create({
+      const grantPush = () =>
+        repos.permissionExceptions.create({
           agentId: 'agent-2',
           projectId: 'p1',
           action: 'PUSH',
@@ -800,13 +814,57 @@ describe('RecordRunnerEvent', () => {
           grantedAtRank: 'SPECIALIST',
         })
 
-        expect(await useCase.execute('runner-1', permissionRequested())).toBe(
-          'ignored',
-        )
-        expect(approvals()).toEqual([])
+      /** O `approval.resolved` sem pedido que a política de agora manda ao runner. */
+      const byPolicy = (
+        id: string,
+        decision: 'allow' | 'deny',
+        requestKey = REQUEST_KEY,
+      ): CloudCommand => ({
+        id,
+        type: 'approval.resolved',
+        payload: {
+          type: 'approval.resolved',
+          approvalId: null,
+          runId: 'run-2',
+          requestKey,
+          decision,
+          message: decision === 'deny' ? PERMISSION_DENIED_MESSAGE : null,
+        },
       })
 
-      it('ação em — no projeto não abre pedido', async () => {
+      const pendingCommands = async () =>
+        (await repos.cloudCommands.listPending('runner-1')).map(
+          ({ id, type, payload }) => ({ id, type, payload }),
+        )
+
+      it('ação liberada por exceção ativa não abre pedido: responde allow ao runner na hora', async () => {
+        await grantPush()
+
+        expect(await useCase.execute('runner-1', permissionRequested())).toBe(
+          'applied',
+        )
+
+        expect(approvals()).toEqual([])
+        expect(await pendingCommands()).toEqual([byPolicy('cmd-1', 'allow')])
+        expect(sent).toEqual([
+          { runnerId: 'runner-1', command: byPolicy('cmd-1', 'allow') },
+        ])
+        expect(audit.events).toEqual([])
+      })
+
+      it('ação que já é allow (Especialista edita) responde allow', async () => {
+        expect(
+          await useCase.execute(
+            'runner-1',
+            permissionRequested({ action: 'EDIT' }),
+          ),
+        ).toBe('applied')
+
+        expect(approvals()).toEqual([])
+        expect(sent.map((s) => s.command)).toEqual([byPolicy('cmd-1', 'allow')])
+      })
+
+      it('ação em — no projeto não abre pedido: responde deny com a mensagem de sem permissão', async () => {
         repos.data.rankRestrictions.set('p1', [
           {
             rank: 'SPECIALIST',
@@ -816,12 +874,70 @@ describe('RecordRunnerEvent', () => {
         ])
 
         expect(await useCase.execute('runner-1', permissionRequested())).toBe(
-          'ignored',
+          'applied',
         )
+
+        expect(approvals()).toEqual([])
+        expect(await pendingCommands()).toEqual([byPolicy('cmd-1', 'deny')])
+        expect(sent.map((s) => s.command)).toEqual([byPolicy('cmd-1', 'deny')])
+      })
+
+      it('o reenvio de um pedido já decidido pela política é repetido: uma resposta só', async () => {
+        await grantPush()
+        await useCase.execute('runner-1', permissionRequested())
+
+        expect(
+          await useCase.execute(
+            'runner-1',
+            permissionRequested({}, {}, 'ev-perm-again'),
+          ),
+        ).toBe('duplicate')
+        expect(await pendingCommands()).toHaveLength(1)
+        expect(sent).toHaveLength(1)
+      })
+
+      it('segundo pedido na mesma execução depois do Sempre para é liberado na hora', async () => {
+        // o primeiro abre a Sua vez; aprovado com "Sempre para", vira exceção
+        expect(await useCase.execute('runner-1', permissionRequested())).toBe(
+          'applied',
+        )
+        await grantPush()
+        const SECOND_KEY = '7a2d3b5f-9e4c-4d6b-8f80-2b3c4d5e6f70'
+
+        expect(
+          await useCase.execute(
+            'runner-1',
+            permissionRequested(
+              { requestKey: SECOND_KEY },
+              {},
+              'ev-perm-second',
+            ),
+          ),
+        ).toBe('applied')
+
+        expect(approvals()).toHaveLength(1)
+        expect(sent.map((s) => s.command)).toEqual([
+          byPolicy('cmd-1', 'allow', SECOND_KEY),
+        ])
+      })
+
+      it('uma falha ao pôr a resposta na fila não manda nada e deixa o reenvio aplicar', async () => {
+        await grantPush()
+        vi.spyOn(repos.cloudCommands, 'enqueue').mockRejectedValueOnce(
+          new Error('banco caiu'),
+        )
+
+        await expect(
+          useCase.execute('runner-1', permissionRequested()),
+        ).rejects.toThrow('banco caiu')
+        expect(sent).toEqual([])
+        expect(await useCase.execute('runner-1', permissionRequested())).toBe(
+          'applied',
+        )
+        expect(sent).toHaveLength(1)
       })
 
       it.each([
-        ['ação que já é allow (Especialista edita)', { action: 'EDIT' }, {}],
         ['execução de projeto de outro runner', {}, { runId: 'run-p2' }],
         ['execução de outro agente', {}, { agentId: 'agent-1' }],
         ['execução desconhecida', {}, { runId: 'nada' }],
@@ -834,17 +950,20 @@ describe('RecordRunnerEvent', () => {
         ).toBe('ignored')
         expect(approvals()).toEqual([])
         expect(audit.events).toEqual([])
+        expect(sent).toEqual([])
       })
 
       it.each(['queued', 'failed', 'cancelled', 'completed'] as const)(
         'execução %s (não está esperando) é ignorada',
         async (status) => {
           await repos.runs.update('run-2', { status })
+          await grantPush()
 
           expect(await useCase.execute('runner-1', permissionRequested())).toBe(
             'ignored',
           )
           expect(approvals()).toEqual([])
+          expect(sent).toEqual([])
         },
       )
 

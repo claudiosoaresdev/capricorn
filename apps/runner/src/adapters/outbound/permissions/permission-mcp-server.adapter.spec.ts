@@ -161,6 +161,43 @@ describe('PermissionMcpServer', () => {
     expect(pending.resolve(resolved('r1', ask.requestKey, 'deny'))).toBe(false)
   })
 
+  it('a decision by policy (no approvalId, stale snapshot) settles the wait and shows the decided line', async () => {
+    const pending = new PendingApprovals()
+    server = new PermissionMcpServer(pending)
+    const { decide, asks, waiting, decided } = await setup({}, pending)
+    // depois de um "Sempre para", o mesmo run pergunta de novo: a nuvem responde pela política
+    const pushed = decide('Bash', { command: 'git push origin main' })
+    await vi.waitFor(() => expect(asks).toHaveLength(1))
+    expect(
+      pending.resolve({
+        ...resolved('r1', asks[0]!.requestKey, 'allow'),
+        approvalId: null,
+      }),
+    ).toBe(true)
+    await expect(pushed).resolves.toEqual({
+      behavior: 'allow',
+      updatedInput: { command: 'git push origin main' },
+    })
+    const edited = decide('Edit', { file_path: '/p/a.ts' })
+    await vi.waitFor(() => expect(asks).toHaveLength(2))
+    pending.resolve({
+      ...resolved('r1', asks[1]!.requestKey, 'deny', PERMISSION_DENIED_MESSAGE),
+      approvalId: null,
+    })
+    await expect(edited).resolves.toEqual({
+      behavior: 'deny',
+      message: PERMISSION_DENIED_MESSAGE,
+    })
+    expect(waiting).toHaveLength(2)
+    expect(decided).toEqual([
+      { name: 'Bash', summary: 'Liberado · Rodando git push origin main' },
+      {
+        name: 'Edit',
+        summary: 'Recusado · Editando a.ts — Sem permissão neste projeto.',
+      },
+    ])
+  })
+
   it('Bash npm test with RUN_COMMAND allow answers allow at once (Review Focus 3)', async () => {
     server = new PermissionMcpServer(new PendingApprovals())
     const { decide, asks, waiting, decided } = await setup()

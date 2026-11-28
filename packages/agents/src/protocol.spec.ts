@@ -83,6 +83,10 @@ describe('cloudCommandSchema', () => {
     })
     expect(cloudCommandSchema.safeParse(resolved('allow')).success).toBe(true)
     expect(cloudCommandSchema.safeParse(resolved('maybe')).success).toBe(false)
+    // decidido pela política (sem pedido na Sua vez): sem approvalId
+    const byPolicy = resolved('deny') as { payload: { approvalId: unknown } }
+    byPolicy.payload.approvalId = null
+    expect(cloudCommandSchema.safeParse(byPolicy).success).toBe(true)
     const bad = resolved('allow')
     bad.payload.requestKey = 'nope'
     expect(cloudCommandSchema.safeParse(bad).success).toBe(false)
