@@ -112,7 +112,7 @@ export function createContainer(options: ContainerOptions): CliDeps {
     })
     const runs = new RunRegistry()
     const pending = new PendingApprovals()
-    const permissionServer = new PermissionMcpServer(pending)
+    const permissionServer = new PermissionMcpServer(pending, logger)
     const handle = new HandleChatMessage({
       brain,
       claudeAuth,

@@ -210,7 +210,7 @@ describe('MastraAgentBrain', () => {
     await collect(brain.reply(input({ permission })))
 
     expect(claude.requests[0]).toMatchObject({
-      permission: permission.session,
+      permission: { ...permission.session, denyReads: false },
       allowedTools: [],
     })
   })

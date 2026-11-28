@@ -24,6 +24,7 @@ import type {
   PermissionServerSession,
 } from '../../../application/ports/outbound/permission-server.port.js'
 import { summarizeClaudeToolUse } from '../../../domain/claude-tool-summary.js'
+import { consoleLogger, type Logger } from '../../logger.js'
 
 const SERVER_NAME = 'capricorn_perm'
 const TOOL = 'decide'
@@ -62,7 +63,10 @@ export class PermissionMcpServer implements PermissionServerPort {
   private readonly runs = new Map<string, OpenRun>()
   private listening: Promise<{ server: Server; port: number }> | undefined
 
-  constructor(private readonly pending: PendingApprovals) {}
+  constructor(
+    private readonly pending: PendingApprovals,
+    private readonly logger: Logger = consoleLogger,
+  ) {}
 
   async open(run: PermissionServerRun): Promise<PermissionServerSession> {
     const { port } = await this.start()
@@ -98,7 +102,10 @@ export class PermissionMcpServer implements PermissionServerPort {
     this.listening ??= new Promise((resolve) => {
       const server = createServer((req, res) => {
         // uma falha ao tratar o pedido não pode derrubar o runner
-        this.handle(req, res, port).catch(() => {
+        this.handle(req, res, port).catch((error: unknown) => {
+          this.logger.error(
+            `Falha no MCP de permissões: ${error instanceof Error ? error.message : String(error)}`,
+          )
           if (res.headersSent) res.end()
           else res.writeHead(500).end()
         })

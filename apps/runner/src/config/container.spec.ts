@@ -134,6 +134,7 @@ const setup = (
       ),
     )) as unknown as typeof fetch
   const signals: AbortSignal[] = []
+  const mcpUrls: string[] = []
   const brain: AgentBrainPort = {
     async *reply(input) {
       signals.push(input.signal)
@@ -144,6 +145,7 @@ const setup = (
             mcpServers: Record<string, { url: string }>
           }
         ).mcpServers.capricorn_perm!
+        mcpUrls.push(url)
         const client = new Client({ name: 'claude', version: '0.0.0' })
         let reply = ''
         try {
@@ -231,6 +233,7 @@ const setup = (
     logs,
     keys,
     signals,
+    mcpUrls,
     inspected,
     saved,
     printed: () => printed,
@@ -491,7 +494,7 @@ describe('createContainer', () => {
 
   it('on stop with a run waiting for the Sua vez, the run ends failed with RUNNER_GONE_MESSAGE (Review Focus 1)', async () => {
     const server = await startServer(true)
-    const { container, stop } = setup(server.url, 'refresh-0')
+    const { container, stop, mcpUrls } = setup(server.url, 'refresh-0')
     const running = container.startRunner()
     await waitFor(() => server.connections[0]?.inbox.length === 1)
     const conn = server.connections[0]!
@@ -501,6 +504,8 @@ describe('createContainer', () => {
     stop.abort()
     await running
     await waitFor(() => conn.closed)
+    // o servidor MCP local também foi desligado: nem conexão ele aceita mais
+    await expect(fetch(mcpUrls[0]!, { method: 'POST' })).rejects.toThrow()
 
     const finished = conn.inbox.find((m) => m.type === 'run.finished')
     expect(finished?.payload).toMatchObject({

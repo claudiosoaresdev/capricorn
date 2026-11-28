@@ -389,7 +389,18 @@ describe('PermissionMcpServer', () => {
       },
     })
     expect(reply.status).toBe(200)
-    expect(reply.body).toContain(PERMISSION_DENIED_MESSAGE.replace('.', ''))
+    // resposta por SSE: a linha `data:` traz a resposta JSON-RPC da tool
+    const data = reply.body
+      .split('\n')
+      .find((line) => line.startsWith('data: '))!
+      .slice('data: '.length)
+    const rpc = JSON.parse(data) as {
+      result: { content: { type: string; text: string }[] }
+    }
+    expect(JSON.parse(rpc.result.content[0]!.text)).toEqual({
+      behavior: 'deny',
+      message: PERMISSION_DENIED_MESSAGE,
+    })
     expect(asks).toEqual([])
     expect(waiting).toEqual([])
   })
@@ -402,8 +413,13 @@ describe('PermissionMcpServer', () => {
     expect(asks).toEqual([])
   })
 
-  it('answers 500 when handling the request fails, and ends a started response', async () => {
-    server = new PermissionMcpServer(new PendingApprovals())
+  it('answers 500 when handling the request fails, ends a started response, and logs the error', async () => {
+    const errors: string[] = []
+    server = new PermissionMcpServer(new PendingApprovals(), {
+      info: () => {},
+      warn: () => {},
+      error: (m) => errors.push(m),
+    })
     // sem cliente MCP conectado: só os pedidos deste teste passam pelo transporte
     const session = await server.open({
       runId: 'r1',
@@ -435,6 +451,36 @@ describe('PermissionMcpServer', () => {
       status: 200,
       body: 'parcial',
     })
+    expect(errors).toEqual([
+      'Falha no MCP de permissões: quebrou',
+      'Falha no MCP de permissões: quebrou depois',
+    ])
+  })
+
+  it('logs to the console by default and stringifies non-Error failures', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    server = new PermissionMcpServer(new PendingApprovals())
+    const session = await server.open({
+      runId: 'r1',
+      agentId: 'a1',
+      cwd: CWD,
+      permissions: PERMISSIONS,
+      onAsk: () => {},
+      onWaiting: () => {},
+      onDecided: () => {},
+      signal: new AbortController().signal,
+    })
+    const config = JSON.parse(session.mcpConfig) as {
+      mcpServers: { capricorn_perm: { url: string } }
+    }
+    vi.spyOn(
+      StreamableHTTPServerTransport.prototype,
+      'handleRequest',
+    ).mockRejectedValueOnce('texto')
+    expect((await rawCall(config.mcpServers.capricorn_perm.url)).status).toBe(
+      500,
+    )
+    expect(error).toHaveBeenCalledWith('Falha no MCP de permissões: texto')
   })
 
   it('stop without a started server does nothing', async () => {

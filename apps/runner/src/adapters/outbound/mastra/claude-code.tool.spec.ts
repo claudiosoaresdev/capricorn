@@ -108,10 +108,28 @@ describe('createClaudeCodeTool', () => {
     await run('deny')
 
     expect(claude.requests.map((r) => [r.allowedTools, r.permission])).toEqual([
-      [['Read', 'Grep', 'Glob'], session],
-      [[], session],
-      [[], session],
+      [['Read', 'Grep', 'Glob'], { ...session, denyReads: false }],
+      [[], { ...session, denyReads: false }],
+      [[], { ...session, denyReads: true }],
     ])
+  })
+
+  it('only promises editing and commands when the run has permissions', () => {
+    const tool = (permission: Parameters<typeof createClaudeCodeTool>[5]) =>
+      createClaudeCodeTool(
+        new FakeClaudeCode([]),
+        cwd,
+        'haiku',
+        new AbortController().signal,
+        () => {},
+        permission,
+      )
+    const readOnly = tool(null).description
+    const withPermission = tool({ session, levels }).description
+    expect(readOnly).toContain('ler o projeto')
+    expect(readOnly).not.toContain('editar')
+    expect(withPermission).toContain('editar')
+    expect(withPermission).toContain('rodar comandos')
   })
 
   it('summarizes edits and commands of claude', async () => {

@@ -51,7 +51,9 @@ export const createClaudeCodeTool = (
   permission: ClaudeCodePermission | null = null,
 ) => ({
   description:
-    'Usa o Claude Code no projeto: ler arquivos, buscar, editar e rodar comandos, conforme as permissões do projeto (o que precisa de você espera a Sua vez). Passe em `prompt` o que precisa ser feito ou descoberto; a resposta traz o que ele fez ou encontrou e em quais arquivos.',
+    permission === null
+      ? 'Usa o Claude Code para ler o projeto (arquivos, buscas e padrões de arquivos). Passe em `prompt` o que precisa descobrir; a resposta traz o que ele encontrou e de quais arquivos.'
+      : 'Usa o Claude Code no projeto: ler arquivos, buscar, editar e rodar comandos, conforme as permissões do projeto (o que precisa de você espera a Sua vez). Passe em `prompt` o que precisa ser feito ou descoberto; a resposta traz o que ele fez ou encontrou e em quais arquivos.',
   inputSchema,
   execute: async (
     { prompt }: z.infer<typeof inputSchema>,
@@ -66,7 +68,13 @@ export const createClaudeCodeTool = (
         permission === null || permission.levels.READ === 'allow'
           ? CLAUDE_READ_ONLY_TOOLS
           : [],
-      permission: permission?.session ?? null,
+      permission:
+        permission === null
+          ? null
+          : {
+              ...permission.session,
+              denyReads: permission.levels.READ === 'deny',
+            },
       signal: options.abortSignal
         ? AbortSignal.any([signal, options.abortSignal])
         : signal,

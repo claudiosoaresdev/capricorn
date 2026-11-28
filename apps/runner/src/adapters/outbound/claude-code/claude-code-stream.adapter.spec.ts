@@ -89,6 +89,7 @@ describe('ClaudeCodeStream', () => {
   const PERMISSION = {
     mcpConfig: MCP_CONFIG,
     toolName: 'mcp__capricorn_perm__decide',
+    denyReads: false,
   }
 
   it('with permission, asks the local MCP tool (manual mode) and offers edit and bash', async () => {
@@ -147,6 +148,37 @@ describe('ClaudeCodeStream', () => {
       'Read,Grep,Glob,Edit,Write,Bash',
       '--disallowedTools',
     ])
+  })
+
+  it('with READ denied, denies every file read, also through Bash (Read(**))', async () => {
+    const [delta] = await collect(
+      adapter().run(
+        request('echo-args', {
+          permission: { ...PERMISSION, denyReads: true },
+          allowedTools: [],
+        }),
+      ),
+    )
+    const args = JSON.parse((delta as { text: string }).text) as string[]
+    const from = args.indexOf('--disallowedTools')
+
+    expect(args.slice(from, from + 7)).toEqual([
+      '--disallowedTools',
+      'Read(./.env)',
+      'Read(./.env.*)',
+      'Read(**/.env)',
+      'Read(**/.env.*)',
+      'Read(**)',
+      '--setting-sources',
+    ])
+  })
+
+  it('without READ denied, there is no Read(**) rule', async () => {
+    const [delta] = await collect(
+      adapter().run(request('echo-args', { permission: PERMISSION })),
+    )
+    const args = JSON.parse((delta as { text: string }).text) as string[]
+    expect(args).not.toContain('Read(**)')
   })
 
   it('with permission, the claude process gets MCP_TOOL_TIMEOUT so the tool can wait', async () => {

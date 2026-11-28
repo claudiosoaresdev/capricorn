@@ -117,7 +117,12 @@ com:
 --disallowedTools "Read(./.env)" "Read(./.env.*)" "Read(**/.env)" "Read(**/.env.*)"
 ```
 
-O `--allowedTools Read,Grep,Glob` só entra quando `READ` é `allow`; o resto passa pela tool, que responde
+O `--allowedTools Read,Grep,Glob` só entra quando `READ` é `allow`. Com `READ` em `deny`, o `--disallowedTools`
+ganha também `Read(**)`: toda leitura de arquivo é negada sem perguntar, inclusive pelo Bash (`cat`, `grep`,
+`sed -n` num arquivo), porque o CLI aplica as regras `Read` às leituras do Bash. É pelo mesmo motivo que o
+`.env` continua negado também pelo Bash. **Risco aceito:** com `READ` em `ask`, o Bash só-leitura (`cat a.txt`,
+`ls`…) é liberado pelo próprio CLI sem consultar a tool, então o agente ainda pode ler arquivos pelo Bash sem
+pedir a Sua vez (o `.env` segue negado). O resto passa pela tool, que responde
 `allow`/`deny` na hora ou, em `ask`, manda `approval.requested` (`kind: 'permission'`) para a nuvem e espera o
 `approval.resolved` da mesma execução e do mesmo pedido (uma decisão de outra execução, ou repetida, é
 ignorada). No chat, a espera sai como `run.tool` "Esperando a Sua vez · {resumo}" e a decisão como
