@@ -11,7 +11,7 @@ npm install                            # na raiz do repo
 npm test -w @capricorn/runner          # specs
 npm run test:cov -w @capricorn/runner  # specs + cobertura (100%)
 npm run cli -w @capricorn/runner -- --help    # CLI pelo tsx (comandos interativos)
-npm run dev -w @capricorn/runner              # tsx watch do `start`: religa a cada mudança
+npm run dev -w @capricorn/runner              # node --watch (+ tsx) do `start`: religa a cada mudança
 npm run build -w @capricorn/runner && npm run start -w @capricorn/runner -- start
 ```
 
@@ -19,6 +19,11 @@ npm run build -w @capricorn/runner && npm run start -w @capricorn/runner -- star
 Node 24 remove os tipos de arquivos `.ts` fora de `node_modules` (o workspace é um
 symlink para `packages/agents`). Instalado como pacote (dentro de `node_modules`),
 isso não vale e o agents precisaria ser compilado.
+
+O `dev` usa `node --watch` e não `tsx watch`: pelo `npm run dev` da raiz (turbo), o Ctrl+C
+chega duas vezes ao watcher (grupo de processos e repasse do npm), e o `tsx watch` mata o
+runner à força no segundo sinal. Com isso as execuções que esperam a Sua vez não terminavam
+como `failed` e a fila de eventos não era esvaziada.
 
 ## CLI `capricorn-runner`
 
