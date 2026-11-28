@@ -4,13 +4,17 @@ import { parseArgs } from 'node:util'
 
 import type { ConfigStorePort } from '../../../application/ports/outbound/config-store.port.js'
 import type { KeyVaultPort } from '../../../application/ports/outbound/key-vault.port.js'
-import type { ApiSession } from '../../outbound/cloud/api-session.adapter.js'
+import type {
+  ApiSession,
+  LoginStep,
+} from '../../outbound/cloud/api-session.adapter.js'
 import type { Prompter } from './prompt.js'
 
 export const USAGE = `Uso: capricorn-runner <comando>
 
 Comandos:
-  login                                              entra na sua conta (código por e-mail)
+  login                                              entra na sua conta (e-mail e senha)
+  login --code                                       entra na sua conta (código por e-mail)
   projects add <pasta> --company <id> --name <nome>  liga uma pasta deste computador a um projeto novo
   start                                              liga o runner à nuvem e responde os chats`
 
@@ -19,7 +23,11 @@ const PROJECTS_ADD_USAGE =
 
 export type CliSession = Pick<
   ApiSession,
-  'requestLoginCode' | 'verifyLoginCode' | 'verifyTwoFactor' | 'request'
+  | 'requestLoginCode'
+  | 'verifyLoginCode'
+  | 'loginWithPassword'
+  | 'verifyTwoFactor'
+  | 'request'
 >
 
 export interface CliDeps {
@@ -48,6 +56,7 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
       options: {
         company: { type: 'string' },
         name: { type: 'string' },
+        code: { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
       },
     })
@@ -56,7 +65,7 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
       deps.out(USAGE)
       return 0
     }
-    if (command === 'login') await login(deps)
+    if (command === 'login') await login(deps, values.code === true)
     else if (positionals[0] === 'projects' && positionals[1] === 'add')
       await addProject(deps, positionals[2], values.company, values.name)
     else if (command === 'start') await deps.startRunner()
@@ -80,14 +89,22 @@ async function withPrompter<T>(
   }
 }
 
-async function login(deps: CliDeps): Promise<void> {
+async function login(deps: CliDeps, byCode: boolean): Promise<void> {
   const { apiUrl } = await deps.config.load()
   const session = deps.session(apiUrl)
   await withPrompter(deps, async (prompter) => {
     const email = (await prompter.ask('E-mail: ')).trim()
-    await session.requestLoginCode(email)
-    const code = await prompter.ask('Código enviado para o seu e-mail: ')
-    const step = await session.verifyLoginCode(email, code.trim())
+    let step: LoginStep
+    if (byCode) {
+      await session.requestLoginCode(email)
+      const code = await prompter.ask('Código enviado para o seu e-mail: ')
+      step = await session.verifyLoginCode(email, code.trim())
+    } else {
+      step = await session.loginWithPassword(
+        email,
+        await prompter.askSecret('Senha: '),
+      )
+    }
     if (step.status === 'mfa') {
       const second = await prompter.ask(
         'Código do app autenticador (ou de recuperação): ',

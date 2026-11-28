@@ -60,6 +60,9 @@ const setup = (
   const session: CliSession = {
     requestLoginCode: vi.fn(() => Promise.resolve()),
     verifyLoginCode: vi.fn(() => Promise.resolve({ status: 'done' as const })),
+    loginWithPassword: vi.fn(() =>
+      Promise.resolve({ status: 'done' as const }),
+    ),
     verifyTwoFactor: vi.fn(() => Promise.resolve()),
     request: vi.fn(() =>
       Promise.resolve({ status: 201, body: { id: 'proj-1', name: 'Site' } }),
@@ -114,10 +117,65 @@ describe('runCli', () => {
     expect(cli.err[0]).toContain('Comando desconhecido')
   })
 
-  it('logs in with the e-mail code', async () => {
-    const cli = setup({ answers: [' ana@x.com ', '123456'] })
+  it('logs in with e-mail and a hidden password by default', async () => {
+    const cli = setup({ answers: [' ana@x.com ', 'senha-forte-1'] })
 
     expect(await cli.run('login')).toBe(0)
+
+    expect(cli.session.loginWithPassword).toHaveBeenCalledWith(
+      'ana@x.com',
+      'senha-forte-1',
+    )
+    expect(cli.session.requestLoginCode).not.toHaveBeenCalled()
+    expect(cli.session.verifyTwoFactor).not.toHaveBeenCalled()
+    expect(cli.asked).toEqual([
+      { question: 'E-mail: ', secret: false },
+      { question: 'Senha: ', secret: true },
+    ])
+    expect(cli.out).toEqual(['Pronto: o runner entrou na sua conta.'])
+    expect(cli.closed()).toBe(1)
+  })
+
+  it('asks for the second step after the password when the account has it', async () => {
+    const cli = setup({
+      answers: ['ana@x.com', 'senha-forte-1', '654321'],
+      session: {
+        loginWithPassword: vi.fn(() =>
+          Promise.resolve({ status: 'mfa' as const, challengeToken: 'ch-2' }),
+        ),
+      },
+    })
+
+    expect(await cli.run('login')).toBe(0)
+    expect(cli.session.verifyTwoFactor).toHaveBeenCalledWith('ch-2', '654321')
+  })
+
+  it('reports password login errors in pt-BR without echoing the password', async () => {
+    const cli = setup({
+      answers: ['ana@x.com', 'senha-errada'],
+      session: {
+        loginWithPassword: vi.fn(() =>
+          Promise.reject(
+            new ApiError(
+              401,
+              'invalid_credentials',
+              'E-mail ou senha inválidos.',
+            ),
+          ),
+        ),
+      },
+    })
+    expect(await cli.run('login')).toBe(1)
+    expect(cli.err).toEqual(['E-mail ou senha inválidos.'])
+    expect(cli.out.join('\n')).not.toContain('senha-errada')
+    expect(cli.closed()).toBe(1)
+  })
+
+  it('logs in with the e-mail code when --code is given', async () => {
+    const cli = setup({ answers: [' ana@x.com ', '123456'] })
+
+    expect(await cli.run('login', '--code')).toBe(0)
+    expect(cli.session.loginWithPassword).not.toHaveBeenCalled()
 
     expect(cli.sessionFor).toHaveBeenCalledWith('http://api.test')
     expect(cli.session.requestLoginCode).toHaveBeenCalledWith('ana@x.com')
@@ -144,7 +202,7 @@ describe('runCli', () => {
       },
     })
 
-    expect(await cli.run('login')).toBe(0)
+    expect(await cli.run('login', '--code')).toBe(0)
     expect(cli.session.verifyTwoFactor).toHaveBeenCalledWith('ch-1', '654321')
     expect(cli.asked[2]?.question).toBe(
       'Código do app autenticador (ou de recuperação): ',
@@ -162,7 +220,7 @@ describe('runCli', () => {
         ),
       },
     })
-    expect(await cli.run('login')).toBe(1)
+    expect(await cli.run('login', '--code')).toBe(1)
     expect(cli.err).toEqual(['Código inválido ou expirado.'])
     expect(cli.closed()).toBe(1)
   })

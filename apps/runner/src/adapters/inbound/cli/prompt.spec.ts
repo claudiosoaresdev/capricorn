@@ -2,7 +2,7 @@ import { PassThrough } from 'node:stream'
 
 import { describe, expect, it } from 'vitest'
 
-import { createPrompter, INPUT_CLOSED } from './prompt.js'
+import { createPrompter, INPUT_CLOSED, PROMPT_ABORTED } from './prompt.js'
 
 const streams = (tty: boolean) => {
   const input = Object.assign(new PassThrough(), { isTTY: tty })
@@ -43,6 +43,19 @@ describe('createPrompter', () => {
     expect(written()).toContain('ana')
     expect(written()).toContain('Chave: ')
     expect(written()).not.toContain('sk-ant')
+  })
+
+  it('aborts the secret question on Ctrl+C with a clear error', async () => {
+    const { input, output, written } = streams(true)
+    const prompter = createPrompter(input, output)
+
+    const secret = prompter.askSecret('Senha: ')
+    input.write('abc')
+    input.write('\u0003')
+    await expect(secret).rejects.toThrow(PROMPT_ABORTED)
+    prompter.close()
+
+    expect(written()).not.toContain('abc')
   })
 
   it('fails when stdin ends before the answer', async () => {

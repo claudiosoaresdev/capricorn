@@ -2,6 +2,7 @@ import { createInterface } from 'node:readline'
 import { Writable } from 'node:stream'
 
 export const INPUT_CLOSED = 'A entrada terminou antes da resposta.'
+export const PROMPT_ABORTED = 'Cancelado.'
 
 export interface Prompter {
   ask(question: string): Promise<string>
@@ -44,9 +45,15 @@ export function createPrompter(
     ask,
     async askSecret(question) {
       muted = true
+      let abort!: () => void
+      const aborted = new Promise<never>((_resolve, reject) => {
+        abort = () => reject(new Error(PROMPT_ABORTED))
+        rl.once('SIGINT', abort)
+      })
       try {
-        return await ask(question)
+        return await Promise.race([ask(question), aborted])
       } finally {
+        rl.off('SIGINT', abort)
         muted = false
         if (input.isTTY === true) output.write('\n')
       }

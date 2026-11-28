@@ -124,6 +124,64 @@ describe('ApiSession', () => {
     expect(calls).toHaveLength(2)
   })
 
+  it('logs in with e-mail and password as a desktop device and keeps only the tokens', async () => {
+    const { session, calls, keys } = setup({
+      'POST /auth/login': () => json(200, pair(1)),
+    })
+
+    expect(
+      await session.loginWithPassword('ana@x.com', 'senha-forte-1'),
+    ).toEqual({ status: 'done' })
+
+    expect(
+      calls.map(({ method, path, body }) => ({ method, path, body })),
+    ).toEqual([
+      {
+        method: 'POST',
+        path: '/auth/login',
+        body: {
+          email: 'ana@x.com',
+          password: 'senha-forte-1',
+          deviceName: 'Runner · mac-da-ana',
+          deviceKind: 'desktop',
+        },
+      },
+    ])
+    expect(keys.get('refresh-token')).toBe('refresh-1')
+    expect(await session.accessToken()).toBe('access-1')
+  })
+
+  it('returns the second-step challenge from the password login', async () => {
+    const { session, keys } = setup({
+      'POST /auth/login': () =>
+        json(200, { mfaRequired: true, challengeToken: 'ch-9' }),
+    })
+
+    expect(await session.loginWithPassword('ana@x.com', 'x')).toEqual({
+      status: 'mfa',
+      challengeToken: 'ch-9',
+    })
+    expect(keys.get('refresh-token')).toBeUndefined()
+  })
+
+  it('maps password login failures to ApiError with the API message', async () => {
+    const { session } = setup({
+      'POST /auth/login': () =>
+        json(401, {
+          code: 'invalid_credentials',
+          message: 'E-mail ou senha inválidos.',
+        }),
+    })
+
+    await expect(
+      session.loginWithPassword('ana@x.com', 'errada'),
+    ).rejects.toMatchObject({
+      status: 401,
+      code: 'invalid_credentials',
+      message: 'E-mail ou senha inválidos.',
+    })
+  })
+
   it('asks for the second step and accepts the app code or a recovery code', async () => {
     const { session, calls, keys } = setup({
       'POST /auth/login/code/verify': () =>
