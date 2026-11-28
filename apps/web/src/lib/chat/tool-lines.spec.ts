@@ -62,6 +62,31 @@ describe('toToolLines', () => {
     ])
   })
 
+  it('pedidos em paralelo: a decisão substitui a espera mais recente com o mesmo resumo', () => {
+    expect(
+      toToolLines([
+        tool('Esperando a Sua vez · Rodando git push x'),
+        tool('Esperando a Sua vez · Editando a.ts'),
+        tool('Liberado · Rodando git push x'),
+      ]),
+    ).toEqual([
+      { kind: 'allowed', summary: 'Rodando git push x' },
+      { kind: 'waiting', summary: 'Editando a.ts' },
+    ])
+    // duas esperas iguais: cada decisão fecha a mais recente ainda aberta
+    expect(
+      toToolLines([
+        tool('Esperando a Sua vez · Rodando a'),
+        tool('Esperando a Sua vez · Rodando a'),
+        tool('Recusado · Rodando a — Não.'),
+        tool('Liberado · Rodando a'),
+      ]),
+    ).toEqual([
+      { kind: 'allowed', summary: 'Rodando a' },
+      { kind: 'denied', summary: 'Rodando a', reason: 'Não.' },
+    ])
+  })
+
   it('Recusado sem motivo não tem reason', () => {
     expect(toToolLines([tool('Recusado · Rodando git push x')])).toEqual([
       { kind: 'denied', summary: 'Rodando git push x' },

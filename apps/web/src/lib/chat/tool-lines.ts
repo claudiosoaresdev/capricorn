@@ -38,21 +38,24 @@ function parseTool({ summary }: RunTool): ToolLine {
 /**
  * As linhas de ferramenta como o chat as mostra, uma por pedido: a linha
  * comum logo antes da espera, com o mesmo resumo, some (era a mesma ação), e
- * a decisão (Liberado/Recusado) substitui a espera que a antecede.
+ * a decisão (Liberado/Recusado) toma o lugar da espera mais recente com o
+ * mesmo resumo (com pedidos em paralelo, ela não é necessariamente a última).
  */
 export function toToolLines(tools: RunTool[]): ToolLine[] {
   const lines: ToolLine[] = []
   for (const tool of tools) {
     const line = parseTool(tool)
-    const last = lines[lines.length - 1]
     if (line.kind === 'waiting') {
+      const last = lines[lines.length - 1]
       if (last?.kind === 'plain' && last.summary === line.summary) lines.pop()
-    } else if (
-      (line.kind === 'allowed' || line.kind === 'denied') &&
-      last?.kind === 'waiting' &&
-      last.summary === line.summary
-    ) {
-      lines.pop()
+    } else if (line.kind === 'allowed' || line.kind === 'denied') {
+      const wait = lines.findLastIndex(
+        (l) => l.kind === 'waiting' && l.summary === line.summary,
+      )
+      if (wait !== -1) {
+        lines[wait] = line
+        continue
+      }
     }
     lines.push(line)
   }
