@@ -28,6 +28,7 @@ import { companyRoutes } from './routes/company.routes.js'
 import { healthRoutes } from './routes/health.routes.js'
 import { inviteRoutes } from './routes/invite.routes.js'
 import { projectRoutes } from './routes/project.routes.js'
+import { projectPermissionRoutes } from './routes/project-permission.routes.js'
 import { runnerRequestRoutes } from './routes/runner-request.routes.js'
 import { spendingRoutes } from './routes/spending.routes.js'
 
@@ -113,6 +114,10 @@ export async function buildApp({
     await api.register(projectRoutes, {
       createProject: container.agents.createProject,
       listProjects: container.agents.listProjects,
+    })
+    await api.register(projectPermissionRoutes, {
+      getProjectPermissions: container.agents.getProjectPermissions,
+      revokePermissionException: container.agents.revokePermissionException,
     })
     await api.register(runnerRequestRoutes, {
       getMyRunner: container.agents.getMyRunner,

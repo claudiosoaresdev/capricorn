@@ -80,6 +80,7 @@ import { DecideApproval } from '../application/use-cases/decide-approval.use-cas
 import { DrawHire } from '../application/use-cases/draw-hire.use-case.js'
 import { GetAgent } from '../application/use-cases/get-agent.use-case.js'
 import { GetMyRunner } from '../application/use-cases/get-my-runner.use-case.js'
+import { GetProjectPermissions } from '../application/use-cases/get-project-permissions.use-case.js'
 import { GetRunnerRequest } from '../application/use-cases/get-runner-request.use-case.js'
 import { GetSpending } from '../application/use-cases/get-spending.use-case.js'
 import { HireAgent } from '../application/use-cases/hire-agent.use-case.js'
@@ -93,6 +94,7 @@ import { ListTeams } from '../application/use-cases/list-teams.use-case.js'
 import { ProcessDueApprovals } from '../application/use-cases/process-due-approvals.use-case.js'
 import { RecordRunnerEvent } from '../application/use-cases/record-runner-event.use-case.js'
 import { RegisterRunner } from '../application/use-cases/register-runner.use-case.js'
+import { RevokePermissionException } from '../application/use-cases/revoke-permission-exception.use-case.js'
 import { SendChatMessage } from '../application/use-cases/send-chat-message.use-case.js'
 import { SetSpendingLimit } from '../application/use-cases/set-spending-limit.use-case.js'
 import { StreamRunEvents } from '../application/use-cases/stream-run-events.use-case.js'
@@ -165,6 +167,8 @@ export interface AgentUseCases {
   readonly listApprovals: ListApprovals
   readonly decideApproval: DecideApproval
   readonly undoApproval: UndoApproval
+  readonly getProjectPermissions: GetProjectPermissions
+  readonly revokePermissionException: RevokePermissionException
   readonly getSpending: GetSpending
   readonly setSpendingLimit: SetSpendingLimit
   /** Rodada do varredor do Sua vez; quem liga o varredor é o `main.ts`. */
@@ -330,6 +334,12 @@ function createAgentUseCases(
       ...agents,
       memberships: authDeps.memberships,
       users: authDeps.users,
+      audit: authDeps.audit,
+      clock,
+    }),
+    getProjectPermissions: new GetProjectPermissions({ ...agents, clock }),
+    revokePermissionException: new RevokePermissionException({
+      ...agents,
       audit: authDeps.audit,
       clock,
     }),
