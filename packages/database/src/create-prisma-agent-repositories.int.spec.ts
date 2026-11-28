@@ -17,6 +17,7 @@ describe('createPrismaAgentRepositories', () => {
       'chatMessages',
       'chats',
       'cloudCommands',
+      'permissionExceptions',
       'projectRunners',
       'projects',
       'runEvents',

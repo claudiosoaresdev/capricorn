@@ -104,8 +104,18 @@ export interface ApprovalRepository {
     patch: ApprovalPatch,
     guard?: ApprovalTransitionGuard,
   ): Promise<ApprovalRecord | null>
-  /** `pending` vencidos (`expiresAt <= now`) e `approved` com a janela de desfazer encerrada. */
-  listDue(now: Date): Promise<{ expired: string[]; toExecute: string[] }>
+  /**
+   * `pending` vencidos (`expiresAt <= now`), `approved` com a janela de desfazer encerrada e
+   * pedidos de permissão já decididos contra (rejeitados fora do Desfazer, ou expirados) que o
+   * runner ainda não foi avisado (`toNotify`).
+   */
+  listDue(now: Date): Promise<{
+    expired: string[]
+    toExecute: string[]
+    toNotify: string[]
+  }>
+  /** Marca o aviso ao runner; `false` se já estava marcado (só um aviso por pedido). */
+  markRunnerNotified(id: string, at: Date): Promise<boolean>
 }
 
 export type PrismaApprovalRepositories = { approvals: ApprovalRepository }
@@ -232,7 +242,7 @@ export function createPrismaApprovalRepositories(
         return toRecord(row)
       },
       async listDue(now) {
-        const [expired, toExecute] = await Promise.all([
+        const [expired, toExecute, toNotify] = await Promise.all([
           prisma.approvalRequest.findMany({
             where: { status: 'PENDING', expiresAt: { lte: now } },
             select: { id: true },
@@ -243,11 +253,31 @@ export function createPrismaApprovalRepositories(
             select: { id: true },
             orderBy: { createdAt: 'asc' },
           }),
+          prisma.approvalRequest.findMany({
+            where: {
+              type: 'PERMISSION',
+              runnerNotifiedAt: null,
+              OR: [
+                { status: 'REJECTED', undoUntil: { lte: now } },
+                { status: 'EXPIRED' },
+              ],
+            },
+            select: { id: true },
+            orderBy: { createdAt: 'asc' },
+          }),
         ])
         return {
           expired: expired.map((r) => r.id),
           toExecute: toExecute.map((r) => r.id),
+          toNotify: toNotify.map((r) => r.id),
         }
+      },
+      async markRunnerNotified(id, at) {
+        const { count } = await prisma.approvalRequest.updateMany({
+          where: { id, runnerNotifiedAt: null },
+          data: { runnerNotifiedAt: at },
+        })
+        return count === 1
       },
     },
   }

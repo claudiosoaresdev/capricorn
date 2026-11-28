@@ -298,3 +298,33 @@ describe('projects (open)', () => {
     expect(await projects.listForCompany('company-acme', [])).toStrictEqual([])
   })
 })
+
+describe('projects.findRankPolicies', () => {
+  it('devolve as 5 linhas do projeto aberto, e nada para quem não existe', async () => {
+    await seedRunner()
+    await projects.createOpened({
+      id: 'p-open',
+      companyId: 'company-acme',
+      name: 'Aberto',
+      createdAt: NOW,
+      membershipId: 'membership-ana',
+      runnerId: 'runner-1',
+      path: '/tmp/x',
+      restrictions: RESTRICTIONS.map((r) => ({
+        ...r,
+        deniedActions: [...r.deniedActions],
+        approvalActions: [...r.approvalActions],
+      })),
+    })
+
+    const policies = await projects.findRankPolicies('p-open')
+
+    expect(policies).toHaveLength(5)
+    expect(policies.find((p) => p.rank === 'OPERATOR')).toStrictEqual({
+      rank: 'OPERATOR',
+      deniedActions: ['PUSH'],
+      approvalActions: ['RUN_COMMAND'],
+    })
+    expect(await projects.findRankPolicies('nada')).toStrictEqual([])
+  })
+})

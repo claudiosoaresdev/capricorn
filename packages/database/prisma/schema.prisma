@@ -357,7 +357,7 @@ model AgentPermissionException {
   agent         Agent       @relation(fields: [agentId], references: [id], onDelete: Cascade)
   project       Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
-  @@index([agentId, projectId])
+  @@index([agentId, projectId, revokedAt])
 }
 
 model AuditEvent {
@@ -569,6 +569,7 @@ model ApprovalRequest {
   executedAt         DateTime?
   failureReason      String?
   resultAgentId      String? // o agente criado por um pedido `hire`
+  runnerNotifiedAt   DateTime? // quando o runner foi avisado da decisão de um pedido de permissão
   company            Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
   project            Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
   requestedBy        Agent          @relation(fields: [requestedByAgentId], references: [id], onDelete: Cascade)

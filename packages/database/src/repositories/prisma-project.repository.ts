@@ -22,6 +22,9 @@ export type RankRestrictionInput = {
   approvalActions: AgentAction[]
 }
 
+/** A política de um rank no projeto: o que não pode de vez e o que pede "Sua vez". */
+export type RankPolicy = RankRestrictionInput
+
 export type OpenedProjectInput = {
   id: string
   companyId: string
@@ -52,6 +55,8 @@ export interface ProjectRepository {
    * e as restrições por rank.
    */
   createOpened(input: OpenedProjectInput): Promise<{ id: string; name: string }>
+  /** As restrições por rank do projeto (as 5 linhas de um projeto aberto; vazio se não há). */
+  findRankPolicies(projectId: string): Promise<RankPolicy[]>
   /** Projetos da empresa por nome; `projectIds` limita aos da lista (`'all'` = todos). */
   listForCompany(
     companyId: string,
@@ -102,6 +107,12 @@ export function createPrismaProjectRepositories(
             rankRestrictions: { create: restrictions },
           },
           select: { id: true, name: true },
+        })
+      },
+      async findRankPolicies(projectId) {
+        return prisma.projectRankRestriction.findMany({
+          where: { projectId },
+          select: { rank: true, deniedActions: true, approvalActions: true },
         })
       },
       async listForCompany(companyId, projectIds) {

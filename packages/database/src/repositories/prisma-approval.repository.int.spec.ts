@@ -291,6 +291,60 @@ describe('approvals', () => {
     expect(await approvals.listDue(NOW)).toStrictEqual({
       expired: ['pending-due'],
       toExecute: ['approved-due'],
+      toNotify: [],
     })
+  })
+})
+
+describe('approvals: aviso ao runner', () => {
+  const permission = (overrides = {}) =>
+    aHire({
+      type: 'permission' as const,
+      payload: { action: 'PUSH' },
+      ...overrides,
+    })
+
+  it('listDue.toNotify traz a permissão rejeitada depois do Desfazer e a expirada, ainda não avisadas', async () => {
+    await approvals.create(permission({ id: 'rej-late' }))
+    await approvals.create(permission({ id: 'rej-undo' }))
+    await approvals.create(permission({ id: 'expired' }))
+    await approvals.create(permission({ id: 'approved' }))
+    await approvals.create(permission({ id: 'pending' }))
+    await approvals.create(aHire({ id: 'hire-rej' }))
+    await approvals.transition(
+      'rej-late',
+      ['pending'],
+      decide('rejected', 'user-bruno', minutesFrom(NOW, -5)),
+    )
+    await approvals.transition(
+      'rej-undo',
+      ['pending'],
+      decide('rejected', 'user-bruno', NOW),
+    )
+    await approvals.transition('expired', ['pending'], { status: 'expired' })
+    await approvals.transition(
+      'approved',
+      ['pending'],
+      decide('approved', 'user-bruno', minutesFrom(NOW, -5)),
+    )
+    await approvals.transition(
+      'hire-rej',
+      ['pending'],
+      decide('rejected', 'user-bruno', minutesFrom(NOW, -5)),
+    )
+
+    const due = await approvals.listDue(NOW)
+
+    expect([...due.toNotify].sort()).toStrictEqual(['expired', 'rej-late'])
+    expect(due.toExecute).toStrictEqual(['approved'])
+  })
+
+  it('markRunnerNotified vale uma vez só e tira o pedido de toNotify', async () => {
+    await approvals.create(permission({ id: 'p-1' }))
+    await approvals.transition('p-1', ['pending'], { status: 'expired' })
+
+    expect(await approvals.markRunnerNotified('p-1', NOW)).toBe(true)
+    expect(await approvals.markRunnerNotified('p-1', NOW)).toBe(false)
+    expect((await approvals.listDue(NOW)).toNotify).toStrictEqual([])
   })
 })
