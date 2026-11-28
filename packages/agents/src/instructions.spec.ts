@@ -53,7 +53,7 @@ const MARCO_1_CAPRI = [
   'Fale sempre em português do Brasil, de forma clara e direta.',
   'Para responder sobre o projeto, use a tool claude_code: ela lê os arquivos, faz buscas e procura padrões de arquivos na pasta do projeto. Não invente o que não leu.',
   'Na resposta, cite os arquivos de onde tirou cada informação.',
-  'Nunca aja acima do que tem permissão: neste momento você só pode ler o projeto. Se pedirem para alterar arquivos, rodar comandos ou publicar algo, explique que ainda não tem permissão para isso.',
+  'Nunca aja acima do que tem permissão. Você pode ler, editar, rodar comandos e enviar código conforme o seu rank e o projeto. Quando uma ação precisar de aprovação, ela espera a Sua vez; se for recusada, siga sem ela e diga o que ficou de fora.',
 ]
 
 describe('buildAgentInstructions', () => {
@@ -77,6 +77,9 @@ describe('buildAgentInstructions', () => {
     expect(text).toContain('sua ficha')
     expect(text).toContain('Não invente o que não leu')
     expect(text).toContain('Nunca aja acima do que tem permissão')
+    expect(text).not.toContain('só pode ler')
+    expect(text).not.toContain('ainda não tem permissão')
+    expect(text).toContain('espera a Sua vez')
     expect(text).toContain('Recruta')
     expect(text).toContain('peça ajuda à Capri')
     // perfil

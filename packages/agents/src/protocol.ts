@@ -1,6 +1,10 @@
 import { z } from 'zod'
 
 import { agentBriefSchema } from './instructions.ts'
+import {
+  agentPermissionsSchema,
+  permissionRequestSchema,
+} from './permissions.ts'
 
 export type Envelope<T extends { type: string }> = {
   id: string
@@ -41,6 +45,8 @@ const chatMessagePayload = z.object({
   ),
   /** Quem responde: o runner monta o agente por este resumo. */
   agent: agentBriefSchema,
+  /** O nível de cada ação para este agente neste projeto, já resolvido pela nuvem. */
+  permissions: agentPermissionsSchema,
 })
 
 const runCancelPayload = z.object({
@@ -104,16 +110,43 @@ const agentProfilePayload = z.object({
 })
 
 /**
- * O agente pediu algo que precisa de aprovação (por ora, só `hire`). O `request` não é validado
- * aqui, como o `profile` do `agent.profile`: a API valida com `hireProposalSchema` e confirma
- * (`ack`) de qualquer jeito, para o runner não reenviar um pedido inválido para sempre.
+ * O agente pediu algo que precisa de aprovação. `hire`: o `request` não é validado aqui, como o
+ * `profile` do `agent.profile` (a API valida com `hireProposalSchema` e confirma de qualquer
+ * jeito, para o runner não reenviar um pedido inválido para sempre). `permission`: o pedido é
+ * validado aqui.
  */
-const approvalRequestedPayload = z.object({
+const approvalRequestedPayload = z.discriminatedUnion('kind', [
+  z.object({
+    type: z.literal('approval.requested'),
+    runId: z.string(),
+    agentId: z.string(),
+    kind: z.literal('hire'),
+    request: z.unknown(),
+  }),
+  z.object({
+    type: z.literal('approval.requested'),
+    runId: z.string(),
+    agentId: z.string(),
+    kind: z.literal('permission'),
+    request: permissionRequestSchema,
+  }),
+])
+
+// o payload é uma união por `kind`, que o `envelope` (feito para um objeto só) não aceita
+const approvalRequestedEnvelope = z.object({
+  id: z.string().min(1),
   type: z.literal('approval.requested'),
+  payload: approvalRequestedPayload,
+})
+
+/** A pessoa decidiu um pedido de permissão: a nuvem manda a resposta à tool que espera no runner. */
+const approvalResolvedPayload = z.object({
+  type: z.literal('approval.resolved'),
+  approvalId: z.string(),
   runId: z.string(),
-  agentId: z.string(),
-  kind: z.literal('hire'),
-  request: z.unknown(),
+  requestKey: z.string(),
+  decision: z.enum(['allow', 'deny']),
+  message: z.string().nullable(),
 })
 
 /** Abre o seletor de pasta do sistema na máquina do runner. */
@@ -172,6 +205,7 @@ export const cloudCommandSchema = z.discriminatedUnion('type', [
   envelope(folderPickPayload),
   envelope(folderInspectPayload),
   envelope(projectLinkPayload),
+  envelope(approvalResolvedPayload),
 ])
 
 /**
@@ -189,13 +223,17 @@ export const runnerEventSchema = z.discriminatedUnion('type', [
   envelope(runToolPayload),
   envelope(runFinishedPayload),
   envelope(agentProfilePayload),
-  envelope(approvalRequestedPayload),
+  approvalRequestedEnvelope,
   runnerReplyEnvelope,
   envelope(ackPayload),
 ])
 
 export type CloudCommand = z.infer<typeof cloudCommandSchema>
 export type ChatMessageCommand = Extract<CloudCommand, { type: 'chat.message' }>
+export type ApprovalResolvedCommand = Extract<
+  CloudCommand,
+  { type: 'approval.resolved' }
+>
 export type RunCancelCommand = Extract<CloudCommand, { type: 'run.cancel' }>
 export type CloudAck = z.infer<typeof cloudAckSchema>
 export type RunnerEvent = z.infer<typeof runnerEventSchema>

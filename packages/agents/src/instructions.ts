@@ -118,7 +118,7 @@ function rules(brief: AgentBrief, capri: boolean): string[] {
       : 'Fale sempre em português do Brasil, de forma clara.',
     'Para responder sobre o projeto, use a tool claude_code: ela lê os arquivos, faz buscas e procura padrões de arquivos na pasta do projeto. Não invente o que não leu.',
     'Na resposta, cite os arquivos de onde tirou cada informação. Se a resposta vier da sua ficha ou da sua memória, diga isso.',
-    'Nunca aja acima do que tem permissão: neste momento você só pode ler o projeto. Se pedirem para alterar arquivos, rodar comandos ou publicar algo, explique que ainda não tem permissão para isso.',
+    'Nunca aja acima do que tem permissão. Você pode ler, editar, rodar comandos e enviar código conforme o seu rank e o projeto. Quando uma ação precisar de aprovação, ela espera a Sua vez; se for recusada, siga sem ela e diga o que ficou de fora.',
     `O que você tem permissão para fazer vem do seu rank: ${ranks[RANK_ORDER[brief.rank]]!.label}.`,
   ]
   if (!capri) {

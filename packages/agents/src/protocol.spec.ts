@@ -45,12 +45,44 @@ const chatMessage = {
       { role: 'agent', text: 'Olá' },
     ],
     agent,
+    permissions: {
+      READ: 'allow',
+      EDIT: 'ask',
+      RUN_COMMAND: 'ask',
+      PUSH: 'deny',
+      MERGE: 'deny',
+    },
   },
 }
 
 describe('cloudCommandSchema', () => {
   it('accepts a valid chat.message', () => {
     expect(cloudCommandSchema.safeParse(chatMessage).success).toBe(true)
+  })
+
+  it('requires permissions in chat.message', () => {
+    const { permissions: _omit, ...without } = chatMessage.payload
+    expect(
+      cloudCommandSchema.safeParse({ ...chatMessage, payload: without })
+        .success,
+    ).toBe(false)
+  })
+
+  it('accepts approval.resolved and refuses an unknown decision', () => {
+    const resolved = (decision: string) => ({
+      id: 'c1',
+      type: 'approval.resolved',
+      payload: {
+        type: 'approval.resolved',
+        approvalId: 'ap1',
+        runId: 'r1',
+        requestKey: '6f1c2a52-8c1e-4f6e-9d57-3f0a2b1c4d5e',
+        decision,
+        message: null,
+      },
+    })
+    expect(cloudCommandSchema.safeParse(resolved('allow')).success).toBe(true)
+    expect(cloudCommandSchema.safeParse(resolved('maybe')).success).toBe(false)
   })
 
   it('requires agent in chat.message', () => {
@@ -225,6 +257,7 @@ describe('tipos inferidos', () => {
       | 'folder.pick'
       | 'folder.inspect'
       | 'project.link'
+      | 'approval.resolved'
     >()
     expectTypeOf<
       ChatMessageCommand['payload']['type']
@@ -251,6 +284,44 @@ describe('tipos inferidos', () => {
         },
       }).success,
     ).toBe(true)
+  })
+})
+
+describe('approval.requested permission', () => {
+  const event = (requestKey: string) => ({
+    id: 'e1',
+    type: 'approval.requested',
+    payload: {
+      type: 'approval.requested',
+      runId: 'r1',
+      agentId: 'a1',
+      kind: 'permission',
+      request: {
+        requestKey,
+        action: 'PUSH',
+        toolName: 'Bash',
+        command: 'git push',
+        path: null,
+      },
+    },
+  })
+
+  it('accepts a permission request and refuses a non-uuid requestKey', () => {
+    expect(
+      runnerEventSchema.safeParse(event('6f1c2a52-8c1e-4f6e-9d57-3f0a2b1c4d5e'))
+        .success,
+    ).toBe(true)
+    expect(runnerEventSchema.safeParse(event('nope')).success).toBe(false)
+  })
+
+  it('refuses an unknown kind and a mismatched envelope type', () => {
+    const ok = event('6f1c2a52-8c1e-4f6e-9d57-3f0a2b1c4d5e')
+    expect(
+      runnerEventSchema.safeParse({
+        ...ok,
+        payload: { ...ok.payload, kind: 'other' },
+      }).success,
+    ).toBe(false)
   })
 })
 
