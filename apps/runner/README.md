@@ -103,7 +103,11 @@ exceções "Sempre para"). Os níveis:
 Só exatamente `allow` libera e só exatamente `ask` pergunta; qualquer outro valor recusa. A ferramenta
 vira ação por `actionForTool` (`@capricorn/agents`): `Read`/`Grep`/`Glob` → `READ`, `Edit`/`Write`/
 `MultiEdit`/`NotebookEdit` → `EDIT`, `Bash` → `RUN_COMMAND`, `PUSH` (`git … push`) ou `MERGE` (`git … merge`,
-`gh pr merge`); ferramenta fora do mapa é recusada.
+`gh pr merge`); ferramenta fora do mapa é recusada. A separação de `PUSH`/`MERGE` no Bash é só uma leitura
+estática do texto do comando: um comando disfarçado (`g""it push`, uma variável) ou um script que faz o push
+conta como `RUN_COMMAND`, e liberar `RUN_COMMAND` é liberar código arbitrário (inclusive push e merge).
+Se a política mudou depois do snapshot (por exemplo, um "Sempre para" no meio da execução), a nuvem responde
+ao `approval.requested` na hora pela política de agora, com um `approval.resolved` sem `approvalId`.
 
 **MCP local.** O runner sobe um servidor MCP (Streamable HTTP, sem sessão, resposta por SSE com keepalive)
 só em `127.0.0.1`, numa porta livre, com proteção de DNS rebinding (só aceita o `Host` `127.0.0.1:<porta>`).
