@@ -1,4 +1,4 @@
-import type { AgentAction, PrismaClient, Rank } from '../generated/client.ts'
+import type { AgentAction, Prisma, Rank } from '../generated/client.ts'
 
 export type NewPermissionException = {
   id?: string
@@ -76,7 +76,7 @@ const VIEW_FIELDS = {
 } as const
 
 export function createPrismaPermissionExceptionRepositories(
-  prisma: PrismaClient,
+  prisma: Prisma.TransactionClient,
 ): PrismaPermissionExceptionRepositories {
   /** Nome de quem concedeu; sem a pessoa, vale o id. */
   async function grantorNames(ids: readonly string[]) {

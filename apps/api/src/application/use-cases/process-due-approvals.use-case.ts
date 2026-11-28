@@ -14,7 +14,7 @@ import {
   type ApprovalRecord,
   type ApprovalRepository,
   NameTakenError,
-  type PermissionExceptionRepository,
+  type PermissionExceptionRecord,
   type ProjectRunnerRepository,
   type Rank as PrismaRank,
   type RunRepository,
@@ -62,8 +62,10 @@ export interface ProcessDueApprovalsDeps {
   /** A decisão de um pedido de permissão vai para o runner da execução que espera. */
   readonly runs: Pick<RunRepository, 'findById'>
   readonly projectRunners: Pick<ProjectRunnerRepository, 'findByProject'>
-  readonly permissionExceptions: Pick<PermissionExceptionRepository, 'create'>
-  /** Marcar o aviso e pôr o comando na fila juntos: um aviso só por pedido. */
+  /**
+   * Executar, marcar o aviso, pôr o comando na fila e gravar a exceção juntos: um aviso só por
+   * pedido e nenhuma exceção perdida.
+   */
   readonly transaction: AgentRepositories['transaction']
   readonly hub: Pick<RunHub, 'send'>
   readonly audit: AuditLog
@@ -205,6 +207,8 @@ export class ProcessDueApprovals {
   ): Promise<'executed' | null> {
     const { runId } = record.payload as PermissionApprovalPayload
     const runnerId = await this.runnerWaiting(runId)
+    // o rank de hoje, para a exceção do "Sempre para" (agente que sumiu não ganha exceção)
+    const agent = await this.deps.agents.findDetail(record.requestedByAgentId)
     const done = await this.deps.transaction(async (tx) => {
       // outra rodada (ou um desfazer) chegou antes: nada
       const claimed = await tx.approvals.transition(
@@ -219,13 +223,19 @@ export class ProcessDueApprovals {
         message: null,
         now,
       })
-      return { claimed, delivery }
+      // o payload relido na transição: o "Sempre para" que valeu quando a janela fechou
+      const always =
+        (claimed.payload as PermissionApprovalPayload).always === true
+      const exception =
+        always && agent
+          ? await this.grantException(tx, claimed, agent, now)
+          : null
+      return { claimed, delivery, exception }
     })
     if (!done) return null
     if (done.delivery) this.send(done.delivery)
-    // o payload relido na transição: o "Sempre para" que valeu quando a janela fechou
-    if ((done.claimed.payload as PermissionApprovalPayload).always === true) {
-      await this.grantException(done.claimed, now)
+    if (done.exception) {
+      await this.auditException(done.claimed, done.exception)
     }
     return 'executed'
   }
@@ -304,25 +314,36 @@ export class ProcessDueApprovals {
 
   /**
    * "Sempre para {agente} neste projeto": a exceção da ação no rank de hoje do agente, concedida
-   * por quem aprovou. Agente que sumiu não ganha exceção (a aprovação já valeu).
+   * por quem aprovou, na mesma transação da execução. Já existe uma ativa para a mesma ação →
+   * nada (sem duplicar).
    */
   private async grantException(
+    tx: AgentTransactionRepositories,
     record: ApprovalRecord,
+    agent: { id: string; rank: string },
     now: Date,
-  ): Promise<void> {
-    const agent = await this.deps.agents.findDetail(record.requestedByAgentId)
-    if (!agent) return
+  ): Promise<PermissionExceptionRecord | null> {
     const { action } = record.payload as PermissionApprovalPayload
-    // aprovado sempre tem quem decidiu
-    const grantedById = record.decidedByUserId!
-    const exception = await this.deps.permissionExceptions.create({
+    const active = await tx.permissionExceptions.listActive(
+      agent.id,
+      record.projectId,
+    )
+    if (active.some((exception) => exception.action === action)) return null
+    return tx.permissionExceptions.create({
       agentId: agent.id,
       projectId: record.projectId,
       action,
-      grantedById,
+      // aprovado sempre tem quem decidiu
+      grantedById: record.decidedByUserId!,
       grantedAtRank: agent.rank.toUpperCase() as PrismaRank,
       createdAt: now,
     })
+  }
+
+  private async auditException(
+    record: ApprovalRecord,
+    exception: PermissionExceptionRecord,
+  ): Promise<void> {
     await this.deps.audit.record({
       companyId: record.companyId,
       actorType: 'system',
@@ -332,10 +353,10 @@ export class ProcessDueApprovals {
       outcome: 'success',
       metadata: {
         approvalId: record.id,
-        agentId: agent.id,
-        projectId: record.projectId,
-        action,
-        grantedBy: grantedById,
+        agentId: exception.agentId,
+        projectId: exception.projectId,
+        action: exception.action,
+        grantedBy: exception.grantedById,
       },
     })
   }

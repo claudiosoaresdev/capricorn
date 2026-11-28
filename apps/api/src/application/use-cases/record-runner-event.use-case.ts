@@ -316,7 +316,7 @@ export class RecordRunnerEvent {
   /**
    * Pedido de permissão da tool que o `claude -p` consulta (Sua vez): só se a execução existe,
    * é desse agente e de um projeto deste runner (como o de contratação) e a ação pede a Sua vez
-   * agora (rank, matriz do projeto e exceções de hoje). Se já é `allow` ou `deny`, o pedido não
+   * agora (rank, matriz do projeto e exceções de hoje), com a execução em andamento. Se já é `allow` ou `deny`, o pedido não
    * vale: o runner decidiu com um nível velho e a tool responde pelo próprio prazo. Nasce
    * `pending`, obrigatório, com o pedido e a execução no payload. O reenvio com o mesmo
    * `requestKey` (mesmo em outro envelope) é repetido: um pedido só.
@@ -328,7 +328,8 @@ export class RecordRunnerEvent {
   ): Promise<RecordOutcome> {
     const { runId, agentId } = event.payload
     const run = await this.runOfAgent(runnerId, runId, agentId)
-    if (!run) return 'ignored'
+    // só a execução em andamento espera a resposta da tool
+    if (run?.status !== 'running') return 'ignored'
     const agent = await this.deps.agents.findDetail(agentId)
     if (!agent) return 'ignored'
     const permissions = await permissionsFor(this.deps, {
@@ -343,7 +344,7 @@ export class RecordRunnerEvent {
     const created = await this.deps.transaction(async (tx) => {
       const inserted = await tx.runEvents.insertIgnoringDuplicate({
         // pelo `requestKey`, não pelo envelope: o mesmo pedido em outro envelope é repetido
-        id: `permission:${request.requestKey}`,
+        id: `permission:${runId}:${request.requestKey}`,
         runId,
         seq: OFF_STREAM_SEQ,
         type: event.type,

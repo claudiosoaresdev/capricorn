@@ -362,4 +362,93 @@ describe('approvals: aviso ao runner', () => {
     expect(await approvals.markRunnerNotified('p-1', NOW)).toBe(false)
     expect((await approvals.listDue(NOW)).toNotify).toStrictEqual([])
   })
+
+  it('markRunnerNotified só marca quem já está decidido: recusado fora do Desfazer, expirado ou executado', async () => {
+    await approvals.create(permission({ id: 'pending' }))
+    await approvals.create(permission({ id: 'rej-open' }))
+    await approvals.create(permission({ id: 'rej-late' }))
+    await approvals.create(permission({ id: 'approved' }))
+    await approvals.create(permission({ id: 'executed' }))
+    await approvals.transition(
+      'rej-open',
+      ['pending'],
+      decide('rejected', 'user-bruno', NOW),
+    )
+    await approvals.transition(
+      'rej-late',
+      ['pending'],
+      decide('rejected', 'user-bruno', minutesFrom(NOW, -5)),
+    )
+    await approvals.transition(
+      'approved',
+      ['pending'],
+      decide('approved', 'user-bruno', minutesFrom(NOW, -5)),
+    )
+    await approvals.transition('executed', ['pending'], {
+      status: 'executed',
+    })
+
+    // pendente (o Desfazer venceu) ou recusado ainda na janela: não marca
+    expect(await approvals.markRunnerNotified('pending', NOW)).toBe(false)
+    expect(await approvals.markRunnerNotified('rej-open', NOW)).toBe(false)
+    expect(await approvals.markRunnerNotified('approved', NOW)).toBe(false)
+    expect(await approvals.markRunnerNotified('rej-late', NOW)).toBe(true)
+    expect(await approvals.markRunnerNotified('executed', NOW)).toBe(true)
+  })
+
+  it('transition com undoUntilAfter só vale com a janela ainda aberta', async () => {
+    await approvals.create(permission({ id: 'p-1' }))
+    await approvals.transition(
+      'p-1',
+      ['pending'],
+      decide('rejected', world.userId),
+    )
+
+    expect(
+      await approvals.transition(
+        'p-1',
+        ['rejected'],
+        { status: 'pending' },
+        { undoUntilAfter: minutesFrom(NOW, 0.5) },
+      ),
+    ).toBeNull()
+    expect(
+      await approvals.transition(
+        'p-1',
+        ['rejected'],
+        { status: 'pending' },
+        { undoUntilAfter: minutesFrom(NOW, 0.4) },
+      ),
+    ).toMatchObject({ status: 'pending' })
+  })
+
+  it('transition com runnerNotNotified não vale depois do aviso ao runner', async () => {
+    await approvals.create(permission({ id: 'p-1' }))
+    await approvals.create(permission({ id: 'p-2' }))
+    for (const id of ['p-1', 'p-2']) {
+      await approvals.transition(
+        id,
+        ['pending'],
+        decide('rejected', world.userId, minutesFrom(NOW, -5)),
+      )
+    }
+    await approvals.markRunnerNotified('p-1', NOW)
+
+    expect(
+      await approvals.transition(
+        'p-1',
+        ['rejected'],
+        { status: 'pending' },
+        { runnerNotNotified: true },
+      ),
+    ).toBeNull()
+    expect(
+      await approvals.transition(
+        'p-2',
+        ['rejected'],
+        { status: 'pending' },
+        { runnerNotNotified: true },
+      ),
+    ).toMatchObject({ status: 'pending' })
+  })
 })

@@ -698,6 +698,10 @@ describe('RecordRunnerEvent', () => {
     describe('permission', () => {
       const REQUEST_KEY = '6f1c2a4e-8d3b-4c5a-9e7f-1a2b3c4d5e6f'
 
+      beforeEach(async () => {
+        await repos.runs.transition('run-2', ['queued'], { status: 'running' })
+      })
+
       /** A Iara (Especialista, `run-2` em `p1`) quer dar push: acima do rank, pede a Sua vez. */
       const permissionRequested = (
         request: Partial<PermissionRequest> = {},
@@ -830,6 +834,38 @@ describe('RecordRunnerEvent', () => {
         ).toBe('ignored')
         expect(approvals()).toEqual([])
         expect(audit.events).toEqual([])
+      })
+
+      it.each(['queued', 'failed', 'cancelled', 'completed'] as const)(
+        'execução %s (não está esperando) é ignorada',
+        async (status) => {
+          await repos.runs.update('run-2', { status })
+
+          expect(await useCase.execute('runner-1', permissionRequested())).toBe(
+            'ignored',
+          )
+          expect(approvals()).toEqual([])
+        },
+      )
+
+      it('o mesmo requestKey em outra execução é outro pedido', async () => {
+        await repos.runs.create({
+          id: 'run-3',
+          companyId: 'acme',
+          projectId: 'p1',
+          agentId: 'agent-2',
+          chatId: 'chat-2',
+        })
+        await repos.runs.transition('run-3', ['queued'], { status: 'running' })
+        await useCase.execute('runner-1', permissionRequested())
+
+        expect(
+          await useCase.execute(
+            'runner-1',
+            permissionRequested({}, { runId: 'run-3' }, 'ev-perm-3'),
+          ),
+        ).toBe('applied')
+        expect(approvals()).toHaveLength(2)
       })
 
       it('agente que sumiu é ignorado', async () => {

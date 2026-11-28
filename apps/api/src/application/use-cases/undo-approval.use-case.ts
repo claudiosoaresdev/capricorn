@@ -68,7 +68,13 @@ export class UndoApproval {
               },
             }),
           },
-          { decidedByUserId: input.userId },
+          // confere de novo na gravação: a janela e o aviso ao runner (o varredor pode ter
+          // avisado a recusa entre a leitura e aqui; aí a recusa já valeu)
+          {
+            decidedByUserId: input.userId,
+            undoUntilAfter: now,
+            runnerNotNotified: true,
+          },
         )
       : null
     if (!undone) {

@@ -64,6 +64,14 @@ export type ApprovalPatch = Partial<
 export type ApprovalTransitionGuard = {
   /** Só vale se a janela de desfazer já acabou (`undoUntil <= undoUntilBefore`). */
   undoUntilBefore?: Date
+  /** Só vale se a janela de desfazer ainda está aberta (`undoUntil > undoUntilAfter`). */
+  undoUntilAfter?: Date
+  /**
+   * Só vale se o runner ainda não foi avisado da decisão (`runnerNotifiedAt` nulo). Com o
+   * `markRunnerNotified` condicional ao status, um Desfazer e um aviso da mesma recusa não
+   * valem os dois: o primeiro a gravar vence.
+   */
+  runnerNotNotified?: boolean
   /** Só vale se foi essa pessoa quem decidiu. */
   decidedByUserId?: string
 }
@@ -117,7 +125,11 @@ export interface ApprovalRepository {
     toExecute: string[]
     toNotify: string[]
   }>
-  /** Marca o aviso ao runner; `false` se já estava marcado (só um aviso por pedido). */
+  /**
+   * Marca o aviso ao runner, só se a decisão já não volta atrás: executado, recusado com o
+   * Desfazer encerrado (`undoUntil <= at`) ou expirado. `false` se já estava marcado (só um aviso
+   * por pedido) ou se a decisão ainda pode ser desfeita (ou já foi).
+   */
   markRunnerNotified(id: string, at: Date): Promise<boolean>
 }
 
@@ -232,6 +244,10 @@ export function createPrismaApprovalRepositories(
             ...(guard.undoUntilBefore && {
               undoUntil: { lte: guard.undoUntilBefore },
             }),
+            ...(guard.undoUntilAfter && {
+              undoUntil: { gt: guard.undoUntilAfter },
+            }),
+            ...(guard.runnerNotNotified && { runnerNotifiedAt: null }),
             ...(guard.decidedByUserId && {
               decidedByUserId: guard.decidedByUserId,
             }),
@@ -277,7 +293,15 @@ export function createPrismaApprovalRepositories(
       },
       async markRunnerNotified(id, at) {
         const { count } = await prisma.approvalRequest.updateMany({
-          where: { id, runnerNotifiedAt: null },
+          where: {
+            id,
+            runnerNotifiedAt: null,
+            OR: [
+              { status: 'EXECUTED' },
+              { status: 'EXPIRED' },
+              { status: 'REJECTED', undoUntil: { lte: at } },
+            ],
+          },
           data: { runnerNotifiedAt: at },
         })
         return count === 1

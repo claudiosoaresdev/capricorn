@@ -184,4 +184,28 @@ describe('UndoApproval', () => {
       always: false,
     })
   })
+
+  it('recusa já avisada ao runner (o varredor chegou entre a leitura e a volta) → 409 e nada volta', async () => {
+    await seedPermissionApproval(repos)
+    await repos.approvals.transition('a-perm', ['pending'], {
+      status: 'rejected',
+      decidedByUserId: 'u-ana',
+      decidedAt: DECIDED_AT,
+      undoUntil: plus(DECIDED_AT, 30_000),
+    })
+    // leu em 29,9 s; o varredor avisou o runner em 30 s; a volta grava em 30 s
+    now = plus(DECIDED_AT, 29_900)
+    const transition = repos.approvals.transition
+    repos.approvals.transition = async (id, from, patch, guard) => {
+      await repos.approvals.markRunnerNotified(id, plus(DECIDED_AT, 30_000))
+      return transition(id, from, patch, guard)
+    }
+
+    await expect(undo('u-ana', 'a-perm')).rejects.toMatchObject({
+      code: 'approval_undo_closed',
+    })
+    expect((await repos.approvals.findById('a-perm'))?.status).toBe('rejected')
+    expect(repos.data.approvalNotifiedAt.has('a-perm')).toBe(true)
+    expect(audit.events).toEqual([])
+  })
 })

@@ -740,6 +740,15 @@ export function createInMemoryAgentRepositories(
         ) {
           return null
         }
+        if (guard.runnerNotNotified && data.approvalNotifiedAt.has(id)) {
+          return null
+        }
+        if (
+          guard.undoUntilAfter &&
+          !(found.undoUntil && found.undoUntil > guard.undoUntilAfter)
+        ) {
+          return null
+        }
         if (
           guard.decidedByUserId &&
           found.decidedByUserId !== guard.decidedByUserId
@@ -777,9 +786,14 @@ export function createInMemoryAgentRepositories(
         }
       },
       async markRunnerNotified(id, at) {
-        if (!data.approvals.has(id) || data.approvalNotifiedAt.has(id)) {
-          return false
-        }
+        const found = data.approvals.get(id)
+        const settled =
+          found?.status === 'executed' ||
+          found?.status === 'expired' ||
+          (found?.status === 'rejected' &&
+            found.undoUntil !== null &&
+            found.undoUntil <= at)
+        if (!settled || data.approvalNotifiedAt.has(id)) return false
         data.approvalNotifiedAt.set(id, at)
         return true
       },

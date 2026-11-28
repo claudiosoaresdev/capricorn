@@ -105,6 +105,40 @@ describe('transaction', () => {
     })
   })
 
+  it('creates permission exceptions inside the transaction (rolled back with the rest)', async () => {
+    const create = (
+      tx: Parameters<Parameters<typeof repos.transaction>[0]>[0],
+    ) =>
+      tx.permissionExceptions.create({
+        agentId: world.agentId,
+        projectId: world.projectId,
+        action: 'PUSH',
+        grantedById: world.userId,
+        grantedAtRank: 'OPERATOR',
+      })
+
+    await expect(
+      repos.transaction(async (tx) => {
+        await create(tx)
+        throw new Error('falhou no meio')
+      }),
+    ).rejects.toThrow('falhou no meio')
+    expect(
+      await repos.permissionExceptions.listActive(
+        world.agentId,
+        world.projectId,
+      ),
+    ).toEqual([])
+
+    await repos.transaction(create)
+    expect(
+      await repos.permissionExceptions.listActive(
+        world.agentId,
+        world.projectId,
+      ),
+    ).toHaveLength(1)
+  })
+
   it('creates approvals inside the transaction (rolled back with the rest)', async () => {
     const create = (
       tx: Parameters<Parameters<typeof repos.transaction>[0]>[0],

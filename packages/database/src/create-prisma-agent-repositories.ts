@@ -56,6 +56,7 @@ import { INTERACTIVE_TRANSACTION } from './repositories/transaction-options.ts'
 export type AgentTransactionRepositories = PrismaChatRepositories &
   PrismaRunRepositories &
   PrismaApprovalRepositories &
+  PrismaPermissionExceptionRepositories &
   PrismaCloudCommandRepository &
   PrismaAgentMemoryRepository
 
@@ -103,6 +104,7 @@ export function createPrismaAgentRepositories(
             ...createPrismaChatRepositories(tx),
             ...createPrismaRunRepositories(tx),
             ...createPrismaApprovalRepositories(tx),
+            ...createPrismaPermissionExceptionRepositories(tx),
             ...createPrismaCloudCommandRepository(tx),
             ...createPrismaAgentMemoryRepository(tx),
           }),

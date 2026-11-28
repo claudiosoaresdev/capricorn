@@ -701,6 +701,73 @@ describe('ProcessDueApprovals', () => {
       })
     }
 
+    it('Sempre para com exceção ativa da mesma ação: não duplica', async () => {
+      await repos.permissionExceptions.create({
+        agentId: 'agent-2',
+        projectId: 'p1',
+        action: 'PUSH',
+        grantedById: 'u-bruno',
+        grantedAtRank: 'OPERATOR',
+      })
+      await repos.permissionExceptions.create({
+        agentId: 'agent-2',
+        projectId: 'p1',
+        action: 'EDIT',
+        grantedById: 'u-bruno',
+        grantedAtRank: 'OPERATOR',
+      })
+      await decidePermission('approved', { always: true })
+
+      await useCase.execute()
+
+      expect(
+        repos.data.permissionExceptions.filter((e) => e.action === 'PUSH'),
+      ).toHaveLength(1)
+      expect(audit.events).toEqual([])
+      expect(sent).toHaveLength(1)
+    })
+
+    it('falha ao gravar a exceção desfaz a execução e o aviso (nada se perde)', async () => {
+      await decidePermission('approved', { always: true })
+      vi.spyOn(repos.permissionExceptions, 'create').mockRejectedValueOnce(
+        new Error('banco caiu'),
+      )
+
+      await expect(useCase.execute()).rejects.toThrow('banco caiu')
+
+      expect((await repos.approvals.findById('a-perm'))?.status).toBe(
+        'approved',
+      )
+      expect(repos.data.approvalNotifiedAt.has('a-perm')).toBe(false)
+      expect(await queued()).toEqual([])
+      expect(sent).toEqual([])
+
+      await useCase.execute()
+      expect(repos.data.permissionExceptions).toHaveLength(1)
+      expect(sent).toHaveLength(1)
+    })
+
+    it('Desfazer que venceu o varredor: a recusa desfeita não é avisada', async () => {
+      await decidePermission('rejected')
+      // o Desfazer voltou o pedido a pendente entre a lista e o aviso
+      const listDue = repos.approvals.listDue
+      repos.approvals.listDue = async (at) => {
+        const due = await listDue(at)
+        await repos.approvals.transition('a-perm', ['rejected'], {
+          status: 'pending',
+          decidedByUserId: null,
+          decidedAt: null,
+          undoUntil: null,
+        })
+        return due
+      }
+
+      await useCase.execute()
+
+      expect(sent).toEqual([])
+      expect(repos.data.approvalNotifiedAt.has('a-perm')).toBe(false)
+    })
+
     it('desfeito entre a lista e a transição: não executa nem manda', async () => {
       const listDue = repos.approvals.listDue
       repos.approvals.listDue = async (at) => ({
@@ -716,7 +783,9 @@ describe('ProcessDueApprovals', () => {
 
     it('outra rodada avisou entre a lista e a gravação: não manda de novo', async () => {
       await decidePermission('rejected')
-      await repos.approvals.markRunnerNotified('a-perm', DECIDED_AT)
+      expect(
+        await repos.approvals.markRunnerNotified('a-perm', AFTER_WINDOW),
+      ).toBe(true)
       const listDue = repos.approvals.listDue
       repos.approvals.listDue = async (at) => ({
         ...(await listDue(at)),
