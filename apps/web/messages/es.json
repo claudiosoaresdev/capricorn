@@ -1166,6 +1166,34 @@
       "warnAt": "Aviso a las 20 h",
       "expires": "Expira",
       "undoNote": "Después de aprobar, puedes Deshacer durante 30 s."
+    },
+    "permission": {
+      "eyebrow": "Pedido de permiso",
+      "actions": {
+        "READ": "Leer",
+        "EDIT": "Editar",
+        "RUN_COMMAND": "Ejecutar comando",
+        "PUSH": "Push",
+        "MERGE": "Merge"
+      },
+      "does": {
+        "READ": "leer el proyecto",
+        "EDIT": "editar archivos del proyecto",
+        "RUN_COMMAND": "ejecutar comandos en el proyecto",
+        "PUSH": "enviar la rama al remoto",
+        "MERGE": "fusionar la rama"
+      },
+      "wants": "{agent} quiere habilitar {thing}",
+      "body": "{rank} necesita aprobación para {does}. La tarea espera.",
+      "when": "{time} · {expiry}",
+      "title": "{thing} · {agent}",
+      "trace": "claude -p → permission prompt tool · {tool} · {action}",
+      "approve": "Aprobar {action, select, READ {lectura} EDIT {edición} RUN_COMMAND {comando} PUSH {push} MERGE {merge} other {}}",
+      "always": "Siempre para {agent} en este proyecto",
+      "alwaysHint": "Solo Dueño o Admin lo marcan. Vale solo en {project}, queda en Permisos del proyecto y cae sola si {agent} pierde rango.",
+      "startsIn": "{action, select, READ {La lectura} EDIT {La edición} RUN_COMMAND {El comando} PUSH {El push} MERGE {El merge} other {La acción}} empieza en {seconds} s",
+      "undoHint": "Deshacer vale hasta entonces o hasta que {action, select, READ {la lectura} EDIT {la edición} RUN_COMMAND {el comando} PUSH {el push} MERGE {el merge} other {la acción}} empiece, lo que ocurra primero.",
+      "undoNote": "Después de aprobar, se puede deshacer por 30 s o hasta que {action, select, READ {la lectura} EDIT {la edición} RUN_COMMAND {el comando} PUSH {el push} MERGE {el merge} other {la acción}} empiece, lo que ocurra primero."
     }
   },
   "limits": {

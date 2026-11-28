@@ -306,6 +306,10 @@ export type ApprovalApprover = {
   role: CompanyRole
 }
 
+/** Ações do fluxo real que passam pela matriz de permissões (`@capricorn/agents`). */
+export type PermissionAction =
+  'READ' | 'EDIT' | 'RUN_COMMAND' | 'PUSH' | 'MERGE'
+
 /** Um pedido do Sua vez (`GET /companies/:id/approvals`); datas em ISO. */
 export type ApprovalItem = {
   id: string
@@ -334,6 +338,18 @@ export type ApprovalItem = {
     reason: string
     modelId: string
   }
+  /** Só nos pedidos de permissão: a ação da matriz e o que o `claude -p` quer rodar. */
+  permission?: {
+    action: PermissionAction
+    /** Ferramenta do Claude Code (`Bash`, `Edit`, `Read`…). */
+    toolName: string
+    command: string | null
+    path: string | null
+    /** Aprovado com "Sempre para": virou exceção do agente no projeto. */
+    always: boolean
+  }
+  /** A pessoa pode marcar "Sempre para" (Dono ou Admin, só em pedido de permissão). */
+  canAlways: boolean
   createdAt: string
   expiresAt: string
   decidedBy?: { userId: string; name: string }

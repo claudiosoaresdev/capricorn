@@ -30,6 +30,12 @@ import { initialsOf } from '@/lib/initials'
 
 import { useApprovalClock } from './approval-format'
 import { HireApproval, HiredLink } from './hire-approval'
+import {
+  AlwaysCheckbox,
+  PermissionApproval,
+  PermissionHeader,
+  usePermissionThing,
+} from './permission-approval'
 import { UndoBar } from './undo-bar'
 
 /** Limite do motivo da recusa (apps/api). */
@@ -120,16 +126,20 @@ export function ApprovalSummary({
           </span>
         </div>
         <ItemTitle className="text-md font-semibold text-text">
-          {item.hire
-            ? t('summary.hire', {
-                name: item.hire.name,
-                role: item.hire.roleTitle,
-                squad: item.hire.squadName,
-              })
-            : t('card.asks', {
-                agent: item.requestedBy.name,
-                type: t(`types.${item.type}`),
-              })}
+          {item.hire ? (
+            t('summary.hire', {
+              name: item.hire.name,
+              role: item.hire.roleTitle,
+              squad: item.hire.squadName,
+            })
+          ) : item.permission ? (
+            <PermissionWants item={item} permission={item.permission} />
+          ) : (
+            t('card.asks', {
+              agent: item.requestedBy.name,
+              type: t(`types.${item.type}`),
+            })
+          )}
         </ItemTitle>
         <p className="font-mono text-2xs text-text-muted">
           {!pending
@@ -182,6 +192,7 @@ export function ApprovalCard({
   const seconds = useSecondsUntil(item.undoUntil ?? null)
   const [rejecting, setRejecting] = useState(false)
   const [reason, setReason] = useState('')
+  const [always, setAlways] = useState(false)
 
   const pending = item.status === 'pending'
   const decidedByMe =
@@ -212,7 +223,9 @@ export function ApprovalCard({
       )}
     >
       <div className="flex flex-wrap items-center gap-2.5">
-        {pending ? (
+        {pending && item.permission ? (
+          <PermissionHeader item={item} />
+        ) : pending ? (
           <>
             <AgentFace
               agentId={item.requestedBy.agentId}
@@ -243,7 +256,12 @@ export function ApprovalCard({
           <>
             <StatusBadge item={item} undoing={undoing} />
             <span className="grow text-xs font-medium text-text-muted">
-              {[t(`types.${item.type}`), item.requestedBy.name, item.hire?.name]
+              {[
+                t(`types.${item.type}`),
+                item.requestedBy.name,
+                item.hire?.name,
+                item.permission?.command ?? item.permission?.path,
+              ]
                 .filter(Boolean)
                 .join(' · ')}
             </span>
@@ -255,6 +273,9 @@ export function ApprovalCard({
       </div>
 
       {item.hire && pending ? <HireApproval hire={item.hire} /> : null}
+      {item.permission && pending ? (
+        <PermissionApproval item={item} permission={item.permission} />
+      ) : null}
 
       {pending ? (
         rejecting ? (
@@ -287,25 +308,48 @@ export function ApprovalCard({
               className="px-3.5 font-semibold max-md:h-11 max-md:flex-1"
               disabled={decide.isPending}
               onClick={() =>
-                decide.mutate({ approvalId: item.id, decision: 'approve' })
+                decide.mutate({
+                  approvalId: item.id,
+                  decision: 'approve',
+                  ...(item.canAlways && always && { always: true }),
+                })
               }
             >
-              {item.hire ? <CheckIcon aria-hidden="true" /> : null}
-              {item.hire ? t('card.hire') : t('card.approve')}
+              {item.hire || item.permission ? (
+                <CheckIcon aria-hidden="true" />
+              ) : null}
+              {item.hire
+                ? t('card.hire')
+                : item.permission
+                  ? t('permission.approve', { action: item.permission.action })
+                  : t('card.approve')}
             </Button>
             <Button
-              variant="outline"
-              className="px-3 font-semibold max-md:h-11"
+              variant={item.permission ? 'ghost' : 'outline'}
+              className={cn(
+                'px-3 font-semibold max-md:h-11',
+                item.permission && 'text-text-muted',
+              )}
               disabled={decide.isPending}
               onClick={() => setRejecting(true)}
             >
               {t('card.reject')}
             </Button>
+            {item.permission && item.canAlways ? (
+              <AlwaysCheckbox
+                id={`always-${item.id}`}
+                agent={item.requestedBy.name}
+                checked={always}
+                disabled={decide.isPending}
+                onCheckedChange={setAlways}
+              />
+            ) : null}
           </div>
         )
       ) : undoing ? (
         <UndoBar
           rejected={item.status === 'rejected'}
+          action={item.permission?.action}
           seconds={seconds}
           pending={undo.isPending}
           onUndo={() => undo.mutate(item.id)}
@@ -319,6 +363,19 @@ export function ApprovalCard({
       ) : null}
     </Card>
   )
+}
+
+/** "{agente} quer liberar {coisa}" no cartão resumido. */
+function PermissionWants({
+  item,
+  permission,
+}: {
+  item: ApprovalItem
+  permission: NonNullable<ApprovalItem['permission']>
+}) {
+  const t = useTranslations('approvals.permission')
+  const thing = usePermissionThing(permission)
+  return t('wants', { agent: item.requestedBy.name, thing })
 }
 
 function StatusBadge({

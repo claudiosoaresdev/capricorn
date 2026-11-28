@@ -35,11 +35,40 @@ export const hireApproval = (
     reason: 'O plano de dezembro precisa de alguém no briefing.',
     modelId: 'haiku-5.5',
   },
+  canAlways: false,
   createdAt: '2026-11-27T21:32:00.000Z',
   expiresAt: '2026-11-28T21:32:00.000Z',
   approvers: [
     { userId: 'u1', name: 'Ana', role: 'owner' },
     { userId: 'u2', name: 'Bruno Lima', role: 'member' },
   ],
+  ...over,
+})
+
+/** Dados de teste do Sua vez: Rook (Especialista) pede para rodar `git push`. */
+export const permissionApproval = (
+  over: Partial<ApprovalItem> = {},
+): ApprovalItem => ({
+  ...hireApproval(),
+  id: 'ap1',
+  type: 'permission',
+  optional: false,
+  requestedBy: {
+    agentId: 'rook',
+    name: 'Rook',
+    iconFace: 2,
+    iconScheme: 'b',
+    rank: 'specialist',
+    roleTitle: 'Engenheiro de software',
+  },
+  hire: undefined,
+  permission: {
+    action: 'PUSH',
+    toolName: 'Bash',
+    command: 'git push origin docs/dark-mode',
+    path: null,
+    always: false,
+  },
+  canAlways: true,
   ...over,
 })

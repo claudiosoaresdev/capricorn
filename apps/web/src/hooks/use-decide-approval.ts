@@ -8,7 +8,7 @@ import { approve, reject } from '@/services/approvals.service'
 import { approvalsRootKey, replaceApproval } from './use-approvals'
 
 export type ApprovalDecision =
-  | { approvalId: string; decision: 'approve' }
+  | { approvalId: string; decision: 'approve'; always?: boolean }
   | { approvalId: string; decision: 'reject'; reason?: string }
 
 /**
@@ -19,7 +19,7 @@ export function useDecideApproval(companyId: string) {
   return useMutation({
     mutationFn: (input: ApprovalDecision) =>
       input.decision === 'approve'
-        ? approve(companyId, input.approvalId)
+        ? approve(companyId, input.approvalId, input.always)
         : reject(companyId, input.approvalId, input.reason),
     onSuccess: (approval) => replaceApproval(queryClient, companyId, approval),
     onSettled: () =>

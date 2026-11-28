@@ -13,6 +13,7 @@ import type { ApprovalItem } from '@/lib/api/types'
 import { initialsOf } from '@/lib/initials'
 
 import { APPROVAL_WARN_MS, useApprovalClock } from './approval-format'
+import { AlwaysNote, PermissionDetailHeader } from './permission-approval'
 
 /** Rótulo de seção do painel (Paper: 12/600, caixa alta, tracking-caps). */
 function SectionTitle({ children }: { children: ReactNode }) {
@@ -57,25 +58,32 @@ export function ApprovalDetail({
   meId: string | undefined
 }) {
   const t = useTranslations('approvals.detail')
+  const permissionT = useTranslations('approvals.permission')
   const clock = useApprovalClock()
   const warnAt = new Date(
     Date.parse(item.createdAt) + APPROVAL_WARN_MS,
   ).toISOString()
 
+  const { permission } = item
+
   return (
     <div className="flex flex-col gap-[18px]">
-      <Card className="gap-0 rounded-md border border-border py-0 ring-0">
-        <dl>
-          <Row
-            label={t('requestedBy')}
-            value={t('requester', {
-              name: item.requestedBy.name,
-              role: item.requestedBy.roleTitle,
-            })}
-          />
-          <Row label={t('project')} value={item.project.name} />
-        </dl>
-      </Card>
+      {permission ? (
+        <PermissionDetailHeader item={item} permission={permission} />
+      ) : (
+        <Card className="gap-0 rounded-md border border-border py-0 ring-0">
+          <dl>
+            <Row
+              label={t('requestedBy')}
+              value={t('requester', {
+                name: item.requestedBy.name,
+                role: item.requestedBy.roleTitle,
+              })}
+            />
+            <Row label={t('project')} value={item.project.name} />
+          </dl>
+        </Card>
+      )}
 
       <section className="flex flex-col gap-2.5 border-t border-divider pt-3.5">
         <SectionTitle>
@@ -118,12 +126,21 @@ export function ApprovalDetail({
         />
       </section>
 
-      <Item className="gap-2.5 rounded-md bg-fill-1 px-3.5 py-3">
-        <ClockIcon aria-hidden="true" className="size-4 text-text-muted" />
-        <ItemContent className="text-sm font-medium text-text">
-          {t('undoNote')}
-        </ItemContent>
-      </Item>
+      {permission ? (
+        <>
+          {item.canAlways ? <AlwaysNote item={item} /> : null}
+          <p className="text-xs leading-[18px] text-text-muted">
+            {permissionT('undoNote', { action: permission.action })}
+          </p>
+        </>
+      ) : (
+        <Item className="gap-2.5 rounded-md bg-fill-1 px-3.5 py-3">
+          <ClockIcon aria-hidden="true" className="size-4 text-text-muted" />
+          <ItemContent className="text-sm font-medium text-text">
+            {t('undoNote')}
+          </ItemContent>
+        </Item>
+      )}
     </div>
   )
 }

@@ -1166,6 +1166,34 @@
       "warnAt": "Reminder at 20 h",
       "expires": "Expires",
       "undoNote": "After approving, you can Undo for 30 s."
+    },
+    "permission": {
+      "eyebrow": "Permission request",
+      "actions": {
+        "READ": "Read",
+        "EDIT": "Edit",
+        "RUN_COMMAND": "Run command",
+        "PUSH": "Push",
+        "MERGE": "Merge"
+      },
+      "does": {
+        "READ": "read the project",
+        "EDIT": "edit project files",
+        "RUN_COMMAND": "run commands in the project",
+        "PUSH": "send the branch to the remote",
+        "MERGE": "merge the branch"
+      },
+      "wants": "{agent} wants to unlock {thing}",
+      "body": "{rank} needs approval to {does}. The task is waiting.",
+      "when": "{time} · {expiry}",
+      "title": "{thing} · {agent}",
+      "trace": "claude -p → permission prompt tool · {tool} · {action}",
+      "approve": "Approve {action, select, READ {read} EDIT {edit} RUN_COMMAND {command} PUSH {push} MERGE {merge} other {}}",
+      "always": "Always for {agent} in this project",
+      "alwaysHint": "Only Owner or Admin can check this. It applies only to {project}, lives in the project's Permissions and drops by itself if {agent} loses rank.",
+      "startsIn": "{action, select, READ {The read} EDIT {The edit} RUN_COMMAND {The command} PUSH {The push} MERGE {The merge} other {The action}} starts in {seconds} s",
+      "undoHint": "Undo works until then or until {action, select, READ {the read} EDIT {the edit} RUN_COMMAND {the command} PUSH {the push} MERGE {the merge} other {the action}} starts, whichever comes first.",
+      "undoNote": "After approving, you can undo for 30 s or until {action, select, READ {the read} EDIT {the edit} RUN_COMMAND {the command} PUSH {the push} MERGE {the merge} other {the action}} starts, whichever comes first."
     }
   },
   "limits": {
