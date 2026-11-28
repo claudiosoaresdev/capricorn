@@ -346,6 +346,7 @@ function createAgentUseCases(
     }),
     processDueApprovals: new ProcessDueApprovals({
       ...agents,
+      hub: runHub,
       audit: authDeps.audit,
       clock,
       ids,

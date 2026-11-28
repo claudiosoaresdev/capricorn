@@ -17,6 +17,7 @@ import {
   type ChatRecord,
   type CloudCommandRecord,
   NameTakenError,
+  type PermissionExceptionRecord,
   type ProjectRecord,
   type ProjectRunnerRecord,
   type RankRestrictionInput,
@@ -99,6 +100,14 @@ export function createInMemoryAgentRepositories(
     projectMembers: [] as { projectId: string; membershipId: string }[],
     /** Restrições por rank de cada projeto aberto pela interface. */
     rankRestrictions: new Map<string, RankRestrictionInput[]>(),
+    /** Quando o runner foi avisado da decisão de cada pedido de permissão. */
+    approvalNotifiedAt: new Map<string, Date>(),
+    /** Exceções "Sempre para", com a revogação (no banco, colunas da mesma linha). */
+    permissionExceptions: [] as (PermissionExceptionRecord & {
+      revokedAt: Date | null
+      revokedById: string | null
+      revokedReason: string | null
+    })[],
     /** Limites de gasto, com o dono da gravação (no banco há uma linha por empresa e squad). */
     limits: [] as (SpendingLimitRecord & { companyId: string })[],
     /** Nome de cada pessoa nos chats e nos pedidos (no banco vem da tabela de usuários). */
@@ -126,6 +135,26 @@ export function createInMemoryAgentRepositories(
       (r) =>
         r.companyId === companyId && r.createdAt >= from && r.createdAt < to,
     )
+
+  const toExceptionRecord = ({
+    revokedAt: _revokedAt,
+    revokedById: _revokedById,
+    revokedReason: _revokedReason,
+    ...record
+  }: (typeof data.permissionExceptions)[number]): PermissionExceptionRecord => ({
+    ...record,
+  })
+  /** O agente (rank de hoje, em maiúsculas como no Prisma) e quem concedeu (sem nome, o id). */
+  const exceptionNames = (e: PermissionExceptionRecord) => {
+    const agent = data.agents.get(e.agentId)!
+    return {
+      agentName: agent.name,
+      agentRank: (
+        agent.rank ?? 'recruit'
+      ).toUpperCase() as Uppercase<AgentRankName>,
+      grantedByName: data.userNames.get(e.grantedById) ?? e.grantedById,
+    }
+  }
 
   const repositories: AgentRepositories = {
     transaction<T>(work: (repos: AgentRepositories) => Promise<T>) {
@@ -175,6 +204,9 @@ export function createInMemoryAgentRepositories(
         })
         data.rankRestrictions.set(id, structuredClone(input.restrictions))
         return { id, name }
+      },
+      async findRankPolicies(projectId) {
+        return structuredClone(data.rankRestrictions.get(projectId) ?? [])
       },
       async listForCompany(companyId, projectIds) {
         return [...data.projects.values()]
@@ -714,7 +746,7 @@ export function createInMemoryAgentRepositories(
         ) {
           return null
         }
-        Object.assign(found, patch)
+        Object.assign(found, structuredClone(patch))
         return structuredClone(found)
       },
       async listDue(now) {
@@ -731,7 +763,86 @@ export function createInMemoryAgentRepositories(
                 a.status === 'approved' && a.undoUntil && a.undoUntil <= now,
             )
             .map((a) => a.id),
+          toNotify: all
+            .filter(
+              (a) =>
+                a.type === 'permission' &&
+                !data.approvalNotifiedAt.has(a.id) &&
+                ((a.status === 'rejected' &&
+                  a.undoUntil &&
+                  a.undoUntil <= now) ||
+                  a.status === 'expired'),
+            )
+            .map((a) => a.id),
         }
+      },
+      async markRunnerNotified(id, at) {
+        if (!data.approvals.has(id) || data.approvalNotifiedAt.has(id)) {
+          return false
+        }
+        data.approvalNotifiedAt.set(id, at)
+        return true
+      },
+    },
+    permissionExceptions: {
+      async create({ id, createdAt, ...input }) {
+        const record: PermissionExceptionRecord = {
+          id: id ?? nextId('exception'),
+          ...input,
+          createdAt: createdAt ?? EPOCH,
+        }
+        data.permissionExceptions.push({
+          ...record,
+          revokedAt: null,
+          revokedById: null,
+          revokedReason: null,
+        })
+        return { ...record }
+      },
+      async listActive(agentId, projectId) {
+        return data.permissionExceptions
+          .filter(
+            (e) =>
+              e.agentId === agentId &&
+              e.projectId === projectId &&
+              e.revokedAt === null,
+          )
+          .sort(byCreatedAt)
+          .map(toExceptionRecord)
+      },
+      async listActiveForProject(projectId) {
+        return data.permissionExceptions
+          .filter((e) => e.projectId === projectId && e.revokedAt === null)
+          .sort(byCreatedAt)
+          .map((e) => ({ ...toExceptionRecord(e), ...exceptionNames(e) }))
+      },
+      async listRevokedForProject(projectId, since) {
+        return data.permissionExceptions
+          .filter(
+            (e) =>
+              e.projectId === projectId &&
+              e.revokedAt !== null &&
+              e.revokedAt >= since,
+          )
+          .sort((a, b) => b.revokedAt!.getTime() - a.revokedAt!.getTime())
+          .map((e) => ({
+            ...toExceptionRecord(e),
+            ...exceptionNames(e),
+            revokedAt: e.revokedAt!,
+            revokedById: e.revokedById,
+            revokedReason: e.revokedReason,
+          }))
+      },
+      async revoke(id, projectId, by, reason, at) {
+        const found = data.permissionExceptions.find(
+          (e) =>
+            e.id === id && e.projectId === projectId && e.revokedAt === null,
+        )
+        if (!found) return false
+        found.revokedAt = at
+        found.revokedById = by
+        found.revokedReason = reason
+        return true
       },
     },
     spending: {

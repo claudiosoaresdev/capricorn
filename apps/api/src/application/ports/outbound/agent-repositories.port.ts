@@ -7,6 +7,7 @@ import type {
   ChatMessageRepository,
   ChatRepository,
   CloudCommandRepository,
+  PermissionExceptionRepository,
   ProjectRepository,
   ProjectRunnerRepository,
   RunEventRepository,
@@ -42,6 +43,8 @@ export interface AgentRepositories {
   readonly runs: RunRepository
   readonly runEvents: RunEventRepository
   readonly approvals: ApprovalRepository
+  /** Exceções "Sempre para" (agente, projeto, ação) que liberam o que pediria a Sua vez. */
+  readonly permissionExceptions: PermissionExceptionRepository
   readonly spending: SpendingRepository
   /** Leitura da auditoria (a gravação é a `AuditLog` do auth). */
   readonly auditEvents: AuditEventRepository

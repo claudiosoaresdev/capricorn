@@ -9,6 +9,7 @@ import {
   hireProposalSchema,
   linkResultSchema,
   memoryProfileSchema,
+  type PermissionRequest,
   pickResultSchema,
   type RunEvent,
   type RunnerEvent,
@@ -24,7 +25,9 @@ import type {
   AgentTransactionRepositories,
   ChatMessageStatusName,
   CloudCommandRepository,
+  PermissionExceptionRepository,
   Prisma,
+  ProjectRepository,
   ProjectRunnerRepository,
   RunnerRequestOutcome,
   RunnerRequestRepository,
@@ -37,6 +40,10 @@ import type {
 import type { AgentRepositories } from '../ports/outbound/agent-repositories.port.js'
 import type { ClockPort } from '../ports/outbound/clock.port.js'
 import type { RandomPort } from '../ports/outbound/random.port.js'
+import {
+  type PermissionApprovalPayload,
+  permissionsFor,
+} from '../services/agent-permissions.js'
 import {
   drawHireCandidate,
   type HireApprovalPayload,
@@ -84,6 +91,12 @@ export interface RecordRunnerEventDeps {
   readonly teams: Pick<TeamRepository, 'listTree'>
   /** Sorteio do candidato do pedido de contratação. */
   readonly random: RandomPort
+  /** Para o pedido de permissão: a matriz do projeto e as exceções do agente, agora. */
+  readonly projects: Pick<ProjectRepository, 'findRankPolicies'>
+  readonly permissionExceptions: Pick<
+    PermissionExceptionRepository,
+    'listActive'
+  >
   readonly audit: AuditLog
 }
 
@@ -139,7 +152,9 @@ export class RecordRunnerEvent {
       return this.recordProfile(runnerId, event)
     }
     if (event.type === 'approval.requested') {
-      return this.recordApprovalRequest(runnerId, event)
+      return event.payload.kind === 'permission'
+        ? this.recordPermissionRequest(runnerId, event, event.payload.request)
+        : this.recordApprovalRequest(runnerId, event)
     }
     if (event.type === 'runner.reply') {
       return this.recordReply(runnerId, event)
@@ -294,6 +309,69 @@ export class RecordRunnerEvent {
       subjectId: created.id,
       outcome: 'success',
       metadata: { type: 'hire', roleId: role.id, runId },
+    })
+    return 'applied'
+  }
+
+  /**
+   * Pedido de permissão da tool que o `claude -p` consulta (Sua vez): só se a execução existe,
+   * é desse agente e de um projeto deste runner (como o de contratação) e a ação pede a Sua vez
+   * agora (rank, matriz do projeto e exceções de hoje). Se já é `allow` ou `deny`, o pedido não
+   * vale: o runner decidiu com um nível velho e a tool responde pelo próprio prazo. Nasce
+   * `pending`, obrigatório, com o pedido e a execução no payload. O reenvio com o mesmo
+   * `requestKey` (mesmo em outro envelope) é repetido: um pedido só.
+   */
+  private async recordPermissionRequest(
+    runnerId: string,
+    event: ApprovalRequestedEvent,
+    request: PermissionRequest,
+  ): Promise<RecordOutcome> {
+    const { runId, agentId } = event.payload
+    const run = await this.runOfAgent(runnerId, runId, agentId)
+    if (!run) return 'ignored'
+    const agent = await this.deps.agents.findDetail(agentId)
+    if (!agent) return 'ignored'
+    const permissions = await permissionsFor(this.deps, {
+      agentId,
+      rank: agent.rank,
+      projectId: run.projectId,
+    })
+    if (permissions[request.action] !== 'ask') return 'ignored'
+
+    const payload: PermissionApprovalPayload = { ...request, runId }
+    const now = this.deps.clock.now()
+    const created = await this.deps.transaction(async (tx) => {
+      const inserted = await tx.runEvents.insertIgnoringDuplicate({
+        // pelo `requestKey`, não pelo envelope: o mesmo pedido em outro envelope é repetido
+        id: `permission:${request.requestKey}`,
+        runId,
+        seq: OFF_STREAM_SEQ,
+        type: event.type,
+        payload: { ...event.payload, request },
+      })
+      if (!inserted) return null
+      return tx.approvals.create({
+        companyId: run.companyId,
+        projectId: run.projectId,
+        type: 'permission',
+        requestedByAgentId: agentId,
+        runId,
+        payload,
+        optional: false,
+        createdAt: now,
+        expiresAt: new Date(now.getTime() + APPROVAL_TTL_MS),
+      })
+    })
+    if (!created) return 'duplicate'
+    await this.deps.audit.record({
+      companyId: run.companyId,
+      actorType: 'agent',
+      actorId: agentId,
+      action: 'approval.requested',
+      subjectType: 'ApprovalRequest',
+      subjectId: created.id,
+      outcome: 'success',
+      metadata: { type: 'permission', action: request.action, runId },
     })
     return 'applied'
   }

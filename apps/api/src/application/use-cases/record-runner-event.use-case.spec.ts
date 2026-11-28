@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { RunnerEvent } from '@capricorn/agents'
+import type { PermissionRequest, RunnerEvent } from '@capricorn/agents'
 import { RecordingAuditLog } from '@capricorn/auth/testing'
 
 import { seedAgent, seedSquad } from '../../testing/hiring-world.js'
@@ -491,14 +491,9 @@ describe('RecordRunnerEvent', () => {
   })
 
   describe('approval.requested', () => {
-    type Requested = Extract<
-      RecordableRunnerEvent,
-      { type: 'approval.requested' }
-    >
-
     const hireRequested = (
       request: Record<string, unknown> = {},
-      overrides: Partial<Requested['payload']> = {},
+      overrides: { runId?: string; agentId?: string } = {},
       id = 'ev-hire',
     ): RecordableRunnerEvent => ({
       id,
@@ -698,6 +693,152 @@ describe('RecordRunnerEvent', () => {
       repos.data.agents.delete('agent-1')
 
       expect(await useCase.execute('runner-1', hireRequested())).toBe('ignored')
+    })
+
+    describe('permission', () => {
+      const REQUEST_KEY = '6f1c2a4e-8d3b-4c5a-9e7f-1a2b3c4d5e6f'
+
+      /** A Iara (Especialista, `run-2` em `p1`) quer dar push: acima do rank, pede a Sua vez. */
+      const permissionRequested = (
+        request: Partial<PermissionRequest> = {},
+        overrides: { runId?: string; agentId?: string } = {},
+        id = 'ev-perm',
+      ): RecordableRunnerEvent => ({
+        id,
+        type: 'approval.requested',
+        payload: {
+          type: 'approval.requested',
+          runId: 'run-2',
+          agentId: 'agent-2',
+          kind: 'permission',
+          request: {
+            requestKey: REQUEST_KEY,
+            action: 'PUSH',
+            toolName: 'Bash',
+            command: 'git push origin main',
+            path: null,
+            ...request,
+          },
+          ...overrides,
+        },
+      })
+
+      it('ação em ask vira pedido pendente, obrigatório, com o pedido e a execução', async () => {
+        expect(await useCase.execute('runner-1', permissionRequested())).toBe(
+          'applied',
+        )
+
+        const [request] = approvals()
+        expect(request).toEqual({
+          id: expect.any(String),
+          companyId: 'acme',
+          projectId: 'p1',
+          type: 'permission',
+          status: 'pending',
+          requestedByAgentId: 'agent-2',
+          runId: 'run-2',
+          payload: {
+            requestKey: REQUEST_KEY,
+            action: 'PUSH',
+            toolName: 'Bash',
+            command: 'git push origin main',
+            path: null,
+            runId: 'run-2',
+          },
+          optional: false,
+          createdAt: NOW,
+          expiresAt: plus(NOW, 86_400_000),
+          decidedByUserId: null,
+          decidedAt: null,
+          undoUntil: null,
+          rejectReason: null,
+          executedAt: null,
+          failureReason: null,
+          resultAgentId: null,
+        })
+        expect(published).toEqual([])
+        expect(audit.events).toEqual([
+          {
+            companyId: 'acme',
+            actorType: 'agent',
+            actorId: 'agent-2',
+            action: 'approval.requested',
+            subjectType: 'ApprovalRequest',
+            subjectId: request!.id,
+            outcome: 'success',
+            metadata: { type: 'permission', action: 'PUSH', runId: 'run-2' },
+          },
+        ])
+      })
+
+      it('o mesmo pedido (mesmo requestKey) em outro envelope é repetido', async () => {
+        await useCase.execute('runner-1', permissionRequested())
+
+        expect(
+          await useCase.execute(
+            'runner-1',
+            permissionRequested({}, {}, 'ev-perm-again'),
+          ),
+        ).toBe('duplicate')
+        expect(await useCase.execute('runner-1', permissionRequested())).toBe(
+          'duplicate',
+        )
+        expect(approvals()).toHaveLength(1)
+        expect(audit.events).toHaveLength(1)
+      })
+
+      it('ação liberada por exceção ativa não abre pedido', async () => {
+        await repos.permissionExceptions.create({
+          agentId: 'agent-2',
+          projectId: 'p1',
+          action: 'PUSH',
+          grantedById: 'user-ana',
+          grantedAtRank: 'SPECIALIST',
+        })
+
+        expect(await useCase.execute('runner-1', permissionRequested())).toBe(
+          'ignored',
+        )
+        expect(approvals()).toEqual([])
+      })
+
+      it('ação em — no projeto não abre pedido', async () => {
+        repos.data.rankRestrictions.set('p1', [
+          {
+            rank: 'SPECIALIST',
+            deniedActions: ['PUSH'],
+            approvalActions: [],
+          },
+        ])
+
+        expect(await useCase.execute('runner-1', permissionRequested())).toBe(
+          'ignored',
+        )
+      })
+
+      it.each([
+        ['ação que já é allow (Especialista edita)', { action: 'EDIT' }, {}],
+        ['execução de projeto de outro runner', {}, { runId: 'run-p2' }],
+        ['execução de outro agente', {}, { agentId: 'agent-1' }],
+        ['execução desconhecida', {}, { runId: 'nada' }],
+      ] as const)('ignora: %s', async (_, request, overrides) => {
+        expect(
+          await useCase.execute(
+            'runner-1',
+            permissionRequested(request, overrides),
+          ),
+        ).toBe('ignored')
+        expect(approvals()).toEqual([])
+        expect(audit.events).toEqual([])
+      })
+
+      it('agente que sumiu é ignorado', async () => {
+        repos.data.agents.delete('agent-2')
+
+        expect(await useCase.execute('runner-1', permissionRequested())).toBe(
+          'ignored',
+        )
+      })
     })
   })
 

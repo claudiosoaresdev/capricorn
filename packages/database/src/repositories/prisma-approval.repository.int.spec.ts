@@ -163,6 +163,21 @@ describe('approvals', () => {
     ).toMatchObject({ status: 'rejected', rejectReason: 'mudei de ideia' })
   })
 
+  it('transition troca o payload junto com a decisão (o "Sempre para" do pedido de permissão)', async () => {
+    await approvals.create(aHire({ type: 'permission', optional: false }))
+
+    const approved = await approvals.transition('ap-1', ['pending'], {
+      ...decide('approved', world.userId),
+      payload: { action: 'PUSH', always: true },
+    })
+
+    expect(approved?.payload).toStrictEqual({ action: 'PUSH', always: true })
+    expect((await approvals.findById('ap-1'))?.payload).toStrictEqual({
+      action: 'PUSH',
+      always: true,
+    })
+  })
+
   it('listForCompany filtra pelos projetos da pessoa e traz decididos recentes', async () => {
     await prisma.project.create({
       data: { id: 'project-2', companyId: world.companyId, name: 'App' },

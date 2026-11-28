@@ -1,12 +1,16 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { CloudCommand } from '@capricorn/agents'
 import { RecordingAuditLog } from '@capricorn/auth/testing'
 import { NameTakenError, SquadNameTakenError } from '@capricorn/database'
 
 import {
   APPROVAL_CREATED_AT,
   hirePayload,
+  PERMISSION_REQUEST_KEY,
+  permissionPayload,
   seedApprovalWorld,
+  seedPermissionApproval,
 } from '../../testing/approval-world.js'
 import { seedAgent, seedSquad } from '../../testing/hiring-world.js'
 import {
@@ -25,6 +29,8 @@ let audit: RecordingAuditLog
 let now: Date
 let ids: number
 let useCase: ProcessDueApprovals
+/** O que o hub entregou na hora a cada runner. */
+let sent: { runnerId: string; command: CloudCommand }[]
 
 async function setup(payload: HireApprovalPayload = hirePayload()) {
   audit = new RecordingAuditLog()
@@ -32,8 +38,15 @@ async function setup(payload: HireApprovalPayload = hirePayload()) {
   await seedApprovalWorld(repos, payload)
   now = AFTER_WINDOW
   ids = 0
+  sent = []
   useCase = new ProcessDueApprovals({
     ...repos,
+    hub: {
+      send: (runnerId, command) => {
+        sent.push({ runnerId, command })
+        return true
+      },
+    },
     audit,
     clock: { now: () => now },
     ids: { next: () => `agent-new-${++ids}` },
@@ -473,6 +486,298 @@ describe('ProcessDueApprovals', () => {
       expired: 0,
       executed: 0,
       failed: 0,
+    })
+  })
+
+  describe('pedido de permissão', () => {
+    beforeEach(async () => {
+      await seedPermissionApproval(repos)
+    })
+
+    /** Decide `a-perm` em `DECIDED_AT`, como o DecideApproval grava. */
+    const decidePermission = (
+      status: 'approved' | 'rejected',
+      extra: { always?: boolean; rejectReason?: string | null } = {},
+    ) =>
+      repos.approvals.transition('a-perm', ['pending'], {
+        status,
+        decidedByUserId: 'u-ana',
+        decidedAt: DECIDED_AT,
+        undoUntil: plus(DECIDED_AT, 30_000),
+        rejectReason: extra.rejectReason ?? null,
+        ...(status === 'approved' && {
+          payload: { ...permissionPayload(), always: extra.always ?? false },
+        }),
+      })
+
+    const resolved = (decision: 'allow' | 'deny', message: string | null) => ({
+      type: 'approval.resolved',
+      payload: {
+        type: 'approval.resolved',
+        approvalId: 'a-perm',
+        runId: 'run-perm',
+        requestKey: PERMISSION_REQUEST_KEY,
+        decision,
+        message,
+      },
+    })
+
+    const queued = () =>
+      repos.cloudCommands
+        .listPending('runner-1')
+        .then((all) => all.filter((c) => c.type === 'approval.resolved'))
+
+    it('aprovado + 30 s: executed e um approval.resolved allow (fila e na hora), sem exceção', async () => {
+      await decidePermission('approved')
+
+      expect(await useCase.execute()).toEqual({
+        expired: 0,
+        executed: 1,
+        failed: 0,
+      })
+
+      expect(await repos.approvals.findById('a-perm')).toMatchObject({
+        status: 'executed',
+        executedAt: AFTER_WINDOW,
+      })
+      const [command] = await queued()
+      expect(command).toMatchObject({
+        runnerId: 'runner-1',
+        createdAt: AFTER_WINDOW,
+        ...resolved('allow', null),
+      })
+      expect(sent).toEqual([
+        {
+          runnerId: 'runner-1',
+          command: { id: command!.id, ...resolved('allow', null) },
+        },
+      ])
+      expect(repos.data.approvalNotifiedAt.get('a-perm')).toEqual(AFTER_WINDOW)
+      expect(repos.data.permissionExceptions).toEqual([])
+    })
+
+    it('aprovado com Sempre para: grava a exceção no rank de hoje e audita', async () => {
+      await decidePermission('approved', { always: true })
+
+      await useCase.execute()
+
+      expect(repos.data.permissionExceptions).toEqual([
+        expect.objectContaining({
+          agentId: 'agent-2',
+          projectId: 'p1',
+          action: 'PUSH',
+          grantedById: 'u-ana',
+          grantedAtRank: 'OPERATOR',
+          createdAt: AFTER_WINDOW,
+          revokedAt: null,
+        }),
+      ])
+      const [exception] = repos.data.permissionExceptions
+      expect(audit.events).toEqual([
+        {
+          companyId: 'acme',
+          actorType: 'system',
+          action: 'permission.exception_granted',
+          subjectType: 'AgentPermissionException',
+          subjectId: exception!.id,
+          outcome: 'success',
+          metadata: {
+            approvalId: 'a-perm',
+            agentId: 'agent-2',
+            projectId: 'p1',
+            action: 'PUSH',
+            grantedBy: 'u-ana',
+          },
+        },
+      ])
+      expect(sent).toHaveLength(1)
+    })
+
+    it('Sempre para de agente que sumiu: libera sem gravar exceção', async () => {
+      await decidePermission('approved', { always: true })
+      repos.data.agents.delete('agent-2')
+
+      await useCase.execute()
+
+      expect(repos.data.permissionExceptions).toEqual([])
+      expect(sent).toHaveLength(1)
+    })
+
+    it('desfeito dentro da janela: nada enviado e nenhuma exceção', async () => {
+      await decidePermission('approved', { always: true })
+      now = plus(DECIDED_AT, 29_000)
+      await useCase.execute()
+      // o Desfazer volta a pendente e desmarca o Sempre para
+      await repos.approvals.transition('a-perm', ['approved'], {
+        status: 'pending',
+        decidedByUserId: null,
+        decidedAt: null,
+        undoUntil: null,
+        payload: { ...permissionPayload(), always: false },
+      })
+      now = AFTER_WINDOW
+      await useCase.execute()
+
+      expect((await repos.approvals.findById('a-perm'))?.status).toBe('pending')
+      expect(sent).toEqual([])
+      expect(await queued()).toEqual([])
+      expect(repos.data.permissionExceptions).toEqual([])
+    })
+
+    it('recusado + 30 s: deny com o motivo; dentro da janela, nada', async () => {
+      await decidePermission('rejected', { rejectReason: 'Agora não' })
+      now = plus(DECIDED_AT, 29_000)
+      await useCase.execute()
+      expect(sent).toEqual([])
+
+      now = AFTER_WINDOW
+      await useCase.execute()
+
+      expect(sent.map((s) => s.command)).toEqual([
+        expect.objectContaining(resolved('deny', 'Agora não')),
+      ])
+      expect((await repos.approvals.findById('a-perm'))?.status).toBe(
+        'rejected',
+      )
+    })
+
+    it('recusado sem motivo: deny "Pedido recusado."', async () => {
+      await decidePermission('rejected')
+
+      await useCase.execute()
+
+      expect(sent.map((s) => s.command)).toEqual([
+        expect.objectContaining(resolved('deny', 'Pedido recusado.')),
+      ])
+    })
+
+    it('expirado: deny "O pedido expirou." (na rodada seguinte à que expira)', async () => {
+      now = plus(APPROVAL_CREATED_AT, 86_400_000)
+      await useCase.execute()
+      await useCase.execute()
+
+      expect(sent.map((s) => s.command)).toEqual([
+        expect.objectContaining(resolved('deny', 'O pedido expirou.')),
+      ])
+    })
+
+    it('rodada repetida não manda de novo', async () => {
+      await decidePermission('approved')
+      await useCase.execute()
+      await useCase.execute()
+
+      await setupRejected()
+      await useCase.execute()
+      await useCase.execute()
+
+      expect(sent.map((s) => s.command.payload)).toEqual([
+        expect.objectContaining({ approvalId: 'a-perm', decision: 'allow' }),
+        expect.objectContaining({ approvalId: 'a-perm-2', decision: 'deny' }),
+      ])
+      expect(await queued()).toHaveLength(2)
+    })
+
+    /** Outro pedido da Iara (`a-perm-2`), recusado em `DECIDED_AT`. */
+    async function setupRejected() {
+      await repos.approvals.create({
+        id: 'a-perm-2',
+        companyId: 'acme',
+        projectId: 'p1',
+        type: 'permission',
+        requestedByAgentId: 'agent-2',
+        runId: 'run-perm',
+        payload: permissionPayload({
+          requestKey: '7a1c2a4e-8d3b-4c5a-9e7f-1a2b3c4d5e6f',
+        }),
+        optional: false,
+        createdAt: APPROVAL_CREATED_AT,
+        expiresAt: plus(APPROVAL_CREATED_AT, 86_400_000),
+      })
+      await repos.approvals.transition('a-perm-2', ['pending'], {
+        status: 'rejected',
+        decidedByUserId: 'u-ana',
+        decidedAt: DECIDED_AT,
+        undoUntil: plus(DECIDED_AT, 30_000),
+      })
+    }
+
+    it('desfeito entre a lista e a transição: não executa nem manda', async () => {
+      const listDue = repos.approvals.listDue
+      repos.approvals.listDue = async (at) => ({
+        ...(await listDue(at)),
+        toExecute: ['a-perm'],
+      })
+
+      expect(await useCase.execute()).toMatchObject({ executed: 0 })
+      expect((await repos.approvals.findById('a-perm'))?.status).toBe('pending')
+      expect(sent).toEqual([])
+      expect(repos.data.approvalNotifiedAt.has('a-perm')).toBe(false)
+    })
+
+    it('outra rodada avisou entre a lista e a gravação: não manda de novo', async () => {
+      await decidePermission('rejected')
+      await repos.approvals.markRunnerNotified('a-perm', DECIDED_AT)
+      const listDue = repos.approvals.listDue
+      repos.approvals.listDue = async (at) => ({
+        ...(await listDue(at)),
+        toNotify: ['a-perm', 'sumiu'],
+      })
+
+      await useCase.execute()
+
+      expect(sent).toEqual([])
+    })
+
+    it.each(['failed', 'cancelled', 'completed'] as const)(
+      'execução já %s: aprovar só registra (executed e exceção), nenhum comando',
+      async (status) => {
+        await repos.runs.transition('run-perm', ['running'], { status })
+        await decidePermission('approved', { always: true })
+
+        await useCase.execute()
+
+        expect((await repos.approvals.findById('a-perm'))?.status).toBe(
+          'executed',
+        )
+        expect(repos.data.permissionExceptions).toHaveLength(1)
+        expect(repos.data.approvalNotifiedAt.has('a-perm')).toBe(true)
+        expect(sent).toEqual([])
+        expect(await queued()).toEqual([])
+      },
+    )
+
+    it('execução que sumiu ou projeto sem computador: recusa só registra', async () => {
+      await decidePermission('rejected')
+      await repos.projectRunners.deleteByProject('p1')
+
+      await useCase.execute()
+
+      expect(repos.data.approvalNotifiedAt.has('a-perm')).toBe(true)
+      expect(sent).toEqual([])
+
+      await setupRejected()
+      repos.data.runs.delete('run-perm')
+      await useCase.execute()
+      expect(repos.data.approvalNotifiedAt.has('a-perm-2')).toBe(true)
+      expect(sent).toEqual([])
+    })
+
+    it('runner desligado: o comando fica na fila para quando ele voltar', async () => {
+      await decidePermission('approved')
+      const send = vi.fn(() => false)
+      useCase = new ProcessDueApprovals({
+        ...repos,
+        hub: { send },
+        audit,
+        clock: { now: () => now },
+        ids: { next: () => `id-${++ids}` },
+        random: () => 0,
+      })
+
+      await useCase.execute()
+
+      expect(send).toHaveBeenCalledOnce()
+      expect(await queued()).toHaveLength(1)
     })
   })
 })

@@ -42,7 +42,10 @@ export type NewApprovalRecord = {
   expiresAt: Date
 }
 
-/** O que uma transição pode gravar. `undoUntil: null` fecha a janela de desfazer. */
+/**
+ * O que uma transição pode gravar. `undoUntil: null` fecha a janela de desfazer; `payload`
+ * troca o payload inteiro (ex.: o "Sempre para" marcado na aprovação de uma permissão).
+ */
 export type ApprovalPatch = Partial<
   Pick<
     ApprovalRecord,
@@ -55,7 +58,7 @@ export type ApprovalPatch = Partial<
     | 'failureReason'
     | 'resultAgentId'
   >
->
+> & { payload?: Prisma.InputJsonValue }
 
 /** Condições extras da transição, além de o status estar em `from`. */
 export type ApprovalTransitionGuard = {

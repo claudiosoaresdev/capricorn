@@ -156,6 +156,28 @@ describe('GET /companies/:companyId/approvals', () => {
   })
 })
 
+/** Pedido de permissão pendente em `p1` (push), que vence em 1 h. */
+const permissionDue = (id: string) =>
+  t.agents.approvals.create({
+    id,
+    companyId: 'acme',
+    projectId: 'p1',
+    type: 'permission',
+    requestedByAgentId: 'agent-1',
+    runId: 'run-1',
+    payload: {
+      requestKey: '6f1c2a4e-8d3b-4c5a-9e7f-1a2b3c4d5e6f',
+      action: 'PUSH',
+      toolName: 'Bash',
+      command: 'git push',
+      path: null,
+      runId: 'run-1',
+    },
+    optional: false,
+    createdAt: new Date(Date.now() - 3_600_000),
+    expiresAt: new Date(Date.now() + 3_600_000),
+  })
+
 /** Pedido `due` em `p1` que vence em `expiresInMs` (relógio real do app). */
 const due = (id: string, expiresInMs: number) =>
   t.agents.approvals.create({
@@ -279,6 +301,57 @@ describe('POST /companies/:companyId/approvals/:approvalId/(approve|reject|undo)
     expect(response.json()).toEqual({
       code: 'not_found',
       message: 'Pedido não encontrado.',
+    })
+  })
+
+  it('Dono aprova permissão com always: o item volta marcado e com canAlways', async () => {
+    const token = await ana('owner')
+    await permissionDue('a-perm')
+
+    const listed = await get(token, '?projectId=p1')
+    expect(
+      listed.json().items.find((i: { id: string }) => i.id === 'a-perm'),
+    ).toMatchObject({
+      type: 'permission',
+      permission: { action: 'PUSH', command: 'git push', always: false },
+      canAlways: true,
+    })
+
+    const approved = await post(token, 'a-perm', 'approve', { always: true })
+
+    expect(approved.statusCode).toBe(200)
+    expect(approved.json().approval).toMatchObject({
+      status: 'approved',
+      permission: { always: true },
+      canAlways: true,
+    })
+  })
+
+  it('Membro com always → 403 forbidden e o pedido continua pendente', async () => {
+    const token = await ana('member', ['p1'])
+    await permissionDue('a-perm')
+
+    const response = await post(token, 'a-perm', 'approve', { always: true })
+
+    expect(response.statusCode).toBe(403)
+    expect(response.json()).toEqual({
+      code: 'forbidden',
+      message: 'Só Dono ou Admin marca Sempre para.',
+    })
+    expect((await t.agents.approvals.findById('a-perm'))?.status).toBe(
+      'pending',
+    )
+  })
+
+  it('always em contratação → 422 always_not_allowed', async () => {
+    const token = await ana('owner')
+
+    const response = await post(token, 'a1', 'approve', { always: true })
+
+    expect(response.statusCode).toBe(422)
+    expect(response.json()).toEqual({
+      code: 'always_not_allowed',
+      message: 'Este pedido não aceita Sempre para.',
     })
   })
 })

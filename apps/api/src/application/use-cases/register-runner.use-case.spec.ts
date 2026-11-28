@@ -246,6 +246,13 @@ describe('RegisterRunner', () => {
       text: 'oi',
       history: [],
       agent: capriBriefFixture('agent-1'),
+      permissions: {
+        READ: 'allow',
+        EDIT: 'allow',
+        RUN_COMMAND: 'allow',
+        PUSH: 'allow',
+        MERGE: 'allow',
+      },
     }
     await enqueue('chat-p1', chat)
     await enqueue('cancel-p1', { type: 'run.cancel', runId: 'run-p1' })

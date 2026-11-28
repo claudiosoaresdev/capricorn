@@ -4,6 +4,7 @@ import { z } from 'zod'
 import {
   APPROVAL_STATUSES,
   APPROVAL_TYPES,
+  FLOW_ACTIONS,
   personalitySchema,
   type Sector,
   SECTOR_LABELS,
@@ -48,6 +49,16 @@ const approvalItem = z.object({
       modelId: z.string(),
     })
     .optional(),
+  permission: z
+    .object({
+      action: z.enum(FLOW_ACTIONS),
+      toolName: z.string(),
+      command: z.string().nullable(),
+      path: z.string().nullable(),
+      always: z.boolean(),
+    })
+    .optional(),
+  canAlways: z.boolean(),
   createdAt: z.string(),
   expiresAt: z.string(),
   decidedBy: z.object({ userId: z.string(), name: z.string() }).optional(),
@@ -80,6 +91,11 @@ const rejectBody = z
       .optional()
       .transform((reason) => (reason === '' ? undefined : reason)),
   })
+  // sem corpo nenhum (o fetch sem body chega como `null`)
+  .nullish()
+
+const approveBody = z
+  .object({ always: z.boolean().optional() })
   // sem corpo nenhum (o fetch sem body chega como `null`)
   .nullish()
 
@@ -136,8 +152,9 @@ export const approvalRoutes: FastifyPluginAsyncZod<
         security: bearerSecurity,
         summary:
           'Aprova o pedido; executa quando a janela de desfazer (30 s) acaba',
-        description: DECIDE_ERRORS,
+        description: `${DECIDE_ERRORS} Com \`always\` (Sempre para {agente} neste projeto): 422 \`always_not_allowed\` (pedido que não é de permissão), 403 \`forbidden\` (só Dono ou Admin).`,
         params: approvalParams,
+        body: approveBody,
         response: { 200: approvalResponse },
       },
     },
@@ -148,6 +165,7 @@ export const approvalRoutes: FastifyPluginAsyncZod<
         companyId: request.params.companyId,
         approvalId: request.params.approvalId,
         decision: 'approve',
+        always: request.body?.always,
       }),
     }),
   )
@@ -193,6 +211,7 @@ export const approvalRoutes: FastifyPluginAsyncZod<
     },
     async (request) => ({
       approval: await undoApproval.execute({
+        ability: request.ability,
         userId: request.person.userId,
         companyId: request.params.companyId,
         approvalId: request.params.approvalId,
