@@ -76,10 +76,10 @@ export interface ApiSessionOptions {
 }
 
 /**
- * Sessão do runner na API, como um app de computador (sem `Origin`): login por código do
- * e-mail (e segunda etapa, se a conta tiver), com `deviceName: 'Runner · <hostname>'`. A
- * API registra todo login por código como `deviceKind: 'desktop'` (as rotas de código não
- * aceitam o campo). O refresh token fica só no keychain (`refresh-token`); o access, só em
+ * Sessão do runner na API, como um app de computador (sem `Origin`): login por e-mail e
+ * senha ou por código do e-mail (e segunda etapa, se a conta tiver), com
+ * `deviceName: 'Runner · <hostname>'`. A senha manda `deviceKind: 'desktop'`; a API registra
+ * todo login por código como `desktop` (as rotas de código não aceitam o campo). O refresh token fica só no keychain (`refresh-token`); o access, só em
  * memória.
  *
  * Renovação: `POST /auth/refresh` com `{ refreshToken }` no corpo **e** o cookie
@@ -114,7 +114,26 @@ export class ApiSession {
       code: code.trim(),
       deviceName: this.deviceName,
     })
-    const result = body as TokenPair | MfaChallenge
+    return this.finishLogin(body as TokenPair | MfaChallenge)
+  }
+
+  /**
+   * Login com e-mail e senha (`POST /auth/login`, só computador). A senha vai só no corpo
+   * deste pedido: não é guardada nem logada; só os tokens ficam (como no login por código).
+   */
+  async loginWithPassword(email: string, password: string): Promise<LoginStep> {
+    const { body } = await this.post('/auth/login', {
+      email,
+      password,
+      deviceName: this.deviceName,
+      deviceKind: 'desktop',
+    })
+    return this.finishLogin(body as TokenPair | MfaChallenge)
+  }
+
+  private async finishLogin(
+    result: TokenPair | MfaChallenge,
+  ): Promise<LoginStep> {
     if ('mfaRequired' in result) {
       return { status: 'mfa', challengeToken: result.challengeToken }
     }

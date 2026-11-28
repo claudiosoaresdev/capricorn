@@ -28,14 +28,17 @@ como `failed` e a fila de eventos não era esvaziada.
 ## CLI `capricorn-runner`
 
 ```bash
-capricorn-runner login                 # e-mail, código do e-mail e, se a conta pedir, o do app
+capricorn-runner login                 # e-mail, senha (sem eco) e, se a conta pedir, o código do app
+capricorn-runner login --code         # alternativa: código enviado por e-mail (em vez da senha)
 capricorn-runner projects add . --company <companyId> --name "Site"
 capricorn-runner start                 # liga à nuvem; Ctrl+C para sair
 ```
 
-- `login` entra como "Runner · <hostname>" (`/auth/login/code/request`,
-  `/auth/login/code/verify` e `/auth/2fa/verify`). O refresh token fica só no keychain;
-  o access token, só em memória.
+- `login` entra como "Runner · <hostname>" com e-mail e senha (`POST /auth/login`, a senha é
+  digitada sem eco e nunca é guardada nem mostrada). `login --code` usa o código do e-mail
+  (`/auth/login/code/request` e `/auth/login/code/verify`). Em ambos, se a conta tem duas
+  etapas, vem a segunda (`/auth/2fa/verify`). O refresh token fica só no keychain; o access
+  token, só em memória.
 - `projects add` cria o projeto na API (`POST /companies/:companyId/projects`) e grava
   a pasta (caminho absoluto) em `~/.capricorn/runner.json`.
 - `start` conecta em `ws(s)://<api>/runners/connect`, manda o `runner.hello`, responde
