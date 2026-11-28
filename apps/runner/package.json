@@ -31,6 +31,7 @@
   "dependencies": {
     "@capricorn/agents": "*",
     "@mastra/core": "^1.86.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@napi-rs/keyring": "^2.1.2",
     "ai-sdk-provider-claude-code": "^4.4.1",
     "ws": "^8.23.0",
