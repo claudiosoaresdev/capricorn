@@ -212,12 +212,15 @@ function DecidedLine({
             className={`size-3.5 shrink-0 ${tone}`}
           />
         )}
-        <span className={`truncate text-sm font-semibold ${tone}`}>
+        <span className={`shrink-0 text-sm font-semibold ${tone}`}>
           {label}
         </span>
-        <span className="truncate text-sm text-text-muted">· {verb}</span>
+        <span className="shrink-0 text-sm text-text-muted">· {verb}</span>
         {target ? (
-          <span className="min-w-0 truncate font-mono text-xs text-text">
+          <span
+            title={target}
+            className="min-w-0 truncate font-mono text-xs text-text"
+          >
             {target}
           </span>
         ) : null}

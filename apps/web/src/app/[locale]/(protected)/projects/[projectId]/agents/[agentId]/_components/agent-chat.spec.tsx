@@ -225,6 +225,13 @@ describe('AgentChat', () => {
     expect(screen.queryByRole('link', { name: 'Abrir pedido' })).toBeNull()
     expect(label.className).toContain('text-text-muted')
     expect(label.className).not.toContain('text-warn-text')
+    // o rótulo e o verbo não encolhem; só o alvo trunca (e mostra inteiro no title)
+    expect(label.className).toContain('shrink-0')
+    expect(label.className).not.toContain('truncate')
+    expect(screen.getByText('· Rodando').className).toContain('shrink-0')
+    const target = screen.getByText('ls')
+    expect(target.className).toContain('truncate')
+    expect(target.getAttribute('title')).toBe('ls')
   })
 
   it('Liberado aparece sem link', async () => {
