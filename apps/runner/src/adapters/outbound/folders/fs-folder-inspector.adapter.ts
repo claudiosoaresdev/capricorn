@@ -86,22 +86,23 @@ export class FsFolderInspector implements FolderInspectorPort {
     const pkg = await this.readJson(join(path, 'package.json'))
     const pnpmGlobs = await this.readPnpmGlobs(path)
     const monorepoTool = this.monorepoTool(pkg, entries)
+    const packageDirs =
+      monorepoTool === null
+        ? []
+        : await this.packageDirs(path, [...workspaceGlobs(pkg), ...pnpmGlobs])
+    const workspacePkgs = await Promise.all(
+      packageDirs.map((dir) => this.readJson(join(dir, 'package.json'))),
+    )
 
     return {
       ...base,
       readable: true,
       git: await this.readGit(path),
-      stack: stackOf(pkg),
+      stack: stackOf([pkg, ...workspacePkgs]),
       monorepo:
         monorepoTool === null
           ? null
-          : {
-              tool: monorepoTool,
-              packages: await this.countPackages(path, [
-                ...workspaceGlobs(pkg),
-                ...pnpmGlobs,
-              ]),
-            },
+          : { tool: monorepoTool, packages: packageDirs.length },
       commands: Object.keys(pkg?.scripts ?? {}).slice(0, MAX_ITEMS),
       rules: await this.existing(path, RULE_FILES),
       featureDocs: await this.fs.exists(join(path, 'docs', 'funcionalidades')),
@@ -147,12 +148,12 @@ export class FsFolderInspector implements FolderInspectorPort {
     return pkg?.workspaces === undefined ? null : 'npm'
   }
 
-  /** Conta pastas dos globs `dir/*` que têm `package.json`. Só o `/*` final é suportado. */
-  private async countPackages(
+  /** Pastas dos globs `dir/*` que têm `package.json`. Só o `/*` final é suportado. */
+  private async packageDirs(
     path: string,
     globs: readonly string[],
-  ): Promise<number> {
-    let count = 0
+  ): Promise<string[]> {
+    const found: string[] = []
     for (const glob of globs) {
       if (!glob.endsWith('/*')) continue
       const dir = join(path, glob.slice(0, -2))
@@ -163,10 +164,11 @@ export class FsFolderInspector implements FolderInspectorPort {
         continue
       }
       for (const child of children) {
-        if (await this.fs.exists(join(dir, child, 'package.json'))) count += 1
+        if (await this.fs.exists(join(dir, child, 'package.json')))
+          found.push(join(dir, child))
       }
     }
-    return count
+    return found
   }
 
   private async readPnpmGlobs(path: string): Promise<string[]> {
@@ -219,11 +221,14 @@ function isDenied(error: unknown): boolean {
   return DENIED_CODES.has((error as { code?: unknown }).code as string)
 }
 
-function stackOf(pkg: PackageJson | null): string[] {
-  const deps = new Set([
-    ...Object.keys(pkg?.dependencies ?? {}),
-    ...Object.keys(pkg?.devDependencies ?? {}),
-  ])
+/** Une as dependências da raiz e dos pacotes do monorepo antes de mapear os rótulos. */
+function stackOf(pkgs: readonly (PackageJson | null)[]): string[] {
+  const deps = new Set(
+    pkgs.flatMap((pkg) => [
+      ...Object.keys(pkg?.dependencies ?? {}),
+      ...Object.keys(pkg?.devDependencies ?? {}),
+    ]),
+  )
   return STACK_LABELS.filter(([names]) => names.some((name) => deps.has(name)))
     .map(([, label]) => label)
     .slice(0, MAX_ITEMS)

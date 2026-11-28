@@ -211,6 +211,36 @@ describe('FsFolderInspector', () => {
     ).toBeNull()
   })
 
+  it('lê a stack também dos pacotes do monorepo, na ordem dos rótulos', async () => {
+    const fs = fakeFs(
+      {
+        [`${ROOT}/package.json`]: JSON.stringify({
+          devDependencies: { typescript: '1' },
+          workspaces: ['apps/*', 'packages/*'],
+        }),
+        [`${ROOT}/turbo.json`]: '{}',
+        [`${ROOT}/apps/web/package.json`]: JSON.stringify({
+          dependencies: { next: '1', react: '1' },
+        }),
+        [`${ROOT}/packages/db/package.json`]: JSON.stringify({
+          dependencies: { prisma: '1' },
+        }),
+        [`${ROOT}/packages/broken/package.json`]: 'not json',
+      },
+      {
+        [ROOT]: ['package.json', 'turbo.json'],
+        [`${ROOT}/apps`]: ['web'],
+        [`${ROOT}/packages`]: ['db', 'broken'],
+      },
+    )
+    const result = await new FsFolderInspector(gitExec({}), fs).inspect(
+      ROOT,
+      [],
+    )
+    expect(result.stack).toEqual(['Next', 'React', 'TypeScript', 'Prisma'])
+    expect(result.monorepo).toEqual({ tool: 'turbo', packages: 3 })
+  })
+
   it('limita stack e comandos a 8 e respeita a ordem dos rótulos', async () => {
     const deps = Object.fromEntries(
       [
