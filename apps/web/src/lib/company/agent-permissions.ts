@@ -34,7 +34,7 @@ export function agentPermissionMatrix(): {
       agentId: 'matrix',
       companyId: 'matrix',
       rank,
-      projectRestrictions: {},
+      projectPolicies: {},
       exceptions: [],
     }
     return {
