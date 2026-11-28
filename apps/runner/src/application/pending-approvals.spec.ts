@@ -37,6 +37,7 @@ describe('PendingApprovals', () => {
     await expect(wait).resolves.toEqual({
       decision: 'deny',
       message: 'Agora não.',
+      byPerson: true,
     })
   })
 
@@ -47,7 +48,11 @@ describe('PendingApprovals', () => {
     expect(pending.resolve(resolved(OTHER_KEY, 'r1', 'allow'))).toBe(false)
     expect(await settled(wait)).toBe(false)
     expect(pending.resolve(resolved(KEY, 'r1', 'allow'))).toBe(true)
-    await expect(wait).resolves.toEqual({ decision: 'allow', message: null })
+    await expect(wait).resolves.toEqual({
+      decision: 'allow',
+      message: null,
+      byPerson: true,
+    })
     // segunda decisão para o mesmo pedido: já não há espera
     expect(pending.resolve(resolved(KEY, 'r1', 'deny'))).toBe(false)
   })
@@ -55,12 +60,16 @@ describe('PendingApprovals', () => {
   it('denies when the run is cancelled, before or during the wait', async () => {
     const pending = new PendingApprovals()
     await expect(pending.wait(KEY, 'r1', AbortSignal.abort())).resolves.toEqual(
-      { decision: 'deny', message: null },
+      { decision: 'deny', message: null, byPerson: false },
     )
     const controller = new AbortController()
     const wait = pending.wait(OTHER_KEY, 'r1', controller.signal)
     controller.abort()
-    await expect(wait).resolves.toEqual({ decision: 'deny', message: null })
+    await expect(wait).resolves.toEqual({
+      decision: 'deny',
+      message: null,
+      byPerson: false,
+    })
     expect(pending.resolve(resolved(OTHER_KEY, 'r1', 'allow'))).toBe(false)
   })
 
@@ -73,10 +82,29 @@ describe('PendingApprovals', () => {
     await expect(a).resolves.toEqual({
       decision: 'deny',
       message: 'O pedido expirou.',
+      byPerson: false,
     })
     expect(await settled(b)).toBe(false)
     expect(pending.resolve(resolved(KEY, 'r1', 'allow'))).toBe(false)
     expect(pending.resolve(resolved(OTHER_KEY, 'r2', 'allow'))).toBe(true)
-    await expect(b).resolves.toEqual({ decision: 'allow', message: null })
+    await expect(b).resolves.toEqual({
+      decision: 'allow',
+      message: null,
+      byPerson: true,
+    })
+  })
+
+  it('lists the runs that have a wait, once each', async () => {
+    const pending = new PendingApprovals()
+    const signal = new AbortController().signal
+    expect(pending.waitingRuns()).toEqual([])
+    const a = pending.wait(KEY, 'r1', signal)
+    void pending.wait(OTHER_KEY, 'r1', signal)
+    void pending.wait('33333333-3333-4333-8333-333333333333', 'r2', signal)
+    expect(pending.waitingRuns()).toEqual(['r1', 'r2'])
+    pending.resolve(resolved(KEY, 'r1', 'allow'))
+    await a
+    pending.failRun('r1', 'x')
+    expect(pending.waitingRuns()).toEqual(['r2'])
   })
 })

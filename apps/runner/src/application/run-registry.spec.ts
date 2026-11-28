@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { MAX_CONCURRENT_RUNS, RunRegistry } from './run-registry.js'
+import { MAX_CONCURRENT_RUNS, RunnerGone, RunRegistry } from './run-registry.js'
 
 describe('RunRegistry', () => {
   it('allows 3 runs by default and refuses a slot to an already aborted run', async () => {
@@ -17,5 +17,14 @@ describe('RunRegistry', () => {
     const r3 = runs.register('r3')
     runs.cancelAll()
     expect([r2.signal.aborted, r3.signal.aborted]).toEqual([true, true])
+  })
+
+  it('abandon aborts the run with RunnerGone, and cancelAll keeps that reason', () => {
+    const runs = new RunRegistry()
+    expect(runs.abandon('nenhum')).toBe(false)
+    const r1 = runs.register('r1')
+    expect(runs.abandon('r1')).toBe(true)
+    runs.cancelAll()
+    expect(r1.signal.reason).toBeInstanceOf(RunnerGone)
   })
 })

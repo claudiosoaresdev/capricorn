@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import type { ChatMessageCommand } from '@capricorn/agents'
+import {
+  type AgentPermissions,
+  type ChatMessageCommand,
+  type PermissionRequest,
+  RUNNER_GONE_MESSAGE,
+} from '@capricorn/agents'
 
 import type { RunnerConfig } from '../../domain/runner-config.js'
 import { CAPRI_BRIEF } from '../../testing/agent-brief.js'
@@ -11,6 +16,10 @@ import type {
   BrainChunk,
 } from '../ports/outbound/agent-brain.port.js'
 import type { OutboxEventPayload } from '../ports/outbound/cloud-link.port.js'
+import type {
+  PermissionServerPort,
+  PermissionServerRun,
+} from '../ports/outbound/permission-server.port.js'
 import { RunRegistry } from '../run-registry.js'
 import { CancelRun } from './cancel-run.use-case.js'
 import {
@@ -23,6 +32,44 @@ const config: RunnerConfig = {
   apiUrl: 'http://localhost:3333',
   runnerId: 'runner-1',
   projects: [{ projectId: 'p1', companyId: 'c1', path: '/home/ana/projeto' }],
+}
+
+const PERMISSIONS: AgentPermissions = {
+  READ: 'allow',
+  EDIT: 'ask',
+  RUN_COMMAND: 'allow',
+  PUSH: 'ask',
+  MERGE: 'deny',
+}
+
+const SESSION = { mcpConfig: '{"mcpServers":{}}', toolName: 'mcp__perm' }
+
+/** Servidor de permissão em memória: guarda cada execução aberta e quantas vezes fechou. */
+const fakePermissionServer = () => {
+  const opened: PermissionServerRun[] = []
+  let closed = 0
+  const server: PermissionServerPort = {
+    open: (run) => {
+      opened.push(run)
+      return Promise.resolve({
+        ...SESSION,
+        close: () => {
+          closed++
+          return Promise.resolve()
+        },
+      })
+    },
+    stop: () => Promise.resolve(),
+  }
+  return { server, opened, closed: () => closed }
+}
+
+const PUSH_REQUEST: PermissionRequest = {
+  requestKey: '11111111-1111-4111-8111-111111111111',
+  action: 'PUSH',
+  toolName: 'Bash',
+  command: 'git push',
+  path: null,
 }
 
 const message = (
@@ -40,6 +87,7 @@ const message = (
     text: 'Qual o framework?',
     history: [{ role: 'person', text: 'oi' }],
     agent: { ...CAPRI_BRIEF, agentId: 'agent-1' },
+    permissions: PERMISSIONS,
     ...overrides,
   },
 })
@@ -91,6 +139,7 @@ const setup = (
   }
   const loggedIn = options.loggedIn ?? true
   const runs = new RunRegistry(options.limit)
+  const permissions = fakePermissionServer()
   const handle = new HandleChatMessage({
     brain,
     claudeAuth: {
@@ -105,11 +154,12 @@ const setup = (
     },
     link: { send: (event) => events.push(event) },
     runs,
+    permissionServer: permissions.server,
   })
   const cancel = new CancelRun(runs)
   const of = (runId: string) =>
     events.filter((event) => 'runId' in event && event.runId === runId)
-  return { handle, cancel, events, inputs, of, runs }
+  return { handle, cancel, events, inputs, of, runs, permissions }
 }
 
 describe('HandleChatMessage', () => {
@@ -148,6 +198,156 @@ describe('HandleChatMessage', () => {
       history: [{ role: 'person', text: 'oi' }],
       brief: { ...CAPRI_BRIEF, agentId: 'agent-1' },
     })
+  })
+
+  it('opens the permission server once per run with the levels of the message and closes it at the end', async () => {
+    const { handle, inputs, permissions } = setup()
+
+    await handle.execute(message('r1'))
+
+    expect(permissions.opened).toHaveLength(1)
+    expect(permissions.opened[0]).toMatchObject({
+      runId: 'r1',
+      agentId: 'agent-1',
+      cwd: '/home/ana/projeto',
+      permissions: PERMISSIONS,
+    })
+    expect(permissions.opened[0]!.signal).toBe(inputs[0]!.signal)
+    expect(inputs[0]!.permission).toEqual({
+      session: { mcpConfig: SESSION.mcpConfig, toolName: SESSION.toolName },
+      levels: PERMISSIONS,
+    })
+    expect(permissions.closed()).toBe(1)
+  })
+
+  it('a request that waits for the Sua vez: approval.requested, the waiting line and the decided line', async () => {
+    const { handle, events, permissions } = setup({
+      script: async function* () {
+        const run = permissions.opened[0]!
+        run.onAsk(PUSH_REQUEST)
+        run.onWaiting({
+          name: 'Bash',
+          summary: 'Esperando a Sua vez · Rodando git push',
+        })
+        run.onDecided({ name: 'Bash', summary: 'Liberado · Rodando git push' })
+        yield { kind: 'text', text: 'Enviado.' }
+        yield done({ text: 'Enviado.' })
+      },
+    })
+
+    await handle.execute(message('r1'))
+
+    expect(events).toEqual([
+      { type: 'run.started', runId: 'r1', seq: 0 },
+      {
+        type: 'approval.requested',
+        runId: 'r1',
+        agentId: 'agent-1',
+        kind: 'permission',
+        request: PUSH_REQUEST,
+      },
+      {
+        type: 'run.tool',
+        runId: 'r1',
+        seq: 1,
+        name: 'Bash',
+        summary: 'Esperando a Sua vez · Rodando git push',
+      },
+      {
+        type: 'run.tool',
+        runId: 'r1',
+        seq: 2,
+        name: 'Bash',
+        summary: 'Liberado · Rodando git push',
+      },
+      { type: 'run.delta', runId: 'r1', seq: 3, text: 'Enviado.' },
+      expect.objectContaining({
+        type: 'run.finished',
+        seq: 4,
+        status: 'completed',
+      }),
+    ])
+  })
+
+  it('the runner shutting down while a run waits ends it failed with RUNNER_GONE_MESSAGE (Review Focus 1)', async () => {
+    const waiting = gate()
+    const { handle, events, runs, permissions } = setup({
+      script: async function* (input) {
+        permissions.opened[0]!.onAsk(PUSH_REQUEST)
+        waiting.open()
+        await new Promise<void>((resolve) =>
+          input.signal.addEventListener('abort', () => resolve()),
+        )
+        yield done({ text: '', error: 'Resposta cancelada' })
+      },
+    })
+
+    const running = handle.execute(message('r1'))
+    await waiting.promise
+    runs.abandon('r1')
+    runs.cancelAll()
+    await running
+
+    expect(events.at(-1)).toEqual({
+      type: 'run.finished',
+      runId: 'r1',
+      seq: 1,
+      status: 'failed',
+      text: '',
+      error: RUNNER_GONE_MESSAGE,
+      costUsd: 0.01,
+      inputTokens: 10,
+      outputTokens: 5,
+    })
+    expect(permissions.closed()).toBe(1)
+  })
+
+  it('cancelling while a run waits ends it cancelled', async () => {
+    const waiting = gate()
+    const { handle, cancel, events, permissions } = setup({
+      script: async function* (input) {
+        permissions.opened[0]!.onAsk(PUSH_REQUEST)
+        waiting.open()
+        await new Promise<void>((resolve) =>
+          input.signal.addEventListener('abort', () => resolve()),
+        )
+        yield done({ text: '', error: 'Resposta cancelada' })
+      },
+    })
+
+    const running = handle.execute(message('r1'))
+    await waiting.promise
+    await cancel.execute({
+      id: 'c',
+      type: 'run.cancel',
+      payload: { type: 'run.cancel', runId: 'r1' },
+    })
+    await running
+
+    expect(events.at(-1)).toMatchObject({
+      type: 'run.finished',
+      status: 'cancelled',
+      error: 'Resposta cancelada',
+    })
+    expect(permissions.closed()).toBe(1)
+  })
+
+  it('a run that never reaches the brain does not open the permission server', async () => {
+    const { handle, permissions } = setup({ loggedIn: false })
+    await handle.execute(message('r1'))
+    await handle.execute(message('r2', { projectId: 'outro' }))
+    expect(permissions.opened).toEqual([])
+  })
+
+  it('closes the permission server when the brain throws', async () => {
+    const { handle, permissions } = setup({
+      script: async function* () {
+        yield { kind: 'text', text: 'x' }
+        throw new Error('quebrou')
+      },
+    })
+    await handle.execute(message('r1'))
+    expect(permissions.closed()).toBe(1)
   })
 
   it('handle-chat-message sends agent.profile before run.finished', async () => {

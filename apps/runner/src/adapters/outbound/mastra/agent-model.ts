@@ -7,6 +7,7 @@ import {
 import {
   type AgentBrief,
   buildAgentInstructions,
+  CLAUDE_MCP_TOOL_TIMEOUT_MS,
   cliAliasFor,
 } from '@capricorn/agents'
 
@@ -82,7 +83,8 @@ export function agentModelSettings(options: {
  * Fábrica do modelo do agente: Claude Code em modo não interativo com o login do terminal, via
  * `ai-sdk-provider-claude-code`, no alias do CLI do `brief.modelId` (o "pensamento") e com
  * `buildAgentInstructions(brief)` como system prompt. Usa o `claude` do `PATH` (o mesmo que o
- * `claude auth status` confere) e o ambiente limpo de credenciais da Anthropic. Sem `claude` no `PATH`, o
+ * `claude auth status` confere) e o ambiente limpo de credenciais da Anthropic, com `MCP_TOOL_TIMEOUT` alto
+ * para a `claude_code` poder esperar a Sua vez. Sem `claude` no `PATH`, o
  * provider cai no binário que vem com o Agent SDK (mas aí o runner já recusou a execução por falta de login).
  */
 export const agentModel =
@@ -110,7 +112,11 @@ export const agentModel =
             ...(proposeHire === undefined ? {} : { propose_hire: proposeHire }),
           }),
         },
-        env: claudeEnvOverrides(env, process.env),
+        env: {
+          ...claudeEnvOverrides(env, process.env),
+          // a chamada da `claude_code` pode esperar a Sua vez (25 h); sem isto o CLI corta em 60 s
+          MCP_TOOL_TIMEOUT: String(CLAUDE_MCP_TOOL_TIMEOUT_MS),
+        },
         systemPrompt: buildAgentInstructions(request.brief),
         canProposeHire: proposeHire !== undefined,
       }),

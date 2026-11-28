@@ -25,7 +25,11 @@ describe('ResolveApproval', () => {
     const pending = new PendingApprovals()
     const wait = pending.wait(KEY, 'r1', new AbortController().signal)
     await new ResolveApproval(pending).execute(command('r1'))
-    await expect(wait).resolves.toEqual({ decision: 'allow', message: null })
+    await expect(wait).resolves.toEqual({
+      decision: 'allow',
+      message: null,
+      byPerson: true,
+    })
   })
 
   it('ignores an unknown request (just confirms)', async () => {

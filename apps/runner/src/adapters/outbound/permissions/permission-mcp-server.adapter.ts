@@ -23,6 +23,7 @@ import type {
   PermissionServerRun,
   PermissionServerSession,
 } from '../../../application/ports/outbound/permission-server.port.js'
+import { summarizeClaudeToolUse } from '../../../domain/claude-tool-summary.js'
 
 const SERVER_NAME = 'capricorn_perm'
 const TOOL = 'decide'
@@ -46,12 +47,10 @@ const stringField = (
   return typeof value === 'string' ? value.slice(0, max) : null
 }
 
-const summarize = (req: PermissionRequest): string => {
-  if (req.command !== null) return `Rodando ${req.command}`
-  if (req.path !== null) {
-    return `${req.action === 'READ' ? 'Lendo' : 'Editando'} ${req.path}`
-  }
-  return req.toolName
+/** Uma execução aberta: o `closed` cai no `close()` e nada mais sai dela. */
+interface OpenRun {
+  readonly run: PermissionServerRun
+  readonly closed: AbortController
 }
 
 /**
@@ -60,7 +59,7 @@ const summarize = (req: PermissionRequest): string => {
  * 127.0.0.1 e numa porta livre do SO; cada execução tem um token aleatório no caminho.
  */
 export class PermissionMcpServer implements PermissionServerPort {
-  private readonly runs = new Map<string, PermissionServerRun>()
+  private readonly runs = new Map<string, OpenRun>()
   private listening: Promise<{ server: Server; port: number }> | undefined
 
   constructor(private readonly pending: PendingApprovals) {}
@@ -68,7 +67,8 @@ export class PermissionMcpServer implements PermissionServerPort {
   async open(run: PermissionServerRun): Promise<PermissionServerSession> {
     const { port } = await this.start()
     const token = randomBytes(24).toString('base64url')
-    this.runs.set(token, run)
+    const closed = new AbortController()
+    this.runs.set(token, { run, closed })
     const url = `http://${HOST}:${port}/mcp/${token}`
     return {
       mcpConfig: JSON.stringify({
@@ -76,6 +76,7 @@ export class PermissionMcpServer implements PermissionServerPort {
       }),
       toolName: `mcp__${SERVER_NAME}__${TOOL}`,
       close: () => {
+        closed.abort()
         this.runs.delete(token)
         this.pending.failRun(run.runId, PERMISSION_DENIED_MESSAGE)
         return Promise.resolve()
@@ -95,18 +96,30 @@ export class PermissionMcpServer implements PermissionServerPort {
 
   private start(): Promise<{ server: Server; port: number }> {
     this.listening ??= new Promise((resolve) => {
-      const server = createServer((req, res) => void this.handle(req, res))
+      const server = createServer((req, res) => {
+        // uma falha ao tratar o pedido não pode derrubar o runner
+        this.handle(req, res, port).catch(() => {
+          if (res.headersSent) res.end()
+          else res.writeHead(500).end()
+        })
+      })
+      let port = 0
       server.listen(0, HOST, () => {
-        resolve({ server, port: (server.address() as AddressInfo).port })
+        port = (server.address() as AddressInfo).port
+        resolve({ server, port })
       })
     })
     return this.listening
   }
 
-  private async handle(req: IncomingMessage, res: ServerResponse) {
+  private async handle(
+    req: IncomingMessage,
+    res: ServerResponse,
+    port: number,
+  ) {
     const token = /^\/mcp\/([^/?]+)/.exec(String(req.url))?.[1]
-    const run = token === undefined ? undefined : this.runs.get(token)
-    if (run === undefined) {
+    const open = token === undefined ? undefined : this.runs.get(token)
+    if (open === undefined) {
       res.writeHead(404).end()
       return
     }
@@ -122,12 +135,15 @@ export class PermissionMcpServer implements PermissionServerPort {
         },
       },
       async ({ tool_name, input }, extra) => {
-        const reply = await this.decide(run, tool_name, input, extra.signal)
+        const reply = await this.decide(open, tool_name, input, extra.signal)
         return { content: [{ type: 'text', text: JSON.stringify(reply) }] }
       },
     )
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
+      // só o endereço local exato: uma página que aponte outro domínio para 127.0.0.1 é recusada
+      enableDnsRebindingProtection: true,
+      allowedHosts: [`${HOST}:${port}`],
     })
     res.on('close', () => void mcp.close())
     await mcp.connect(transport)
@@ -135,16 +151,19 @@ export class PermissionMcpServer implements PermissionServerPort {
   }
 
   private async decide(
-    run: PermissionServerRun,
+    { run, closed }: OpenRun,
     toolName: string,
     input: Record<string, unknown>,
     requestSignal: AbortSignal,
   ): Promise<Reply> {
+    // execução fechada (ou cancelada) enquanto o pedido chegava: nada de abrir pedido
+    if (closed.signal.aborted || run.signal.aborted) return DENIED
     const action = actionForTool(toolName, input)
-    if (action === null || run.signal.aborted) return DENIED
-    const level = run.permissions[action]
+    if (action === null) return DENIED
+    // só exatamente `allow` libera e só exatamente `ask` pergunta; qualquer outra coisa recusa
+    const level: unknown = run.permissions[action]
     if (level === 'allow') return { behavior: 'allow', updatedInput: input }
-    if (level === 'deny') return DENIED
+    if (level !== 'ask') return DENIED
     const req: PermissionRequest = {
       requestKey: randomUUID(),
       action,
@@ -155,13 +174,25 @@ export class PermissionMcpServer implements PermissionServerPort {
         stringField(input, 'file_path', MAX_PATH) ??
         stringField(input, 'notebook_path', MAX_PATH),
     }
+    const summary = summarizeClaudeToolUse(toolName, input, run.cwd)
+    const name = req.toolName
     run.onAsk(req)
-    run.onWaiting(`Esperando a Sua vez · ${summarize(req)}`)
-    const { decision, message } = await this.pending.wait(
+    run.onWaiting({ name, summary: `Esperando a Sua vez · ${summary}` })
+    const { decision, message, byPerson } = await this.pending.wait(
       req.requestKey,
       run.runId,
-      AbortSignal.any([run.signal, requestSignal]),
+      AbortSignal.any([run.signal, closed.signal, requestSignal]),
     )
+    // a linha da decisão só sai quando a pessoa decidiu e a execução ainda está aberta
+    if (byPerson && !closed.signal.aborted) {
+      run.onDecided({
+        name,
+        summary:
+          decision === 'allow'
+            ? `Liberado · ${summary}`
+            : `Recusado · ${summary}${message === null ? '' : ` — ${message}`}`,
+      })
+    }
     if (decision === 'allow') return { behavior: 'allow', updatedInput: input }
     return { behavior: 'deny', message: message ?? PERMISSION_DENIED_MESSAGE }
   }

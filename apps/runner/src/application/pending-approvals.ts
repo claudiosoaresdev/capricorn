@@ -3,6 +3,8 @@ import type { ApprovalResolvedCommand } from '@capricorn/agents'
 export interface ApprovalDecision {
   readonly decision: 'allow' | 'deny'
   readonly message: string | null
+  /** `true` quando a decisão veio da Sua vez; `false` quando a espera acabou por cancelar ou desligar. */
+  readonly byPerson: boolean
 }
 
 interface Waiting {
@@ -10,7 +12,11 @@ interface Waiting {
   readonly settle: (decision: ApprovalDecision) => void
 }
 
-const CANCELLED: ApprovalDecision = { decision: 'deny', message: null }
+const CANCELLED: ApprovalDecision = {
+  decision: 'deny',
+  message: null,
+  byPerson: false,
+}
 
 /**
  * Pedidos de permissão esperando a Sua vez, pelo `requestKey`. Só a decisão com o mesmo
@@ -41,14 +47,25 @@ export class PendingApprovals {
   resolve(cmd: ApprovalResolvedCommand['payload']): boolean {
     const waiting = this.waits.get(cmd.requestKey)
     if (waiting?.runId !== cmd.runId) return false
-    waiting.settle({ decision: cmd.decision, message: cmd.message })
+    waiting.settle({
+      decision: cmd.decision,
+      message: cmd.message,
+      byPerson: true,
+    })
     return true
   }
 
   /** Recusa todas as esperas da execução com a mensagem dada (vai ao modelo). */
   failRun(runId: string, message: string): void {
     for (const waiting of [...this.waits.values()]) {
-      if (waiting.runId === runId) waiting.settle({ decision: 'deny', message })
+      if (waiting.runId === runId) {
+        waiting.settle({ decision: 'deny', message, byPerson: false })
+      }
     }
+  }
+
+  /** As execuções com algum pedido esperando a Sua vez (cada uma uma vez). */
+  waitingRuns(): string[] {
+    return [...new Set([...this.waits.values()].map((w) => w.runId))]
   }
 }

@@ -148,6 +148,13 @@ const chat = (id: string): CloudCommand => ({
     text: 'oi',
     history: [],
     agent: CAPRI_BRIEF,
+    permissions: {
+      READ: 'allow',
+      EDIT: 'ask',
+      RUN_COMMAND: 'allow',
+      PUSH: 'ask',
+      MERGE: 'deny',
+    },
   },
 })
 

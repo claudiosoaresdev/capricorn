@@ -1,8 +1,8 @@
 # @capricorn/runner
 
 Runner local dos agentes, em arquitetura hexagonal (ports & adapters). Roda no
-computador do usuário: executa o Claude Code (`claude -p`, em stream e somente
-leitura), o Mastra e a conexão por WebSocket com a nuvem.
+computador do usuário: executa o Claude Code (`claude -p`, em stream, com as
+permissões do projeto), o Mastra e a conexão por WebSocket com a nuvem.
 
 ## Rodando em desenvolvimento
 
@@ -71,9 +71,10 @@ setor, responsabilidades, personalidade, rank, squad, os dois modelos e o perfil
   ambiente limpo (allowlist acima; o provider herdaria `ANTHROPIC_*`, `CLAUDE_*`,
   `AWS_*` e `GOOGLE_*`, e o runner as remove).
 - **Trabalho:** a tool `claude_code` chega ao cérebro por um servidor MCP em
-  processo (`createAiSdkMcpServer`) e roda o `claude -p` em stream, só leitura, com
-  `--model` no alias do `workModelId` do resumo. As ferramentas que ele usa aparecem
-  no chat com resumo em pt-BR.
+  processo (`createAiSdkMcpServer`) e roda o `claude -p` em stream, com as permissões
+  do projeto (ver "Permissões"), com `--model` no alias do `workModelId` do resumo.
+  As ferramentas que ele usa aparecem no chat com resumo em pt-BR ("Lendo src/a.ts",
+  "Editando src/a.ts", "Rodando npm test", com o caminho relativo à pasta do projeto).
 - **Memória:** a tool `update_profile`, no mesmo servidor MCP, recebe o perfil inteiro
   (`company`, `people`, `work`; até 20 itens de até 200 caracteres) e o runner manda
   para a nuvem um `agent.profile { runId, agentId, profile }` pelo outbox (com `ack` e
@@ -84,12 +85,54 @@ setor, responsabilidades, personalidade, rank, squad, os dois modelos e o perfil
   chamadas da tool (estimativa: o login é por assinatura), e os tokens também somam
   as duas camadas.
 
-Nesta fase o `claude` da tool roda com `--permission-mode dontAsk --allowedTools Read,Grep,Glob
---tools Read,Grep,Glob --setting-sources ""`: só as ferramentas de leitura são oferecidas e nenhuma
-configuração do disco (hooks, env ou permissões do projeto ou do usuário) é carregada; o login do
-terminal continua valendo. O do cérebro não tem ferramenta embutida nenhuma e usa as instruções do
-agente como system prompt. Nenhum dos dois roda com
+O `claude` da tool roda com `--setting-sources ""`: nenhuma configuração do disco (hooks, env ou
+permissões do projeto ou do usuário) é carregada; o login do terminal continua valendo. O do cérebro
+não tem ferramenta embutida nenhuma e usa as instruções do agente como system prompt. Nenhum dos dois
+roda com `--dangerously-skip-permissions` nem `bypassPermissions`.
+
+## Permissões
+
+Cada `chat.message` traz `permissions`: o nível de cada ação (`READ`, `EDIT`, `RUN_COMMAND`, `PUSH`,
+`MERGE`) para aquele agente naquele projeto, já resolvido pela nuvem (rank, matriz do projeto e
+exceções "Sempre para"). Os níveis:
+
+- `allow` (✓): roda direto.
+- `ask` (!): pede a Sua vez e espera a pessoa decidir.
+- `deny` (—): recusa na hora, sem pedido.
+
+Só exatamente `allow` libera e só exatamente `ask` pergunta; qualquer outro valor recusa. A ferramenta
+vira ação por `actionForTool` (`@capricorn/agents`): `Read`/`Grep`/`Glob` → `READ`, `Edit`/`Write`/
+`MultiEdit`/`NotebookEdit` → `EDIT`, `Bash` → `RUN_COMMAND`, `PUSH` (`git … push`) ou `MERGE` (`git … merge`,
+`gh pr merge`); ferramenta fora do mapa é recusada.
+
+**MCP local.** O runner sobe um servidor MCP (Streamable HTTP, sem sessão, resposta por SSE com keepalive)
+só em `127.0.0.1`, numa porta livre, com proteção de DNS rebinding (só aceita o `Host` `127.0.0.1:<porta>`).
+Cada execução abre uma sessão com um token aleatório no caminho (`/mcp/<token>`) e o `claude -p` da tool roda
+com:
+
+```
+--permission-mode manual --permission-prompt-tool mcp__capricorn_perm__decide
+--mcp-config '{"mcpServers":{"capricorn_perm":{"type":"http","url":"http://127.0.0.1:<porta>/mcp/<token>"}}}'
+--strict-mcp-config --tools Read,Grep,Glob,Edit,Write,Bash --allowedTools Read,Grep,Glob
+--disallowedTools "Read(./.env)" "Read(./.env.*)" "Read(**/.env)" "Read(**/.env.*)"
+```
+
+O `--allowedTools Read,Grep,Glob` só entra quando `READ` é `allow`; o resto passa pela tool, que responde
+`allow`/`deny` na hora ou, em `ask`, manda `approval.requested` (`kind: 'permission'`) para a nuvem e espera o
+`approval.resolved` da mesma execução e do mesmo pedido (uma decisão de outra execução, ou repetida, é
+ignorada). No chat, a espera sai como `run.tool` "Esperando a Sua vez · {resumo}" e a decisão como
+"Liberado · {resumo}" ou "Recusado · {resumo}" (com " — {motivo}" quando há motivo, inclusive
+"O pedido expirou."). Nunca `dontAsk` com a tool (ele recusaria sem perguntar) nem
 `--dangerously-skip-permissions`.
+
+**`MCP_TOOL_TIMEOUT`.** O Claude Code corta uma chamada de MCP por HTTP em 60 s. O `claude -p` da tool e o
+Claude do pensamento (que espera a `claude_code` terminar) recebem `MCP_TOOL_TIMEOUT=90000000` (25 h, mais que
+as 24 h do pedido), fora da allowlist do ambiente.
+
+**Cancelar e desligar.** Cancelar a execução recusa as esperas e para o `claude`: termina `cancelled`.
+Desligar o runner com uma execução esperando a Sua vez termina essa execução `failed` com "O computador
+desligou enquanto esperava a Sua vez."; o pedido continua na Sua vez, mas aprovar depois não reabre a
+execução. A execução que espera continua ocupando uma das 3 vagas do runner.
 
 ## Abrir projeto pela web
 

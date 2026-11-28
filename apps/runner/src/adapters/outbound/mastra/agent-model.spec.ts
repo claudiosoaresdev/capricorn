@@ -110,6 +110,15 @@ describe('agentModel', () => {
     expect(env).toHaveProperty('HOME', undefined)
   })
 
+  it('gives the thinking claude MCP_TOOL_TIMEOUT, so the claude_code call can wait for the Sua vez', () => {
+    vi.stubEnv('MCP_TOOL_TIMEOUT', '1000')
+    const model = agentModel({ PATH: '/bin' }, () => undefined)(request())
+    expect((model as ClaudeCodeLanguageModel).settings.env).toHaveProperty(
+      'MCP_TOOL_TIMEOUT',
+      '90000000',
+    )
+  })
+
   it('agentModel uses haiku alias for haiku-5.5 and brief instructions as system prompt', () => {
     const brief = {
       ...CAPRI_BRIEF,

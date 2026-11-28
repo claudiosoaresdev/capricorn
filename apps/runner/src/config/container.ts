@@ -1,3 +1,5 @@
+import { RUNNER_GONE_MESSAGE } from '@capricorn/agents'
+
 import type { CliDeps } from '../adapters/inbound/cli/commands.js'
 import { createPrompter } from '../adapters/inbound/cli/prompt.js'
 import { consoleLogger, type Logger } from '../adapters/logger.js'
@@ -13,6 +15,8 @@ import { nodeFolderFs } from '../adapters/outbound/folders/node-folder-fs.js'
 import { KeyringKeyVault } from '../adapters/outbound/keyring/keyring-key-vault.adapter.js'
 import { agentModel } from '../adapters/outbound/mastra/agent-model.js'
 import { MastraAgentBrain } from '../adapters/outbound/mastra/mastra-agent-brain.adapter.js'
+import { PermissionMcpServer } from '../adapters/outbound/permissions/permission-mcp-server.adapter.js'
+import { PendingApprovals } from '../application/pending-approvals.js'
 import type { AgentBrainPort } from '../application/ports/outbound/agent-brain.port.js'
 import type { ClaudeAuthPort } from '../application/ports/outbound/claude-code.port.js'
 import type { ConfigStorePort } from '../application/ports/outbound/config-store.port.js'
@@ -25,6 +29,7 @@ import { HandleChatMessage } from '../application/use-cases/handle-chat-message.
 import { InspectFolder } from '../application/use-cases/inspect-folder.use-case.js'
 import { LinkProject } from '../application/use-cases/link-project.use-case.js'
 import { PickFolder } from '../application/use-cases/pick-folder.use-case.js'
+import { ResolveApproval } from '../application/use-cases/resolve-approval.use-case.js'
 
 export interface ContainerOptions {
   /** Sinal que desliga o `start` (o `main` liga ao SIGINT/SIGTERM só quando o runner sobe). */
@@ -56,8 +61,8 @@ const aborted = (signal: AbortSignal) =>
   })
 
 /**
- * Liga os adapters reais (keychain, `~/.capricorn/runner.json`, `claude`, Mastra, API) aos
- * casos de uso e entrega as dependências da CLI.
+ * Liga os adapters reais (keychain, `~/.capricorn/runner.json`, `claude`, Mastra, API, MCP local de
+ * permissões) aos casos de uso e entrega as dependências da CLI.
  */
 export function createContainer(options: ContainerOptions): CliDeps {
   const keys = options.keys ?? new KeyringKeyVault()
@@ -106,13 +111,17 @@ export function createContainer(options: ContainerOptions): CliDeps {
       },
     })
     const runs = new RunRegistry()
+    const pending = new PendingApprovals()
+    const permissionServer = new PermissionMcpServer(pending)
     const handle = new HandleChatMessage({
       brain,
       claudeAuth,
       config,
       link,
       runs,
+      permissionServer,
     })
+    const resolveApproval = new ResolveApproval(pending)
     const cancel = new CancelRun(runs)
     const pick = new PickFolder({ picker, link })
     const inspect = new InspectFolder({ inspector, config, link })
@@ -129,6 +138,8 @@ export function createContainer(options: ContainerOptions): CliDeps {
           return inspect.execute(command)
         case 'project.link':
           return linkProject.execute(command)
+        case 'approval.resolved':
+          return resolveApproval.execute(command)
       }
     })
     try {
@@ -139,9 +150,15 @@ export function createContainer(options: ContainerOptions): CliDeps {
       // Desligando: as respostas em andamento param (o `claude` e o Mastra recebem o abort),
       // os `run.finished{cancelled}` e os acks dos comandos chegam à nuvem e só então fecha.
       // Sem isso, a nuvem reenviaria o `chat.message` e o próximo processo rodaria de novo.
+      // Quem esperava a Sua vez termina `failed` (o pedido continua lá, mas a execução não volta).
+      for (const runId of pending.waitingRuns()) {
+        pending.failRun(runId, RUNNER_GONE_MESSAGE)
+        runs.abandon(runId)
+      }
       runs.cancelAll()
       await link.drain(options.shutdownTimeoutMs ?? SHUTDOWN_TIMEOUT_MS)
       await link.close()
+      await permissionServer.stop()
     }
   }
 

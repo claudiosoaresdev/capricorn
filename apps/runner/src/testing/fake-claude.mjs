@@ -54,6 +54,9 @@ if (scenario === 'text') {
 } else if (scenario === 'echo-args') {
   out(delta(JSON.stringify(args)))
   out(result)
+} else if (scenario === 'echo-mcp-timeout') {
+  out(delta(process.env.MCP_TOOL_TIMEOUT ?? 'none'))
+  out(result)
 } else if (scenario === 'split-utf8') {
   const bytes = Buffer.from(`${JSON.stringify(delta('á😀'))}\n`)
   // corta no meio dos caracteres multibyte (á = 2 bytes, 😀 = 4 bytes)

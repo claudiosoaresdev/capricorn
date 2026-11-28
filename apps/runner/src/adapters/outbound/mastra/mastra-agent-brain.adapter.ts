@@ -110,6 +110,7 @@ export class MastraAgentBrain implements AgentBrainPort {
               cliAliasFor(input.brief.workModelId),
               local.signal,
               (event) => queue.push({ from: 'tool', event }),
+              input.permission,
             ),
             update_profile: createUpdateProfileTool((profile) =>
               queue.push({ from: 'profile', profile }),

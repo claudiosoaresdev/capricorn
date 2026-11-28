@@ -1,14 +1,19 @@
+import { request as httpRequest } from 'node:http'
+
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   type AgentPermissions,
+  APPROVAL_EXPIRED_MESSAGE,
   PERMISSION_DENIED_MESSAGE,
   type PermissionRequest,
 } from '@capricorn/agents'
 
 import { PendingApprovals } from '../../../application/pending-approvals.js'
+import type { PermissionToolLine } from '../../../application/ports/outbound/permission-server.port.js'
 import { PermissionMcpServer } from './permission-mcp-server.adapter.js'
 
 const PERMISSIONS: AgentPermissions = {
@@ -23,9 +28,12 @@ let server: PermissionMcpServer
 const clients: Client[] = []
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   for (const client of clients.splice(0)) await client.close()
   await server.stop()
 })
+
+const CWD = '/p'
 
 const setup = async (
   overrides: { permissions?: Partial<AgentPermissions>; runId?: string } = {},
@@ -34,14 +42,21 @@ const setup = async (
   server ??= new PermissionMcpServer(pending)
   const asks: PermissionRequest[] = []
   const waiting: string[] = []
+  const decided: PermissionToolLine[] = []
+  const waitingLines: PermissionToolLine[] = []
   const controller = new AbortController()
   const runId = overrides.runId ?? 'r1'
   const session = await server.open({
     runId,
     agentId: 'a1',
+    cwd: CWD,
     permissions: { ...PERMISSIONS, ...overrides.permissions },
     onAsk: (req) => asks.push(req),
-    onWaiting: (summary) => waiting.push(summary),
+    onWaiting: (line) => {
+      waitingLines.push(line)
+      waiting.push(line.summary)
+    },
+    onDecided: (line) => decided.push(line),
     signal: controller.signal,
   })
   const config = JSON.parse(session.mcpConfig) as {
@@ -59,7 +74,18 @@ const setup = async (
     const content = result.content as { type: string; text: string }[]
     return JSON.parse(content[0]!.text) as unknown
   }
-  return { session, url, decide, asks, waiting, controller, pending, runId }
+  return {
+    session,
+    url,
+    decide,
+    asks,
+    waiting,
+    waitingLines,
+    decided,
+    controller,
+    pending,
+    runId,
+  }
 }
 
 const resolved = (
@@ -100,7 +126,10 @@ describe('PermissionMcpServer', () => {
   it('Bash git push with PUSH ask opens a request and answers only after the decision', async () => {
     const pending = new PendingApprovals()
     server = new PermissionMcpServer(pending)
-    const { decide, asks, waiting } = await setup({}, pending)
+    const { decide, asks, waiting, waitingLines, decided } = await setup(
+      {},
+      pending,
+    )
     const input = { command: 'git push origin main', description: 'push' }
     const reply = decide('Bash', input)
     await vi.waitFor(() => expect(asks).toHaveLength(1))
@@ -115,6 +144,7 @@ describe('PermissionMcpServer', () => {
     expect(waiting).toEqual([
       'Esperando a Sua vez · Rodando git push origin main',
     ])
+    expect(waitingLines[0]?.name).toBe('Bash')
     expect(await isSettled(reply)).toBe(false)
     // decisão de outra execução não solta a espera
     expect(pending.resolve(resolved('r2', ask.requestKey, 'allow'))).toBe(false)
@@ -124,23 +154,35 @@ describe('PermissionMcpServer', () => {
       behavior: 'allow',
       updatedInput: input,
     })
+    expect(decided).toEqual([
+      { name: 'Bash', summary: 'Liberado · Rodando git push origin main' },
+    ])
     // segunda decisão: já respondido
     expect(pending.resolve(resolved('r1', ask.requestKey, 'deny'))).toBe(false)
   })
 
   it('Bash npm test with RUN_COMMAND allow answers allow at once (Review Focus 3)', async () => {
     server = new PermissionMcpServer(new PendingApprovals())
-    const { decide, asks } = await setup()
+    const { decide, asks, waiting, decided } = await setup()
     await expect(decide('Bash', { command: 'npm test' })).resolves.toEqual({
       behavior: 'allow',
       updatedInput: { command: 'npm test' },
     })
     expect(asks).toEqual([])
+    expect(waiting).toEqual([])
+    expect(decided).toEqual([])
   })
 
-  it('denies without a request when the level is deny or the tool is unknown', async () => {
+  it('denies without a request when the level is deny, unknown or the tool is unknown', async () => {
     server = new PermissionMcpServer(new PendingApprovals())
-    const { decide, asks } = await setup({ permissions: { PUSH: 'deny' } })
+    const { decide, asks, decided } = await setup({
+      permissions: {
+        PUSH: 'deny',
+        // nível fora do esperado: recusa (só `ask` pergunta e só `allow` libera)
+        EDIT: 'Allow' as never,
+        RUN_COMMAND: undefined as never,
+      },
+    })
     const denied = { behavior: 'deny', message: PERMISSION_DENIED_MESSAGE }
     await expect(decide('Bash', { command: 'git push' })).resolves.toEqual(
       denied,
@@ -148,13 +190,20 @@ describe('PermissionMcpServer', () => {
     await expect(decide('WebFetch', { url: 'https://x' })).resolves.toEqual(
       denied,
     )
+    await expect(decide('Edit', { file_path: '/p/a.ts' })).resolves.toEqual(
+      denied,
+    )
+    await expect(decide('Bash', { command: 'npm test' })).resolves.toEqual(
+      denied,
+    )
     expect(asks).toEqual([])
+    expect(decided).toEqual([])
   })
 
   it('a deny decision sends its message to the model, or the default one', async () => {
     const pending = new PendingApprovals()
     server = new PermissionMcpServer(pending)
-    const { decide, asks } = await setup({}, pending)
+    const { decide, asks, decided } = await setup({}, pending)
     const first = decide('Write', { file_path: '/p/a.ts', content: 'x' })
     await vi.waitFor(() => expect(asks).toHaveLength(1))
     expect(asks[0]).toMatchObject({
@@ -176,6 +225,20 @@ describe('PermissionMcpServer', () => {
       behavior: 'deny',
       message: PERMISSION_DENIED_MESSAGE,
     })
+    const third = decide('Edit', { file_path: '/fora/c.ts' })
+    await vi.waitFor(() => expect(asks).toHaveLength(3))
+    pending.resolve(
+      resolved('r1', asks[2]!.requestKey, 'deny', APPROVAL_EXPIRED_MESSAGE),
+    )
+    await third
+    expect(decided).toEqual([
+      { name: 'Write', summary: 'Recusado · Editando a.ts — Agora não.' },
+      { name: 'NotebookEdit', summary: 'Recusado · Editando n.ipynb' },
+      {
+        name: 'Edit',
+        summary: 'Recusado · Editando /fora/c.ts — O pedido expirou.',
+      },
+    ])
   })
 
   it('summarizes edits, reads and bare tools, and truncates command and path', async () => {
@@ -196,10 +259,13 @@ describe('PermissionMcpServer', () => {
     await vi.waitFor(() => expect(asks).toHaveLength(6))
     const byTool = (summaryStart: string) =>
       waiting.filter((w) => w.startsWith(summaryStart))
-    expect(byTool('Esperando a Sua vez · Editando /p/a.ts')).toHaveLength(1)
-    expect(byTool('Esperando a Sua vez · Lendo /p/b.ts')).toHaveLength(1)
-    expect(waiting).toContain('Esperando a Sua vez · Grep')
+    expect(byTool('Esperando a Sua vez · Editando a.ts')).toHaveLength(1)
+    expect(byTool('Esperando a Sua vez · Lendo b.ts')).toHaveLength(1)
+    expect(waiting).toContain('Esperando a Sua vez · Buscando "x"')
     expect(waiting).toContain('Esperando a Sua vez · Bash')
+    expect(waiting).toContain(
+      `Esperando a Sua vez · Rodando ${'x'.repeat(79)}…`,
+    )
     const long = asks.find((a) => a.command !== null && a.command.length > 100)
     expect(long?.command).toHaveLength(2000)
     const longPath = asks.find((a) => a.path !== null && a.path.length > 100)
@@ -212,7 +278,7 @@ describe('PermissionMcpServer', () => {
   it('denies and ends the wait when the run is cancelled', async () => {
     const pending = new PendingApprovals()
     server = new PermissionMcpServer(pending)
-    const { decide, asks, controller } = await setup({}, pending)
+    const { decide, asks, controller, decided } = await setup({}, pending)
     const reply = decide('Bash', { command: 'git push' })
     await vi.waitFor(() => expect(asks).toHaveLength(1))
     controller.abort()
@@ -226,24 +292,26 @@ describe('PermissionMcpServer', () => {
       message: PERMISSION_DENIED_MESSAGE,
     })
     expect(asks).toHaveLength(1)
+    expect(decided).toEqual([])
   })
 
   it('failRun denies the waiting call with the given message', async () => {
     const pending = new PendingApprovals()
     server = new PermissionMcpServer(pending)
-    const { decide, asks } = await setup({}, pending)
+    const { decide, asks, decided } = await setup({}, pending)
     const reply = decide('Bash', { command: 'git push' })
     await vi.waitFor(() => expect(asks).toHaveLength(1))
-    pending.failRun('r1', 'O pedido expirou.')
+    pending.failRun('r1', 'O computador desligou.')
     await expect(reply).resolves.toEqual({
       behavior: 'deny',
-      message: 'O pedido expirou.',
+      message: 'O computador desligou.',
     })
+    expect(decided).toEqual([])
   })
 
   it('answers 404 to an unknown token or path, and after close', async () => {
     server = new PermissionMcpServer(new PendingApprovals())
-    const { url, session, decide, asks } = await setup()
+    const { url, session, decide, asks, decided } = await setup()
     const origin = new URL(url).origin
     const post = (to: string) =>
       fetch(to, {
@@ -264,6 +332,109 @@ describe('PermissionMcpServer', () => {
       message: PERMISSION_DENIED_MESSAGE,
     })
     expect((await post(url)).status).toBe(404)
+    expect(decided).toEqual([])
+  })
+
+  /** POST cru, para mandar o corpo em duas partes ou com outro `Host`. */
+  const rawCall = (
+    url: string,
+    options: { host?: string; beforeEnd?: () => Promise<void> } = {},
+  ) =>
+    new Promise<{ status: number; body: string }>((resolve, reject) => {
+      const body = JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'decide',
+          arguments: { tool_name: 'Bash', input: { command: 'git push' } },
+        },
+      })
+      const target = new URL(url)
+      const req = httpRequest(
+        {
+          host: target.hostname,
+          port: target.port,
+          path: target.pathname,
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            accept: 'application/json, text/event-stream',
+            'content-length': Buffer.byteLength(body),
+            ...(options.host === undefined ? {} : { host: options.host }),
+          },
+        },
+        (res) => {
+          let text = ''
+          res.setEncoding('utf8')
+          res.on('data', (chunk: string) => (text += chunk))
+          res.on('end', () => resolve({ status: res.statusCode!, body: text }))
+        },
+      )
+      req.on('error', reject)
+      const half = Math.floor(body.length / 2)
+      req.write(body.slice(0, half))
+      void (options.beforeEnd ?? (() => Promise.resolve()))().then(() =>
+        req.end(body.slice(half)),
+      )
+    })
+
+  it('asks nothing for a request that was already coming in when the run closed', async () => {
+    server = new PermissionMcpServer(new PendingApprovals())
+    const { url, session, asks, waiting } = await setup()
+    const reply = await rawCall(url, {
+      beforeEnd: async () => {
+        await new Promise((r) => setTimeout(r, 30))
+        await session.close()
+      },
+    })
+    expect(reply.status).toBe(200)
+    expect(reply.body).toContain(PERMISSION_DENIED_MESSAGE.replace('.', ''))
+    expect(asks).toEqual([])
+    expect(waiting).toEqual([])
+  })
+
+  it('refuses another Host header (DNS rebinding)', async () => {
+    server = new PermissionMcpServer(new PendingApprovals())
+    const { url, asks } = await setup()
+    const reply = await rawCall(url, { host: 'evil.test' })
+    expect(reply.status).toBe(403)
+    expect(asks).toEqual([])
+  })
+
+  it('answers 500 when handling the request fails, and ends a started response', async () => {
+    server = new PermissionMcpServer(new PendingApprovals())
+    // sem cliente MCP conectado: só os pedidos deste teste passam pelo transporte
+    const session = await server.open({
+      runId: 'r1',
+      agentId: 'a1',
+      cwd: CWD,
+      permissions: PERMISSIONS,
+      onAsk: () => {},
+      onWaiting: () => {},
+      onDecided: () => {},
+      signal: new AbortController().signal,
+    })
+    const config = JSON.parse(session.mcpConfig) as {
+      mcpServers: { capricorn_perm: { url: string } }
+    }
+    const url = config.mcpServers.capricorn_perm.url
+    vi.spyOn(
+      StreamableHTTPServerTransport.prototype,
+      'handleRequest',
+    ).mockRejectedValueOnce(new Error('quebrou'))
+    expect((await rawCall(url)).status).toBe(500)
+    vi.spyOn(
+      StreamableHTTPServerTransport.prototype,
+      'handleRequest',
+    ).mockImplementationOnce((_req, res) => {
+      res.writeHead(200).write('parcial')
+      return Promise.reject(new Error('quebrou depois'))
+    })
+    await expect(rawCall(url)).resolves.toEqual({
+      status: 200,
+      body: 'parcial',
+    })
   })
 
   it('stop without a started server does nothing', async () => {
