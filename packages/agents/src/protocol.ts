@@ -144,7 +144,7 @@ const approvalResolvedPayload = z.object({
   type: z.literal('approval.resolved'),
   approvalId: z.string(),
   runId: z.string(),
-  requestKey: z.string(),
+  requestKey: z.string().uuid(),
   decision: z.enum(['allow', 'deny']),
   message: z.string().nullable(),
 })

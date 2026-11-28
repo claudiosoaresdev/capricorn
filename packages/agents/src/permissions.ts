@@ -49,11 +49,17 @@ function bashAction(input: unknown): FlowAction {
       ? input.command
       : undefined
   if (typeof command !== 'string') return 'RUN_COMMAND'
-  const parts = command.split(/&&|\|\||;|\|/).map((part) => part.trim())
-  if (parts.some((p) => /^(git merge|gh pr merge)(\s|$)/.test(p))) {
+  // Varre a string inteira de propósito e classifica POR CIMA (lado seguro): `git log --grep push`
+  // vira PUSH e palavras entre aspas contam. Cobre também interpretadores aninhados
+  // (`bash -c "git push"`, `xargs git push`, `$(git push)`), caminhos (`/usr/bin/git`),
+  // opções entre as palavras (`git -C x push`) e qualquer espaço ou quebra de linha.
+  if (
+    /\bgit\b[\s\S]*\bmerge\b/.test(command) ||
+    /\bgh\b[\s\S]*\bpr\b[\s\S]*\bmerge\b/.test(command)
+  ) {
     return 'MERGE'
   }
-  if (parts.some((p) => /^git push(\s|$)/.test(p))) return 'PUSH'
+  if (/\bgit\b[\s\S]*\bpush\b/.test(command)) return 'PUSH'
   return 'RUN_COMMAND'
 }
 

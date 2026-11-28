@@ -83,6 +83,9 @@ describe('cloudCommandSchema', () => {
     })
     expect(cloudCommandSchema.safeParse(resolved('allow')).success).toBe(true)
     expect(cloudCommandSchema.safeParse(resolved('maybe')).success).toBe(false)
+    const bad = resolved('allow')
+    bad.payload.requestKey = 'nope'
+    expect(cloudCommandSchema.safeParse(bad).success).toBe(false)
   })
 
   it('requires agent in chat.message', () => {
