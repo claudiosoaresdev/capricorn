@@ -345,7 +345,7 @@ describe('PUT …/permissions/matrix', () => {
         action: 'permission.matrix_changed',
         subjectType: 'Project',
         subjectId: 'p1',
-        metadata: { rank: 'RECRUIT', action: 'EDIT', from: null, to: 'allow' },
+        metadata: { rank: 'RECRUIT', action: 'EDIT', from: 'ask', to: 'allow' },
       }),
     )
   })
@@ -444,6 +444,35 @@ describe('POST …/permissions/exceptions', () => {
       code: 'exception_exists',
       message: 'Este agente já tem essa exceção neste projeto.',
     })
+  })
+
+  it('a exceção caída (rank acima do de hoje) não conta como repetida: 201 e a velha vai para as caídas', async () => {
+    const token = await ana('owner')
+    seedAgent(t.agents, { id: AGENT_2, name: 'Bia', rank: 'operator' })
+    await t.agents.permissionExceptions.create({
+      id: 'e-fallen',
+      agentId: AGENT_2,
+      projectId: 'p1',
+      action: 'PUSH',
+      grantedById: 'u-bruno',
+      grantedAtRank: 'ELITE',
+      createdAt: new Date('2026-11-20T10:00:00Z'),
+    })
+
+    const response = await grant(token, { agentId: AGENT_2, action: 'PUSH' })
+
+    expect(response.statusCode).toBe(201)
+    const body = (await get(token)).json()
+    expect(body.exceptions).toContainEqual(
+      expect.objectContaining({
+        id: response.json().id,
+        agentId: AGENT_2,
+        grantedAtRank: 'OPERATOR',
+      }),
+    )
+    expect(body.fallen).toContainEqual(
+      expect.objectContaining({ id: 'e-fallen', reason: 'rank_dropped' }),
+    )
   })
 
   it('agente de outra empresa → 404 Agente não encontrado.', async () => {

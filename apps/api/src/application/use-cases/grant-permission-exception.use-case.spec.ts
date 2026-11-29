@@ -146,4 +146,54 @@ describe('GrantPermissionException', () => {
       await repos.permissionExceptions.listActive('agent-1', 'p1'),
     ).toHaveLength(1)
   })
+
+  it('a caída (concedida num rank acima do de hoje) não impede: é revogada como rank_dropped e a nova entra', async () => {
+    const { repos, run } = await setup()
+    await repos.permissionExceptions.create({
+      id: 'e-fallen',
+      agentId: 'agent-1',
+      projectId: 'p1',
+      action: 'PUSH',
+      grantedById: 'u-bruno',
+      grantedAtRank: 'ELITE',
+      createdAt: new Date('2026-11-20T10:00:00Z'),
+    })
+
+    const { id } = await run(personAs('owner'))
+
+    const active = await repos.permissionExceptions.listActive('agent-1', 'p1')
+    expect(active.map((e) => [e.id, e.grantedAtRank])).toEqual([
+      [id, 'OPERATOR'],
+    ])
+    const revoked = repos.data.permissionExceptions.find(
+      (e) => e.id === 'e-fallen',
+    )
+    expect(revoked).toMatchObject({
+      revokedById: 'u-ana',
+      revokedReason: 'rank_dropped',
+      revokedAt: NOW,
+    })
+  })
+
+  it('com uma válida e uma caída da mesma ação → 409 e a caída fica como estava', async () => {
+    const { repos, run } = await setup()
+    await run(personAs('owner'))
+    await repos.permissionExceptions.create({
+      id: 'e-fallen',
+      agentId: 'agent-1',
+      projectId: 'p1',
+      action: 'PUSH',
+      grantedById: 'u-bruno',
+      grantedAtRank: 'ELITE',
+      createdAt: new Date('2026-11-20T10:00:00Z'),
+    })
+
+    await expect(run(personAs('owner'))).rejects.toMatchObject({
+      code: 'exception_exists',
+    })
+    expect(
+      repos.data.permissionExceptions.find((e) => e.id === 'e-fallen')
+        ?.revokedAt,
+    ).toBeNull()
+  })
 })

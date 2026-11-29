@@ -73,7 +73,8 @@ describe('SetPermissionCell', () => {
         subjectType: 'Project',
         subjectId: 'p1',
         outcome: 'success',
-        metadata: { rank: 'RECRUIT', action: 'EDIT', from: null, to: 'allow' },
+        // Recruta × Editar não é do padrão do rank: antes valia `ask`
+        metadata: { rank: 'RECRUIT', action: 'EDIT', from: 'ask', to: 'allow' },
       },
     ])
   })
@@ -91,6 +92,45 @@ describe('SetPermissionCell', () => {
       from: 'ask',
       to: 'deny',
     })
+  })
+
+  it('de ✓ para — : `from` é allow', async () => {
+    const { audit, run } = await setup()
+    await run(personAs('owner'), { level: 'allow' })
+
+    await run(personAs('owner'), { level: 'deny' })
+
+    expect(audit.events.at(-1)?.metadata).toEqual({
+      rank: 'RECRUIT',
+      action: 'EDIT',
+      from: 'allow',
+      to: 'deny',
+    })
+  })
+
+  it('de — para ✓: `from` é deny', async () => {
+    const { audit, run } = await setup()
+    await run(personAs('owner'), { level: 'deny' })
+
+    await run(personAs('owner'), { level: 'allow' })
+
+    expect(audit.events.at(-1)?.metadata).toEqual({
+      rank: 'RECRUIT',
+      action: 'EDIT',
+      from: 'deny',
+      to: 'allow',
+    })
+  })
+
+  it('célula vazia gravada com o que o rank já faz: grava, mas não audita (nada mudou)', async () => {
+    const { repos, audit, run } = await setup()
+
+    await run(personAs('owner'), { action: 'READ', level: 'allow' })
+
+    expect(repos.data.rankRestrictions.get('p1')?.[0]?.allowedActions).toEqual([
+      'READ',
+    ])
+    expect(audit.events).toEqual([])
   })
 
   it('mesmo nível de antes: grava, mas não audita de novo', async () => {
