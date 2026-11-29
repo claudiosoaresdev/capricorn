@@ -25,12 +25,15 @@ import { approvalRoutes } from './routes/approval.routes.js'
 import { authRoutes } from './routes/auth.routes.js'
 import { chatRoutes } from './routes/chat.routes.js'
 import { companyRoutes } from './routes/company.routes.js'
+import { feedRoutes } from './routes/feed.routes.js'
 import { healthRoutes } from './routes/health.routes.js'
 import { inviteRoutes } from './routes/invite.routes.js'
+import { planRoutes } from './routes/plan.routes.js'
 import { projectRoutes } from './routes/project.routes.js'
 import { projectPermissionRoutes } from './routes/project-permission.routes.js'
 import { runnerRequestRoutes } from './routes/runner-request.routes.js'
 import { spendingRoutes } from './routes/spending.routes.js'
+import { teamRoutes } from './routes/team.routes.js'
 
 // Mensagens padrão do Zod (campos sem texto próprio) em pt-BR nos 422. A configuração é global
 // do Zod: roda uma vez, ao carregar o módulo, e não a cada `buildApp`.
@@ -118,6 +121,8 @@ export async function buildApp({
     await api.register(projectPermissionRoutes, {
       getProjectPermissions: container.agents.getProjectPermissions,
       revokePermissionException: container.agents.revokePermissionException,
+      setPermissionCell: container.agents.setPermissionCell,
+      grantPermissionException: container.agents.grantPermissionException,
     })
     await api.register(runnerRequestRoutes, {
       getMyRunner: container.agents.getMyRunner,
@@ -128,17 +133,35 @@ export async function buildApp({
       listRoles: container.agents.listRoles,
       createRole: container.agents.createRole,
       drawHire: container.agents.drawHire,
-      listTeams: container.agents.listTeams,
       hireAgent: container.agents.hireAgent,
       getAgent: container.agents.getAgent,
       updateAgent: container.agents.updateAgent,
       listAgentHistory: container.agents.listAgentHistory,
       listAgentEvents: container.agents.listAgentEvents,
     })
+    await api.register(teamRoutes, {
+      listTeams: container.agents.listTeams,
+      createTeam: container.agents.createTeam,
+      createSquad: container.agents.createSquad,
+      setSquadLeader: container.agents.setSquadLeader,
+    })
     await api.register(approvalRoutes, {
       listApprovals: container.agents.listApprovals,
       decideApproval: container.agents.decideApproval,
       undoApproval: container.agents.undoApproval,
+    })
+    await api.register(planRoutes, {
+      listPlans: container.agents.listPlans,
+      startPlan: container.agents.startPlan,
+      cancelPlan: container.agents.cancelPlan,
+      resumeTask: container.agents.resumeTask,
+      retryTask: container.agents.retryTask,
+    })
+    await api.register(feedRoutes, {
+      listFeedThreads: container.agents.listFeedThreads,
+      listFeedPosts: container.agents.listFeedPosts,
+      postToFeed: container.agents.postToFeed,
+      listMentionables: container.agents.listMentionables,
     })
     await api.register(spendingRoutes, {
       getSpending: container.agents.getSpending,

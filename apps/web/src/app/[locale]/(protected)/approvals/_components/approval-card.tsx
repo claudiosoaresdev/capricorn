@@ -3,8 +3,10 @@
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
 
+import { useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
-import { CheckIcon } from 'lucide-react'
+import { CheckIcon, PauseIcon } from 'lucide-react'
+import { toast } from 'sonner'
 
 import { AgentFace } from '@/components/agent-face'
 import { FormAlert } from '@/components/form-alert'
@@ -21,14 +23,18 @@ import {
   ItemTitle,
 } from '@/components/ui/item'
 import { Textarea } from '@/components/ui/textarea'
+import { approvalsRootKey } from '@/hooks/use-approvals'
 import { useDecideApproval } from '@/hooks/use-decide-approval'
+import { useResumeTask } from '@/hooks/use-plan-actions'
+import { usePlans } from '@/hooks/use-plans'
 import { useSecondsUntil } from '@/hooks/use-seconds-until'
 import { useUndoApproval } from '@/hooks/use-undo-approval'
-import { errorCodeOf } from '@/lib/api/errors'
+import { Link } from '@/i18n/navigation'
+import { errorCodeOf, errorMessageKey } from '@/lib/api/errors'
 import type { ApprovalItem } from '@/lib/api/types'
 import { initialsOf } from '@/lib/initials'
 
-import { useApprovalClock } from './approval-format'
+import { blockingOf, useApprovalClock } from './approval-format'
 import { HireApproval, HiredLink } from './hire-approval'
 import {
   AlwaysCheckbox,
@@ -145,7 +151,12 @@ export function ApprovalSummary({
           {!pending
             ? t('summary.decided', {
                 state: t(`states.${stateKey(item)}`),
-                time: clock.day(item.decidedAt ?? item.createdAt),
+                // expirado não tem decisão: vale quando venceu
+                time: clock.day(
+                  item.status === 'expired'
+                    ? item.expiresAt
+                    : (item.decidedAt ?? item.createdAt),
+                ),
               })
             : item.hire
               ? t('summary.hireMeta', {
@@ -201,6 +212,7 @@ export function ApprovalCard({
     item.decidedBy.userId === meId
   const undoing = decidedByMe && seconds > 0
   const expiry = clock.expiry(item)
+  const blocking = blockingOf(item)
   const error = decide.error ?? undo.error
   const errorCode = error ? errorCodeOf(error) : null
   const decidedAt = item.decidedAt ?? item.createdAt
@@ -223,7 +235,9 @@ export function ApprovalCard({
       )}
     >
       <div className="flex flex-wrap items-center gap-2.5">
-        {pending && item.permission ? (
+        {blocking ? (
+          <BlockedHeader item={item} />
+        ) : pending && item.permission ? (
           <PermissionHeader item={item} />
         ) : pending ? (
           <>
@@ -272,6 +286,9 @@ export function ApprovalCard({
         )}
       </div>
 
+      {blocking ? (
+        <BlockedBody companyId={companyId} item={item} blocking={blocking} />
+      ) : null}
       {item.hire && pending ? <HireApproval hire={item.hire} /> : null}
       {item.permission && pending ? (
         <PermissionApproval item={item} permission={item.permission} />
@@ -362,6 +379,112 @@ export function ApprovalCard({
         <FormAlert>{common(`errors.${errorCode}`)}</FormAlert>
       ) : null}
     </Card>
+  )
+}
+
+type Blocking = NonNullable<ReturnType<typeof blockingOf>>
+
+/**
+ * Cabeça do pedido expirado que pausou o passo (Paper "Expirado · Pausado
+ * Sem aprovação"): selo warn com a pausa, rosto 20, nome e "expirou {quando}".
+ */
+function BlockedHeader({ item }: { item: ApprovalItem }) {
+  const t = useTranslations('approvals.blocked')
+  const clock = useApprovalClock()
+  const { requestedBy } = item
+  return (
+    <>
+      <Badge variant="warn" shape="tag" className={statusBadge}>
+        <PauseIcon aria-hidden="true" className="fill-current" />
+        {t('badge')}
+      </Badge>
+      <AgentFace
+        agentId={requestedBy.agentId}
+        name={requestedBy.name}
+        icon={{ face: requestedBy.iconFace, scheme: requestedBy.iconScheme }}
+        className="size-5"
+      />
+      <span className="grow font-display text-sm font-semibold text-text">
+        {requestedBy.name}
+      </span>
+      <span className="font-mono text-2xs text-text-muted">
+        {t('when', { time: clock.day(item.expiresAt) })}
+      </span>
+    </>
+  )
+}
+
+/**
+ * Corpo do pedido expirado que pausou o passo: o que aconteceu, por que nada
+ * roda e **Retomar e pedir de novo** (a API faz um pedido novo de 24 h e
+ * retoma a tarefa; o item sai da fila no recarregar) ao lado de **Ver a tarefa**.
+ */
+function BlockedBody({
+  companyId,
+  item,
+  blocking,
+}: {
+  companyId: string
+  item: ApprovalItem
+  blocking: Blocking
+}) {
+  const t = useTranslations('approvals.blocked')
+  const common = useTranslations('common')
+  const queryClient = useQueryClient()
+  const projectId = item.project.id
+  const resume = useResumeTask(companyId, projectId)
+  const plans = usePlans(companyId, projectId)
+  const { noun: thing } = usePermissionThing(blocking.permission)
+  const { planId, taskId } = blocking.task
+  const threadId = plans.data
+    ?.find((plan) => plan.id === planId)
+    ?.tasks.find((task) => task.id === taskId)?.threadId
+  const feed = `/projects/${encodeURIComponent(projectId)}/feed`
+
+  return (
+    <>
+      <div className="flex flex-col gap-1">
+        <h2 className="font-display text-xl leading-6 font-semibold text-text">
+          {t('title', { thing, agent: item.requestedBy.name })}
+        </h2>
+        <p className="text-sm leading-[18px] font-medium text-text-muted">
+          {t('body')}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          className="px-3.5 font-semibold max-md:h-11 max-md:flex-1"
+          disabled={resume.isPending}
+          onClick={() =>
+            resume.mutate(
+              { planId, taskId },
+              {
+                onSuccess: () =>
+                  void queryClient.invalidateQueries({
+                    queryKey: approvalsRootKey(companyId),
+                  }),
+                onError: (error) => toast.error(common(errorMessageKey(error))),
+              },
+            )
+          }
+        >
+          {t('resume')}
+        </Button>
+        <Button
+          asChild
+          variant="outline"
+          className="px-3 font-semibold max-md:h-11"
+        >
+          <Link
+            href={
+              threadId ? `${feed}?thread=${encodeURIComponent(threadId)}` : feed
+            }
+          >
+            {t('seeTask')}
+          </Link>
+        </Button>
+      </div>
+    </>
   )
 }
 

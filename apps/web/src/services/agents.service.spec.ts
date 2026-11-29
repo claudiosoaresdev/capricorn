@@ -60,9 +60,10 @@ describe('agents.service', () => {
     })
   })
 
-  it('lista equipes, squads e agentes', async () => {
-    get.mockResolvedValueOnce({ data: { teams: [{ id: 't1' }] } })
-    await expect(listTeams('c1')).resolves.toEqual([{ id: 't1' }])
+  it('lista a Capri e as equipes, squads e agentes', async () => {
+    const data = { capri: { id: 'capri' }, teams: [{ id: 't1' }] }
+    get.mockResolvedValueOnce({ data })
+    await expect(listTeams('c1')).resolves.toEqual(data)
     expect(get).toHaveBeenCalledWith('/companies/c1/teams')
   })
 

@@ -25,6 +25,7 @@ const iara: AgentBrief = {
   modelId: 'haiku-5.5',
   workModelId: 'haiku-5.5',
   squadName: 'Lançamentos',
+  squadLeaderName: 'Kim',
   profile: {
     company: ['Vende café especial'],
     people: ['Ana prefere resumo curto'],
@@ -44,6 +45,7 @@ const capri: AgentBrief = {
   modelId: 'sonnet-5.5',
   workModelId: 'sonnet-5.5',
   squadName: null,
+  squadLeaderName: null,
   profile: EMPTY_PROFILE,
 }
 
@@ -81,7 +83,11 @@ describe('buildAgentInstructions', () => {
     expect(text).not.toContain('ainda não tem permissão')
     expect(text).toContain('espera a Sua vez')
     expect(text).toContain('Recruta')
-    expect(text).toContain('peça ajuda à Capri')
+    expect(text).not.toContain('peça ajuda à Capri')
+    expect(text).toContain(
+      'Numa tarefa de plano, toda conversa com outros agentes é pelo feed (feed_post). Se precisar de outro squad, poste um help_request para ele: quem decide é o líder de lá. Mencionar outro agente no feed não faz ele responder na hora: a coordenação passa pelo seu líder ou por um help_request. No chat, se o pedido for de outro setor, diga à pessoa para pedir à Capri.',
+    )
+    expect(text).toContain('O líder do seu squad é Kim.')
     // perfil
     expect(text).toContain('Sobre a empresa:\n- Vende café especial')
     expect(text).toContain('Sobre as pessoas:\n- Ana prefere resumo curto')
@@ -100,7 +106,55 @@ describe('buildAgentInstructions', () => {
     })
 
     expect(text).toContain('Você ainda não está em nenhum squad.')
+    expect(text).not.toContain('Seu squad')
+    expect(text).not.toContain('líder do seu squad')
     expect(text).toContain('Sobre a empresa:\n- (nada ainda)')
+  })
+
+  it('tells the leader that it leads and a leaderless squad that it has none', () => {
+    expect(
+      buildAgentInstructions({ ...iara, squadLeaderName: 'Iara' }),
+    ).toContain('Você lidera o squad Lançamentos.')
+    const leaderless = buildAgentInstructions({
+      ...iara,
+      squadLeaderName: null,
+    })
+    expect(leaderless).toContain('Seu squad ainda não tem líder.')
+    expect(leaderless).not.toContain('Você lidera')
+  })
+
+  it('with planning, the Capri learns propose_plan and the squads', () => {
+    const text = buildAgentInstructions({
+      ...capri,
+      planning: {
+        squads: [
+          {
+            id: 's1',
+            name: 'Produto',
+            sector: 'technology',
+            leaderName: 'Vex',
+          },
+          { id: 's2', name: 'Growth', sector: 'marketing', leaderName: null },
+        ],
+      },
+    })
+    expect(text).toContain('propose_plan')
+    expect(text).toContain('"Verificar os critérios" e "Documentar"')
+    expect(text).toContain('Quebrei em {n} tarefas…')
+    expect(text).toContain('substitui o rascunho')
+    expect(text).toContain('- s1: Produto (Tecnologia) · líder: Vex')
+    expect(text).toContain('- s2: Growth (Marketing) · sem líder')
+  })
+
+  it('planning without squads says there is none yet', () => {
+    const text = buildAgentInstructions({ ...capri, planning: { squads: [] } })
+    expect(text).toContain('propose_plan')
+    expect(text).toContain('· líder):\n- (nenhum ainda)')
+  })
+
+  it('without planning, nothing about plans', () => {
+    expect(buildAgentInstructions(capri)).not.toContain('propose_plan')
+    expect(buildAgentInstructions(iara)).not.toContain('propose_plan')
   })
 
   it('frames the memory as notes and restates the rules after it', () => {
@@ -189,6 +243,36 @@ describe('agentBriefSchema', () => {
       hiring: { roles: [], squads: [] },
     })
     expect(text).toContain('(nenhum ainda)')
+  })
+
+  it('requires squadLeaderName and accepts planning', () => {
+    const { squadLeaderName: _omit, ...without } = iara
+    expect(agentBriefSchema.safeParse(without).success).toBe(false)
+    expect(
+      agentBriefSchema.safeParse({
+        ...capri,
+        planning: {
+          squads: [
+            {
+              id: 's1',
+              name: 'Produto',
+              sector: 'technology',
+              leaderName: null,
+            },
+          ],
+        },
+      }).success,
+    ).toBe(true)
+    expect(
+      agentBriefSchema.safeParse({
+        ...capri,
+        planning: {
+          squads: [
+            { id: 's1', name: 'Produto', sector: 'sales', leaderName: null },
+          ],
+        },
+      }).success,
+    ).toBe(false)
   })
 
   it('o schema aceita hiring opcional', () => {

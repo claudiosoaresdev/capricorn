@@ -1,10 +1,20 @@
 import { z } from 'zod'
 
+import { AGENT_POST_KINDS } from './feed.ts'
 import { agentBriefSchema } from './instructions.ts'
 import {
   agentPermissionsSchema,
   permissionRequestSchema,
 } from './permissions.ts'
+import {
+  MAX_SUBTASKS,
+  PLAN_BRANCH_PREFIX,
+  PLAN_SLUG_PATTERN,
+  planProposalSchema,
+  subtaskAssignmentSchema,
+  TASK_RUN_ROLES,
+  taskOutcomeSchema,
+} from './plans.ts'
 
 export type Envelope<T extends { type: string }> = {
   id: string
@@ -47,6 +57,43 @@ const chatMessagePayload = z.object({
   agent: agentBriefSchema,
   /** O nível de cada ação para este agente neste projeto, já resolvido pela nuvem. */
   permissions: agentPermissionsSchema,
+})
+
+/**
+ * Um passo de plano (ou a resposta numa thread, `reply`) para o runner executar. O `prompt`
+ * já vem montado (`buildTaskPrompt`); `workspace` é a worktree do plano (nula no `reply` fora
+ * de plano); `resumeSessionId` retoma a sessão do Claude Code (`--resume`) depois de uma pausa.
+ * `squadMembers`: quem pode receber subtarefa (o runner recusa outro id no `assign_subtasks`).
+ */
+const taskAssignPayload = z.object({
+  type: z.literal('task.assign'),
+  runId: z.string(),
+  projectId: z.string(),
+  agentId: z.string(),
+  planId: z.string().nullable(),
+  taskId: z.string().nullable(),
+  threadId: z.string().nullable(),
+  role: z.enum(TASK_RUN_ROLES),
+  prompt: z.string(),
+  agent: agentBriefSchema,
+  permissions: agentPermissionsSchema,
+  workspace: z
+    .object({
+      slug: z.string().max(60).regex(PLAN_SLUG_PATTERN),
+      branch: z.string(),
+      /** O commit que o runner faz na branch ao fim de uma execução concluída com mudanças. */
+      commitMessage: z.string().min(1).max(500),
+    })
+    .refine(
+      (workspace) => workspace.branch === PLAN_BRANCH_PREFIX + workspace.slug,
+      {
+        message: 'branch precisa ser capricorn/plan-<slug>',
+        path: ['branch'],
+      },
+    )
+    .nullable(),
+  resumeSessionId: z.string().nullable(),
+  squadMembers: z.array(z.object({ agentId: z.string(), name: z.string() })),
 })
 
 const runCancelPayload = z.object({
@@ -107,6 +154,57 @@ const agentProfilePayload = z.object({
   runId: z.string(),
   agentId: z.string(),
   profile: z.unknown(),
+})
+
+/** O agente postou no feed (`feed_post`). `help_request` vai para o líder de outro squad. */
+export const feedPostPayload = z
+  .object({
+    type: z.literal('feed.post'),
+    runId: z.string(),
+    agentId: z.string(),
+    kind: z.enum(AGENT_POST_KINDS),
+    text: z.string().max(4000),
+    targetSquadId: z.string().nullable(),
+  })
+  .refine(
+    (post) => post.kind !== 'help_request' || post.targetSquadId !== null,
+    {
+      message: 'help_request precisa de targetSquadId',
+      path: ['targetSquadId'],
+    },
+  )
+
+/** O líder distribuiu a tarefa (`assign_subtasks`). */
+export const taskSubtasksPayload = z.object({
+  type: z.literal('task.subtasks'),
+  runId: z.string(),
+  taskId: z.string(),
+  subtasks: z.array(subtaskAssignmentSchema).min(1).max(MAX_SUBTASKS),
+})
+
+/** O revisor fechou a tarefa (`complete_task`). */
+export const taskCompletePayload = z
+  .object({
+    type: z.literal('task.complete'),
+    runId: z.string(),
+    taskId: z.string(),
+    outcome: taskOutcomeSchema,
+    note: z.string().max(4000),
+  })
+  .refine(
+    (complete) => complete.outcome === 'done' || complete.note.trim() !== '',
+    {
+      message: 'rework precisa dizer o que falta',
+      path: ['note'],
+    },
+  )
+
+/** A Capri propôs um plano (`propose_plan`): vira rascunho, ou substitui o do mesmo chat. */
+export const planProposedPayload = z.object({
+  type: z.literal('plan.proposed'),
+  runId: z.string(),
+  agentId: z.string(),
+  plan: planProposalSchema,
 })
 
 /**
@@ -205,6 +303,7 @@ const ackPayload = z.object({ type: z.literal('ack'), id: z.string() })
 /** Comandos nuvem → runner. */
 export const cloudCommandSchema = z.discriminatedUnion('type', [
   envelope(chatMessagePayload),
+  envelope(taskAssignPayload),
   envelope(runCancelPayload),
   envelope(folderPickPayload),
   envelope(folderInspectPayload),
@@ -227,6 +326,10 @@ export const runnerEventSchema = z.discriminatedUnion('type', [
   envelope(runToolPayload),
   envelope(runFinishedPayload),
   envelope(agentProfilePayload),
+  envelope(feedPostPayload),
+  envelope(taskSubtasksPayload),
+  envelope(taskCompletePayload),
+  envelope(planProposedPayload),
   approvalRequestedEnvelope,
   runnerReplyEnvelope,
   envelope(ackPayload),
@@ -234,6 +337,7 @@ export const runnerEventSchema = z.discriminatedUnion('type', [
 
 export type CloudCommand = z.infer<typeof cloudCommandSchema>
 export type ChatMessageCommand = Extract<CloudCommand, { type: 'chat.message' }>
+export type TaskAssignCommand = Extract<CloudCommand, { type: 'task.assign' }>
 export type ApprovalResolvedCommand = Extract<
   CloudCommand,
   { type: 'approval.resolved' }
@@ -246,6 +350,10 @@ export type RunEvent = Extract<
   { type: 'run.started' | 'run.delta' | 'run.tool' | 'run.finished' }
 >
 export type AgentProfileEvent = Extract<RunnerEvent, { type: 'agent.profile' }>
+export type FeedPostEvent = Extract<RunnerEvent, { type: 'feed.post' }>
+export type TaskSubtasksEvent = Extract<RunnerEvent, { type: 'task.subtasks' }>
+export type TaskCompleteEvent = Extract<RunnerEvent, { type: 'task.complete' }>
+export type PlanProposedEvent = Extract<RunnerEvent, { type: 'plan.proposed' }>
 export type ApprovalRequestedEvent = Extract<
   RunnerEvent,
   { type: 'approval.requested' }

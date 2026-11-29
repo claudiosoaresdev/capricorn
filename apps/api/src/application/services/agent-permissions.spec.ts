@@ -6,13 +6,17 @@ import { permissionsFor } from './agent-permissions.js'
 
 const OPERATOR_POLICY: RankPolicy = {
   rank: 'OPERATOR',
+  allowedActions: ['READ', 'EDIT'],
   deniedActions: ['PUSH'],
   approvalActions: ['RUN_COMMAND'],
 }
 
 const deps = (
   policies: RankPolicy[],
-  exceptions: { action: 'EDIT' | 'MERGE'; grantedAtRank: 'OPERATOR' }[] = [],
+  exceptions: {
+    action: 'EDIT' | 'MERGE' | 'PUSH'
+    grantedAtRank: 'OPERATOR'
+  }[] = [],
 ) => ({
   projects: { findRankPolicies: async () => policies },
   permissionExceptions: {
@@ -32,7 +36,12 @@ describe('permissionsFor', () => {
   it('Operador com Rodar em ! e Push em —: ler e editar sozinho, rodar e merge pedem, push não pode', async () => {
     const permissions = await permissionsFor(
       deps([
-        { rank: 'RECRUIT', deniedActions: ['EDIT'], approvalActions: [] },
+        {
+          rank: 'RECRUIT',
+          allowedActions: ['READ'],
+          deniedActions: ['EDIT'],
+          approvalActions: [],
+        },
         OPERATOR_POLICY,
       ]),
       { agentId: 'agent-1', rank: 'operator', projectId: 'p1' },
@@ -73,5 +82,33 @@ describe('permissionsFor', () => {
         { agentId: 'agent-1', rank: 'operator', projectId: 'p1' },
       ),
     ).toMatchObject({ MERGE: 'allow', RUN_COMMAND: 'ask' })
+  })
+
+  it('Recruta com ✓ em Editar no projeto: edita sozinho, acima do rank', async () => {
+    expect(
+      await permissionsFor(
+        deps([
+          {
+            rank: 'RECRUIT',
+            allowedActions: ['EDIT'],
+            deniedActions: [],
+            approvalActions: [],
+          },
+        ]),
+        { agentId: 'agent-1', rank: 'recruit', projectId: 'p1' },
+      ),
+    ).toMatchObject({ READ: 'allow', EDIT: 'allow', RUN_COMMAND: 'ask' })
+  })
+
+  it('exceção ativa ganha do — do projeto', async () => {
+    expect(
+      await permissionsFor(
+        deps(
+          [OPERATOR_POLICY],
+          [{ action: 'PUSH', grantedAtRank: 'OPERATOR' }],
+        ),
+        { agentId: 'agent-1', rank: 'operator', projectId: 'p1' },
+      ),
+    ).toMatchObject({ PUSH: 'allow' })
   })
 })

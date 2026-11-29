@@ -1,12 +1,13 @@
 import { Agent } from '@mastra/core/agent'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { AgentBrief } from '@capricorn/agents'
+import type { AgentBrief, AgentTool } from '@capricorn/agents'
 
 import type {
   BrainChunk,
   ClaudeCodePermission,
 } from '../../../application/ports/outbound/agent-brain.port.js'
+import type { ClaudeCodePort } from '../../../application/ports/outbound/claude-code.port.js'
 import { CAPRI_BRIEF } from '../../../testing/agent-brief.js'
 import {
   claudeResult,
@@ -34,6 +35,8 @@ const input = (
     signal?: AbortSignal
     brief?: AgentBrief
     permission?: ClaudeCodePermission
+    tools?: readonly AgentTool[]
+    resumeSessionId?: string | null
   } = {},
 ) => ({
   agentId: 'agent-1',
@@ -46,6 +49,13 @@ const input = (
   ],
   permission: overrides.permission ?? null,
   signal: overrides.signal ?? new AbortController().signal,
+  tools: overrides.tools ?? [],
+  squadMembers: [
+    { agentId: 'a2', name: 'Iara' },
+    { agentId: 'a3', name: 'Bento' },
+  ],
+  squads: [{ id: 's1' }],
+  resumeSessionId: overrides.resumeSessionId ?? null,
 })
 
 const promptText = (content: unknown): string =>
@@ -207,9 +217,12 @@ describe('MastraAgentBrain', () => {
       }),
     )
 
-    await collect(brain.reply(input({ permission })))
+    await collect(
+      brain.reply({ ...input({ permission }), projectPath: '/home/ana/app' }),
+    )
 
     expect(claude.requests[0]).toMatchObject({
+      projectPath: '/home/ana/app',
       permission: {
         ...permission.session,
         denyReads: false,
@@ -249,6 +262,179 @@ describe('MastraAgentBrain', () => {
       { kind: 'approval', proposal },
     ])
     expect(chunks.at(-1)).not.toHaveProperty('error')
+  })
+
+  it('exposes only the requested agent tools, next to claude_code and update_profile', async () => {
+    const createModel = vi.fn((_request: AgentModelRequest) =>
+      scriptedModel([textStep(['ok'])]),
+    )
+    const brain = new MastraAgentBrain(new FakeClaudeCode([]), createModel)
+
+    await collect(
+      brain.reply(input({ tools: ['assign_subtasks', 'feed_post'] })),
+    )
+
+    expect(Object.keys(createModel.mock.calls[0]![0].tools).sort()).toEqual([
+      'assign_subtasks',
+      'claude_code',
+      'feed_post',
+      'update_profile',
+    ])
+  })
+
+  it('without propose_plan in tools the Capri cannot propose a plan', async () => {
+    const createModel = vi.fn((_request: AgentModelRequest) =>
+      scriptedModel([textStep(['ok'])]),
+    )
+    const brain = new MastraAgentBrain(new FakeClaudeCode([]), createModel)
+    const planning = { squads: [] }
+
+    await collect(brain.reply(input({ brief: { ...CAPRI_BRIEF, planning } })))
+
+    expect(createModel.mock.calls[0]![0].tools).not.toHaveProperty(
+      'propose_plan',
+    )
+  })
+
+  it('plan, feed, subtasks and completion chunks come out before done', async () => {
+    const outputs: unknown[] = []
+    const plan = {
+      title: 'Página de preços',
+      summary: '',
+      estimateUsd: 1,
+      estimateMinutes: 30,
+      tasks: [
+        {
+          n: 1,
+          title: 'Layout',
+          acceptance: 'ok',
+          squadId: 's1',
+          dependsOn: [],
+        },
+      ],
+    }
+    // no CLI de verdade as tools rodam depois de o texto anterior chegar
+    let textShown!: () => void
+    const shown = new Promise<void>((resolve) => (textShown = resolve))
+    const brain = new MastraAgentBrain(new FakeClaudeCode([]), (request) =>
+      cliModel({
+        before: ['Vou registrar. '],
+        callTool: async () => {
+          await shown
+          const { tools } = request
+          outputs.push(
+            await tools.propose_plan?.execute(plan),
+            // squad fora da lista: recusado, nada sai
+            await tools.propose_plan?.execute({
+              ...plan,
+              tasks: [{ ...plan.tasks[0]!, squadId: 'outro' }],
+            }),
+            await tools.feed_post?.execute({ kind: 'message', text: 'Oi' }),
+            // responsável fora do squad: recusado, nada sai
+            await tools.assign_subtasks?.execute({
+              subtasks: [{ title: 'X', detail: '', assigneeId: 'a9' }],
+            }),
+            await tools.assign_subtasks?.execute({
+              subtasks: [{ title: 'Layout', detail: '', assigneeId: 'a2' }],
+            }),
+            await tools.complete_task?.execute({ outcome: 'done', note: '' }),
+          )
+        },
+        after: ['Feito.'],
+      }),
+    )
+
+    const chunks: BrainChunk[] = []
+    for await (const chunk of brain.reply(
+      input({
+        tools: [
+          'propose_plan',
+          'feed_post',
+          'assign_subtasks',
+          'complete_task',
+        ],
+      }),
+    )) {
+      chunks.push(chunk)
+      if (chunk.kind === 'text') textShown()
+    }
+
+    expect(outputs[0]).toMatch(/^Plano enviado/)
+    expect(outputs[1]).toMatch(/^Plano não enviado/)
+    expect(outputs[3]).toBe(
+      'Subtarefas não enviadas: a9 não é do squad. Pode receber: a2, a3.',
+    )
+    expect(chunks.map((c) => c.kind)).toEqual([
+      'text',
+      'plan',
+      'feed',
+      'subtasks',
+      'completion',
+      'text',
+      'done',
+    ])
+    expect(chunks.slice(1, 5)).toEqual([
+      { kind: 'plan', proposal: plan },
+      {
+        kind: 'feed',
+        post: { kind: 'message', text: 'Oi', targetSquadId: null },
+      },
+      {
+        kind: 'subtasks',
+        subtasks: [{ title: 'Layout', detail: '', assigneeId: 'a2' }],
+      },
+      { kind: 'completion', outcome: 'done', note: '' },
+    ])
+  })
+
+  it('resumeSessionId goes only in the first claude_code run', async () => {
+    const claude = new FakeClaudeCode([claudeResult()])
+    const brain = new MastraAgentBrain(claude, (request) =>
+      cliModel({
+        callTool: async () => {
+          await request.tools.claude_code.execute({ prompt: 'continue' })
+          await request.tools.claude_code.execute({ prompt: 'de novo' })
+        },
+        after: ['ok'],
+      }),
+    )
+
+    await collect(brain.reply(input({ resumeSessionId: 'sess-old' })))
+
+    expect(claude.requests.map((r) => r.resumeSessionId)).toEqual([
+      'sess-old',
+      undefined,
+    ])
+  })
+
+  it('done keeps the session of init when claude_code is aborted mid-run', async () => {
+    const controller = new AbortController()
+    // o Claude Code começou (init) e a execução foi cancelada antes do resultado
+    const claude: ClaudeCodePort = {
+      async *run() {
+        yield { kind: 'init', sessionId: 'sess-cut', model: 'claude' }
+        controller.abort()
+      },
+    }
+    const brain = new MastraAgentBrain(claude, (request) =>
+      cliModel({
+        callTool: () =>
+          request.tools.claude_code.execute({ prompt: 'procure x' }),
+        after: ['não deveria aparecer'],
+      }),
+    )
+
+    const chunks = await collect(
+      brain.reply(input({ signal: controller.signal })),
+    )
+
+    expect(chunks).toEqual([
+      expect.objectContaining({
+        kind: 'done',
+        sessionId: 'sess-cut',
+        error: 'Resposta cancelada',
+      }),
+    ])
   })
 
   it('update_profile emits profile chunk; invalid input returns error text', async () => {

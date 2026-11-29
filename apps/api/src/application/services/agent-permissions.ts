@@ -43,7 +43,8 @@ const lower = <T extends string>(value: T) =>
 
 /**
  * O nível (`allow | ask | deny`) de cada ação do fluxo para o agente no projeto, agora: o
- * padrão do rank, a linha do rank na matriz do projeto e as exceções "Sempre para" ativas.
+ * padrão do rank, a linha do rank na matriz do projeto (o ✓ libera mesmo acima do rank) e as
+ * exceções "Sempre para" ativas (ganham do —).
  */
 export async function permissionsFor(
   deps: AgentPermissionsDeps,
@@ -55,6 +56,7 @@ export async function permissionsFor(
   ])
   const row = policies.find((policy) => lower(policy.rank) === rank)
   const policy: ProjectPolicy = {
+    allowed: row?.allowedActions.map(lower) ?? [],
     denied: row?.deniedActions.map(lower) ?? [],
     ask: row?.approvalActions.map(lower) ?? [],
   }

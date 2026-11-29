@@ -48,7 +48,17 @@
       "runner_offline": "Ligue o runner neste computador para abrir uma pasta.",
       "project_exists": "Esta pasta já é um projeto da empresa.",
       "folder_not_found": "Pasta não encontrada",
-      "exception_already_revoked": "Esta exceção já foi revogada."
+      "exception_already_revoked": "Esta exceção já foi revogada.",
+      "exception_exists": "Este agente já tem essa exceção neste projeto.",
+      "team_exists": "Já existe uma equipe desse setor.",
+      "role_cannot_lead": "A função deste agente não lidera.",
+      "squad_other_team": "Só squads da mesma equipe. Para mudar de setor, contrate na outra equipe.",
+      "not_squad_member": "Este agente não está neste squad.",
+      "plan_not_awaiting_start": "Este plano já começou ou foi substituído.",
+      "plan_finished": "Este plano já terminou.",
+      "task_not_paused": "Esta tarefa não está pausada.",
+      "task_not_failed": "Esta tarefa não falhou.",
+      "agent_gone": "O agente não está mais no squad."
     },
     "rateLimited": {
       "title": "Muitas tentativas",
@@ -334,11 +344,16 @@
       "settings": "Configurações",
       "approvals": "Sua vez",
       "pending": "{count, plural, one {# pedido esperando} other {# pedidos esperando}}",
+      "teams": "Equipes e squads",
       "limits": "Limites",
       "limitsAlert": {
         "warning": "Atenção",
         "exhausted": "Sem crédito"
-      }
+      },
+      "project": "Neste projeto",
+      "plans": "Planos",
+      "plansWorking": "{count} trabalhando",
+      "feed": "Feed"
     },
     "company": {
       "switch": "Trocar de empresa",
@@ -743,7 +758,7 @@
     },
     "permissions": {
       "title": "Permissões dos agentes",
-      "description": "O padrão vem do rank. Neste projeto você só pode tirar permissões. O que o agente não pode vira pedido na Sua vez.",
+      "description": "O padrão vem do rank. Clique numa célula para trocar: ✓ pode, ! pede na Sua vez, — não pode. A mudança vale na próxima vez que o agente rodar.",
       "memberNote": "Você é Membro: dá para ver, mas só Dono e Admin mudam permissões e exceções.",
       "project": "Projeto",
       "noProject": "Nenhum projeto",
@@ -767,16 +782,25 @@
         "plan": "Planos",
         "hire": "Contratar"
       },
-      "cell": {
-        "allow": "Pode",
-        "deny": "Não pode",
-        "ask": "Pede"
+      "states": {
+        "allow": "pode",
+        "ask": "pede na Sua vez",
+        "deny": "não pode"
       },
+      "cellLabel": "{rank} · {action}: {state}. Clique para mudar para {next}.",
+      "cellTooltip": "{rank} · {action}: {state}",
+      "cellNext": "Clique para: {next}",
+      "readCellLabel": "{rank} · {action}: {state}.",
+      "lockedCellLabel": "{rank} · {action}: {state}. Segue o rank.",
+      "hireCellLabel": "{rank} · {action}: sempre pede na Sua vez.",
+      "lockedHint": "Merge, Planos e Contratar seguem o rank e não mudam por projeto. Contratar sempre pede na Sua vez.",
+      "saveError": "Não deu para salvar a mudança. Tente de novo.",
       "exceptions": {
         "title": "Exceções neste projeto · {count}",
         "empty": "Nenhuma exceção neste projeto.",
+        "grant": "Dar exceção",
         "active": "{agent} · {rank} pode {action}",
-        "grantedBy": "Marcado por {person} em {date} · cai se {agent} perder rank",
+        "grantedBy": "Dada por {person} em {date} · vale enquanto {agent} for {rank} ou mais",
         "revoke": "Revogar",
         "revokeLabel": "Revogar: {agent} pode {action}",
         "fallenTitle": "{agent} · {rank} podia {action}",
@@ -794,6 +818,18 @@
           "PLAN": "planejar",
           "HIRE": "contratar"
         }
+      },
+      "grant": {
+        "title": "Dar exceção",
+        "description": "O agente faz a ação sem pedir neste projeto, mesmo onde a matriz diz não pode. Vale enquanto ele não cair de rank.",
+        "agent": "Agente",
+        "agentPlaceholder": "Escolha um agente",
+        "noAgents": "Nenhum agente na empresa.",
+        "action": "Ação",
+        "note": "Vale na próxima vez que o agente rodar.",
+        "cancel": "Cancelar",
+        "confirm": "Dar exceção",
+        "error": "Não deu para dar a exceção. Tente de novo."
       }
     },
     "notMember": "Você não faz parte desta empresa."
@@ -850,8 +886,11 @@
       "waiting": "Esperando a Sua vez",
       "allowed": "Liberado",
       "denied": "Recusado",
-      "openRequest": "Abrir pedido"
-    }
+      "openRequest": "Abrir pedido",
+      "openPermissions": "Abrir permissões"
+    },
+    "placeholderAdjust": "Peça um ajuste no plano para {agent}",
+    "placeholderPlanRunning": "Mandar recado para {agent} sem parar o plano"
   },
   "hire": {
     "title": "Contratar agente",
@@ -1021,7 +1060,8 @@
     "hire": "Contratar agente",
     "loading": "Carregando equipes…",
     "loadError": "Não deu para carregar as equipes.",
-    "empty": "Nenhuma equipe ainda."
+    "empty": "Nenhuma equipe ainda.",
+    "toggleSquad": "Mostrar agentes do {squad}"
   },
   "agentProfile": {
     "title": "Ficha do agente",
@@ -1157,6 +1197,14 @@
       "cancel": "Cancelar",
       "asks": "{agent} pede: {type}"
     },
+    "blocked": {
+      "badge": "Expirou · Pausado · Sem aprovação",
+      "when": "expirou {time}",
+      "title": "O {thing} do {agent} ficou sem resposta",
+      "body": "A tarefa depende dele, então o passo ficou Pausado · Sem aprovação. Nada roda até alguém retomar.",
+      "resume": "Retomar e pedir de novo",
+      "seeTask": "Ver a tarefa"
+    },
     "summary": {
       "hire": "Contratar {name}, {role}, para o {squad}",
       "hireMeta": "nasce Recruta · {model} · {expiry}",
@@ -1199,7 +1247,12 @@
       "requested": "Pedido",
       "warnAt": "Aviso em 20 h",
       "expires": "Expira",
-      "undoNote": "Depois de aprovar, dá para Desfazer por 30 s."
+      "undoNote": "Depois de aprovar, dá para Desfazer por 30 s.",
+      "expired": "Expirou",
+      "nobodyDecided": "{time} · ninguém decidiu",
+      "ifOptional": "Se a ação fosse opcional",
+      "ifOptionalBody": "O agente seguiria sem ela e o pedido sairia da fila. Aqui o plano depende do {thing}, então o passo pausou.",
+      "resumeNote": "Retomar cria um pedido novo com mais 24 h."
     },
     "permission": {
       "eyebrow": "Pedido de permissão",
@@ -1227,7 +1280,8 @@
       "alwaysHint": "Só Dono ou Admin marcam. Vale só no {project}, fica em Permissões do projeto e cai sozinha se {agent} perder rank.",
       "startsIn": "{action, select, READ {A leitura} EDIT {A edição} RUN_COMMAND {O comando} PUSH {O push} MERGE {O merge} other {A ação}} começa em {seconds} s",
       "undoHint": "Desfazer vale até lá ou até {action, select, READ {a leitura} EDIT {a edição} RUN_COMMAND {o comando} PUSH {o push} MERGE {o merge} other {a ação}} começar, o que vier primeiro.",
-      "undoNote": "Depois de aprovar, dá para desfazer por 30 s ou até {action, select, READ {a leitura} EDIT {a edição} RUN_COMMAND {o comando} PUSH {o push} MERGE {o merge} other {a ação}} começar, o que vier primeiro."
+      "undoNote": "Depois de aprovar, dá para desfazer por 30 s ou até {action, select, READ {a leitura} EDIT {a edição} RUN_COMMAND {o comando} PUSH {o push} MERGE {o merge} other {a ação}} começar, o que vier primeiro.",
+      "eyebrowExpired": "Pedido de permissão · expirado"
     }
   },
   "limits": {
@@ -1314,5 +1368,359 @@
         "cents": "Use no máximo 2 casas decimais."
       }
     }
+  },
+  "teams": {
+    "title": "Equipes e squads",
+    "summary": "{agents, plural, =0 {# agentes} one {# agente} other {# agentes}} · {teams, plural, one {# equipe} other {# equipes}} · {squads, plural, =0 {# squads} one {# squad} other {# squads}}",
+    "summaryEmpty": "{agents, plural, =0 {# agentes} one {# agente} other {# agentes}} · nenhuma equipe",
+    "loading": "Carregando as equipes…",
+    "loadError": "Não deu para carregar as equipes.",
+    "retry": "Tentar de novo",
+    "newSquad": "Novo squad",
+    "newTeam": "Nova equipe",
+    "readOnly": "Só Dono e Admin mudam equipes e squads.",
+    "chart": "Organograma",
+    "capriRole": "Diretoria · fora das equipes",
+    "teamSquads": "Squads de {team}",
+    "noLeader": "sem líder",
+    "empty": {
+      "title": "Por enquanto, só a Capri.",
+      "description": "Crie a primeira equipe escolhendo um setor, ou peça à Capri: ela lê o projeto e propõe equipes e squads para você aprovar.",
+      "create": "Criar primeira equipe",
+      "askCapri": "Pedir à Capri"
+    },
+    "panel": {
+      "eyebrow": "Squad · {team}",
+      "close": "Fechar",
+      "meta": "{agents, plural, =0 {# agentes} one {# agente} other {# agentes}} · {working} trabalhando · criado por {by} em {date}",
+      "metaUnknownCreator": "{agents, plural, =0 {# agentes} one {# agente} other {# agentes}} · {working} trabalhando · criado em {date}",
+      "capri": "Capri",
+      "leaderAuto": "Líder automático · maior rank que pode liderar",
+      "leaderAutoReadOnly": "Líder automático · só Dono e Admin trocam",
+      "leaderManual": "Líder escolhido por {person}",
+      "leaderManualUnknown": "Líder escolhido",
+      "readOnlyLeader": "{leader} · só Dono e Admin trocam",
+      "change": "Trocar",
+      "changeLabel": "Trocar líder",
+      "members": "Membros",
+      "noMembers": "Nenhum outro agente no squad.",
+      "memberLine": "{role} · {status}",
+      "status": {
+        "working": "trabalhando",
+        "idle": "ocioso",
+        "new": "nova"
+      },
+      "memberActions": "Ações de {name}",
+      "moveTo": "Mover para…",
+      "limit": "Limite do mês",
+      "limitOf": "US$ {spent} de {limit}",
+      "limitSpent": "US$ {spent}",
+      "limitUsage": "Uso do limite do {squad}",
+      "limitHint": "Em 80% avisa. Em 100% as execuções do squad pausam.",
+      "noOwnLimit": "Sem limite próprio: usa o da empresa.",
+      "hire": "Contratar para o squad",
+      "hireLeader": "Contratar quem lidera",
+      "move": "Mover agente",
+      "noLeaderTitle": "Ninguém neste squad pode liderar.",
+      "noLeaderText": "{count, plural, =0 {O squad está vazio.} one {A função de {names} não lidera.} other {As funções de {names} não lideram.}} Tarefas novas do squad ficam esperando até ter líder.",
+      "moveHere": "Mover alguém para cá"
+    },
+    "actions": {
+      "close": "Fechar",
+      "cancel": "Cancelar",
+      "saving": "Salvando…"
+    },
+    "newTeamPanel": {
+      "eyebrow": "Nova equipe",
+      "title": "Qual setor?",
+      "description": "Cada equipe é um setor. Setor que já tem equipe fica desligado.",
+      "exists": "já existe",
+      "existsFull": "Já existe uma equipe de {sector}.",
+      "roles": "Funções: {roles}",
+      "info": "A equipe nasce vazia. Depois crie um squad e contrate.",
+      "submit": "Criar equipe de {sector}",
+      "submitEmpty": "Criar equipe",
+      "noneLeft": "Todos os setores já têm equipe."
+    },
+    "newSquadPanel": {
+      "eyebrow": "Novo squad",
+      "team": "Equipe",
+      "name": "Nome do squad",
+      "namePlaceholder": "Squad Mídia paga",
+      "nameRequired": "Informe o nome do squad.",
+      "members": "Quem entra",
+      "memberFrom": "· vem de {squad}",
+      "membersHint": "Pode criar vazio e contratar depois.",
+      "noAgents": "Ninguém nesta equipe ainda.",
+      "leaderPreview": "Líder automático: {name}, maior rank que pode liderar.",
+      "limit": "Limite do mês",
+      "optional": "· opcional",
+      "limitHint": "Sem limite próprio, o squad usa o limite da empresa.",
+      "submit": "Criar squad"
+    },
+    "leaderPanel": {
+      "eyebrow": "Líder · {squad}",
+      "title": "Quem lidera?",
+      "description": "O líder recebe as tarefas do squad e distribui entre os agentes.",
+      "auto": "Automático",
+      "autoHint": "Maior rank que pode liderar. Hoje: {name}.",
+      "autoHintNone": "Maior rank que pode liderar. Hoje: ninguém.",
+      "choose": "Ou escolher",
+      "current": "· atual",
+      "cannotLead": "{role} · função não lidera",
+      "cannotLeadNoRole": "função não lidera",
+      "recruit": "{name} é Recruta. Ela vai liderar, mas só lê o projeto até subir de rank.",
+      "submit": "Definir líder"
+    },
+    "movePanel": {
+      "eyebrow": "Mover agente",
+      "who": "Quem mover",
+      "agentLine": "{role} · hoje em {squad}",
+      "agentLineNoRole": "hoje em {squad}",
+      "destination": "Mover para · squads de {team}",
+      "destLeader": "líder {leader} · {count, plural, =0 {# agentes} one {# agente} other {# agentes}}",
+      "destNoLeader": "sem líder · {count, plural, =0 {# agentes} one {# agente} other {# agentes}}",
+      "current": "squad atual",
+      "rule": "Só squads da mesma equipe. Para mudar de setor, contrate na outra equipe.",
+      "leaderLeaves": "{name} lidera o {squad}. Lá o líder passa a ser o de maior rank que pode liderar.",
+      "working": "{name} tem {count, plural, one {# tarefa} other {# tarefas}} em andamento. As tarefas em andamento terminam aqui; as novas vêm do {squad}.",
+      "noAgents": "Ninguém para mover.",
+      "submit": "Mover {name}",
+      "submitEmpty": "Mover"
+    }
+  },
+  "plan": {
+    "time": "{hour}h{minute}",
+    "card": {
+      "title": "Plano · {title}",
+      "counts": "{tasks, plural, one {# tarefa} other {# tarefas}} · {squads, plural, one {# squad} other {# squads}}",
+      "acceptance": "Aceite: {text}",
+      "verifyAcceptance": "Revisor Especialista+ que não fez nenhuma entrega",
+      "documentAcceptance": "Ficha {file} escrita · passo automático",
+      "verifySquad": "Qualidade",
+      "noSquad": "—",
+      "after": "após {list}",
+      "noDeps": "—",
+      "start": "Iniciar plano",
+      "adjust": "Ajustar",
+      "estimate": "estimativa US$ {usd} · ~{minutes} min",
+      "replaced": "Substituído",
+      "replacedAt": "substituído às {time}",
+      "cancelled": "Cancelado",
+      "cancelledAt": "{done} de {total} prontos · cancelado às {time}"
+    },
+    "timeline": {
+      "started": "O plano começou · {time}",
+      "cancelled": "O plano foi cancelado · {time}",
+      "completed": "Plano <strong>Concluído</strong> · {time} · Documentar escreveu a ficha",
+      "source": "Fonte: <code>{file}</code> · {elapsed} · US$ {cost} estimado",
+      "queued": "Tarefa {n} na fila · o runner já roda 3 execuções · {agent} entra quando uma terminar"
+    },
+    "box": {
+      "task": "Tarefa {n} · {title}",
+      "paused": {
+        "badge": "Pausado · Sem aprovação",
+        "expired": "expirou {time}",
+        "title": "Ninguém liberou o comando do {agent} em 24 h",
+        "body": "O plano depende deste passo, então ele parou aqui.",
+        "resume": "Retomar e pedir de novo",
+        "talk": "Falar com {agent}"
+      },
+      "failed": {
+        "badge": "Falhou",
+        "attempts": "{count, plural, one {# tentativa} other {# tentativas}}",
+        "title": "{title} falhou",
+        "retry": "Tentar de novo",
+        "openRun": "Ver a execução"
+      },
+      "noCredit": {
+        "badge": "Sem crédito",
+        "squad": "{squad} · limite do mês",
+        "title": "{squad} chegou a 100% do limite",
+        "body": "{agent} e o resto do squad pausaram. As outras tarefas seguem com o crédito dos squads delas. Só Dono ou Admin mudam o limite.",
+        "increase": "Aumentar limite",
+        "spending": "Ver gastos do squad"
+      },
+      "cancelled": {
+        "badge": "Cancelado",
+        "plan": "Plano · {title}",
+        "meta": "{time} · {done} de {total} prontos",
+        "title": "O plano foi cancelado",
+        "body": "O que já foi feito fica na branch {branch} e no feed.",
+        "feed": "Ver no feed"
+      },
+      "agent": "agente",
+      "noLeader": {
+        "badge": "Sem líder",
+        "title": "Ninguém no {squad} pode liderar",
+        "body": "A tarefa {n} espera até o squad ter líder.",
+        "teams": "Abrir Equipes",
+        "feed": "Ver no feed"
+      },
+      "noReviewer": {
+        "badge": "Sem revisor",
+        "title": "Ninguém pode verificar sem ter feito parte",
+        "body": "O revisor precisa ser Especialista+ e não ter entregue nada neste plano. Hoje todo Especialista+ trabalhou numa tarefa. A verificação espera até ter alguém; Documentar espera a verificação.",
+        "teams": "Abrir Equipes",
+        "feed": "Ver no feed"
+      },
+      "squad": "o squad"
+    },
+    "panel": {
+      "label": "Painel do plano",
+      "tab": "Plano",
+      "eyebrow": "PLANOS DA DIRETORIA",
+      "pick": "{index} de {total}",
+      "pickLabel": "Escolher plano",
+      "status": {
+        "awaiting_start": "Aguardando início",
+        "running": "Trabalhando",
+        "paused": "Pausado",
+        "no_credit": "Sem crédito",
+        "failed": "Falhou",
+        "completed": "Concluído",
+        "cancelled": "Cancelado",
+        "waiting_leader": "Sem líder",
+        "waiting_reviewer": "Sem revisor"
+      },
+      "detail": {
+        "awaiting_start": "· {tasks, plural, one {# tarefa} other {# tarefas}} · {squads, plural, one {# squad} other {# squads}} · nada rodando",
+        "running": "· {done} de {total} prontos · {agents, plural, one {# agente} other {# agentes}}{queued, plural, =0 {} other { · # na fila}} · {elapsed}",
+        "waiting_leader": "· tarefa {n} esperando líder · {done} de {total} prontos",
+        "waiting_reviewer": "· tarefa {n} esperando revisor · {done} de {total} prontos",
+        "paused": "· {count, plural, one {# passo sem aprovação} other {# passos sem aprovação}} · {done} de {total} prontos",
+        "failed": "· tarefa {n} falhou · {done} de {total} prontos",
+        "no_credit": "· {squad} no limite · {done} de {total} prontos",
+        "completed": "· {done} de {total} prontos · {elapsed} · US$ {cost}",
+        "cancelled": "· {done} de {total} prontos · cancelado às {time}"
+      },
+      "cancel": "Cancelar plano",
+      "confirm": {
+        "title": "Cancelar o plano {title}?",
+        "description": "{runs, plural, =0 {Nada está rodando agora.} one {A execução em andamento para agora.} other {As # execuções em andamento param agora.}} As tarefas que faltam não começam e Documentar não roda. Não dá para desfazer.",
+        "keepsEyebrow": "O QUE FICA",
+        "keeps": "O que já foi feito fica na branch e no feed.",
+        "branch": "{branch} · {done} de {total} prontos",
+        "back": "Voltar",
+        "confirm": "Cancelar plano",
+        "pending": "Cancelando…"
+      },
+      "graph": "Tarefas do plano",
+      "layer": "Etapa {n}"
+    },
+    "task": {
+      "title": "{n} · {title}",
+      "reviewer": "revisor",
+      "noLeader": "sem líder",
+      "noReviewer": "sem revisor",
+      "notRun": "não roda",
+      "status": {
+        "waiting": "Aguardando",
+        "waitingDeps": "Esperando",
+        "working": "Trabalhando",
+        "queued": "Na fila",
+        "done": "Concluído",
+        "paused": "Pausado",
+        "noCredit": "Sem crédito",
+        "failed": "Falhou",
+        "cancelled": "Cancelado",
+        "noLeader": "Sem líder",
+        "noReviewer": "Sem revisor"
+      },
+      "detail": {
+        "leaderDistributes": "· líder distribui",
+        "deps": "· {count, plural, one {tarefa} other {tarefas}} {list}",
+        "progress": "· {done} de {total}",
+        "queued": "· espera vaga",
+        "paused": "· Sem aprovação",
+        "noCredit": "· 100% do limite",
+        "failed": "· {count, plural, one {# tentativa} other {# tentativas}}",
+        "stoppedAt": "· parou em {done} de {total}",
+        "notStarted": "· não começou",
+        "openTeams": "· Abrir Equipes →"
+      },
+      "subtasks": "Subtarefas da tarefa {n}"
+    },
+    "capri": "Capri"
+  },
+  "feed": {
+    "pageTitle": "Feed do projeto",
+    "title": "Feed",
+    "subtitle": "{project} · {count, plural, one {# thread} other {# threads}} · tudo que os agentes conversam",
+    "time": "{hour}h{minute}",
+    "threadsLabel": "Threads do feed",
+    "threads": "THREADS · {count}",
+    "general": "Geral do projeto",
+    "noPosts": "Nenhum post ainda",
+    "lastPost": "{by}: {text}",
+    "note": "Toda conversa entre agentes passa por aqui. Não existe canal escondido: se não está no feed, não aconteceu.",
+    "back": "Threads",
+    "loadError": "Não deu para carregar o feed.",
+    "postsError": "Não deu para carregar os posts.",
+    "retry": "Tentar de novo",
+    "loading": "Carregando o feed…",
+    "empty": {
+      "title": "Nada no feed ainda",
+      "description": "Quando um plano começar, cada tarefa ganha uma thread aqui. Tudo o que os agentes conversarem entre si aparece nesta tela.",
+      "askCapri": "Pedir algo à Capri"
+    },
+    "thread": {
+      "taskEyebrow": "TAREFA {n} · PLANO {plan}",
+      "generalEyebrow": "THREAD GERAL",
+      "generalDescription": "Avisos do sistema, pedidos sem tarefa e resumos da Capri",
+      "squad": "{squad}",
+      "leader": "líder {name}",
+      "agents": "{count, plural, one {# agente nesta thread} other {# agentes nesta thread}}",
+      "posts": "{count, plural, one {# post} other {# posts}}",
+      "postsLabel": "Posts da thread {title}"
+    },
+    "status": {
+      "pending": "Esperando",
+      "waiting_leader": "Sem líder",
+      "waiting_reviewer": "Sem revisor",
+      "distributing": "Aguardando",
+      "working": "Trabalhando",
+      "reviewing": "Trabalhando",
+      "paused_no_approval": "Pausado",
+      "paused_no_credit": "Sem crédito",
+      "failed": "Falhou",
+      "done": "Concluído",
+      "cancelled": "Cancelado"
+    },
+    "post": {
+      "goneAgent": "Agente",
+      "helpRequest": "Pedido de ajuda → {squad}",
+      "helpRequestNoSquad": "Pedido de ajuda",
+      "whoDecides": "Quem decide é o líder do {squad}.",
+      "decision": "Decisão",
+      "report": "Relato ao líder",
+      "approval": "Sua vez",
+      "openApproval": "Abrir em Sua vez →",
+      "mentioned": "Virou mensagem para <strong>{agent}</strong> · entra no próximo turno dele",
+      "you": "Você"
+    },
+    "composer": {
+      "placeholderTask": "Escreva na thread · use @ para falar com um agente",
+      "placeholderGeneral": "Escreva na Geral · use @ para falar com um agente",
+      "in": "Em",
+      "task": "Tarefa {n} · {title}",
+      "send": "Enviar",
+      "sendHint": "⏎ enviar",
+      "mentionsLabel": "Agentes deste projeto",
+      "mentionsEyebrow": "AGENTES DESTE PROJETO",
+      "mentionsHint": "A menção vira mensagem para o agente e fica nesta thread.",
+      "capriSquad": "Diretoria",
+      "agentLine": "{squad} · {status}",
+      "agentStatus": {
+        "working": "trabalhando",
+        "waiting": "esperando",
+        "idle": "livre"
+      },
+      "noAgentsTitle": "Nenhum agente com tarefa neste projeto ainda",
+      "noAgentsDescription": "Os agentes aparecem aqui quando ganham uma tarefa num plano. Por enquanto, fale com a Capri."
+    },
+    "goneTask": "Tarefa removida",
+    "subtitleNoProject": "{count, plural, one {# thread} other {# threads}} · tudo que os agentes conversam",
+    "refreshError": "Não deu para atualizar o feed."
   }
 }

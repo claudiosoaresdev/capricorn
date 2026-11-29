@@ -53,7 +53,11 @@ describe('HireAgent', () => {
 
     const squad = [...repos.data.squads.values()][0]!
     expect(hired).toEqual({ id: 'agent-new', name: 'Iara', squadId: squad.id })
-    expect(squad).toMatchObject({ companyId: 'acme', name: 'Core' })
+    expect(squad).toMatchObject({
+      companyId: 'acme',
+      name: 'Core',
+      createdByUserId: 'u1',
+    })
     expect([...repos.data.teams.values()]).toEqual([
       expect.objectContaining({ companyId: 'acme', sector: 'technology' }),
     ])

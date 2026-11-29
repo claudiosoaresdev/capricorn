@@ -8,7 +8,7 @@ import type {
   HireInput,
   HireRole,
   NewRoleInput,
-  Team,
+  TeamsResponse,
   UpdateAgentInput,
 } from '@/lib/api/types'
 
@@ -43,10 +43,9 @@ export async function drawHire(
   ).data
 }
 
-/** Equipe → squad → agente, do mais antigo ao mais novo. */
-export async function listTeams(companyId: string): Promise<Team[]> {
-  return (await api.get<{ teams: Team[] }>(companyPath(companyId, 'teams')))
-    .data.teams
+/** A Capri e equipe → squad → agente, do mais antigo ao mais novo. */
+export async function listTeams(companyId: string): Promise<TeamsResponse> {
+  return (await api.get<TeamsResponse>(companyPath(companyId, 'teams'))).data
 }
 
 /** Contrata (sempre Recruta); 409 `name_taken` / `squad_name_taken` vêm da API. */

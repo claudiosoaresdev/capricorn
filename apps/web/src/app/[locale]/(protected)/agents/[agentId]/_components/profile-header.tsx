@@ -20,11 +20,9 @@ import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { useUpdateAgent } from '@/hooks/use-update-agent'
 import { Link } from '@/i18n/navigation'
+import { isCapri } from '@/lib/agents/capri'
 import { errorMessageKey } from '@/lib/api/errors'
 import type { AgentDetail } from '@/lib/api/types'
-
-/** Função da Capri: o nome dela é fixo. */
-const CAPRI_ROLE_ID = 'board.director'
 
 /**
  * Topo da ficha (Paper "Visão geral · Padrão"): caminho setor / squad / nome,
@@ -63,7 +61,7 @@ export function ProfileHeader({
   })
   const chatLabel = t('chat', { name: agent.name })
   // a Capri tem nome fixo (`422 name_fixed`): sem o lápis
-  const canRename = agent.canEdit && agent.role?.id !== CAPRI_ROLE_ID
+  const canRename = agent.canEdit && !isCapri(agent)
 
   return (
     <>

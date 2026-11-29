@@ -1,6 +1,7 @@
 # Capricorn · Regras de produto
 
 > v1 · 23/11/2026 · decidido por Claudio Soares em sessão de perguntas (grill me).
+> Atualizado em 29/11/2026: edição de permissões (matriz do projeto e exceções).
 > O visual mora em [`DESIGN.md`](../DESIGN.md); as fichas de cada funcionalidade em
 > [`docs/funcionalidades/`](funcionalidades/). Mudou uma regra aqui? Mude a tela e o código no mesmo PR.
 
@@ -63,11 +64,15 @@ Cada projeto tem uma lista de **membros**. Dono e Admin veem todos os projetos.
 
 ## Permissões
 
-- O padrão é por rank (tabela acima). O ajuste por projeto **só restringe**; nunca dá a um rank mais do que o
-  padrão dele.
-- **Exceção** ("Sempre para {agente} neste projeto", no cartão de aprovação): dá a um agente uma ação acima do
-  rank, só naquele projeto. Só Dono ou Admin marcam; fica listada em Permissões do projeto; pode ser revogada;
-  cai sozinha se o agente perder rank.
+- O padrão é por rank (tabela acima).
+- **Matriz do projeto**: Dono e Admin editam, por rank, **Lê / Edita / Comandos / Push**. Cada célula é **✓ pode**
+  (vale mesmo acima do padrão do rank), **! pede Sua vez** ou **— não pode**. **Merge**, **Planos** e **Contratar**
+  seguem o rank; Contratar sempre pede Sua vez.
+- **Exceção** ("Sempre para {agente} neste projeto"): vale para um agente, numa ação, só naquele projeto. Dono ou
+  Admin dão no cartão de aprovação ou na tela de Permissões do projeto. Ganha do **—** enquanto o agente tiver o
+  rank que tinha quando a exceção foi dada ou mais; pode ser revogada; cai sozinha se o agente perder rank.
+- As mudanças valem na **próxima execução** do agente; pedidos de permissão feitos durante uma execução já usam a
+  regra nova.
 
 ## Aprovações ("Sua vez")
 

@@ -29,7 +29,7 @@ import { useCurrentCompany } from '@/hooks/use-current-company'
 import { useTeams } from '@/hooks/use-teams'
 import { Link } from '@/i18n/navigation'
 import type { Team, TeamSquad } from '@/lib/api/types'
-import { agentHref } from '@/lib/company/paths'
+import { agentHref, squadHref } from '@/lib/company/paths'
 
 /** Chevron 12px text-muted que gira ao abrir (Paper "Item · Equipe"). */
 function Chevron() {
@@ -45,8 +45,9 @@ function Chevron() {
 
 /**
  * Grupo "Empresa" da barra lateral (Paper "Grupo · Equipes"): equipe → squad
- * → agente, com link para a ficha. Dono e Admin veem o "+" de "Contratar
- * agente".
+ * → agente, com link para a ficha; o squad leva ao painel dele em "Equipes e
+ * squads" e o chevron mostra os agentes. Dono e Admin veem o "+" de
+ * "Contratar agente".
  */
 export function CompanyTree({ onNavigate }: { onNavigate?: () => void }) {
   const t = useTranslations('companyTree')
@@ -83,11 +84,11 @@ export function CompanyTree({ onNavigate }: { onNavigate?: () => void }) {
             <p className="px-2 py-1 text-xs text-text-muted">
               {t('loadError')}
             </p>
-          ) : teams.data.length === 0 ? (
+          ) : teams.data.teams.length === 0 ? (
             <p className="px-2 py-1 text-xs text-text-muted">{t('empty')}</p>
           ) : (
             <SidebarMenu className="gap-0.5">
-              {teams.data.map((team) => (
+              {teams.data.teams.map((team) => (
                 <TeamNode key={team.id} team={team} onNavigate={onNavigate} />
               ))}
             </SidebarMenu>
@@ -144,23 +145,29 @@ function SquadNode({
   squad: TeamSquad
   onNavigate?: () => void
 }) {
+  const t = useTranslations('companyTree')
   return (
     <Collapsible asChild>
-      <SidebarMenuSubItem className="group/node">
-        <CollapsibleTrigger asChild>
+      <SidebarMenuSubItem className="group/node flex flex-col">
+        <div className="flex h-8 items-center rounded-sm pl-6 hover:bg-tint-hover">
+          <CollapsibleTrigger
+            aria-label={t('toggleSquad', { squad: squad.name })}
+            className="flex size-4 shrink-0 items-center justify-center rounded-xs outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+          >
+            <Chevron />
+          </CollapsibleTrigger>
           <SidebarMenuSubButton
             asChild
-            className="h-8 translate-x-0 gap-2 rounded-sm pr-2 pl-6 text-base font-medium text-text hover:bg-tint-hover hover:text-text"
+            className="h-8 min-w-0 flex-1 translate-x-0 gap-2 rounded-sm pr-2 pl-2 text-base font-medium text-text hover:bg-transparent hover:text-text"
           >
-            <button type="button" className="w-full">
-              <Chevron />
+            <Link href={squadHref(squad.id)} onClick={onNavigate}>
               <span className="flex-1 truncate text-left">{squad.name}</span>
               <span className="w-6 shrink-0 text-right font-mono text-xs text-text-muted">
                 {squad.agents.length}
               </span>
-            </button>
+            </Link>
           </SidebarMenuSubButton>
-        </CollapsibleTrigger>
+        </div>
         <CollapsibleContent>
           <ul className="flex flex-col gap-0.5 py-0.5">
             {squad.agents.map((agent) => (

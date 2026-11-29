@@ -1,6 +1,6 @@
 'use client'
 
-import { type KeyboardEvent, useRef, useState } from 'react'
+import { type KeyboardEvent, type Ref, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { ArrowUp } from 'lucide-react'
@@ -21,6 +21,8 @@ type ChatComposerProps = {
   /** Envia o texto aparado; `true` limpa o campo. */
   onSend: (text: string) => Promise<boolean>
   onStop: () => void
+  /** O campo, para quem precisa focá-lo (ex.: "Ajustar" no cartão do plano). */
+  inputRef?: Ref<HTMLTextAreaElement>
 }
 
 /** Limite do texto de uma mensagem na API. */
@@ -30,6 +32,7 @@ const MAX_LENGTH = 8000
  * Compositor do chat (Paper: "Rodapé · compositor"): `InputGroup` com o campo
  * em cima e, embaixo, a dica de teclado e o botão — Enviar (primary, seta) ou
  * Parar (escuro, quadrado). Enter envia, Shift+Enter quebra a linha, Esc para.
+ * O texto de apoio vem de quem usa (no chat da Capri, muda com o plano).
  */
 export function ChatComposer({
   placeholder,
@@ -37,6 +40,7 @@ export function ChatComposer({
   running,
   onSend,
   onStop,
+  inputRef,
 }: ChatComposerProps) {
   const t = useTranslations('chat')
   const [text, setText] = useState('')
@@ -78,6 +82,7 @@ export function ChatComposer({
   return (
     <InputGroup className="h-auto flex-col gap-2.5 rounded-lg bg-surface pt-3 pr-3 pb-2.5 pl-3.5 shadow-[0_1px_2px_#16121C0F,0_4px_12px_#16121C0F] max-md:gap-2 max-md:pt-2.5 max-md:pr-2.5 max-md:pb-2">
       <InputGroupTextarea
+        ref={inputRef}
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={onKeyDown}

@@ -4,6 +4,7 @@ import { type Rank, RANK_ORDER, RANKS } from '@capricorn/authz'
 import { ranks } from '@capricorn/design-tokens'
 
 import { type MemoryProfile, memoryProfileSchema, toOneLine } from './memory.ts'
+import { nameKey } from './names.ts'
 import {
   AXIS_LABELS,
   type Personality,
@@ -11,6 +12,11 @@ import {
   type PersonalityAxes,
   personalitySchema,
 } from './personality.ts'
+import {
+  DOCUMENT_TASK_TITLE,
+  MAX_PLAN_TASKS,
+  VERIFY_TASK_TITLE,
+} from './plans.ts'
 import { type Sector, SECTOR_LABELS } from './sectors.ts'
 
 /** Resumo do agente que a nuvem manda no `chat.message`: tudo o que o runner precisa para montá-lo. */
@@ -26,9 +32,23 @@ export interface AgentBrief {
   modelId: string
   workModelId: string
   squadName: string | null
+  /** Líder efetivo do squad do agente (`null`: sem squad, squad sem líder ou a Capri). */
+  squadLeaderName: string | null
   profile: MemoryProfile
   /** Só vem para agente que pode contratar (rank com a ação `hire`). */
   hiring?: AgentHiring
+  /** Só a Capri: os squads da empresa, para montar planos com `propose_plan`. */
+  planning?: AgentPlanning
+}
+
+/** O que a Capri precisa para planejar: os squads da empresa com o líder efetivo. */
+export interface AgentPlanning {
+  squads: {
+    id: string
+    name: string
+    sector: Sector
+    leaderName: string | null
+  }[]
 }
 
 /** O que o agente que contrata precisa saber: as funções e os squads que existem. */
@@ -51,6 +71,7 @@ export const agentBriefSchema = z.object({
   modelId: z.string().min(1),
   workModelId: z.string().min(1),
   squadName: z.string().nullable(),
+  squadLeaderName: z.string().nullable(),
   profile: memoryProfileSchema,
   hiring: z
     .object({
@@ -66,6 +87,18 @@ export const agentBriefSchema = z.object({
           id: z.string().min(1),
           name: z.string().min(1),
           sector: z.enum(SECTORS),
+        }),
+      ),
+    })
+    .optional(),
+  planning: z
+    .object({
+      squads: z.array(
+        z.object({
+          id: z.string().min(1),
+          name: z.string().min(1),
+          sector: z.enum(SECTORS),
+          leaderName: z.string().nullable(),
         }),
       ),
     })
@@ -87,14 +120,20 @@ function identity(brief: AgentBrief, capri: boolean): string[] {
         `Você é ${brief.name}, ${brief.roleTitle} da equipe de ${SECTOR_LABELS[brief.sector]} do Capricorn.`,
       ]
   lines.push('O que você entrega:', ...bullets(brief.responsibilities))
-  if (!capri) {
-    lines.push(
-      brief.squadName === null
-        ? 'Você ainda não está em nenhum squad.'
-        : `Você faz parte do squad ${brief.squadName}.`,
-    )
-  }
+  if (!capri) lines.push(...squad(brief))
   return lines
+}
+
+function squad(brief: AgentBrief): string[] {
+  if (brief.squadName === null) return ['Você ainda não está em nenhum squad.']
+  const member = `Você faz parte do squad ${brief.squadName}.`
+  if (brief.squadLeaderName === null) {
+    return [member, 'Seu squad ainda não tem líder.']
+  }
+  if (nameKey(brief.squadLeaderName) === nameKey(brief.name)) {
+    return [member, `Você lidera o squad ${brief.squadName}.`]
+  }
+  return [member, `O líder do seu squad é ${brief.squadLeaderName}.`]
 }
 
 function personality(value: Personality | null): string[] {
@@ -123,7 +162,7 @@ function rules(brief: AgentBrief, capri: boolean): string[] {
   ]
   if (!capri) {
     lines.push(
-      'Se a tarefa for de outro setor, não tente fazer: peça ajuda à Capri.',
+      'Numa tarefa de plano, toda conversa com outros agentes é pelo feed (feed_post). Se precisar de outro squad, poste um help_request para ele: quem decide é o líder de lá. Mencionar outro agente no feed não faz ele responder na hora: a coordenação passa pelo seu líder ou por um help_request. No chat, se o pedido for de outro setor, diga à pessoa para pedir à Capri.',
     )
   }
   return lines
@@ -171,6 +210,27 @@ function hiring(value: AgentHiring | undefined): string[] {
   ]
 }
 
+function planning(value: AgentPlanning | undefined): string[] {
+  if (value === undefined) return []
+  const squads =
+    value.squads.length > 0
+      ? value.squads.map(
+          (squad) =>
+            `- ${squad.id}: ${toOneLine(squad.name)} (${SECTOR_LABELS[squad.sector]}) · ${squad.leaderName === null ? 'sem líder' : `líder: ${toOneLine(squad.leaderName)}`}`,
+        )
+      : ['- (nenhum ainda)']
+  return [
+    '',
+    'Planos:',
+    'Quando o pedido precisar de mais de um passo ou de mais de um squad, monte um plano com a tool propose_plan: título, resumo, estimativa de custo (US$) e de tempo (minutos) e as tarefas numeradas na ordem. Cada tarefa tem o squad que faz (squadId de um dos squads abaixo), o critério de aceite e as dependências (os números das tarefas anteriores de que ela depende).',
+    `No máximo ${MAX_PLAN_TASKS} tarefas. O sistema acrescenta "${VERIFY_TASK_TITLE}" e "${DOCUMENT_TASK_TITLE}" no fim: não inclua essas duas.`,
+    'Depois de chamar a tool, responda "Quebrei em {n} tarefas…" (com o número de tarefas no lugar de {n}), resuma o plano e peça à pessoa para confirmar e iniciar. O plano só começa quando uma pessoa iniciar.',
+    'Para ajustar, chame propose_plan de novo com o plano inteiro: ele substitui o rascunho.',
+    'Squads (formato id: Nome (Setor) · líder):',
+    ...squads,
+  ]
+}
+
 /** Instruções do agente (spec 6.5): identidade, personalidade, regras fixas e perfil da memória. */
 export function buildAgentInstructions(brief: AgentBrief): string {
   const capri = brief.roleId === CAPRI_ROLE_ID
@@ -179,6 +239,7 @@ export function buildAgentInstructions(brief: AgentBrief): string {
     ...personality(brief.personality),
     ...rules(brief, capri),
     ...hiring(brief.hiring),
+    ...planning(brief.planning),
     ...memory(brief.profile),
   ].join('\n')
 }

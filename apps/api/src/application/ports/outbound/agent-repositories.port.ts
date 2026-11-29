@@ -7,7 +7,9 @@ import type {
   ChatMessageRepository,
   ChatRepository,
   CloudCommandRepository,
+  FeedRepository,
   PermissionExceptionRepository,
+  PlanRepository,
   ProjectRepository,
   ProjectRunnerRepository,
   RunEventRepository,
@@ -18,7 +20,7 @@ import type {
   TeamRepository,
 } from '@capricorn/database'
 
-/** Repositórios de projetos, agentes, equipes, funções, runners, chats, execuções e auditoria (implementados em `@capricorn/database`). */
+/** Repositórios de projetos, agentes, equipes, funções, runners, chats, execuções, planos, feed e auditoria (implementados em `@capricorn/database`). */
 export interface AgentRepositories {
   readonly projects: ProjectRepository
   readonly agents: Pick<
@@ -46,6 +48,10 @@ export interface AgentRepositories {
   /** Exceções "Sempre para" (agente, projeto, ação) que liberam o que pediria a Sua vez. */
   readonly permissionExceptions: PermissionExceptionRepository
   readonly spending: SpendingRepository
+  /** Planos da Capri e as tarefas deles (máquina de estados do marco 5). */
+  readonly plans: PlanRepository
+  /** Feed do projeto: threads (Geral e por tarefa), posts e menções. */
+  readonly feed: FeedRepository
   /** Leitura da auditoria (a gravação é a `AuditLog` do auth). */
   readonly auditEvents: AuditEventRepository
   /** Unidade de trabalho: as gravações de `work` entram juntas ou nenhuma entra. */

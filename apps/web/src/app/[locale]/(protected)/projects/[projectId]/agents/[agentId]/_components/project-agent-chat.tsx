@@ -6,6 +6,7 @@ import { LoadError } from '@/components/load-error'
 import { Spinner } from '@/components/ui/spinner'
 import { useAgent } from '@/hooks/use-agent'
 import { useCurrentCompany } from '@/hooks/use-current-company'
+import { isCapri } from '@/lib/agents/capri'
 
 import { AgentChat } from './agent-chat'
 
@@ -56,6 +57,7 @@ export function ProjectAgentChat({
       agentId={agentId}
       agentName={agent.data.name}
       agentIcon={{ face: agent.data.iconFace, scheme: agent.data.iconScheme }}
+      capri={isCapri(agent.data)}
     />
   )
 }

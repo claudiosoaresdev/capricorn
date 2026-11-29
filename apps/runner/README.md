@@ -42,8 +42,9 @@ capricorn-runner start                 # liga à nuvem; Ctrl+C para sair
 - `projects add` cria o projeto na API (`POST /companies/:companyId/projects`) e grava
   a pasta (caminho absoluto) em `~/.capricorn/runner.json`.
 - `start` conecta em `ws(s)://<api>/runners/connect`, manda o `runner.hello`, responde
-  os `chat.message` em stream (no máximo 3 ao mesmo tempo), montando o agente pelo resumo
-  que vem em cada um, e atende `run.cancel`.
+  os `chat.message` e executa os `task.assign` (passos de plano) em stream (no máximo 3 ao
+  mesmo tempo e uma execução por agente), montando o agente pelo resumo que vem em cada um, e
+  atende `run.cancel`.
 
 ## Claude Code: autenticação
 
@@ -174,6 +175,25 @@ nega o `.env` na raiz do projeto e em qualquer subpasta (por exemplo `apps/api/.
 isso vem antes de outra flag e nunca por último. Segundo a documentação do Claude Code, as regras `Read` valem
 para as ferramentas embutidas de leitura (Read, Grep, Glob) em regime de melhor esforço, não como garantia: ainda
 falta confirmar ao vivo, com o `claude` instalado (2.1.x), que o Grep e o Glob também respeitam a negação.
+
+## Planos
+
+A nuvem orquestra o plano e manda cada passo como `task.assign` (`role`: `distribute`, `work`, `review`,
+`verify`, `document` ou `reply`, com o `prompt` já montado). O runner só executa, com o mesmo ciclo do chat
+(`run.started` → `run.finished`, uma execução por agente, permissões e Sua vez):
+
+- **Worktree:** em `~/.capricorn/worktrees/<projeto>/<slug>`, branch `capricorn/plan-<slug>`, uma por plano,
+  criada (ou reusada) na primeira execução. A pasta do usuário e a branch atual dele não mudam. O `git` roda sem
+  shell, sem hooks nem fsmonitor do repositório, com limite de 2 min por chamada. Projeto sem git termina
+  `failed` com "O projeto não usa git: planos precisam de git.". O `reply` fora de plano (sem `workspace`) roda
+  na pasta do projeto. As permissões do comando e a negação do `.env` valem na worktree como no chat.
+- **Tools:** só as da função (`TASK_ROLE_TOOLS`): `distribute` tem `assign_subtasks` e `feed_post`, `work` e
+  `reply` têm `feed_post`, `review` e `verify` têm `complete_task` e `feed_post`, `document` tem `complete_task`.
+  Saem pelo outbox, antes do `run.finished`, como `feed.post`, `task.subtasks` e `task.complete` (com o `taskId`
+  do comando); o perfil da memória sai como `agent.profile`.
+- **Reenvio:** um `task.assign` de um `runId` que está rodando, ou que este processo já terminou (os últimos
+  1000), recebe o `ack` e não roda de novo.
+- `resumeSessionId` retoma a sessão do Claude Code (`--resume`) na primeira chamada da `claude_code`.
 
 ## Sandbox
 

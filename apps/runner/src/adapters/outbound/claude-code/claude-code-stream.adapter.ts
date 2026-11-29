@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { resolve } from 'node:path'
 
 import {
   CLAUDE_MCP_TOOL_TIMEOUT_MS,
@@ -29,6 +30,23 @@ const ENV_FILE_RULES = [
   'Read(**/.env)',
   'Read(**/.env.*)',
 ]
+/**
+ * As mesmas regras do `.env` pelo caminho absoluto da pasta do projeto, para a execução que roda em
+ * outra pasta (a worktree do plano): `//<caminho>` é o caminho a partir da raiz do disco na sintaxe
+ * de regras do Claude Code (`/<caminho>` seria relativo ao arquivo de configuração).
+ */
+const projectEnvRules = ({ cwd, projectPath }: ClaudeRunRequest): string[] => {
+  if (projectPath === undefined || resolve(projectPath) === resolve(cwd)) {
+    return []
+  }
+  const root = `/${resolve(projectPath)}`
+  return [
+    `Read(${root}/.env)`,
+    `Read(${root}/.env.*)`,
+    `Read(${root}/**/.env)`,
+    `Read(${root}/**/.env.*)`,
+  ]
+}
 /** `READ` em `deny`: nega toda leitura de arquivo, inclusive a do Bash (`cat`, `grep`…). */
 const ALL_READS_RULE = 'Read(**)'
 // nega todo Bash (o CLI libera sozinho o Bash só-leitura sem consultar a tool de permissão)
@@ -101,6 +119,7 @@ export class ClaudeCodeStream implements ClaudeCodePort {
         // (não pode engolir o resto)
         '--disallowedTools',
         ...ENV_FILE_RULES,
+        ...projectEnvRules(req),
         ...(req.permission?.denyReads === true ? [ALL_READS_RULE] : []),
         ...(req.permission?.denyCommands === true ? [ALL_BASH_RULE] : []),
         ...(req.permission === null

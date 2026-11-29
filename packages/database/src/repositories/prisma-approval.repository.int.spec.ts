@@ -8,9 +8,11 @@ import {
 } from '../testing/fixtures.ts'
 import { createTestPrisma, truncateAll } from '../testing/test-database.ts'
 import { createPrismaApprovalRepositories } from './prisma-approval.repository.ts'
+import { createPrismaRunRepositories } from './prisma-run.repository.ts'
 
 const prisma = createTestPrisma()
 const { approvals } = createPrismaApprovalRepositories(prisma)
+const { runs } = createPrismaRunRepositories(prisma)
 
 const DAY = 24 * 60
 
@@ -267,6 +269,39 @@ describe('approvals', () => {
     ).toStrictEqual([])
   })
 
+  it('listForCompany traz os de alsoIds mesmo expirados há mais de 24 h, só nos projetos pedidos', async () => {
+    await prisma.project.create({
+      data: { id: 'project-2', companyId: world.companyId, name: 'App' },
+    })
+    const at = (min: number) => minutesFrom(NOW, min)
+    for (const [id, projectId] of [
+      ['x-blocking', world.projectId],
+      ['x-old', world.projectId],
+      ['x-other', 'project-2'],
+    ] as const) {
+      await approvals.create(
+        aHire({ id, projectId, createdAt: at(-4000), expiresAt: at(-3000) }),
+      )
+      await approvals.transition(id, ['pending'], { status: 'expired' })
+    }
+    const since = minutesFrom(NOW, -DAY)
+
+    const mine = await approvals.listForCompany(world.companyId, {
+      projectIds: [world.projectId],
+      decidedSince: since,
+      alsoIds: ['x-blocking', 'x-other'],
+    })
+    expect(mine.map((v) => v.id)).toStrictEqual(['x-blocking'])
+    expect(
+      (
+        await approvals.listForCompany(world.companyId, {
+          projectIds: null,
+          decidedSince: since,
+        })
+      ).map((v) => v.id),
+    ).toStrictEqual([])
+  })
+
   it('listForCompany mostra o id de quem decidiu quando a pessoa não existe mais', async () => {
     await approvals.create(aHire())
     await approvals.transition(
@@ -352,6 +387,51 @@ describe('approvals: aviso ao runner', () => {
 
     expect([...due.toNotify].sort()).toStrictEqual(['expired', 'rej-late'])
     expect(due.toExecute).toStrictEqual(['approved'])
+  })
+
+  it('expirePendingOfRun expira só as permissões pendentes da execução, já avisadas, vencidas agora', async () => {
+    for (const id of ['run-1', 'run-2']) {
+      await runs.create({
+        id,
+        companyId: world.companyId,
+        projectId: world.projectId,
+        agentId: world.agentId,
+        chatId: null,
+      })
+    }
+    await approvals.create(
+      permission({ id: 'p-a', runId: 'run-1', createdAt: NOW }),
+    )
+    await approvals.create(
+      permission({ id: 'p-b', runId: 'run-1', createdAt: minutesFrom(NOW, 1) }),
+    )
+    await approvals.create(permission({ id: 'p-dec', runId: 'run-1' }))
+    await approvals.create(permission({ id: 'p-outra', runId: 'run-2' }))
+    await approvals.create(aHire({ id: 'hire', runId: 'run-1' }))
+    await approvals.transition(
+      'p-dec',
+      ['pending'],
+      decide('approved', 'user-bruno', NOW),
+    )
+    const at = minutesFrom(NOW, 10)
+
+    expect(await approvals.expirePendingOfRun('run-1', at)).toStrictEqual([
+      'p-a',
+      'p-b',
+    ])
+
+    for (const id of ['p-a', 'p-b']) {
+      expect(await approvals.findById(id)).toMatchObject({
+        status: 'expired',
+        expiresAt: at,
+      })
+    }
+    // ninguém avisa o runner de uma execução que já acabou
+    expect((await approvals.listDue(at)).toNotify).toStrictEqual([])
+    expect((await approvals.findById('p-dec'))!.status).toBe('approved')
+    expect((await approvals.findById('p-outra'))!.status).toBe('pending')
+    expect((await approvals.findById('hire'))!.status).toBe('pending')
+    expect(await approvals.expirePendingOfRun('run-1', at)).toStrictEqual([])
   })
 
   it('markRunnerNotified vale uma vez só e tira o pedido de toNotify', async () => {

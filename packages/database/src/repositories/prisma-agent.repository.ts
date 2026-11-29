@@ -189,6 +189,7 @@ async function squadIdFor(
         companyId: input.companyId,
         teamId: team.id,
         name: input.squad.newName,
+        createdByUserId: input.hiredByUserId,
       },
     }),
     SQUAD_NAME_UNIQUE,

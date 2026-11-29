@@ -65,6 +65,12 @@ describe('companyPermissions (espelho do CASL de @capricorn/authz)', () => {
     expect(companyPermissions('u1', company('member')).editLimits).toBe(false)
   })
 
+  it('Dono e Admin mudam equipes e squads; Membro só lê', () => {
+    expect(companyPermissions('u1', company('owner')).manageTeams).toBe(true)
+    expect(companyPermissions('u1', company('admin')).manageTeams).toBe(true)
+    expect(companyPermissions('u1', company('member')).manageTeams).toBe(false)
+  })
+
   it('Dono e Admin abrem pasta como projeto; Membro não', () => {
     expect(companyPermissions('u1', company('owner')).openFolder).toBe(true)
     expect(companyPermissions('u1', company('admin')).openFolder).toBe(true)
@@ -81,5 +87,16 @@ describe('companyPermissions (espelho do CASL de @capricorn/authz)', () => {
     expect(companyPermissions('u1', company('member')).revokeException).toBe(
       false,
     )
+  })
+
+  it('Dono e Admin editam a matriz e dão exceções; Membro não', () => {
+    for (const role of ['owner', 'admin'] as const) {
+      const can = companyPermissions('u1', company(role))
+      expect(can.editPermissions).toBe(true)
+      expect(can.grantException).toBe(true)
+    }
+    const member = companyPermissions('u1', company('member'))
+    expect(member.editPermissions).toBe(false)
+    expect(member.grantException).toBe(false)
   })
 })

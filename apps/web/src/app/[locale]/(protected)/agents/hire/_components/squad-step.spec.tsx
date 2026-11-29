@@ -13,14 +13,28 @@ vi.mock('@/lib/api/client', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
 const get = vi.mocked(api.get)
 const post = vi.mocked(api.post)
 
+const squadBase = {
+  leaderMode: 'auto',
+  leaderSetByName: null,
+  createdByName: null,
+  createdAt: '2026-10-12T12:00:00.000Z',
+} as const
+
 const noLeader: Team[] = [
   {
     id: 't1',
     sector: 'marketing',
     label: 'Marketing',
     squads: [
-      { id: 's1', name: 'Squad Conteúdo', leader: null, agents: [] },
       {
+        ...squadBase,
+        id: 's1',
+        name: 'Squad Conteúdo',
+        leader: null,
+        agents: [],
+      },
+      {
+        ...squadBase,
         id: 's2',
         name: 'Squad Busca',
         // líder fora da lista de agentes: rosto pelo id
@@ -37,9 +51,10 @@ const handlers = () => ({
   onNameTaken: vi.fn(),
 })
 
-function renderStep(role = strategist, on = handlers()) {
+function renderStep(role = strategist, on = handlers(), searchParams?: string) {
   renderWithProviders(
     <SquadStep companyId="c1" role={role} draw={hireDraw('Iara')} {...on} />,
+    { searchParams },
   )
   return on
 }
@@ -56,6 +71,20 @@ describe('SquadStep', () => {
     expect(screen.getByRole('status').textContent).toContain('Carregando')
     const hire = screen.getByRole('button', { name: 'Contratar Iara' })
     expect(hire.hasAttribute('disabled')).toBe(true)
+  })
+
+  it('vindo de "Contratar para o squad" (?squad=), o squad já vem escolhido', async () => {
+    get.mockResolvedValue({ data: { teams: noLeader } })
+    renderStep(strategist, handlers(), '?squad=s2')
+    const busca = await screen.findByRole('radio', { name: /Squad Busca/ })
+    expect(busca.getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('?squad= de outro setor: fica o primeiro squad', async () => {
+    get.mockResolvedValue({ data: { teams: noLeader } })
+    renderStep(strategist, handlers(), '?squad=zzz')
+    const first = await screen.findByRole('radio', { name: /Squad Conteúdo/ })
+    expect(first.getAttribute('aria-checked')).toBe('true')
   })
 
   it('falha ao carregar as equipes e tenta de novo', async () => {

@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl'
 
 import { cn } from 'cn'
 import { CrownIcon, PlusIcon, UsersIcon } from 'lucide-react'
+import { useQueryState } from 'nuqs'
 
 import { AgentFace } from '@/components/agent-face'
 import { RankBars } from '@/components/agent-rank'
@@ -38,8 +39,9 @@ const SQUAD_NAME_ID = 'squad-name'
 /**
  * Passo 3 · Squad (Paper "Escolher squad" e "Sem squad"): cartões dos squads
  * do setor, com líder e rostos, e "Novo squad em {setor}". Setor sem squad
- * pede o nome e contrata criando o squad. `409 name_taken` volta para
- * Conhecer; `409 squad_name_taken` fica no campo do nome do squad.
+ * pede o nome e contrata criando o squad. `?squad=<id>` (de "Contratar para
+ * o squad") já deixa esse squad escolhido, se for do setor. `409 name_taken`
+ * volta para Conhecer; `409 squad_name_taken` fica no campo do nome do squad.
  */
 export function SquadStep({
   companyId,
@@ -67,8 +69,11 @@ export function SquadStep({
 
   const sector = t(`sectors.${role.sector}`)
   const squads =
-    teams.data?.find((team) => team.sector === role.sector)?.squads ?? []
-  const selected = choice ?? squads[0]?.id ?? NEW
+    teams.data?.teams.find((team) => team.sector === role.sector)?.squads ?? []
+  // "Contratar para o squad" (Equipes e squads) chega com `?squad=<id>`
+  const [squadParam] = useQueryState('squad')
+  const preselected = squads.find((item) => item.id === squadParam) ?? squads[0]
+  const selected = choice ?? preselected?.id ?? NEW
   const squad = squads.find((candidate) => candidate.id === selected)
   const creating = !squad
 

@@ -28,7 +28,6 @@ import { Progress } from '@/components/ui/progress'
 import { useSetSpendingLimit } from '@/hooks/use-set-spending-limit'
 import { errorCodeOf, errorMessageKey } from '@/lib/api/errors'
 import type { SpendingView } from '@/lib/api/types'
-
 import {
   type LimitInputError,
   parseUsd,
@@ -37,7 +36,7 @@ import {
   toneOf,
   useMoney,
   WARN_RATIO,
-} from './limits-format'
+} from '@/lib/spending/limits-format'
 
 /** O limite em edição: o da empresa ou o de um squad. */
 export type LimitTarget = { squadId: null } | { squadId: string }

@@ -30,6 +30,10 @@ const team = (leader: boolean): Team[] => [
         id: 's1',
         name: 'Squad Lançamentos',
         leader: leader ? { id: 'a9', name: 'Vera', rank: 'elite' } : null,
+        leaderMode: 'auto',
+        leaderSetByName: null,
+        createdByName: null,
+        createdAt: '2026-10-12T12:00:00.000Z',
         agents: [
           {
             id: 'a9',
@@ -38,6 +42,9 @@ const team = (leader: boolean): Team[] => [
             iconFace: 1,
             iconScheme: 'b',
             roleTitle: 'Estrategista de campanha',
+            canLeadSquad: false,
+            hiredAt: '2026-10-01T15:00:00.000Z',
+            status: 'idle',
           },
           {
             id: 'a1',
@@ -46,6 +53,9 @@ const team = (leader: boolean): Team[] => [
             iconFace: 3,
             iconScheme: 'a',
             roleTitle: 'Estrategista de campanha',
+            canLeadSquad: false,
+            hiredAt: '2026-10-01T15:00:00.000Z',
+            status: 'idle',
           },
         ],
       },

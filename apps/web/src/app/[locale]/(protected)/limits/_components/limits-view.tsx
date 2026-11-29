@@ -15,10 +15,10 @@ import { useCompanyPermissions } from '@/hooks/use-company-permissions'
 import { useCurrentCompany } from '@/hooks/use-current-company'
 import { useSpending } from '@/hooks/use-spending'
 import type { SpendingView } from '@/lib/api/types'
+import { percentOf, useMoney, useMonthName } from '@/lib/spending/limits-format'
 
 import { CompanyLimitCard } from './company-limit-card'
 import { EditLimitDialog, type LimitTarget } from './edit-limit-dialog'
-import { percentOf, useMoney, useMonthName } from './limits-format'
 import { SpendingBreakdown } from './spending-breakdown'
 import { SquadLimitsTable } from './squad-limits-table'
 

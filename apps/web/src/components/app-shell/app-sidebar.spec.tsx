@@ -35,6 +35,13 @@ vi.mock('@/services/session.service', () => ({ getCurrentUser: vi.fn() }))
 vi.mock('@/services/approvals.service', () => ({ listApprovals: vi.fn() }))
 vi.mock('@/services/spending.service', () => ({ getSpending: vi.fn() }))
 vi.mock('./user-menu', () => ({ UserMenu: () => <div>conta</div> }))
+vi.mock('./project-nav', () => ({
+  ProjectNav: ({ onNavigate }: { onNavigate: () => void }) => (
+    <button type="button" onClick={onNavigate}>
+      neste projeto
+    </button>
+  ),
+}))
 vi.mock('./company-tree', () => ({
   CompanyTree: ({ onNavigate }: { onNavigate: () => void }) => (
     <button type="button" onClick={onNavigate}>
@@ -73,6 +80,7 @@ describe('AppSidebar', () => {
     expect(screen.getByRole('button', { name: 'abrir pasta' })).toBeDefined()
     expect(screen.getByText('conta')).toBeDefined()
     expect(screen.getByText('árvore da empresa')).toBeDefined()
+    expect(screen.getByText('neste projeto')).toBeDefined()
     expect(screen.getByRole('navigation')).toBeDefined()
   })
 
@@ -131,6 +139,14 @@ describe('AppSidebar', () => {
     expect(
       document.querySelector('[data-slot="sidebar-menu-badge"]'),
     ).toBeNull()
+  })
+
+  it('item Equipes e squads leva ao organograma', () => {
+    pathname = '/teams'
+    renderSidebar()
+    const link = screen.getByRole('link', { name: 'Equipes e squads' })
+    expect(link.getAttribute('href')).toBe('/teams')
+    expect(link.getAttribute('aria-current')).toBe('page')
   })
 
   it('item Limites leva aos limites do mês, sem aviso com tudo em dia', async () => {

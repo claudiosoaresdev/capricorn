@@ -17,7 +17,6 @@ import type { HireAgent } from '../../../../application/use-cases/hire-agent.use
 import type { ListAgentEvents } from '../../../../application/use-cases/list-agent-events.use-case.js'
 import type { ListAgentHistory } from '../../../../application/use-cases/list-agent-history.use-case.js'
 import type { ListRoles } from '../../../../application/use-cases/list-roles.use-case.js'
-import type { ListTeams } from '../../../../application/use-cases/list-teams.use-case.js'
 import type { UpdateAgent } from '../../../../application/use-cases/update-agent.use-case.js'
 import { bearerSecurity, idParam } from './schemas.js'
 
@@ -68,29 +67,6 @@ const errorBody = <Code extends string>(codes: [Code, ...Code[]]) =>
 const iconFace = z.number().int().min(1).max(16)
 const iconScheme = z.enum(['a', 'b'])
 const rank = z.enum(RANKS)
-
-const agentCard = z.object({
-  id: z.string(),
-  name: z.string(),
-  rank,
-  iconFace,
-  iconScheme,
-  roleTitle: z.string().nullable(),
-})
-
-const teamView = z.object({
-  id: z.string(),
-  sector: z.enum(SECTORS),
-  label: z.string(),
-  squads: z.array(
-    z.object({
-      id: z.string(),
-      name: z.string(),
-      leader: z.object({ id: z.string(), name: z.string(), rank }).nullable(),
-      agents: z.array(agentCard),
-    }),
-  ),
-})
 
 const newRoleBody = z.object({
   title: text('o título', 60),
@@ -177,13 +153,13 @@ const agentPatchBody = z.object({
   personality: personalitySchema.optional(),
   modelId: modelId.optional(),
   workModelId: modelId.optional(),
+  squadId: idParam.optional(),
 })
 
 export interface AgentRoutesOptions {
   readonly listRoles: Pick<ListRoles, 'execute'>
   readonly createRole: Pick<CreateRole, 'execute'>
   readonly drawHire: Pick<DrawHire, 'execute'>
-  readonly listTeams: Pick<ListTeams, 'execute'>
   readonly hireAgent: Pick<HireAgent, 'execute'>
   readonly getAgent: Pick<GetAgent, 'execute'>
   readonly updateAgent: Pick<UpdateAgent, 'execute'>
@@ -193,7 +169,7 @@ export interface AgentRoutesOptions {
 
 /**
  * Contratação de agentes: funções (catálogo + da empresa), sorteio de nome/rosto/personalidade
- * (não grava nada), equipes com squads e líderes, a contratação e a ficha do agente (com o
+ * (não grava nada), a contratação e a ficha do agente (com o
  * histórico de chats e a linha do tempo). Ler é de qualquer vínculo; criar, sortear, contratar e
  * editar a ficha são de Dono e Admin.
  */
@@ -203,7 +179,6 @@ export const agentRoutes: FastifyPluginAsyncZod<AgentRoutesOptions> = async (
     listRoles,
     createRole,
     drawHire,
-    listTeams,
     hireAgent,
     getAgent,
     updateAgent,
@@ -280,22 +255,6 @@ export const agentRoutes: FastifyPluginAsyncZod<AgentRoutesOptions> = async (
       }),
   )
 
-  app.get(
-    '/companies/:companyId/teams',
-    {
-      schema: {
-        tags,
-        security: bearerSecurity,
-        summary: 'Equipes, squads (com o líder) e agentes da empresa',
-        params: companyParams,
-        response: { 200: z.object({ teams: z.array(teamView) }) },
-      },
-    },
-    async (request) => ({
-      teams: await listTeams.execute({ companyId: request.params.companyId }),
-    }),
-  )
-
   app.post(
     '/companies/:companyId/agents',
     {
@@ -366,9 +325,9 @@ export const agentRoutes: FastifyPluginAsyncZod<AgentRoutesOptions> = async (
         tags,
         security: bearerSecurity,
         summary:
-          'Edita nome, personalidade e modelos do agente (Dono/Admin); devolve a ficha nova',
+          'Edita nome, personalidade e modelos do agente, ou o muda de squad (Dono/Admin); devolve a ficha nova',
         description:
-          'Erros: 403 `forbidden` (membro), 409 `name_taken`, 422 `name_fixed` (renomear a Capri), 422 `model_above_rank`.',
+          'Erros: 403 `forbidden` (membro, ou mover a Capri), 404 (agente ou squad), 409 `name_taken`, 422 `name_fixed` (renomear a Capri), 422 `model_above_rank`, 422 `squad_other_team` (`squadId` de outra equipe). Mandar o squad atual não muda nada.',
         params: agentParams,
         body: agentPatchBody,
         response: {

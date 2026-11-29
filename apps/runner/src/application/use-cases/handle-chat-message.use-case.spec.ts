@@ -412,6 +412,88 @@ describe('HandleChatMessage', () => {
     })
   })
 
+  it('the Capri in the chat gets propose_plan and the squads only with planning', async () => {
+    const { handle, inputs } = setup()
+
+    await handle.execute(message('r1'))
+    await handle.execute(
+      message('r2', {
+        agent: {
+          ...CAPRI_BRIEF,
+          agentId: 'agent-1',
+          planning: {
+            squads: [
+              {
+                id: 's1',
+                name: 'Site',
+                sector: 'technology',
+                leaderName: null,
+              },
+            ],
+          },
+        },
+      }),
+    )
+
+    expect(inputs[0]).toMatchObject({
+      tools: [],
+      squads: [],
+      squadMembers: [],
+      resumeSessionId: null,
+    })
+    expect(inputs[1]).toMatchObject({
+      tools: ['propose_plan'],
+      squads: [{ id: 's1' }],
+      squadMembers: [],
+      resumeSessionId: null,
+    })
+  })
+
+  it('chat plan chunk sends plan.proposed before run.finished; task chunks are ignored', async () => {
+    const proposal = {
+      title: 'Página de preços',
+      summary: '',
+      estimateUsd: 1,
+      estimateMinutes: 30,
+      tasks: [
+        {
+          n: 1,
+          title: 'Layout',
+          acceptance: 'ok',
+          squadId: 's1',
+          dependsOn: [],
+        },
+      ],
+    }
+    const { handle, events } = setup({
+      script: async function* () {
+        yield { kind: 'plan', proposal }
+        // o chat não dá essas tools; se vierem, não viram evento
+        yield {
+          kind: 'feed',
+          post: { kind: 'message', text: 'x', targetSquadId: null },
+        }
+        yield { kind: 'subtasks', subtasks: [] }
+        yield { kind: 'completion', outcome: 'done', note: '' }
+        yield done({ text: 'Quebrei em 1 tarefa.' })
+      },
+    })
+
+    await handle.execute(message('r1'))
+
+    expect(events.map((e) => e.type)).toEqual([
+      'run.started',
+      'plan.proposed',
+      'run.finished',
+    ])
+    expect(events[1]).toEqual({
+      type: 'plan.proposed',
+      runId: 'r1',
+      agentId: 'agent-1',
+      plan: proposal,
+    })
+  })
+
   it('fails with login message when claude not logged in', async () => {
     const { handle, events, inputs } = setup({ loggedIn: false })
 
@@ -601,7 +683,9 @@ describe('HandleChatMessage', () => {
     })
 
     const runs = ['r1', 'r2', 'r3', 'r4'].map((runId) =>
-      handle.execute(message(runId, { text: runId })),
+      handle.execute(
+        message(runId, { text: runId, agentId: `agent-${runId}` }),
+      ),
     )
     await tick()
     await tick()
@@ -624,6 +708,39 @@ describe('HandleChatMessage', () => {
       status: 'completed',
       seq: 1,
     })
+  })
+
+  it('second message to the same agent waits until the first finishes', async () => {
+    const gates = new Map<string, ReturnType<typeof gate>>()
+    const { handle, inputs, of } = setup({
+      script: async function* (input) {
+        const g = gate()
+        gates.set(input.text, g)
+        await g.promise
+        yield done({ text: input.text })
+      },
+    })
+
+    const first = handle.execute(message('r1', { text: 'r1' }))
+    const second = handle.execute(message('r2', { text: 'r2' }))
+    const other = handle.execute(
+      message('r3', { text: 'r3', agentId: 'agent-2' }),
+    )
+    await tick()
+    await tick()
+
+    expect(inputs.map((input) => input.text)).toEqual(['r1', 'r3'])
+    expect(of('r2')).toEqual([])
+
+    gates.get('r1')?.open()
+    await first
+    await tick()
+    await tick()
+
+    expect(inputs.map((input) => input.text)).toEqual(['r1', 'r3', 'r2'])
+    gates.get('r2')?.open()
+    gates.get('r3')?.open()
+    await Promise.all([second, other])
   })
 
   it('cancel of a queued run removes it from the queue: started then cancelled', async () => {

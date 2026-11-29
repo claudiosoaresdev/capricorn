@@ -20,6 +20,7 @@ async function ana(role: Role, projectIds: string[] = []) {
   t.agents.data.rankRestrictions.set('p1', [
     {
       rank: 'OPERATOR',
+      allowedActions: ['READ', 'EDIT'],
       deniedActions: ['PUSH'],
       approvalActions: ['RUN_COMMAND'],
     },
@@ -60,6 +61,30 @@ const revoke = (token: string, exceptionId = 'e1', projectId = 'p1') =>
     token,
   })
 
+const putCell = (
+  token: string,
+  payload: Record<string, unknown>,
+  projectId = 'p1',
+) =>
+  t.call({
+    method: 'PUT',
+    url: `${permissionsUrl(projectId)}/matrix`,
+    token,
+    payload,
+  })
+
+const grant = (
+  token: string,
+  payload: Record<string, unknown>,
+  projectId = 'p1',
+) =>
+  t.call({
+    method: 'POST',
+    url: `${permissionsUrl(projectId)}/exceptions`,
+    token,
+    payload,
+  })
+
 describe('GET /companies/:companyId/projects/:projectId/permissions', () => {
   it('traz a matriz com o padrão do rank e a política do projeto, sem exceções', async () => {
     const token = await ana('owner')
@@ -89,6 +114,28 @@ describe('GET /companies/:companyId/projects/:projectId/permissions', () => {
     expect(matrix.LEGEND.HIRE).toBe('ask')
   })
 
+  it('projeto antigo, sem allowedActions gravado: a mesma matriz de antes', async () => {
+    const token = await ana('owner')
+    t.agents.data.rankRestrictions.set('p1', [
+      {
+        rank: 'OPERATOR',
+        allowedActions: [],
+        deniedActions: ['PUSH'],
+        approvalActions: ['RUN_COMMAND'],
+      },
+    ])
+
+    const { matrix } = (await get(token)).json()
+
+    expect(matrix.OPERATOR).toMatchObject({
+      READ: 'allow',
+      EDIT: 'allow',
+      RUN_COMMAND: 'ask',
+      PUSH: 'deny',
+    })
+    expect(matrix.RECRUIT).toMatchObject({ READ: 'allow', EDIT: 'ask' })
+  })
+
   it('lista as exceções ativas, com o nome do agente e de quem concedeu', async () => {
     const token = await ana('admin')
 
@@ -101,6 +148,7 @@ describe('GET /companies/:companyId/projects/:projectId/permissions', () => {
           agentId: 'agent-1',
           agentName: 'Capri',
           agentRank: 'OPERATOR',
+          grantedAtRank: 'OPERATOR',
           action: 'RUN_COMMAND',
           grantedByName: 'Bruno',
           createdAt: '2026-11-20T10:00:00.000Z',
@@ -130,6 +178,7 @@ describe('GET /companies/:companyId/projects/:projectId/permissions', () => {
       {
         id: 'e2',
         agentRank: 'OPERATOR',
+        grantedAtRank: 'ELITE',
         revokedAt: null,
         reason: 'rank_dropped',
       },
@@ -273,5 +322,195 @@ describe('POST …/permissions/exceptions/:exceptionId/revoke', () => {
     expect((await revoke(token, 'nope')).statusCode).toBe(404)
     expect((await revoke(token, 'e1', 'p2')).statusCode).toBe(404)
     expect((await revoke(token, 'e1', 'p-beta')).statusCode).toBe(404)
+  })
+})
+
+describe('PUT …/permissions/matrix', () => {
+  it('Recruta × Editar em ✓ → 200 com a matriz recalculada; o GET também mostra allow', async () => {
+    const token = await ana('admin')
+
+    const response = await putCell(token, {
+      rank: 'RECRUIT',
+      action: 'EDIT',
+      level: 'allow',
+    })
+
+    expect(response.statusCode).toBe(200)
+    const body = response.json()
+    expect(body.matrix.RECRUIT.EDIT).toBe('allow')
+    expect(body.exceptions.map((e: { id: string }) => e.id)).toEqual(['e1'])
+    expect((await get(token)).json().matrix.RECRUIT.EDIT).toBe('allow')
+    expect(t.deps.audit.events).toContainEqual(
+      expect.objectContaining({
+        action: 'permission.matrix_changed',
+        subjectType: 'Project',
+        subjectId: 'p1',
+        metadata: { rank: 'RECRUIT', action: 'EDIT', from: 'ask', to: 'allow' },
+      }),
+    )
+  })
+
+  it('ação fora das 4 editáveis ou nível inválido → 422 invalid_request', async () => {
+    const token = await ana('owner')
+
+    for (const payload of [
+      { rank: 'RECRUIT', action: 'MERGE', level: 'allow' },
+      { rank: 'RECRUIT', action: 'HIRE', level: 'allow' },
+      { rank: 'RECRUIT', action: 'EDIT', level: 'maybe' },
+      { rank: 'recruit', action: 'EDIT', level: 'allow' },
+    ]) {
+      const response = await putCell(token, payload)
+      expect(response.statusCode).toBe(422)
+      expect(response.json().code).toBe('invalid_request')
+    }
+  })
+
+  it('Membro → 403 forbidden', async () => {
+    const token = await ana('member', ['p1'])
+
+    const response = await putCell(token, {
+      rank: 'RECRUIT',
+      action: 'EDIT',
+      level: 'allow',
+    })
+
+    expect(response.statusCode).toBe(403)
+    expect(response.json()).toEqual({
+      code: 'forbidden',
+      message: 'Só Dono ou Admin mudam permissões.',
+    })
+  })
+
+  it('projeto de outra empresa → 404', async () => {
+    const token = await ana('owner')
+
+    const response = await putCell(
+      token,
+      { rank: 'RECRUIT', action: 'EDIT', level: 'allow' },
+      'p-beta',
+    )
+
+    expect(response.statusCode).toBe(404)
+    expect(response.json().code).toBe('not_found')
+  })
+})
+
+describe('POST …/permissions/exceptions', () => {
+  const AGENT_2 = '00000000-0000-4000-8000-000000000002'
+
+  it('Dono dá a exceção → 201 { id }, aparece em exceptions e é auditada', async () => {
+    const token = await ana('owner')
+    seedAgent(t.agents, { id: AGENT_2, name: 'Bia', rank: 'specialist' })
+
+    const response = await grant(token, { agentId: AGENT_2, action: 'PUSH' })
+
+    expect(response.statusCode).toBe(201)
+    const { id } = response.json()
+    expect(id).toEqual(expect.any(String))
+    const body = (await get(token)).json()
+    expect(body.exceptions).toContainEqual(
+      expect.objectContaining({
+        id,
+        agentId: AGENT_2,
+        agentRank: 'SPECIALIST',
+        grantedAtRank: 'SPECIALIST',
+        action: 'PUSH',
+      }),
+    )
+    expect(t.deps.audit.events).toContainEqual(
+      expect.objectContaining({
+        action: 'permission.exception_granted',
+        subjectType: 'PermissionException',
+        subjectId: id,
+        metadata: {
+          projectId: 'p1',
+          agentId: AGENT_2,
+          action: 'PUSH',
+          source: 'manual',
+        },
+      }),
+    )
+  })
+
+  it('repetida → 409 exception_exists', async () => {
+    const token = await ana('owner')
+    seedAgent(t.agents, { id: AGENT_2, name: 'Bia', rank: 'specialist' })
+    await grant(token, { agentId: AGENT_2, action: 'PUSH' })
+
+    const response = await grant(token, { agentId: AGENT_2, action: 'PUSH' })
+
+    expect(response.statusCode).toBe(409)
+    expect(response.json()).toEqual({
+      code: 'exception_exists',
+      message: 'Este agente já tem essa exceção neste projeto.',
+    })
+  })
+
+  it('a exceção caída (rank acima do de hoje) não conta como repetida: 201 e a velha vai para as caídas', async () => {
+    const token = await ana('owner')
+    seedAgent(t.agents, { id: AGENT_2, name: 'Bia', rank: 'operator' })
+    await t.agents.permissionExceptions.create({
+      id: 'e-fallen',
+      agentId: AGENT_2,
+      projectId: 'p1',
+      action: 'PUSH',
+      grantedById: 'u-bruno',
+      grantedAtRank: 'ELITE',
+      createdAt: new Date('2026-11-20T10:00:00Z'),
+    })
+
+    const response = await grant(token, { agentId: AGENT_2, action: 'PUSH' })
+
+    expect(response.statusCode).toBe(201)
+    const body = (await get(token)).json()
+    expect(body.exceptions).toContainEqual(
+      expect.objectContaining({
+        id: response.json().id,
+        agentId: AGENT_2,
+        grantedAtRank: 'OPERATOR',
+      }),
+    )
+    expect(body.fallen).toContainEqual(
+      expect.objectContaining({ id: 'e-fallen', reason: 'rank_dropped' }),
+    )
+  })
+
+  it('agente de outra empresa → 404 Agente não encontrado.', async () => {
+    const token = await ana('owner')
+    seedAgent(t.agents, {
+      id: AGENT_2,
+      name: 'Zé',
+      companyId: 'beta',
+      rank: 'legend',
+    })
+
+    const response = await grant(token, { agentId: AGENT_2, action: 'EDIT' })
+
+    expect(response.statusCode).toBe(404)
+    expect(response.json()).toEqual({
+      code: 'not_found',
+      message: 'Agente não encontrado.',
+    })
+  })
+
+  it('Membro → 403 forbidden', async () => {
+    const token = await ana('member', ['p1'])
+
+    const response = await grant(token, { agentId: AGENT_2, action: 'EDIT' })
+
+    expect(response.statusCode).toBe(403)
+    expect(response.json().message).toBe('Só Dono ou Admin dão exceções.')
+  })
+
+  it('agentId que não é uuid ou ação fora das 4 → 422 invalid_request', async () => {
+    const token = await ana('owner')
+
+    expect(
+      (await grant(token, { agentId: 'agent-1', action: 'EDIT' })).statusCode,
+    ).toBe(422)
+    expect(
+      (await grant(token, { agentId: AGENT_2, action: 'MERGE' })).statusCode,
+    ).toBe(422)
+    expect(t.agents.data.permissionExceptions.map((e) => e.id)).toEqual(['e1'])
   })
 })

@@ -49,8 +49,8 @@ export function HiredStep({
 }) {
   const t = useTranslations('hire')
   const teams = useTeams(companyId)
-  const squad = teams.data
-    ?.flatMap((team) => team.squads)
+  const squad = teams.data?.teams
+    .flatMap((team) => team.squads)
     .find((candidate) => candidate.id === agent.squadId)
   const leader = squad?.leader
   const squadLabel = leader

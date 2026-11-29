@@ -15,11 +15,16 @@ describe('useTeams', () => {
 
   it('GET /companies/:id/teams', async () => {
     vi.mocked(api.get).mockResolvedValueOnce({
-      data: { teams: [{ id: 't1' }] },
+      data: { capri: null, teams: [{ id: 't1' }] },
     })
     const { wrapper } = createHookWrapper()
     const { result } = renderHook(() => useTeams('c1'), { wrapper })
-    await waitFor(() => expect(result.current.data).toEqual([{ id: 't1' }]))
+    await waitFor(() =>
+      expect(result.current.data).toEqual({
+        capri: null,
+        teams: [{ id: 't1' }],
+      }),
+    )
     expect(api.get).toHaveBeenCalledWith('/companies/c1/teams')
   })
 

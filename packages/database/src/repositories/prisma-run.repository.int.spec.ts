@@ -58,6 +58,10 @@ describe('runs', () => {
       status: 'queued',
       error: null,
       squadId: null,
+      taskId: null,
+      threadId: null,
+      taskRole: null,
+      resultText: null,
       sessionId: null,
       costUsd: 0,
       inputTokens: 0,
@@ -123,6 +127,82 @@ describe('runs', () => {
       error: 'Faça login no Claude Code pelo terminal',
     })
     expect(failed.error).toBe('Faça login no Claude Code pelo terminal')
+  })
+})
+
+describe('runs of tasks', () => {
+  async function aTask() {
+    await runs.create(aRun({ id: 'run-p1' }))
+    const plan = await prisma.plan.create({
+      data: {
+        companyId: world.companyId,
+        projectId: world.projectId,
+        chatId,
+        proposedByRunId: 'run-p1',
+        slug: 'p',
+        title: 'P',
+        summary: '',
+        estimateUsd: 0,
+        estimateMinutes: 1,
+        createdByUserId: world.userId,
+        tasks: {
+          create: [{ n: 1, kind: 'WORK', title: 'T', acceptance: 'A' }],
+        },
+      },
+      include: { tasks: true },
+    })
+    const thread = await prisma.feedThread.create({
+      data: {
+        companyId: world.companyId,
+        projectId: world.projectId,
+        taskId: plan.tasks[0]!.id,
+      },
+    })
+    return { taskId: plan.tasks[0]!.id, threadId: thread.id }
+  }
+
+  it('run without chat stores taskId and role', async () => {
+    const { taskId, threadId } = await aTask()
+
+    const created = await runs.create(
+      aRun({ chatId: null, taskId, threadId, taskRole: 'review' }),
+    )
+
+    expect(created).toMatchObject({
+      chatId: null,
+      taskId,
+      threadId,
+      taskRole: 'review',
+      resultText: null,
+    })
+    expect(await runs.findById('run-1')).toStrictEqual(created)
+
+    const done = await runs.update('run-1', {
+      status: 'completed',
+      resultText: 'Pronto.',
+    })
+    expect(done.resultText).toBe('Pronto.')
+  })
+
+  it('listActiveByAgent lists the queued and running runs of the agent, oldest first', async () => {
+    await runs.create(aRun({ id: 'run-a' }))
+    await runs.create(aRun({ id: 'run-b' }))
+    await runs.create(aRun({ id: 'run-c' }))
+    await runs.update('run-b', { status: 'running' })
+    await runs.update('run-c', { status: 'completed' })
+    await prisma.run.update({
+      where: { id: 'run-a' },
+      data: { createdAt: minutesFrom(NOW, 1) },
+    })
+    await prisma.run.update({
+      where: { id: 'run-b' },
+      data: { createdAt: NOW },
+    })
+
+    const active = await runs.listActiveByAgent(world.agentId)
+
+    expect(active.map((r) => r.id)).toEqual(['run-b', 'run-a'])
+    expect(await runs.listActiveByAgent('outro')).toEqual([])
   })
 })
 

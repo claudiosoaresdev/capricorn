@@ -10,6 +10,7 @@ import { testEnv } from '../testing/env.js'
 import { createInMemoryAgentRepositories } from '../testing/in-memory-agent-repositories.js'
 import {
   createContainer,
+  errorLog,
   logEmailFailure,
   logEmailPreview,
 } from './container.js'
@@ -47,6 +48,14 @@ describe('createContainer', () => {
     expect(container.agents.runHub.isOnline('nada')).toBe(false)
     expect(container.agents.registerRunner).toBeDefined()
     expect(container.agents.recordRunnerEvent).toBeDefined()
+    // o varredor dos planos roda sobre os mesmos repositórios: sem plano ativo, nada a fazer
+    await expect(
+      container.agents.advancePlans.execute(),
+    ).resolves.toBeUndefined()
+    // e as menções do feed: sem menção pendente, nada a despachar
+    await expect(
+      container.agents.dispatchMentions.execute(),
+    ).resolves.toBeUndefined()
     expect(
       await container.agents.getMyRunner.execute({
         ability,
@@ -160,6 +169,18 @@ describe('logEmailFailure', () => {
     expect(write.mock.calls).toEqual([
       ['[mail] falha em sendLoginCode: provedor fora do ar\n'],
       ['[mail] falha em sendPasswordReset: sem Error\n'],
+    ])
+  })
+})
+
+describe('errorLog', () => {
+  it('escreve a mensagem e a do erro numa linha', () => {
+    const write = vi.fn()
+    errorLog(write).error('plano p1: falhou', new Error('runner caiu'))
+    errorLog(write).error('plano p2: falhou', 'sem Error')
+    expect(write.mock.calls).toEqual([
+      ['[api] plano p1: falhou: runner caiu\n'],
+      ['[api] plano p2: falhou: sem Error\n'],
     ])
   })
 })

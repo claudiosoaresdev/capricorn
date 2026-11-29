@@ -14,7 +14,9 @@ export interface AgentException {
 }
 
 export interface ProjectPolicy {
-  /** `—` do projeto: não pode de vez, nem com exceção. */
+  /** `✓` do projeto: faz sozinho, mesmo acima do padrão do rank. */
+  allowed: readonly AgentAction[]
+  /** `—` do projeto: não pode de vez, a não ser exceção ativa. */
   denied: readonly AgentAction[]
   /** `!` do projeto: pede a Sua vez, a não ser que haja exceção ativa. */
   ask: readonly AgentAction[]
@@ -72,6 +74,8 @@ export type PersonSubject =
   | 'Budget'
   | 'AuditLog'
   | 'ModelRankTable'
+  | 'Team'
+  | 'Squad'
 
 export type PersonAbility = MongoAbility<
   [PersonAction, PersonSubject | ForcedSubject<PersonSubject>]

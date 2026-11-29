@@ -70,33 +70,50 @@ import {
 import { SystemClock } from '../adapters/outbound/system/system-clock.adapter.js'
 import { UuidIdGenerator } from '../adapters/outbound/system/uuid-id-generator.adapter.js'
 import type { AgentRepositories } from '../application/ports/outbound/agent-repositories.port.js'
+import type { ErrorLogPort } from '../application/ports/outbound/error-log.port.js'
 import type { RandomPort } from '../application/ports/outbound/random.port.js'
 import { RunHub } from '../application/services/run-hub.js'
+import { AdvancePlans } from '../application/use-cases/advance-plans.use-case.js'
+import { CancelPlan } from '../application/use-cases/cancel-plan.use-case.js'
 import { CancelRun } from '../application/use-cases/cancel-run.use-case.js'
 import { CreateProject } from '../application/use-cases/create-project.use-case.js'
 import { CreateRole } from '../application/use-cases/create-role.use-case.js'
 import { CreateRunnerRequest } from '../application/use-cases/create-runner-request.use-case.js'
+import { CreateSquad } from '../application/use-cases/create-squad.use-case.js'
+import { CreateTeam } from '../application/use-cases/create-team.use-case.js'
 import { DecideApproval } from '../application/use-cases/decide-approval.use-case.js'
+import { DispatchMentions } from '../application/use-cases/dispatch-mentions.use-case.js'
 import { DrawHire } from '../application/use-cases/draw-hire.use-case.js'
 import { GetAgent } from '../application/use-cases/get-agent.use-case.js'
 import { GetMyRunner } from '../application/use-cases/get-my-runner.use-case.js'
 import { GetProjectPermissions } from '../application/use-cases/get-project-permissions.use-case.js'
 import { GetRunnerRequest } from '../application/use-cases/get-runner-request.use-case.js'
 import { GetSpending } from '../application/use-cases/get-spending.use-case.js'
+import { GrantPermissionException } from '../application/use-cases/grant-permission-exception.use-case.js'
 import { HireAgent } from '../application/use-cases/hire-agent.use-case.js'
 import { ListAgentEvents } from '../application/use-cases/list-agent-events.use-case.js'
 import { ListAgentHistory } from '../application/use-cases/list-agent-history.use-case.js'
 import { ListApprovals } from '../application/use-cases/list-approvals.use-case.js'
 import { ListChatMessages } from '../application/use-cases/list-chat-messages.use-case.js'
+import { ListFeedPosts } from '../application/use-cases/list-feed-posts.use-case.js'
+import { ListFeedThreads } from '../application/use-cases/list-feed-threads.use-case.js'
+import { ListMentionables } from '../application/use-cases/list-mentionables.use-case.js'
+import { ListPlans } from '../application/use-cases/list-plans.use-case.js'
 import { ListProjects } from '../application/use-cases/list-projects.use-case.js'
 import { ListRoles } from '../application/use-cases/list-roles.use-case.js'
 import { ListTeams } from '../application/use-cases/list-teams.use-case.js'
+import { PostToFeed } from '../application/use-cases/post-to-feed.use-case.js'
 import { ProcessDueApprovals } from '../application/use-cases/process-due-approvals.use-case.js'
 import { RecordRunnerEvent } from '../application/use-cases/record-runner-event.use-case.js'
 import { RegisterRunner } from '../application/use-cases/register-runner.use-case.js'
+import { ResumeTask } from '../application/use-cases/resume-task.use-case.js'
+import { RetryTask } from '../application/use-cases/retry-task.use-case.js'
 import { RevokePermissionException } from '../application/use-cases/revoke-permission-exception.use-case.js'
 import { SendChatMessage } from '../application/use-cases/send-chat-message.use-case.js'
+import { SetPermissionCell } from '../application/use-cases/set-permission-cell.use-case.js'
 import { SetSpendingLimit } from '../application/use-cases/set-spending-limit.use-case.js'
+import { SetSquadLeader } from '../application/use-cases/set-squad-leader.use-case.js'
+import { StartPlan } from '../application/use-cases/start-plan.use-case.js'
 import { StreamRunEvents } from '../application/use-cases/stream-run-events.use-case.js'
 import { UndoApproval } from '../application/use-cases/undo-approval.use-case.js'
 import { UpdateAgent } from '../application/use-cases/update-agent.use-case.js'
@@ -149,6 +166,9 @@ export interface AgentUseCases {
   readonly createRole: CreateRole
   readonly drawHire: DrawHire
   readonly listTeams: ListTeams
+  readonly createTeam: CreateTeam
+  readonly createSquad: CreateSquad
+  readonly setSquadLeader: SetSquadLeader
   readonly hireAgent: HireAgent
   readonly getAgent: GetAgent
   readonly updateAgent: UpdateAgent
@@ -169,10 +189,27 @@ export interface AgentUseCases {
   readonly undoApproval: UndoApproval
   readonly getProjectPermissions: GetProjectPermissions
   readonly revokePermissionException: RevokePermissionException
+  readonly setPermissionCell: SetPermissionCell
+  readonly grantPermissionException: GrantPermissionException
   readonly getSpending: GetSpending
   readonly setSpendingLimit: SetSpendingLimit
   /** Rodada do varredor do Sua vez; quem liga o varredor é o `main.ts`. */
   readonly processDueApprovals: ProcessDueApprovals
+  /** Rodada do varredor dos planos (e o passo na hora ao iniciar um); ligado no `main.ts`. */
+  readonly advancePlans: AdvancePlans
+  /** Painel "Plano": listar, iniciar, cancelar, retomar e tentar de novo. */
+  readonly listPlans: ListPlans
+  readonly startPlan: StartPlan
+  readonly cancelPlan: CancelPlan
+  readonly resumeTask: ResumeTask
+  readonly retryTask: RetryTask
+  /** Rodada das menções do feed (no varredor dos planos, depois dele): respostas e posts delas. */
+  readonly dispatchMentions: DispatchMentions
+  /** Feed do projeto: threads, posts, escrever (com menções) e a lista do @. */
+  readonly listFeedThreads: ListFeedThreads
+  readonly listFeedPosts: ListFeedPosts
+  readonly postToFeed: PostToFeed
+  readonly listMentionables: ListMentionables
 }
 
 export interface Container {
@@ -204,6 +241,16 @@ export function logEmailPreview(
 ): (event: SentEmailEvent) => void {
   return ({ template, previewUrl }) => {
     if (previewUrl) write(`[mail] ${template}: ${previewUrl}\n`)
+  }
+}
+
+/** Erro que não volta para quem pediu (ex.: o passo do plano depois de iniciar): uma linha. */
+export function errorLog(write: (line: string) => void): ErrorLogPort {
+  return {
+    error(message, error) {
+      const detail = error instanceof Error ? error.message : String(error)
+      write(`[api] ${message}: ${detail}\n`)
+    },
   }
 }
 
@@ -256,6 +303,22 @@ function createAgentUseCases(
   const runHub = new RunHub()
   const clock = new SystemClock()
   const ids = new UuidIdGenerator()
+  const planDeps = {
+    ...agents,
+    // o fuso da empresa fecha o mês do limite de gasto
+    companies: authDeps.companies,
+    users: authDeps.users,
+    hub: runHub,
+    audit: authDeps.audit,
+    clock,
+    ids,
+  }
+  const advancePlans = new AdvancePlans(planDeps)
+  const planActions = {
+    ...planDeps,
+    advancePlans,
+    log: errorLog(process.stderr.write.bind(process.stderr)),
+  }
   return {
     runHub,
     createProject: new CreateProject({
@@ -270,6 +333,9 @@ function createAgentUseCases(
     createRole: new CreateRole({ agentRoles: agents.agentRoles, clock, ids }),
     drawHire: new DrawHire({ ...agents, random }),
     listTeams: new ListTeams(agents),
+    createTeam: new CreateTeam({ ...agents, audit: authDeps.audit }),
+    createSquad: new CreateSquad({ ...agents, audit: authDeps.audit }),
+    setSquadLeader: new SetSquadLeader({ ...agents, audit: authDeps.audit }),
     hireAgent: new HireAgent({
       ...agents,
       audit: authDeps.audit,
@@ -344,6 +410,16 @@ function createAgentUseCases(
       audit: authDeps.audit,
       clock,
     }),
+    setPermissionCell: new SetPermissionCell({
+      ...agents,
+      audit: authDeps.audit,
+      clock,
+    }),
+    grantPermissionException: new GrantPermissionException({
+      ...agents,
+      audit: authDeps.audit,
+      clock,
+    }),
     getSpending: new GetSpending({
       ...agents,
       companies: authDeps.companies,
@@ -363,6 +439,17 @@ function createAgentUseCases(
       ids,
       random,
     }),
+    advancePlans,
+    listPlans: new ListPlans(agents),
+    startPlan: new StartPlan(planActions),
+    cancelPlan: new CancelPlan(planActions),
+    resumeTask: new ResumeTask(planActions),
+    retryTask: new RetryTask(planActions),
+    dispatchMentions: new DispatchMentions(planDeps),
+    listFeedThreads: new ListFeedThreads(planDeps),
+    listFeedPosts: new ListFeedPosts(planDeps),
+    postToFeed: new PostToFeed(planDeps),
+    listMentionables: new ListMentionables(agents),
   }
 }
 

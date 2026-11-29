@@ -5,7 +5,7 @@ import { ensureAccessToken } from '@/lib/api/client'
 import { createHookWrapper } from '@/testing/providers'
 
 import { chatMessagesKey } from './use-chat'
-import { useRunStream } from './use-run-stream'
+import { retryDelay, useRunStream } from './use-run-stream'
 
 vi.mock('@/lib/api/client', () => ({
   api: { defaults: { baseURL: 'https://api.test' } },
@@ -276,14 +276,26 @@ describe('useRunStream', () => {
   })
 
   it('desmontar no meio da espera para reconectar não conecta mais', async () => {
-    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    const { unmount } = renderStream()
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    // relógio falso só para a espera entre reconexões: nada depende da carga da máquina
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      const { unmount } = renderStream()
+      // a primeira conexão falhou e a espera para reconectar está marcada
+      await vi.waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+        expect(vi.getTimerCount()).toBe(1)
+      })
 
-    unmount()
-    await new Promise((resolve) => setTimeout(resolve, 600))
+      unmount()
+      // desmontar cancela a espera e passar todo o tempo dela não reconecta
+      expect(vi.getTimerCount()).toBe(0)
+      await vi.advanceTimersByTimeAsync(retryDelay(10))
 
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('trocar de execução zera o estado', async () => {

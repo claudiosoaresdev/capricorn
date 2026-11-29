@@ -30,10 +30,16 @@ export type CompanyPermissions = {
   hireAgent: boolean
   /** Muda os limites do mês da empresa e dos squads (Dono/Admin). */
   editLimits: boolean
+  /** Cria equipes e squads, troca líder e move agentes (Dono/Admin). */
+  manageTeams: boolean
   /** "Abrir pasta" (Dono/Admin): liga uma pasta do computador como projeto. */
   openFolder: boolean
   /** "Revogar" uma exceção "Sempre para" do projeto (Dono/Admin). */
   revokeException: boolean
+  /** Clicar nas células editáveis da matriz do projeto (Dono/Admin). */
+  editPermissions: boolean
+  /** "Dar exceção" no projeto (Dono/Admin). */
+  grantException: boolean
 }
 
 /**
@@ -74,7 +80,10 @@ export function companyPermissions(
     remove: ({ role }) => ability.can('delete', membership(role)),
     hireAgent: ability.can('hire', 'Agent'),
     editLimits: ability.can('update', 'Budget'),
+    manageTeams: ability.can('update', 'Squad'),
     openFolder: ability.can('create', 'Project'),
     revokeException: ability.can('revoke', 'PermissionException'),
+    editPermissions: ability.can('update', 'ProjectRankRestriction'),
+    grantException: ability.can('create', 'PermissionException'),
   }
 }

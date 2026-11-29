@@ -5,6 +5,8 @@ import { useTranslations } from 'next-intl'
 
 import { ArrowUpRight, Check, CircleAlert, X } from 'lucide-react'
 
+import { PERMISSION_DENIED_MESSAGE } from '@capricorn/agents'
+
 import { AgentFace } from '@/components/agent-face'
 import { FormAlert } from '@/components/form-alert'
 import { Markdown } from '@/components/markdown'
@@ -18,6 +20,8 @@ import {
   MessageHeader,
 } from '@/components/ui/message'
 import { Spinner } from '@/components/ui/spinner'
+import { useCompanyPermissions } from '@/hooks/use-company-permissions'
+import { useCurrentCompany } from '@/hooks/use-current-company'
 import type { RunTool } from '@/hooks/use-run-stream'
 import { Link } from '@/i18n/navigation'
 import type { AgentIconScheme } from '@/lib/api/types'
@@ -183,6 +187,11 @@ function DecidedLine({
   live: boolean
 }) {
   const t = useTranslations('chat.tool')
+  const { company } = useCurrentCompany()
+  // só Dono/Admin (quem edita permissões) recebe o link; sem empresa, nunca
+  const permissionsCompany = useCompanyPermissions(company)?.editPermissions
+    ? company
+    : null
   const { verb, target } = toolLabel(line.summary)
   // espera de uma execução que já não corre: ninguém mais decide, fica neutra
   const stale = line.kind === 'waiting' && !live
@@ -239,7 +248,22 @@ function DecidedLine({
         ) : null}
       </div>
       {line.kind === 'denied' && line.reason ? (
-        <p className="pl-[22px] text-sm text-text-muted">{line.reason}</p>
+        <div className="flex min-w-0 items-center gap-2 pl-[22px]">
+          <p className="text-sm text-text-muted">{line.reason}</p>
+          {line.reason === PERMISSION_DENIED_MESSAGE && permissionsCompany ? (
+            <Link
+              href={`/settings/companies/${encodeURIComponent(permissionsCompany.companyId)}/permissions?projectId=${encodeURIComponent(projectId)}`}
+              className="flex shrink-0 items-center gap-1 text-sm font-semibold text-primary-text"
+            >
+              {t('openPermissions')}
+              <ArrowUpRight
+                aria-hidden="true"
+                strokeWidth={1.5}
+                className="size-3"
+              />
+            </Link>
+          ) : null}
+        </div>
       ) : null}
     </li>
   )

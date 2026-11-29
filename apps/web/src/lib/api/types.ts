@@ -183,6 +183,9 @@ export type HireDraw = {
   modelId: string
 }
 
+/** Situação do agente agora: em execução, parado ou recém-contratado (sem execução). */
+export type AgentStatus = 'working' | 'idle' | 'new'
+
 /** Um agente na árvore da empresa (`GET /companies/:id/teams`). */
 export type AgentCard = {
   id: string
@@ -191,12 +194,25 @@ export type AgentCard = {
   iconFace: number
   iconScheme: AgentIconScheme
   roleTitle: string | null
+  /** A função lidera squad (`false` sem função). */
+  canLeadSquad: boolean
+  /** ISO; desempate do líder automático (contratado primeiro). */
+  hiredAt: string
+  status: AgentStatus
 }
 
 export type TeamSquad = {
   id: string
   name: string
+  /** O líder que vale agora (automático ou escolhido); `null` = ninguém pode liderar. */
   leader: { id: string; name: string; rank: AgentRank } | null
+  leaderMode: 'auto' | 'manual'
+  /** Quem escolheu o líder (modo `manual`). */
+  leaderSetByName: string | null
+  /** Quem criou o squad; `null` = a Capri. */
+  createdByName: string | null
+  /** ISO. */
+  createdAt: string
   agents: AgentCard[]
 }
 
@@ -205,6 +221,12 @@ export type Team = {
   sector: Sector
   label: string
   squads: TeamSquad[]
+}
+
+/** `GET /companies/:id/teams`: a Capri (Diretoria, fora das equipes) e as equipes. */
+export type TeamsResponse = {
+  capri: AgentCard | null
+  teams: Team[]
 }
 
 /** `POST /companies/:id/agents`: squad existente (`id`) ou novo (`newName`). */
@@ -321,12 +343,30 @@ export type PermissionMatrix = Record<
   Record<MatrixAction, MatrixDecision>
 >
 
+/** As colunas que o projeto muda (`PUT …/permissions/matrix`); Merge, Planos e Contratar seguem o rank. */
+export type EditableMatrixAction = 'READ' | 'EDIT' | 'RUN_COMMAND' | 'PUSH'
+
+/** `PUT …/permissions/matrix`: o nível já escolhido (o clique manda o próximo). */
+export type SetPermissionCellInput = {
+  rank: MatrixRank
+  action: EditableMatrixAction
+  level: MatrixDecision
+}
+
+/** `POST …/permissions/exceptions`. */
+export type GrantExceptionInput = {
+  agentId: string
+  action: EditableMatrixAction
+}
+
 /** Uma exceção "Sempre para" do projeto; datas em ISO, `agentRank` é o de hoje. */
 export type PermissionExceptionItem = {
   id: string
   agentId: string
   agentName: string
   agentRank: MatrixRank
+  /** O rank quando foi dada: vale enquanto o agente for esse ou mais. */
+  grantedAtRank: MatrixRank
   action: MatrixAction
   grantedByName: string
   createdAt: string
@@ -394,6 +434,13 @@ export type ApprovalItem = {
   /** Contratação executada: o agente que entrou (link para a ficha). */
   hiredAgentId?: string
   approvers: ApprovalApprover[]
+  /**
+   * `expired_blocking`: o pedido expirou e a tarefa do plano depende dele
+   * (passo Pausado · Sem aprovação); continua na fila até alguém retomar.
+   */
+  state?: 'expired_blocking'
+  /** A tarefa de cima do plano que espera o pedido (`state: 'expired_blocking'`). */
+  task?: { planId: string; taskId: string; n: number; title: string }
 }
 
 /** Pendentes e os decididos nas últimas 24 h, pendentes primeiro. */
@@ -476,4 +523,145 @@ export type CreatedProject = {
   id: string
   name: string
   linkRequestId: string | null
+}
+
+/** Situação de um plano da Capri (`@capricorn/agents` `PLAN_STATUSES`). */
+export type PlanStatus =
+  | 'awaiting_start'
+  | 'running'
+  | 'paused'
+  | 'no_credit'
+  | 'failed'
+  | 'completed'
+  | 'cancelled'
+  | 'replaced'
+
+export type PlanTaskKind = 'work' | 'verify' | 'document' | 'subtask'
+
+export type PlanTaskStatus =
+  | 'pending'
+  | 'waiting_leader'
+  | 'waiting_reviewer'
+  | 'distributing'
+  | 'working'
+  | 'reviewing'
+  | 'paused_no_approval'
+  | 'paused_no_credit'
+  | 'failed'
+  | 'done'
+  | 'cancelled'
+
+/** Um agente no plano (a Capri inclusa). */
+export type PlanAgent = {
+  id: string
+  name: string
+  rank: AgentRank
+  iconFace: number
+  iconScheme: AgentIconScheme
+}
+
+/** Uma tarefa do plano (ou subtarefa, com `subtasks` vazia). */
+export type PlanTask = {
+  id: string
+  n: number
+  kind: PlanTaskKind
+  title: string
+  acceptance: string
+  status: PlanTaskStatus
+  /** `null`: sem squad, ou o squad não existe mais. */
+  squad: { id: string; name: string } | null
+  dependsOn: number[]
+  leader: PlanAgent | null
+  assignee: PlanAgent | null
+  verifier: PlanAgent | null
+  attempts: number
+  reworks: number
+  failureReason: string | null
+  /** A execução atual espera vaga no runner ("Na fila"). */
+  queued: boolean
+  /** O pedido de permissão que expirou e segura o passo. */
+  pausedApproval: { id: string; summary: string; expiredAt: string } | null
+  threadId: string | null
+  /** Só as da rodada atual. */
+  subtasks: PlanTask[]
+}
+
+/** `GET /companies/:id/projects/:projectId/plans` (mais novo primeiro); datas em ISO. */
+export type PlanView = {
+  id: string
+  chatId: string
+  proposedByRunId: string
+  title: string
+  summary: string
+  slug: string
+  branch: string
+  /** A worktree do plano no computador do runner (onde os agentes trabalham). */
+  worktreePath: string
+  status: PlanStatus
+  estimateUsd: number
+  estimateMinutes: number
+  costUsd: number
+  createdAt: string
+  startedAt: string | null
+  finishedAt: string | null
+  fichaPath: string
+  tasks: PlanTask[]
+}
+
+/** Tipo do post do feed (`@capricorn/agents` `FEED_POST_TYPES`). */
+export type FeedPostType =
+  | 'message'
+  | 'handoff'
+  | 'help_request'
+  | 'report'
+  | 'decision'
+  | 'approval'
+  | 'system'
+
+/** Uma thread do feed: a Geral (sempre a primeira) ou a de uma tarefa. */
+export type FeedThread = {
+  id: string
+  kind: 'general' | 'task'
+  /** `null` na Geral (ou se a tarefa sumiu). */
+  task: {
+    n: number
+    title: string
+    status: PlanTaskStatus
+    planTitle: string
+  } | null
+  postCount: number
+  /** `by`: nome do agente ou da pessoa, "Sistema", "Agente" ou "Pessoa". */
+  lastPost: { by: string; text: string; at: string } | null
+}
+
+/** Quem escreveu o post; `agent: null` = o agente saiu da empresa. */
+export type FeedAuthor =
+  | { kind: 'agent'; agent: PlanAgent | null }
+  | { kind: 'person'; userId: string | null; name: string }
+  | { kind: 'system' }
+
+/** `GET …/feed/threads/:threadId/posts` (mais antigo primeiro); datas em ISO. */
+export type FeedPost = {
+  id: string
+  type: FeedPostType
+  author: FeedAuthor
+  text: string
+  /** Squad do pedido de ajuda (`null` sem squad ou se ele sumiu). */
+  targetSquad: { id: string; name: string } | null
+  approvalId: string | null
+  createdAt: string
+}
+
+/** Quem a lista do @ mostra (a Capri primeiro, com `squadName: null`). */
+export type FeedMentionable = {
+  agentId: string
+  name: string
+  squadName: string | null
+  status: 'working' | 'waiting' | 'idle'
+}
+
+/** `POST …/feed/threads/:threadId/posts`: o post e os agentes que viraram mensagem. */
+export type FeedPostResult = {
+  post: FeedPost
+  mentioned: { agentId: string; name: string }[]
 }

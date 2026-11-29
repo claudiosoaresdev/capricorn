@@ -17,8 +17,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import type { SpendingView } from '@/lib/api/types'
-
-import { percentOf, toneOf, useMoney } from './limits-format'
+import { percentOf, toneOf, useMoney } from '@/lib/spending/limits-format'
 
 type Squad = SpendingView['squads'][number]
 

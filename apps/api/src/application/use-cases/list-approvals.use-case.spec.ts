@@ -8,6 +8,12 @@ import { agentIconFor } from '@capricorn/design-tokens'
 import { seedAgentWorld } from '../../testing/agent-world.js'
 import { seedAgent } from '../../testing/hiring-world.js'
 import { createInMemoryAgentRepositories } from '../../testing/in-memory-agent-repositories.js'
+import {
+  pauseOnExpiredApproval,
+  seedPlan,
+  setTask,
+  topTask,
+} from '../../testing/plan-world.js'
 import type { HireApprovalPayload } from '../services/hire-candidate.js'
 import { ListApprovals } from './list-approvals.use-case.js'
 
@@ -415,5 +421,74 @@ describe('ListApprovals', () => {
     )
     expect((await list('admin')).items[0]?.canAlways).toBe(true)
     expect((await list('member', ['p1'])).items[0]?.canAlways).toBe(false)
+  })
+
+  it('expired blocking approval appears in the queue with the task', async () => {
+    const plan = await seedPlan(repos, { tasks: [{ squadId: 'launches' }] })
+    const other = await seedPlan(repos, {
+      projectId: 'p2',
+      chatId: 'chat-2',
+      slug: 'app',
+    })
+    const work = topTask(repos, plan.id, 1)
+    const [sub] = await repos.plans.createSubtasks(work.id, [
+      { title: 'Texto', detail: '', assigneeId: 'agent-1' },
+    ])
+    // expirou há 30 h (fora da janela de 24 h): segue na fila porque segura o passo
+    await pauseOnExpiredApproval(repos, sub!, {
+      approvalId: 'x-blocking',
+      runId: 'run-b',
+      agentId: 'agent-1',
+      role: 'work',
+      expiresAt: ago(30 * HOUR),
+    })
+    await pauseOnExpiredApproval(repos, topTask(repos, other.id, 1), {
+      approvalId: 'x-p2',
+      runId: 'run-p2',
+      agentId: 'agent-1',
+      role: 'distribute',
+      projectId: 'p2',
+    })
+    // expirados que não seguram nada: o recente aparece como hoje, o antigo some
+    await pauseOnExpiredApproval(repos, topTask(repos, plan.id, 2), {
+      approvalId: 'x-recent',
+      runId: 'run-r',
+      agentId: 'agent-1',
+      role: 'verify',
+    })
+    setTask(repos, topTask(repos, plan.id, 2).id, { status: 'working' })
+    await pauseOnExpiredApproval(repos, topTask(repos, plan.id, 3), {
+      approvalId: 'x-old',
+      runId: 'run-o',
+      agentId: 'agent-1',
+      role: 'document',
+      expiresAt: ago(30 * HOUR),
+    })
+    setTask(repos, topTask(repos, plan.id, 3).id, { status: 'cancelled' })
+    await request('p-new', 'p1', ago(HOUR))
+
+    const member = await list('member', ['p1'])
+    expect(member.items.map((i) => [i.id, i.status, i.state])).toEqual([
+      ['p-new', 'pending', undefined],
+      ['x-blocking', 'expired', 'expired_blocking'],
+      ['x-recent', 'expired', undefined],
+    ])
+    expect(member.items[1]!.task).toStrictEqual({
+      planId: plan.id,
+      taskId: work.id,
+      n: 1,
+      title: 'Tarefa 1',
+    })
+    expect(member.items[2]).not.toHaveProperty('task')
+    expect(member.pendingCount).toBe(2)
+
+    const owner = await list('owner')
+    expect(
+      owner.items
+        .filter((i) => i.state === 'expired_blocking')
+        .map((i) => i.id),
+      // do mais novo para o mais antigo, como os outros
+    ).toEqual(['x-p2', 'x-blocking'])
+    expect(owner.pendingCount).toBe(3)
   })
 })

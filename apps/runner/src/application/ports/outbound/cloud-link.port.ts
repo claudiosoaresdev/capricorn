@@ -27,12 +27,22 @@ export type RunnerReplyPayload = Extract<
   { type: 'runner.reply' }
 >['payload']
 
+/**
+ * O que as tools de plano e do feed produzem (`plan.proposed`, `feed.post`, `task.subtasks`, `task.complete`),
+ * sem o envelope. Não têm `seq`; as tools já validaram com o schema do evento.
+ */
+export type PlanEventPayload = Extract<
+  RunnerEvent,
+  { type: 'plan.proposed' | 'feed.post' | 'task.subtasks' | 'task.complete' }
+>['payload']
+
 /** Tudo o que passa pelo outbox: reenviado até a nuvem confirmar com `ack`. */
 export type OutboxEventPayload =
   | RunEventPayload
   | AgentProfilePayload
   | ApprovalRequestedPayload
   | RunnerReplyPayload
+  | PlanEventPayload
 
 /** `CloudCommand` já é o envelope (`{ id, type, payload }`) validado pelo schema. */
 export type CommandHandler = (command: CloudCommand) => Promise<void>

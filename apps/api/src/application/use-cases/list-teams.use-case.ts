@@ -1,96 +1,55 @@
-import {
-  type AgentRole,
-  findCatalogRole,
-  type Sector,
-  SECTOR_LABELS,
-  squadLeader,
-} from '@capricorn/agents'
 import type {
-  AgentRankName,
   AgentRoleRepository,
+  PlanRepository,
   TeamRepository,
 } from '@capricorn/database'
-import { agentIconFor } from '@capricorn/design-tokens'
 
-import { companyRoleView } from './agent-roles.js'
+import {
+  type AgentCard,
+  loadRoleLookup,
+  type SquadView,
+  type TeamView,
+  toAgentCard,
+  toTeamViews,
+} from './team-view.js'
 
 export interface ListTeamsDeps {
-  readonly teams: Pick<TeamRepository, 'listTree'>
+  readonly teams: Pick<TeamRepository, 'listTree' | 'findCapri'>
   readonly agentRoles: Pick<AgentRoleRepository, 'listByCompany'>
+  readonly plans: Pick<PlanRepository, 'countWaitingLeader'>
 }
 
-export interface AgentCard {
-  id: string
-  name: string
-  rank: AgentRankName
-  iconFace: number
-  iconScheme: 'a' | 'b'
-  /** `null` se a função do agente não existe mais. */
-  roleTitle: string | null
-}
-
-export interface TeamView {
-  id: string
-  sector: Sector
-  label: string
-  squads: {
-    id: string
-    name: string
-    leader: { id: string; name: string; rank: AgentRankName } | null
-    agents: AgentCard[]
-  }[]
-}
+/** O squad da tela de equipes, com as tarefas de plano que esperam alguém poder liderar. */
+export type ListedSquad = SquadView & { waitingTasks: number }
+export type ListedTeam = Omit<TeamView, 'squads'> & { squads: ListedSquad[] }
 
 /**
- * Equipes → squads → agentes da empresa. O líder de cada squad é o de maior rank entre os que
- * podem liderar (`squadLeader`); o rosto é o gravado ou, sem ele, o sorteio estável pelo id.
+ * A Capri (fora de qualquer squad) e as equipes → squads → agentes da empresa. O líder de cada
+ * squad é o escolhido por Dono/Admin, enquanto ainda vale, ou o de maior rank entre os que
+ * podem liderar; o rosto é o gravado ou, sem ele, o sorteio estável pelo id. Cada squad traz
+ * `waitingTasks`: as tarefas de plano "Sem líder" (`waiting_leader`) dele.
  */
 export class ListTeams {
   constructor(private readonly deps: ListTeamsDeps) {}
 
-  async execute(input: { companyId: string }): Promise<TeamView[]> {
-    const [tree, own] = await Promise.all([
+  async execute(input: {
+    companyId: string
+  }): Promise<{ capri: AgentCard | null; teams: ListedTeam[] }> {
+    const [tree, capri, roleOf, waiting] = await Promise.all([
       this.deps.teams.listTree(input.companyId),
-      this.deps.agentRoles.listByCompany(input.companyId),
+      this.deps.teams.findCapri(input.companyId),
+      loadRoleLookup(this.deps.agentRoles, input.companyId),
+      this.deps.plans.countWaitingLeader(input.companyId),
     ])
-    const ownById = new Map(own.map((r) => [r.id, companyRoleView(r)]))
-    const roleOf = (roleId: string | null): AgentRole | undefined =>
-      roleId === null
-        ? undefined
-        : (findCatalogRole(roleId) ?? ownById.get(roleId))
-
-    return tree.map((team) => ({
-      id: team.id,
-      sector: team.sector,
-      label: SECTOR_LABELS[team.sector],
-      squads: team.squads.map((squad) => {
-        const members = squad.agents.map((agent) => {
-          const role = roleOf(agent.roleId)
-          return { ...agent, role, canLeadSquad: role?.canLeadSquad ?? false }
-        })
-        const leader = squadLeader(members)
-        return {
-          id: squad.id,
-          name: squad.name,
-          leader: leader
-            ? { id: leader.id, name: leader.name, rank: leader.rank }
-            : null,
-          agents: members.map((agent) => {
-            const icon =
-              agent.iconFace !== null && agent.iconScheme !== null
-                ? { face: agent.iconFace, scheme: agent.iconScheme }
-                : agentIconFor(agent.id)
-            return {
-              id: agent.id,
-              name: agent.name,
-              rank: agent.rank,
-              iconFace: icon.face,
-              iconScheme: icon.scheme,
-              roleTitle: agent.role?.title ?? null,
-            }
-          }),
-        }
-      }),
-    }))
+    return {
+      capri: capri && toAgentCard(capri, roleOf),
+      teams: toTeamViews(tree, roleOf).map((team) => ({
+        ...team,
+        squads: team.squads.map((squad) => ({
+          ...squad,
+          waitingTasks: waiting.get(squad.id) ?? 0,
+        })),
+      })),
+    }
   }
 }

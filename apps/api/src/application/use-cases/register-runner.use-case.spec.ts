@@ -270,6 +270,86 @@ describe('RegisterRunner', () => {
     ).toEqual(['chat-p2'])
   })
 
+  it('task.assign e chat.message de execução já terminada não são reenviados: ficam confirmados', async () => {
+    const { repos, useCase, member, project } = setup()
+    await member('acme', 'owner')
+    await project('p1', 'acme')
+    const { runnerId } = await useCase.execute(input(['p1']))
+    const run = async (
+      id: string,
+      status: 'completed' | 'failed' | 'cancelled' | null,
+    ) => {
+      await repos.runs.create({
+        id,
+        companyId: 'acme',
+        projectId: 'p1',
+        agentId: 'agent-1',
+        chatId: 'chat-1',
+      })
+      if (status) await repos.runs.transition(id, ['queued'], { status })
+    }
+    await run('run-ok', 'completed')
+    await run('run-falhou', 'failed')
+    await run('run-cancelada', 'cancelled')
+    await run('run-fila', null)
+    const chat = (runId: string) => ({
+      type: 'chat.message',
+      runId,
+      projectId: 'p1',
+      agentId: 'agent-1',
+      chatId: 'chat-1',
+      text: 'oi',
+      history: [],
+      agent: capriBriefFixture('agent-1'),
+      permissions: {
+        READ: 'allow',
+        EDIT: 'allow',
+        RUN_COMMAND: 'allow',
+        PUSH: 'allow',
+        MERGE: 'allow',
+      },
+    })
+    const task = (runId: string) => ({
+      type: 'task.assign',
+      runId,
+      projectId: 'p1',
+      agentId: 'agent-1',
+      planId: 'plan-1',
+      taskId: 'task-1',
+      threadId: 'thread-1',
+      role: 'work',
+      prompt: 'Faça',
+      agent: capriBriefFixture('agent-1'),
+      permissions: chat(runId).permissions,
+      workspace: null,
+      resumeSessionId: null,
+      squadMembers: [],
+    })
+    const enqueue = (id: string, payload: object) =>
+      repos.cloudCommands.enqueue({
+        id,
+        runnerId,
+        type: (payload as { type: string }).type,
+        payload: payload as never,
+      })
+    await enqueue('c-ok', chat('run-ok'))
+    await enqueue('t-falhou', task('run-falhou'))
+    await enqueue('t-cancelada', task('run-cancelada'))
+    await enqueue('t-fila', task('run-fila'))
+    await enqueue('c-sumiu', chat('run-sumiu'))
+    await enqueue('cancel-ok', { type: 'run.cancel', runId: 'run-ok' })
+
+    expect((await useCase.pendingCommands(runnerId)).map((c) => c.id)).toEqual([
+      't-fila',
+      'c-sumiu',
+      'cancel-ok',
+    ])
+    // os que não voltam ficaram confirmados: a próxima conexão nem lê de novo
+    expect(
+      (await repos.cloudCommands.listPending(runnerId)).map((c) => c.id),
+    ).toEqual(['t-fila', 'c-sumiu', 'cancel-ok'])
+  })
+
   it('disconnect marca quando o runner foi visto', async () => {
     const { repos, clock, useCase, member } = setup()
     await member('acme', 'owner')

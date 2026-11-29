@@ -17,6 +17,7 @@ import type {
   KeyName,
   KeyVaultPort,
 } from '../application/ports/outbound/key-vault.port.js'
+import type { WorkspaceInput } from '../application/ports/outbound/workspace.port.js'
 import type { RunnerConfig } from '../domain/runner-config.js'
 import { CAPRI_BRIEF } from '../testing/agent-brief.js'
 import { createContainer } from './container.js'
@@ -189,6 +190,7 @@ const setup = (
       }
     },
   }
+  const ensured: WorkspaceInput[] = []
   const stop = new AbortController()
   const logs: string[] = []
   const stdout = new PassThrough()
@@ -214,6 +216,13 @@ const setup = (
     keys: vault,
     claudeAuth: { isLoggedIn: () => Promise.resolve(true) },
     brain,
+    workspace: {
+      ensure: (input) => {
+        ensured.push(input)
+        return Promise.resolve(`/wt/${input.slug}`)
+      },
+      commit: () => Promise.reject(new Error('git quebrado')),
+    },
     fetch: fetchFake,
     logger: {
       info: (m) => logs.push(m),
@@ -236,6 +245,7 @@ const setup = (
     mcpUrls,
     inspected,
     saved,
+    ensured,
     printed: () => printed,
   }
 }
@@ -367,6 +377,80 @@ describe('createContainer', () => {
       },
     ])
     expect(saved[0]?.projects.map((p) => p.projectId)).toEqual(['p1', 'p2'])
+
+    stop.abort()
+    await running
+  })
+
+  const sendTask = (socket: WebSocket, id: string, runId: string) =>
+    socket.send(
+      JSON.stringify({
+        id,
+        type: 'task.assign',
+        payload: {
+          type: 'task.assign',
+          runId,
+          projectId: 'p1',
+          agentId: 'a1',
+          planId: 'pl1',
+          taskId: 't1',
+          threadId: 'th1',
+          role: 'work',
+          prompt: 'Faça a subtarefa',
+          agent: CAPRI_BRIEF,
+          permissions: PERMISSIONS,
+          workspace: {
+            slug: 'x',
+            branch: 'capricorn/plan-x',
+            commitMessage: 'X: tarefa 1 · Tela',
+          },
+          resumeSessionId: null,
+          squadMembers: [],
+        },
+      }),
+    )
+
+  it('runs task.assign in the plan worktree; a resent task.assign for a finished run is acked and ignored', async () => {
+    const server = await startServer(true)
+    const { container, stop, ensured, signals, logs } = setup(
+      server.url,
+      'refresh-0',
+    )
+    const running = container.startRunner()
+    await waitFor(() => server.connections[0]?.inbox.length === 1)
+    const conn = server.connections[0]!
+    sendTask(conn.socket, 'cmd-task', 'run-task')
+    await waitFor(() => conn.inbox.some((m) => m.type === 'ack'))
+
+    // a nuvem reenvia o passo (outro id de comando, mesmo runId): só o ack volta
+    sendTask(conn.socket, 'cmd-task-2', 'run-task')
+    await waitFor(() => conn.inbox.filter((m) => m.type === 'ack').length === 2)
+
+    expect(ensured).toEqual([
+      {
+        projectPath: '/home/ana/projeto',
+        projectId: 'p1',
+        slug: 'x',
+        branch: 'capricorn/plan-x',
+      },
+    ])
+    expect(signals).toHaveLength(1)
+    expect(
+      conn.inbox.filter((m) => m.type.startsWith('run.')).map((m) => m.payload),
+    ).toEqual([
+      { type: 'run.started', runId: 'run-task', seq: 0 },
+      { type: 'run.delta', runId: 'run-task', seq: 1, text: 'cwd /wt/x' },
+      expect.objectContaining({
+        type: 'run.finished',
+        runId: 'run-task',
+        seq: 2,
+        status: 'completed',
+      }),
+    ])
+    // o commit na branch do plano falhou: vira aviso no terminal, a execução segue concluída
+    expect(logs).toContain(
+      'Não deu para fazer o commit da execução run-task na branch do plano: git quebrado',
+    )
 
     stop.abort()
     await running

@@ -5,6 +5,7 @@ import {
   APPROVAL_TTL_MS,
   type ApprovalRequestedEvent,
   type ApprovalResolvedCommand,
+  type FeedPostEvent,
   folderInspectionSchema,
   type HireProposal,
   hireProposalSchema,
@@ -13,30 +14,39 @@ import {
   PERMISSION_DENIED_MESSAGE,
   type PermissionRequest,
   pickResultSchema,
+  type PlanProposedEvent,
   type RunEvent,
   type RunnerEvent,
   type RunnerReplyEvent,
   type RunnerRequestKind,
   type Sector,
+  slugForPlan,
+  type TaskCompleteEvent,
+  type TaskRunRole,
+  type TaskSubtasksEvent,
 } from '@capricorn/agents'
 import type { AuditLog } from '@capricorn/auth'
 import { RANK_DEFAULT_ACTIONS } from '@capricorn/authz'
-import type {
-  AgentRepository,
-  AgentRoleRepository,
-  AgentTransactionRepositories,
-  ChatMessageStatusName,
-  CloudCommandRepository,
-  PermissionExceptionRepository,
-  Prisma,
-  ProjectRepository,
-  ProjectRunnerRepository,
-  RunnerRequestOutcome,
-  RunnerRequestRepository,
-  RunRecord,
-  RunRepository,
-  RunStatusName,
-  TeamRepository,
+import {
+  type AgentRepository,
+  type AgentRoleRepository,
+  type AgentTransactionRepositories,
+  type ChatMessageStatusName,
+  type ChatRepository,
+  type CloudCommandRepository,
+  type PermissionExceptionRepository,
+  PlanDraftConflictError,
+  type PlanRepository,
+  PlanSlugTakenError,
+  type Prisma,
+  type ProjectRepository,
+  type ProjectRunnerRepository,
+  type RunnerRequestOutcome,
+  type RunnerRequestRepository,
+  type RunRecord,
+  type RunRepository,
+  type RunStatusName,
+  type TeamRepository,
 } from '@capricorn/database'
 
 import type { AgentRepositories } from '../ports/outbound/agent-repositories.port.js'
@@ -48,11 +58,19 @@ import {
   permissionsFor,
 } from '../services/agent-permissions.js'
 import {
+  permissionPostText,
+  systemPostText,
+  threadOfTask,
+} from '../services/feed-posts.js'
+import {
   drawHireCandidate,
   type HireApprovalPayload,
 } from '../services/hire-candidate.js'
+import { draftTasks } from '../services/plan-draft.js'
 import type { RunHub } from '../services/run-hub.js'
+import { CAPRI_ROLE_ID } from './agent-detail.js'
 import { hireableRoleOrNull, tidyName } from './agent-roles.js'
+import { loadTeamViews, type TeamView } from './team-view.js'
 
 /** Eventos que o runner manda depois do `runner.hello`. */
 export type RecordableRunnerEvent = Exclude<
@@ -66,7 +84,9 @@ export type RecordableRunnerEvent = Exclude<
  * - `ignored`: execução desconhecida, de projeto de outro runner ou já terminada; ou um
  *   `agent.profile` / `approval.requested` recusado (execução de outro agente ou runner, fora
  *   do schema, agente sem a ação `hire`, função ou squad que não valem); ou um `runner.reply`
- *   a pedido desconhecido, de outro runner ou vencido.
+ *   a pedido desconhecido, de outro runner ou vencido; ou um `plan.proposed`, `feed.post`,
+ *   `task.subtasks` ou `task.complete` que não bate com a execução, a tarefa ou os squads de
+ *   agora (ver cada método).
  *
  * Nos três casos o gateway confirma (`ack`): o runner para de reenviar.
  */
@@ -93,8 +113,13 @@ export interface RecordRunnerEventDeps {
   readonly ids: IdGeneratorPort
   /** Para o pedido de contratação: o rank de quem pede e os nomes já usados na empresa. */
   readonly agents: Pick<AgentRepository, 'findDetail' | 'listNameKeys'>
-  readonly agentRoles: Pick<AgentRoleRepository, 'findById'>
+  /** `listByCompany`: o líder efetivo de cada squad (funções próprias da empresa também lideram). */
+  readonly agentRoles: Pick<AgentRoleRepository, 'findById' | 'listByCompany'>
   readonly teams: Pick<TeamRepository, 'listTree'>
+  /** O chat da execução da Capri: quem conversa com ela é quem cria o rascunho do plano. */
+  readonly chats: Pick<ChatRepository, 'findById'>
+  /** Slugs usados no projeto e a tarefa de cada execução (o resto é gravado na transação). */
+  readonly plans: Pick<PlanRepository, 'listSlugs' | 'findTaskByRun'>
   /** Sorteio do candidato do pedido de contratação. */
   readonly random: RandomPort
   /** Para o pedido de permissão: a matriz do projeto e as exceções do agente, agora. */
@@ -113,6 +138,14 @@ const ACTIVE: readonly RunStatusName[] = ['queued', 'running']
  */
 const OFF_STREAM_SEQ = -1
 const CANCELLED_TEXT = 'Execução cancelada.'
+/** Tentativas de gravar o rascunho quando o slug ou o rascunho do chat mudou no meio. */
+export const MAX_DRAFT_ATTEMPTS = 3
+/** Papéis cuja execução fecha a tarefa com `complete_task`. */
+const COMPLETING_ROLES: ReadonlySet<TaskRunRole | null> = new Set([
+  'review',
+  'verify',
+  'document',
+])
 const INVALID_REPLY_MESSAGE = 'O runner respondeu num formato inesperado.'
 
 /** O `data` de um `runner.reply` com `ok: true`, conforme o `kind` do pedido. */
@@ -128,6 +161,9 @@ type Finished = Extract<RunEvent, { type: 'run.finished' }>['payload']
 
 /** Outro `run.finished` (id diferente) já terminou a execução: desfaz a gravação deste. */
 class SupersededFinish extends Error {}
+
+/** O evento deixou de valer no meio da transação: desfaz o que foi gravado e confirma (`ignored`). */
+class IgnoredEvent extends Error {}
 
 /**
  * Evento de um runner conectado. Idempotente pelo `id` do envelope; só vale para execuções de
@@ -165,6 +201,16 @@ export class RecordRunnerEvent {
     if (event.type === 'runner.reply') {
       return this.recordReply(runnerId, event)
     }
+    if (event.type === 'plan.proposed') {
+      return this.recordPlanProposal(runnerId, event)
+    }
+    if (event.type === 'feed.post') return this.recordFeedPost(runnerId, event)
+    if (event.type === 'task.subtasks') {
+      return this.recordSubtasks(runnerId, event)
+    }
+    if (event.type === 'task.complete') {
+      return this.recordCompletion(runnerId, event)
+    }
     const { runId, seq } = event.payload
     const run = await this.deps.runs.findById(runId)
     if (!run || !ACTIVE.includes(run.status)) return 'ignored'
@@ -172,6 +218,8 @@ export class RecordRunnerEvent {
     if (owner?.runnerId !== runnerId) return 'ignored'
 
     let outcome: RecordOutcome
+    /** Pedidos de permissão que a execução terminada deixou pendentes (expiram junto). */
+    let superseded: string[] = []
     try {
       // tudo ou nada: se algo falhar depois do insert, o evento some junto e o reenvio do
       // runner (mesmo id) aplica de novo, em vez de cair como repetido
@@ -193,7 +241,7 @@ export class RecordRunnerEvent {
           if (!began) await tx.runEvents.deleteByRun(runId, event.id)
           await tx.chatMessages.updateStatusByRun(runId, 'person', 'delivered')
         } else if (event.type === 'run.finished') {
-          await this.finish(tx, run.chatId, event.payload)
+          superseded = await this.finish(tx, run.chatId, event.payload)
         }
         return 'applied'
       })
@@ -202,16 +250,27 @@ export class RecordRunnerEvent {
       throw error
     }
     if (outcome === 'duplicate') return outcome
+    for (const approvalId of superseded) {
+      await this.deps.audit.record({
+        companyId: run.companyId,
+        actorType: 'system',
+        action: 'approval.expired',
+        subjectType: 'ApprovalRequest',
+        subjectId: approvalId,
+        outcome: 'success',
+        metadata: { type: 'permission', projectId: run.projectId, runId },
+      })
+    }
     this.deps.hub.publish(runId, event)
     return 'applied'
   }
 
   /**
    * Perfil da memória vindo da tool `update_profile` (spec 6.6): substitui o perfil inteiro do
-   * agente (o último vale). Só se a execução existe, é desse agente e de um projeto deste
-   * runner, e o perfil passa no schema; vale também para execução já terminada (o runner manda
-   * antes do `run.finished`, mas a entrega pode chegar depois). Não mexe na execução nem vai
-   * para quem acompanha o chat.
+   * agente (o último vale). Só se a execução existe, é desse agente, de um projeto deste
+   * runner e ainda não terminou (o runner manda antes do `run.finished` e o outbox entrega em
+   * ordem: perfil de execução terminada é reenvio de um runner que rodou de novo), e o perfil
+   * passa no schema. Não mexe na execução nem vai para quem acompanha o chat.
    */
   private async recordProfile(
     runnerId: string,
@@ -220,7 +279,7 @@ export class RecordRunnerEvent {
     const { runId, agentId } = event.payload
     const profile = memoryProfileSchema.safeParse(event.payload.profile)
     if (!profile.success) return 'ignored'
-    if (!(await this.runOfAgent(runnerId, runId, agentId))) return 'ignored'
+    if (!(await this.activeRun(runnerId, runId, agentId))) return 'ignored'
 
     return this.deps.transaction(async (tx) => {
       // reenvio de um perfil antigo (o ack se perdeu) não volta o perfil para trás
@@ -354,7 +413,7 @@ export class RecordRunnerEvent {
     const now = this.deps.clock.now()
     const created = await this.deps.transaction(async (tx) => {
       if (!(await this.firstPermissionRequest(tx, event, request))) return null
-      return tx.approvals.create({
+      const approval = await tx.approvals.create({
         companyId: run.companyId,
         projectId: run.projectId,
         type: 'permission',
@@ -365,6 +424,22 @@ export class RecordRunnerEvent {
         createdAt: now,
         expiresAt: new Date(now.getTime() + APPROVAL_TTL_MS),
       })
+      // execução de tarefa: o pedido aparece na thread, com o link para a Sua vez
+      const threadId =
+        run.taskId === null ? null : await this.threadOfRun(tx, run)
+      if (threadId !== null) {
+        await tx.feed.createPost({
+          threadId,
+          type: 'approval',
+          authorKind: 'agent',
+          authorAgentId: agentId,
+          text: permissionPostText(agent.name, request),
+          approvalId: approval.id,
+          runId,
+          eventId: `approval:${approval.id}`,
+        })
+      }
+      return approval
     })
     if (!created) return 'duplicate'
     await this.deps.audit.record({
@@ -470,6 +545,321 @@ export class RecordRunnerEvent {
     return 'applied'
   }
 
+  /**
+   * A execução ainda não terminada (`queued`/`running`) de um projeto deste runner e, com
+   * `agentId`, desse agente; senão `null`. Eventos de execução já terminada (o runner caiu e
+   * rodou de novo um comando reenviado) não gravam nada.
+   */
+  private async activeRun(
+    runnerId: string,
+    runId: string,
+    agentId?: string,
+  ): Promise<RunRecord | null> {
+    const run = await this.deps.runs.findById(runId)
+    if (!run || !ACTIVE.includes(run.status)) return null
+    if (agentId !== undefined && run.agentId !== agentId) return null
+    const owner = await this.deps.projectRunners.findByProject(run.projectId)
+    return owner?.runnerId === runnerId ? run : null
+  }
+
+  /**
+   * Grava o evento sem `seq` (fora do acompanhamento do chat) só para descartar o reenvio pelo
+   * `id` do envelope. `false` se já tinha chegado.
+   */
+  private firstDelivery(
+    tx: AgentTransactionRepositories,
+    event: PlanProposedEvent | TaskSubtasksEvent | TaskCompleteEvent,
+  ): Promise<boolean> {
+    return tx.runEvents.insertIgnoringDuplicate({
+      id: event.id,
+      runId: event.payload.runId,
+      seq: OFF_STREAM_SEQ,
+      type: event.type,
+      payload: event.payload,
+    })
+  }
+
+  /** Grava na transação; `IgnoredEvent` lançado no meio desfaz tudo e vira `ignored`. */
+  private async inTransaction(
+    work: (tx: AgentTransactionRepositories) => Promise<RecordOutcome>,
+  ): Promise<RecordOutcome> {
+    try {
+      return await this.deps.transaction(work)
+    } catch (error) {
+      if (error instanceof IgnoredEvent) return 'ignored'
+      throw error
+    }
+  }
+
+  /**
+   * A thread onde a execução fala: a dela (`reply` na Geral ou numa thread) ou a da tarefa de
+   * cima da tarefa dela (criada se faltar). `null` se a tarefa ou o plano sumiram.
+   */
+  private async threadOfRun(
+    tx: AgentTransactionRepositories,
+    run: RunRecord,
+  ): Promise<string | null> {
+    if (run.threadId !== null) return run.threadId
+    const task = await tx.plans.findTaskByRun(run.id)
+    if (!task) return null
+    return (await threadOfTask(tx, task))?.id ?? null
+  }
+
+  /**
+   * Rascunho do plano da tool `propose_plan` (spec "Capri planeja"): só de execução de chat da
+   * Capri, ainda não terminada, num projeto deste runner. Os squads das tarefas precisam ser da
+   * empresa agora; algum de fora → `ignored` e auditoria `plan.rejected` com o motivo. O
+   * rascunho (`createDraft`) substitui o anterior do mesmo chat e ganha as tarefas `verify` e
+   * `document` (ver `draftTasks`); quem cria é a pessoa do chat. Slug ocupado ou outro rascunho
+   * do chat gravado no meio (`PlanSlugTakenError` / `PlanDraftConflictError`): tenta de novo com
+   * slug novo, até `MAX_DRAFT_ATTEMPTS`; depois, `ignored` (nada gravado).
+   */
+  private async recordPlanProposal(
+    runnerId: string,
+    event: PlanProposedEvent,
+  ): Promise<RecordOutcome> {
+    const { runId, agentId, plan } = event.payload
+    const run = await this.activeRun(runnerId, runId, agentId)
+    if (run?.chatId == null) return 'ignored'
+    const agent = await this.deps.agents.findDetail(agentId)
+    if (agent?.roleId !== CAPRI_ROLE_ID) return 'ignored'
+    const chat = await this.deps.chats.findById(run.chatId)
+    if (!chat) return 'ignored'
+
+    const tree = await this.deps.teams.listTree(run.companyId)
+    const known = new Set(tree.flatMap((t) => t.squads.map((s) => s.id)))
+    const outside = [
+      ...new Set(
+        plan.tasks.map((t) => t.squadId).filter((id) => !known.has(id)),
+      ),
+    ]
+    if (outside.length > 0) {
+      await this.deps.audit.record({
+        companyId: run.companyId,
+        actorType: 'agent',
+        actorId: agentId,
+        action: 'plan.rejected',
+        subjectType: 'Run',
+        subjectId: runId,
+        outcome: 'denied',
+        metadata: { runId, reason: 'squad_outside_company', squadIds: outside },
+      })
+      return 'ignored'
+    }
+
+    for (let attempt = 1; ; attempt++) {
+      const slug = slugForPlan(
+        plan.title,
+        await this.deps.plans.listSlugs(run.projectId),
+      )
+      try {
+        const created = await this.deps.transaction(async (tx) => {
+          if (!(await this.firstDelivery(tx, event))) return null
+          return tx.plans.createDraft({
+            companyId: run.companyId,
+            projectId: run.projectId,
+            chatId: chat.id,
+            proposedByRunId: runId,
+            slug,
+            title: plan.title,
+            summary: plan.summary,
+            estimateUsd: plan.estimateUsd,
+            estimateMinutes: plan.estimateMinutes,
+            createdByUserId: chat.userId,
+            tasks: draftTasks(plan, slug),
+          })
+        })
+        if (!created) return 'duplicate'
+        await this.deps.audit.record({
+          companyId: run.companyId,
+          actorType: 'agent',
+          actorId: agentId,
+          action: 'plan.proposed',
+          subjectType: 'Plan',
+          subjectId: created.id,
+          outcome: 'success',
+          metadata: { runId, slug, tasks: plan.tasks.length + 2 },
+        })
+        return 'applied'
+      } catch (error) {
+        if (
+          !(error instanceof PlanSlugTakenError) &&
+          !(error instanceof PlanDraftConflictError)
+        ) {
+          throw error
+        }
+        if (attempt === MAX_DRAFT_ATTEMPTS) return 'ignored'
+      }
+    }
+  }
+
+  /**
+   * Post do agente (`feed_post`) na thread da execução: só de execução com tarefa ou thread,
+   * desse agente, ainda não terminada. Idempotente pelo `eventId` do post. `help_request`:
+   * - squad da empresa com líder efetivo que não é o autor → `FeedMention` para o líder (vira
+   *   orientação, Task 16);
+   * - squad da empresa sem líder (ou liderado pelo próprio autor) → só o post;
+   * - squad que não é da empresa (outra empresa ou inexistente) → fica um post `message` comum,
+   *   sem `targetSquadId` (não expõe nem aponta para squad de fora).
+   */
+  private async recordFeedPost(
+    runnerId: string,
+    event: FeedPostEvent,
+  ): Promise<RecordOutcome> {
+    const { runId, agentId, kind, text, targetSquadId } = event.payload
+    const run = await this.activeRun(runnerId, runId, agentId)
+    if (!run || (run.taskId === null && run.threadId === null)) {
+      return 'ignored'
+    }
+    const target =
+      kind === 'help_request' && targetSquadId !== null
+        ? findSquad(
+            await loadTeamViews(this.deps, run.companyId),
+            targetSquadId,
+          )
+        : null
+    const help = kind === 'help_request' && target !== null
+    const leaderId = target?.leader?.id ?? null
+
+    return this.inTransaction(async (tx) => {
+      const threadId = await this.threadOfRun(tx, run)
+      if (threadId === null) throw new IgnoredEvent()
+      const post = await tx.feed.createPost({
+        threadId,
+        type: help || kind !== 'help_request' ? kind : 'message',
+        authorKind: 'agent',
+        authorAgentId: agentId,
+        text,
+        targetSquadId: help ? target.id : null,
+        runId,
+        eventId: event.id,
+      })
+      if (!post) return 'duplicate'
+      // a resposta numa thread (`reply`) nunca vira orientação: nada de resposta puxando resposta
+      if (
+        help &&
+        run.taskRole !== 'reply' &&
+        leaderId !== null &&
+        leaderId !== agentId
+      ) {
+        await tx.feed.createMentions([
+          {
+            postId: post.id,
+            threadId,
+            projectId: run.projectId,
+            agentId: leaderId,
+          },
+        ])
+      }
+      return 'applied'
+    })
+  }
+
+  /**
+   * Subtarefas do líder (`assign_subtasks`): só da execução `currentRunId` da tarefa da execução,
+   * com a tarefa em `distributing`; quem faz cada uma precisa estar no squad da tarefa agora
+   * (algum de fora → `ignored`). Cria as subtarefas (`pending`, rodada = reprovas da mãe) e um
+   * post `handoff` do sistema por subtarefa na thread da tarefa. Uma rodada só: outra chamada
+   * na mesma rodada → `ignored`. A mãe continua `distributing` (a máquina do plano avança).
+   */
+  private async recordSubtasks(
+    runnerId: string,
+    event: TaskSubtasksEvent,
+  ): Promise<RecordOutcome> {
+    const { runId, taskId, subtasks } = event.payload
+    const run = await this.activeRun(runnerId, runId)
+    if (run?.taskId !== taskId) return 'ignored'
+    const task = await this.deps.plans.findTaskByRun(runId)
+    if (task?.status !== 'distributing' || task.currentRunId !== runId) {
+      return 'ignored'
+    }
+    const teams = await loadTeamViews(this.deps, run.companyId)
+    const leader = agentNameIn(teams, run.agentId)
+    const squad = findSquad(teams, task.squadId)
+    if (leader === undefined || !squad) return 'ignored'
+    const assigned: {
+      title: string
+      detail: string
+      assigneeId: string
+      name: string
+    }[] = []
+    for (const subtask of subtasks) {
+      const member = squad.agents.find((a) => a.id === subtask.assigneeId)
+      if (!member) return 'ignored'
+      assigned.push({ ...subtask, name: member.name })
+    }
+
+    return this.inTransaction(async (tx) => {
+      if (!(await this.firstDelivery(tx, event))) return 'duplicate'
+      // a tarefa pode ter mudado depois da leitura (plano cancelado, outra execução): confere e
+      // segura a linha (update com guarda) antes de gravar; a outra rodada concorrente espera
+      const still = await tx.plans.updateTask(
+        task.id,
+        { status: 'distributing' },
+        { status: ['distributing'], currentRunId: runId },
+      )
+      if (!still) throw new IgnoredEvent()
+      const thread = await threadOfTask(tx, task)
+      if (!thread) throw new IgnoredEvent()
+      const tasks = (await tx.plans.listByProject(run.projectId)).flatMap(
+        (plan) => plan.tasks,
+      )
+      if (
+        tasks.some((t) => t.parentId === task.id && t.round === task.reworks)
+      ) {
+        throw new IgnoredEvent()
+      }
+      const created = await tx.plans.createSubtasks(
+        task.id,
+        assigned.map(({ title, detail, assigneeId }) => ({
+          title,
+          detail,
+          assigneeId,
+        })),
+      )
+      for (const [i, subtask] of created.entries()) {
+        await tx.feed.createPost({
+          threadId: thread.id,
+          type: 'handoff',
+          authorKind: 'system',
+          text: systemPostText.handoffSubtask(
+            leader,
+            subtask.title,
+            assigned[i]!.name,
+          ),
+          runId,
+          eventId: `${event.id}:${subtask.id}`,
+        })
+      }
+      return 'applied'
+    })
+  }
+
+  /**
+   * Fecho da etapa (`complete_task`): só da execução `review`/`verify`/`document` que ainda é a
+   * `currentRunId` da tarefa dela. Grava `outcome` e `outcomeNote`; o resto é da máquina do plano.
+   */
+  private async recordCompletion(
+    runnerId: string,
+    event: TaskCompleteEvent,
+  ): Promise<RecordOutcome> {
+    const { runId, taskId, outcome, note } = event.payload
+    const run = await this.activeRun(runnerId, runId)
+    if (run?.taskId !== taskId || !COMPLETING_ROLES.has(run.taskRole)) {
+      return 'ignored'
+    }
+    return this.inTransaction(async (tx) => {
+      if (!(await this.firstDelivery(tx, event))) return 'duplicate'
+      const updated = await tx.plans.updateTask(
+        taskId,
+        { outcome, outcomeNote: note },
+        { currentRunId: runId },
+      )
+      if (!updated) throw new IgnoredEvent()
+      return 'applied'
+    })
+  }
+
   /** A execução, se é do agente e de um projeto atendido por este runner; senão `null`. */
   private async runOfAgent(
     runnerId: string,
@@ -501,22 +891,37 @@ export class RecordRunnerEvent {
     return taken ? null : name
   }
 
+  /**
+   * Termina a execução com o texto final em `resultText`. `chatId` nulo = execução de tarefa ou
+   * do feed: não há mensagem de chat; o que a execução muda na tarefa e no feed é da máquina do
+   * plano (`AdvancePlans`) e das respostas do feed, que leem a execução terminada.
+   *
+   * Os pedidos de permissão da execução ainda pendentes expiram na mesma transação (ninguém mais
+   * espera por eles): saem da Sua vez e do contador, e aprovar depois dá 410. Os já decididos
+   * (inclusive dentro do Desfazer) ficam como estão. Devolve os ids expirados.
+   */
   private async finish(
     tx: AgentTransactionRepositories,
-    chatId: string,
+    chatId: string | null,
     finished: Finished,
-  ): Promise<void> {
+  ): Promise<string[]> {
     // update condicional: entre entregas repetidas ou concorrentes, só uma termina a execução
     const won = await tx.runs.transition(finished.runId, ACTIVE, {
       status: finished.status,
       error: finished.error ?? null,
       sessionId: finished.sessionId ?? null,
+      resultText: finished.text,
       costUsd: finished.costUsd,
       inputTokens: finished.inputTokens,
       outputTokens: finished.outputTokens,
       finishedAt: this.deps.clock.now(),
     })
     if (!won) throw new SupersededFinish()
+    const superseded = await tx.approvals.expirePendingOfRun(
+      finished.runId,
+      this.deps.clock.now(),
+    )
+    if (chatId === null) return superseded
     const status: ChatMessageStatusName =
       finished.status === 'completed' ? 'done' : 'failed'
     await tx.chatMessages.create({
@@ -527,6 +932,7 @@ export class RecordRunnerEvent {
       runId: finished.runId,
     })
     await tx.chatMessages.updateStatusByRun(finished.runId, 'person', status)
+    return superseded
   }
 }
 
@@ -557,4 +963,20 @@ function agentText(finished: Finished): string {
   if (finished.text !== '') return finished.text
   if (finished.status === 'cancelled') return CANCELLED_TEXT
   return finished.error ?? ''
+}
+
+function findSquad(
+  teams: readonly TeamView[],
+  squadId: string | null,
+): TeamView['squads'][number] | null {
+  return teams.flatMap((t) => t.squads).find((s) => s.id === squadId) ?? null
+}
+
+function agentNameIn(
+  teams: readonly TeamView[],
+  agentId: string,
+): string | undefined {
+  return teams
+    .flatMap((t) => t.squads.flatMap((s) => s.agents))
+    .find((a) => a.id === agentId)?.name
 }

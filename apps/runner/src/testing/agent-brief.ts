@@ -13,5 +13,6 @@ export const CAPRI_BRIEF: AgentBrief = {
   modelId: 'sonnet-5.5',
   workModelId: 'sonnet-5.5',
   squadName: null,
+  squadLeaderName: null,
   profile: EMPTY_PROFILE,
 }

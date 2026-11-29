@@ -51,7 +51,7 @@ export interface PermissionExceptionRepository {
     id: string,
     projectId: string,
     by: string,
-    reason: 'manual',
+    reason: 'manual' | 'rank_dropped',
     at: Date,
   ): Promise<boolean>
 }

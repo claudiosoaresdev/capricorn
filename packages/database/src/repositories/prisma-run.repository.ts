@@ -1,3 +1,5 @@
+import type { TaskRunRole } from '@capricorn/agents'
+
 import type { Run as RunRow } from '../generated/client.ts'
 import { Prisma } from '../generated/client.ts'
 import { fromPrismaEnum, toPrismaEnum } from './enum-mapping.ts'
@@ -10,12 +12,19 @@ export type RunRecord = {
   companyId: string
   projectId: string
   agentId: string
-  chatId: string
+  /** `null` = não é do chat: passo de plano (`taskId`) ou resposta no feed (`threadId`). */
+  chatId: string | null
+  taskId: string | null
+  threadId: string | null
+  /** Papel da execução na tarefa. */
+  taskRole: TaskRunRole | null
   /** Squad do agente quando a mensagem foi mandada. */
   squadId: string | null
   status: RunStatusName
   error: string | null
   sessionId: string | null
+  /** Texto final da execução (gravado no `run.finished`). */
+  resultText: string | null
   costUsd: number
   inputTokens: number
   outputTokens: number
@@ -28,7 +37,11 @@ export type NewRun = {
   companyId: string
   projectId: string
   agentId: string
-  chatId: string
+  /** `null` nas execuções de tarefa e do feed. */
+  chatId: string | null
+  taskId?: string | null
+  threadId?: string | null
+  taskRole?: TaskRunRole | null
   /** Squad do agente na hora; sem ele, a execução fica sem squad. */
   squadId?: string | null
 }
@@ -39,6 +52,7 @@ export type RunUpdate = Partial<
     | 'status'
     | 'error'
     | 'sessionId'
+    | 'resultText'
     | 'costUsd'
     | 'inputTokens'
     | 'outputTokens'
@@ -73,6 +87,8 @@ export interface RunRepository {
     from: readonly RunStatusName[],
     patch: RunUpdate,
   ): Promise<boolean>
+  /** Execuções do agente na fila ou rodando, da mais antiga para a mais nova. */
+  listActiveByAgent(agentId: string): Promise<RunRecord[]>
 }
 
 export interface RunEventRepository {
@@ -91,17 +107,21 @@ export type PrismaRunRepositories = {
   runEvents: RunEventRepository
 }
 
-function toRun(row: RunRow): RunRecord {
+export function toRun(row: RunRow): RunRecord {
   return {
     id: row.id,
     companyId: row.companyId,
     projectId: row.projectId,
     agentId: row.agentId,
     chatId: row.chatId,
+    taskId: row.taskId,
+    threadId: row.threadId,
+    taskRole: row.taskRole as TaskRunRole | null,
     squadId: row.squadId,
     status: fromPrismaEnum(row.status),
     error: row.error,
     sessionId: row.sessionId,
+    resultText: row.resultText,
     costUsd: row.costUsd.toNumber(),
     inputTokens: row.inputTokens,
     outputTokens: row.outputTokens,
@@ -138,6 +158,13 @@ export function createPrismaRunRepositories(
       async findById(id) {
         const row = await prisma.run.findUnique({ where: { id } })
         return row ? toRun(row) : null
+      },
+      async listActiveByAgent(agentId) {
+        const rows = await prisma.run.findMany({
+          where: { agentId, status: { in: ['QUEUED', 'RUNNING'] } },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        })
+        return rows.map(toRun)
       },
     },
     runEvents: {

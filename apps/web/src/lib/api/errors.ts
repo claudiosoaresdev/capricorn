@@ -33,6 +33,16 @@ export const apiErrorCodes = [
   'project_exists',
   'folder_not_found',
   'exception_already_revoked',
+  'exception_exists',
+  'team_exists',
+  'role_cannot_lead',
+  'squad_other_team',
+  'not_squad_member',
+  'plan_not_awaiting_start',
+  'plan_finished',
+  'task_not_paused',
+  'task_not_failed',
+  'agent_gone',
 ] as const
 
 export type ApiErrorCode = (typeof apiErrorCodes)[number]

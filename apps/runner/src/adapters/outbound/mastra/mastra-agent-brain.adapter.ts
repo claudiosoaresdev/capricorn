@@ -1,8 +1,4 @@
-import {
-  cliAliasFor,
-  type HireProposal,
-  type MemoryProfile,
-} from '@capricorn/agents'
+import { cliAliasFor } from '@capricorn/agents'
 
 import type {
   AgentBrainPort,
@@ -15,12 +11,16 @@ import {
   createAgentFromBrief,
 } from './agent-from-brief.js'
 import type { AgentModelRequest } from './agent-model.js'
+import { createAssignSubtasksTool } from './assign-subtasks.tool.js'
 import { AsyncQueue } from './async-queue.js'
 import {
   type ClaudeToolEvent,
   createClaudeCodeTool,
 } from './claude-code.tool.js'
+import { createCompleteTaskTool } from './complete-task.tool.js'
+import { createFeedPostTool } from './feed-post.tool.js'
 import { createProposeHireTool } from './propose-hire.tool.js'
+import { createProposePlanTool } from './propose-plan.tool.js'
 import { createUpdateProfileTool } from './update-profile.tool.js'
 
 export const REPLY_CANCELLED = 'Resposta cancelada'
@@ -45,11 +45,13 @@ interface MastraChunk {
   payload?: unknown
 }
 
+/** O que as tools entregam já pronto para sair (perfil, contratação, plano, feed, subtarefas, conclusão). */
+type ToolChunk = Exclude<BrainChunk, { kind: 'text' | 'tool' | 'done' }>
+
 type Item =
   | { from: 'model'; chunk: MastraChunk }
   | { from: 'tool'; event: ClaudeToolEvent }
-  | { from: 'profile'; profile: MemoryProfile }
-  | { from: 'approval'; proposal: HireProposal }
+  | { from: 'chunk'; chunk: ToolChunk }
   | { from: 'crash'; error: unknown }
 
 /** `providerMetadata['claude-code'].costUsd` do `finish`: o custo do Claude Code que pensou a resposta. */
@@ -72,8 +74,12 @@ const brainCost = (payload: {
  * do Mastra.
  *
  * Mapeia: `text-delta` → `text`; evento `tool` da tool → `tool`; perfil válido do `update_profile` →
- * `profile`; proposta válida do `propose_hire` (só quando o `brief` tem `hiring`) → `approval`; fim → um único `done`, o último.
- * No `done`: `sessionId` é o do último `claude_code` desta resposta; `costUsd` soma o custo do cérebro
+ * `profile`; proposta válida do `propose_hire` (só quando o `brief` tem `hiring`) → `approval`; e, só com a tool
+ * pedida em `input.tools`, `propose_plan` → `plan`, `feed_post` → `feed`, `assign_subtasks` → `subtasks`,
+ * `complete_task` → `completion`; fim → um único `done`, o último. As tools validam com o schema do evento antes
+ * de entregar: o que chega aqui já pode ser enviado.
+ * No `done`: `sessionId` é o do último `claude_code` desta resposta (já no `init` dele, então uma execução
+ * cancelada no meio ainda devolve a sessão; `input.resumeSessionId` vai no primeiro); `costUsd` soma o custo do cérebro
  * (`total_cost_usd` do CLI, em `providerMetadata['claude-code'].costUsd`) e o das chamadas da tool; os tokens
  * somam os do cérebro (`usage` do Mastra) e os da tool. Os `delta` da tool não viram texto do chat: o agente
  * resume o que o Claude Code leu na própria resposta.
@@ -96,6 +102,8 @@ export class MastraAgentBrain implements AgentBrainPort {
     const stop = () => local.abort()
     if (input.signal.aborted) stop()
     else input.signal.addEventListener('abort', stop, { once: true })
+    const push = (chunk: ToolChunk) => queue.push({ from: 'chunk', chunk })
+    const wanted = new Set(input.tools)
     let stream
     try {
       const agent = createAgentFromBrief({
@@ -111,18 +119,51 @@ export class MastraAgentBrain implements AgentBrainPort {
               local.signal,
               (event) => queue.push({ from: 'tool', event }),
               input.permission,
+              input.resumeSessionId,
+              input.projectPath,
             ),
             update_profile: createUpdateProfileTool((profile) =>
-              queue.push({ from: 'profile', profile }),
+              push({ kind: 'profile', profile }),
             ),
             // só a Capri (agente com `hiring`) pede contratação
             ...(input.brief.hiring === undefined
               ? {}
               : {
                   propose_hire: createProposeHireTool((proposal) =>
-                    queue.push({ from: 'approval', proposal }),
+                    push({ kind: 'approval', proposal }),
                   ),
                 }),
+            // as de plano e do feed: só as pedidas nesta execução
+            ...(wanted.has('propose_plan')
+              ? {
+                  propose_plan: createProposePlanTool(
+                    input.squads.map((squad) => squad.id),
+                    (proposal) => push({ kind: 'plan', proposal }),
+                  ),
+                }
+              : {}),
+            ...(wanted.has('feed_post')
+              ? {
+                  feed_post: createFeedPostTool((post) =>
+                    push({ kind: 'feed', post }),
+                  ),
+                }
+              : {}),
+            ...(wanted.has('assign_subtasks')
+              ? {
+                  assign_subtasks: createAssignSubtasksTool(
+                    input.squadMembers.map((member) => member.agentId),
+                    (subtasks) => push({ kind: 'subtasks', subtasks }),
+                  ),
+                }
+              : {}),
+            ...(wanted.has('complete_task')
+              ? {
+                  complete_task: createCompleteTaskTool(({ outcome, note }) =>
+                    push({ kind: 'completion', outcome, note }),
+                  ),
+                }
+              : {}),
           },
         }),
       })
@@ -167,14 +208,14 @@ export class MastraAgentBrain implements AgentBrainPort {
       for await (const item of queue) {
         if (item.from === 'crash') {
           error = input.signal.aborted ? REPLY_CANCELLED : failure(item.error)
-        } else if (item.from === 'profile') {
-          yield { kind: 'profile', profile: item.profile }
-        } else if (item.from === 'approval') {
-          yield { kind: 'approval', proposal: item.proposal }
+        } else if (item.from === 'chunk') {
+          yield item.chunk
         } else if (item.from === 'tool') {
           const event = item.event
           if (event.kind === 'tool') {
             yield { kind: 'tool', name: event.name, summary: event.summary }
+          } else if (event.kind === 'session') {
+            sessionId = event.sessionId
           } else if (event.kind === 'result') {
             sessionId = event.sessionId
             costUsd += event.costUsd

@@ -48,7 +48,17 @@
       "runner_offline": "Turn on the runner on this computer to open a folder.",
       "project_exists": "This folder is already a company project.",
       "folder_not_found": "Folder not found",
-      "exception_already_revoked": "This exception was already revoked."
+      "exception_already_revoked": "This exception was already revoked.",
+      "exception_exists": "This agent already has this exception in this project.",
+      "team_exists": "This sector already has a team.",
+      "role_cannot_lead": "This agent's role can't lead.",
+      "squad_other_team": "Only squads in the same team. To change sector, hire in the other team.",
+      "not_squad_member": "This agent is not in this squad.",
+      "plan_not_awaiting_start": "This plan has already started or was replaced.",
+      "plan_finished": "This plan has already ended.",
+      "task_not_paused": "This task is not paused.",
+      "task_not_failed": "This task has not failed.",
+      "agent_gone": "The agent is no longer in the squad."
     },
     "rateLimited": {
       "title": "Too many attempts",
@@ -334,11 +344,16 @@
       "settings": "Settings",
       "approvals": "Your turn",
       "pending": "{count, plural, one {# request waiting} other {# requests waiting}}",
+      "teams": "Teams and squads",
       "limits": "Limits",
       "limitsAlert": {
         "warning": "Warning",
         "exhausted": "Out of credit"
-      }
+      },
+      "project": "In this project",
+      "plans": "Plans",
+      "plansWorking": "{count} working",
+      "feed": "Feed"
     },
     "company": {
       "switch": "Switch company",
@@ -743,7 +758,7 @@
     },
     "permissions": {
       "title": "Agent permissions",
-      "description": "The default comes from the rank. In this project you can only take permissions away. What the agent can't do becomes a request in Your turn.",
+      "description": "The default comes from the rank. Click a cell to change it: ✓ can, ! asks in Your turn, — can't. The change applies the next time the agent runs.",
       "memberNote": "You're a Member: you can look, but only Owners and Admins change permissions and exceptions.",
       "project": "Project",
       "noProject": "No project",
@@ -767,16 +782,25 @@
         "plan": "Plans",
         "hire": "Hire"
       },
-      "cell": {
-        "allow": "Can",
-        "deny": "Can't",
-        "ask": "Asks"
+      "states": {
+        "allow": "can",
+        "ask": "asks in Your turn",
+        "deny": "can't"
       },
+      "cellLabel": "{rank} · {action}: {state}. Click to change to {next}.",
+      "cellTooltip": "{rank} · {action}: {state}",
+      "cellNext": "Click for: {next}",
+      "readCellLabel": "{rank} · {action}: {state}.",
+      "lockedCellLabel": "{rank} · {action}: {state}. Follows the rank.",
+      "hireCellLabel": "{rank} · {action}: always asks in Your turn.",
+      "lockedHint": "Merge, Plans and Hire follow the rank and don't change per project. Hire always asks in Your turn.",
+      "saveError": "Couldn't save the change. Try again.",
       "exceptions": {
         "title": "Exceptions in this project · {count}",
         "empty": "No exceptions in this project.",
+        "grant": "Grant exception",
         "active": "{agent} · {rank} can {action}",
-        "grantedBy": "Set by {person} on {date} · drops if {agent} loses rank",
+        "grantedBy": "Granted by {person} on {date} · valid while {agent} is {rank} or above",
         "revoke": "Revoke",
         "revokeLabel": "Revoke: {agent} can {action}",
         "fallenTitle": "{agent} · {rank} could {action}",
@@ -794,6 +818,18 @@
           "PLAN": "plan",
           "HIRE": "hire"
         }
+      },
+      "grant": {
+        "title": "Grant exception",
+        "description": "The agent takes the action without asking in this project, even where the matrix says can't. Valid while it doesn't drop in rank.",
+        "agent": "Agent",
+        "agentPlaceholder": "Choose an agent",
+        "noAgents": "No agents in the company.",
+        "action": "Action",
+        "note": "Applies the next time the agent runs.",
+        "cancel": "Cancel",
+        "confirm": "Grant exception",
+        "error": "Couldn't grant the exception. Try again."
       }
     },
     "notMember": "You are not part of this company."
@@ -850,8 +886,11 @@
       "waiting": "Waiting for your turn",
       "allowed": "Allowed",
       "denied": "Denied",
-      "openRequest": "Open request"
-    }
+      "openRequest": "Open request",
+      "openPermissions": "Open permissions"
+    },
+    "placeholderAdjust": "Ask {agent} to adjust the plan",
+    "placeholderPlanRunning": "Send {agent} a note without stopping the plan"
   },
   "hire": {
     "title": "Hire agent",
@@ -1021,7 +1060,8 @@
     "hire": "Hire agent",
     "loading": "Loading teams…",
     "loadError": "Could not load the teams.",
-    "empty": "No teams yet."
+    "empty": "No teams yet.",
+    "toggleSquad": "Show agents of {squad}"
   },
   "agentProfile": {
     "title": "Agent profile",
@@ -1157,6 +1197,14 @@
       "cancel": "Cancel",
       "asks": "{agent} asks: {type}"
     },
+    "blocked": {
+      "badge": "Expired · Paused · No approval",
+      "when": "expired {time}",
+      "title": "{agent}'s {thing} went unanswered",
+      "body": "The task depends on it, so the step is Paused · No approval. Nothing runs until someone resumes it.",
+      "resume": "Resume and ask again",
+      "seeTask": "See the task"
+    },
     "summary": {
       "hire": "Hire {name}, {role}, for {squad}",
       "hireMeta": "starts as Recruit · {model} · {expiry}",
@@ -1199,7 +1247,12 @@
       "requested": "Requested",
       "warnAt": "Reminder at 20 h",
       "expires": "Expires",
-      "undoNote": "After approving, you can Undo for 30 s."
+      "undoNote": "After approving, you can Undo for 30 s.",
+      "expired": "Expired",
+      "nobodyDecided": "{time} · nobody decided",
+      "ifOptional": "If the action were optional",
+      "ifOptionalBody": "The agent would carry on without it and the request would leave the queue. Here the plan depends on the {thing}, so the step paused.",
+      "resumeNote": "Resuming creates a new request with another 24 h."
     },
     "permission": {
       "eyebrow": "Permission request",
@@ -1227,7 +1280,8 @@
       "alwaysHint": "Only Owner or Admin can check this. It applies only to {project}, lives in the project's Permissions and drops by itself if {agent} loses rank.",
       "startsIn": "{action, select, READ {The read} EDIT {The edit} RUN_COMMAND {The command} PUSH {The push} MERGE {The merge} other {The action}} starts in {seconds} s",
       "undoHint": "Undo works until then or until {action, select, READ {the read} EDIT {the edit} RUN_COMMAND {the command} PUSH {the push} MERGE {the merge} other {the action}} starts, whichever comes first.",
-      "undoNote": "After approving, you can undo for 30 s or until {action, select, READ {the read} EDIT {the edit} RUN_COMMAND {the command} PUSH {the push} MERGE {the merge} other {the action}} starts, whichever comes first."
+      "undoNote": "After approving, you can undo for 30 s or until {action, select, READ {the read} EDIT {the edit} RUN_COMMAND {the command} PUSH {the push} MERGE {the merge} other {the action}} starts, whichever comes first.",
+      "eyebrowExpired": "Permission request · expired"
     }
   },
   "limits": {
@@ -1314,5 +1368,359 @@
         "cents": "Use at most 2 decimal places."
       }
     }
+  },
+  "teams": {
+    "title": "Teams and squads",
+    "summary": "{agents, plural, one {# agent} other {# agents}} · {teams, plural, one {# team} other {# teams}} · {squads, plural, one {# squad} other {# squads}}",
+    "summaryEmpty": "{agents, plural, one {# agent} other {# agents}} · no teams",
+    "loading": "Loading teams…",
+    "loadError": "Couldn't load the teams.",
+    "retry": "Try again",
+    "newSquad": "New squad",
+    "newTeam": "New team",
+    "readOnly": "Only Owner and Admin change teams and squads.",
+    "chart": "Org chart",
+    "capriRole": "Board · outside the teams",
+    "teamSquads": "{team} squads",
+    "noLeader": "no leader",
+    "empty": {
+      "title": "For now, it's just Capri.",
+      "description": "Create the first team by choosing a sector, or ask Capri: she reads the project and proposes teams and squads for you to approve.",
+      "create": "Create first team",
+      "askCapri": "Ask Capri"
+    },
+    "panel": {
+      "eyebrow": "Squad · {team}",
+      "close": "Close",
+      "meta": "{agents, plural, one {# agent} other {# agents}} · {working} working · created by {by} on {date}",
+      "metaUnknownCreator": "{agents, plural, one {# agent} other {# agents}} · {working} working · created on {date}",
+      "capri": "Capri",
+      "leaderAuto": "Automatic leader · highest rank that can lead",
+      "leaderAutoReadOnly": "Automatic leader · only Owner and Admin change it",
+      "leaderManual": "Leader chosen by {person}",
+      "leaderManualUnknown": "Chosen leader",
+      "readOnlyLeader": "{leader} · only Owner and Admin change it",
+      "change": "Change",
+      "changeLabel": "Change leader",
+      "members": "Members",
+      "noMembers": "No other agents in the squad.",
+      "memberLine": "{role} · {status}",
+      "status": {
+        "working": "working",
+        "idle": "idle",
+        "new": "new"
+      },
+      "memberActions": "{name} actions",
+      "moveTo": "Move to…",
+      "limit": "Monthly limit",
+      "limitOf": "US$ {spent} of {limit}",
+      "limitSpent": "US$ {spent}",
+      "limitUsage": "{squad} limit usage",
+      "limitHint": "At 80% it warns. At 100% the squad runs pause.",
+      "noOwnLimit": "No own limit: uses the company's.",
+      "hire": "Hire for the squad",
+      "hireLeader": "Hire someone who leads",
+      "move": "Move agent",
+      "noLeaderTitle": "No one in this squad can lead.",
+      "noLeaderText": "{count, plural, =0 {The squad is empty.} one {{names}'s role doesn't lead.} other {The roles of {names} don't lead.}} New squad tasks wait until there is a leader.",
+      "moveHere": "Move someone here"
+    },
+    "actions": {
+      "close": "Close",
+      "cancel": "Cancel",
+      "saving": "Saving…"
+    },
+    "newTeamPanel": {
+      "eyebrow": "New team",
+      "title": "Which sector?",
+      "description": "Each team is a sector. Sectors that already have a team are disabled.",
+      "exists": "already exists",
+      "existsFull": "There is already a {sector} team.",
+      "roles": "Roles: {roles}",
+      "info": "The team starts empty. Then create a squad and hire.",
+      "submit": "Create {sector} team",
+      "submitEmpty": "Create team",
+      "noneLeft": "Every sector already has a team."
+    },
+    "newSquadPanel": {
+      "eyebrow": "New squad",
+      "team": "Team",
+      "name": "Squad name",
+      "namePlaceholder": "Paid media squad",
+      "nameRequired": "Enter the squad name.",
+      "members": "Who joins",
+      "memberFrom": "· from {squad}",
+      "membersHint": "You can create it empty and hire later.",
+      "noAgents": "No one in this team yet.",
+      "leaderPreview": "Automatic leader: {name}, highest rank that can lead.",
+      "limit": "Monthly limit",
+      "optional": "· optional",
+      "limitHint": "With no limit of its own, the squad uses the company's limit.",
+      "submit": "Create squad"
+    },
+    "leaderPanel": {
+      "eyebrow": "Leader · {squad}",
+      "title": "Who leads?",
+      "description": "The leader receives the squad tasks and splits them among the agents.",
+      "auto": "Automatic",
+      "autoHint": "Highest rank that can lead. Today: {name}.",
+      "autoHintNone": "Highest rank that can lead. Today: no one.",
+      "choose": "Or choose",
+      "current": "· current",
+      "cannotLead": "{role} · role can't lead",
+      "cannotLeadNoRole": "role can't lead",
+      "recruit": "{name} is a Recruit. They will lead, but only read the project until they rank up.",
+      "submit": "Set leader"
+    },
+    "movePanel": {
+      "eyebrow": "Move agent",
+      "who": "Who to move",
+      "agentLine": "{role} · now in {squad}",
+      "agentLineNoRole": "now in {squad}",
+      "destination": "Move to · {team} squads",
+      "destLeader": "leader {leader} · {count, plural, one {# agent} other {# agents}}",
+      "destNoLeader": "no leader · {count, plural, one {# agent} other {# agents}}",
+      "current": "current squad",
+      "rule": "Only squads in the same team. To change sector, hire in the other team.",
+      "leaderLeaves": "{name} leads {squad}. There, the leader becomes the highest-ranked agent who can lead.",
+      "working": "{name} has {count, plural, one {# task} other {# tasks}} in progress. Tasks in progress finish here; new ones come from {squad}.",
+      "noAgents": "No one to move.",
+      "submit": "Move {name}",
+      "submitEmpty": "Move"
+    }
+  },
+  "plan": {
+    "time": "{hour}:{minute}",
+    "card": {
+      "title": "Plan · {title}",
+      "counts": "{tasks, plural, one {# task} other {# tasks}} · {squads, plural, one {# squad} other {# squads}}",
+      "acceptance": "Acceptance: {text}",
+      "verifyAcceptance": "Specialist+ reviewer who delivered nothing",
+      "documentAcceptance": "Spec {file} written · automatic step",
+      "verifySquad": "Quality",
+      "noSquad": "—",
+      "after": "after {list}",
+      "noDeps": "—",
+      "start": "Start plan",
+      "adjust": "Adjust",
+      "estimate": "estimate US$ {usd} · ~{minutes} min",
+      "replaced": "Replaced",
+      "replacedAt": "replaced at {time}",
+      "cancelled": "Cancelled",
+      "cancelledAt": "{done} of {total} done · cancelled at {time}"
+    },
+    "timeline": {
+      "started": "The plan started · {time}",
+      "cancelled": "The plan was cancelled · {time}",
+      "completed": "Plan <strong>Completed</strong> · {time} · Document wrote the spec",
+      "source": "Source: <code>{file}</code> · {elapsed} · US$ {cost} estimated",
+      "queued": "Task {n} queued · the runner already runs 3 executions · {agent} starts when one ends"
+    },
+    "box": {
+      "task": "Task {n} · {title}",
+      "paused": {
+        "badge": "Paused · No approval",
+        "expired": "expired {time}",
+        "title": "Nobody allowed {agent}’s command in 24 h",
+        "body": "The plan depends on this step, so it stopped here.",
+        "resume": "Resume and ask again",
+        "talk": "Talk to {agent}"
+      },
+      "failed": {
+        "badge": "Failed",
+        "attempts": "{count, plural, one {# attempt} other {# attempts}}",
+        "title": "{title} failed",
+        "retry": "Try again",
+        "openRun": "See the run"
+      },
+      "noCredit": {
+        "badge": "No credit",
+        "squad": "{squad} · monthly limit",
+        "title": "{squad} reached 100% of the limit",
+        "body": "{agent} and the rest of the squad paused. Other tasks keep going on their squads’ credit. Only Owner or Admin change the limit.",
+        "increase": "Raise limit",
+        "spending": "See squad spending"
+      },
+      "cancelled": {
+        "badge": "Cancelled",
+        "plan": "Plan · {title}",
+        "meta": "{time} · {done} of {total} done",
+        "title": "The plan was cancelled",
+        "body": "What was already done stays on branch {branch} and in the feed.",
+        "feed": "See in feed"
+      },
+      "agent": "the agent",
+      "noLeader": {
+        "badge": "No leader",
+        "title": "Nobody in {squad} can lead",
+        "body": "Task {n} waits until the squad has a leader.",
+        "teams": "Open Teams",
+        "feed": "See in feed"
+      },
+      "noReviewer": {
+        "badge": "No reviewer",
+        "title": "Nobody can verify without having taken part",
+        "body": "The reviewer must be Specialist+ and have delivered nothing in this plan. Today every Specialist+ worked on a task. Verification waits until someone is available; Document waits for verification.",
+        "teams": "Open Teams",
+        "feed": "See in feed"
+      },
+      "squad": "the squad"
+    },
+    "panel": {
+      "label": "Plan panel",
+      "tab": "Plan",
+      "eyebrow": "BOARD PLANS",
+      "pick": "{index} of {total}",
+      "pickLabel": "Choose plan",
+      "status": {
+        "awaiting_start": "Awaiting start",
+        "running": "Working",
+        "paused": "Paused",
+        "no_credit": "No credit",
+        "failed": "Failed",
+        "completed": "Completed",
+        "cancelled": "Cancelled",
+        "waiting_leader": "No leader",
+        "waiting_reviewer": "No reviewer"
+      },
+      "detail": {
+        "awaiting_start": "· {tasks, plural, one {# task} other {# tasks}} · {squads, plural, one {# squad} other {# squads}} · nothing running",
+        "running": "· {done} of {total} done · {agents, plural, one {# agent} other {# agents}}{queued, plural, =0 {} other { · # queued}} · {elapsed}",
+        "waiting_leader": "· task {n} waiting for a leader · {done} of {total} done",
+        "waiting_reviewer": "· task {n} waiting for a reviewer · {done} of {total} done",
+        "paused": "· {count, plural, one {# step without approval} other {# steps without approval}} · {done} of {total} done",
+        "failed": "· task {n} failed · {done} of {total} done",
+        "no_credit": "· {squad} at the limit · {done} of {total} done",
+        "completed": "· {done} of {total} done · {elapsed} · US$ {cost}",
+        "cancelled": "· {done} of {total} done · cancelled at {time}"
+      },
+      "cancel": "Cancel plan",
+      "confirm": {
+        "title": "Cancel the plan {title}?",
+        "description": "{runs, plural, =0 {Nothing is running now.} one {The running execution stops now.} other {The # running executions stop now.}} The remaining tasks don’t start and Document doesn’t run. This can’t be undone.",
+        "keepsEyebrow": "WHAT STAYS",
+        "keeps": "What was already done stays on the branch and in the feed.",
+        "branch": "{branch} · {done} of {total} done",
+        "back": "Back",
+        "confirm": "Cancel plan",
+        "pending": "Cancelling…"
+      },
+      "graph": "Plan tasks",
+      "layer": "Stage {n}"
+    },
+    "task": {
+      "title": "{n} · {title}",
+      "reviewer": "reviewer",
+      "noLeader": "no leader",
+      "noReviewer": "no reviewer",
+      "notRun": "won’t run",
+      "status": {
+        "waiting": "Waiting",
+        "waitingDeps": "Waiting",
+        "working": "Working",
+        "queued": "Queued",
+        "done": "Done",
+        "paused": "Paused",
+        "noCredit": "No credit",
+        "failed": "Failed",
+        "cancelled": "Cancelled",
+        "noLeader": "No leader",
+        "noReviewer": "No reviewer"
+      },
+      "detail": {
+        "leaderDistributes": "· leader assigns",
+        "deps": "· {count, plural, one {task} other {tasks}} {list}",
+        "progress": "· {done} of {total}",
+        "queued": "· waiting for a slot",
+        "paused": "· No approval",
+        "noCredit": "· 100% of the limit",
+        "failed": "· {count, plural, one {# attempt} other {# attempts}}",
+        "stoppedAt": "· stopped at {done} of {total}",
+        "notStarted": "· didn’t start",
+        "openTeams": "· Open Teams →"
+      },
+      "subtasks": "Subtasks of task {n}"
+    },
+    "capri": "Capri"
+  },
+  "feed": {
+    "pageTitle": "Project feed",
+    "title": "Feed",
+    "subtitle": "{project} · {count, plural, one {# thread} other {# threads}} · everything the agents talk about",
+    "time": "{hour}:{minute}",
+    "threadsLabel": "Feed threads",
+    "threads": "THREADS · {count}",
+    "general": "Project general",
+    "noPosts": "No posts yet",
+    "lastPost": "{by}: {text}",
+    "note": "Every conversation between agents goes through here. There is no hidden channel: if it is not in the feed, it did not happen.",
+    "back": "Threads",
+    "loadError": "Could not load the feed.",
+    "postsError": "Could not load the posts.",
+    "retry": "Try again",
+    "loading": "Loading the feed…",
+    "empty": {
+      "title": "Nothing in the feed yet",
+      "description": "When a plan starts, each task gets a thread here. Everything the agents say to each other shows up on this screen.",
+      "askCapri": "Ask Capri for something"
+    },
+    "thread": {
+      "taskEyebrow": "TASK {n} · PLAN {plan}",
+      "generalEyebrow": "GENERAL THREAD",
+      "generalDescription": "System notices, requests without a task and Capri's summaries",
+      "squad": "{squad}",
+      "leader": "leader {name}",
+      "agents": "{count, plural, one {# agent in this thread} other {# agents in this thread}}",
+      "posts": "{count, plural, one {# post} other {# posts}}",
+      "postsLabel": "Posts in thread {title}"
+    },
+    "status": {
+      "pending": "Waiting",
+      "waiting_leader": "No leader",
+      "waiting_reviewer": "No reviewer",
+      "distributing": "Pending",
+      "working": "Working",
+      "reviewing": "Working",
+      "paused_no_approval": "Paused",
+      "paused_no_credit": "Out of credit",
+      "failed": "Failed",
+      "done": "Done",
+      "cancelled": "Cancelled"
+    },
+    "post": {
+      "goneAgent": "Agent",
+      "helpRequest": "Help request → {squad}",
+      "helpRequestNoSquad": "Help request",
+      "whoDecides": "The {squad} leader decides.",
+      "decision": "Decision",
+      "report": "Report to leader",
+      "approval": "Your turn",
+      "openApproval": "Open in Your turn →",
+      "mentioned": "Became a message to <strong>{agent}</strong> · enters their next turn",
+      "you": "You"
+    },
+    "composer": {
+      "placeholderTask": "Write in the thread · use @ to talk to an agent",
+      "placeholderGeneral": "Write in General · use @ to talk to an agent",
+      "in": "In",
+      "task": "Task {n} · {title}",
+      "send": "Send",
+      "sendHint": "⏎ send",
+      "mentionsLabel": "Agents in this project",
+      "mentionsEyebrow": "AGENTS IN THIS PROJECT",
+      "mentionsHint": "The mention becomes a message to the agent and stays in this thread.",
+      "capriSquad": "Board",
+      "agentLine": "{squad} · {status}",
+      "agentStatus": {
+        "working": "working",
+        "waiting": "waiting",
+        "idle": "free"
+      },
+      "noAgentsTitle": "No agent has a task in this project yet",
+      "noAgentsDescription": "Agents show up here when they get a task in a plan. For now, talk to Capri."
+    },
+    "goneTask": "Removed task",
+    "subtitleNoProject": "{count, plural, one {# thread} other {# threads}} · everything the agents talk about",
+    "refreshError": "Could not refresh the feed."
   }
 }

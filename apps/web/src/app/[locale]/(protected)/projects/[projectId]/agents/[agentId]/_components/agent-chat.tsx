@@ -1,10 +1,12 @@
 'use client'
 
-import { Fragment, type ReactNode, useState } from 'react'
+import { Fragment, type ReactNode, useRef, useState } from 'react'
 import { useFormatter, useTranslations } from 'next-intl'
 
+import { useQueryClient } from '@tanstack/react-query'
 import { isToday, isYesterday } from 'date-fns'
 import { CirclePause, Clock3, Monitor, MonitorOff } from 'lucide-react'
+import { parseAsString, useQueryState } from 'nuqs'
 
 import { AgentFace } from '@/components/agent-face'
 import { FormAlert } from '@/components/form-alert'
@@ -31,6 +33,7 @@ import {
 import { useChat } from '@/hooks/use-chat'
 import { useCompanyPermissions } from '@/hooks/use-company-permissions'
 import { useCurrentCompany } from '@/hooks/use-current-company'
+import { plansQueryKey, usePlans } from '@/hooks/use-plans'
 import { type RunStream, useRunStream } from '@/hooks/use-run-stream'
 import { Link } from '@/i18n/navigation'
 import { apiErrorMessage, errorCodeOf, errorMessageKey } from '@/lib/api/errors'
@@ -38,6 +41,7 @@ import type {
   AgentIconScheme,
   ChatMessage,
   CompanyMembership,
+  PlanView,
 } from '@/lib/api/types'
 import {
   describeReply,
@@ -47,6 +51,10 @@ import {
 
 import { AgentReplyBlock } from './agent-reply-block'
 import { ChatComposer } from './chat-composer'
+import { PlanCard } from './plan-card'
+import { isPlanActive } from './plan-format'
+import { PlanPanel } from './plan-panel'
+import { PlanStatusBox } from './plan-status-box'
 
 type AgentChatProps = {
   projectId: string
@@ -54,6 +62,23 @@ type AgentChatProps = {
   agentName: string
   /** Rosto gravado na contratação (sem ele, o sorteio estável pelo id). */
   agentIcon?: { face: number; scheme: AgentIconScheme }
+  /** É a Capri: o chat ganha o cartão do plano, o painel "Plano" e os textos do compositor por estado. */
+  capri?: boolean
+}
+
+/** Quando cada rascunho substituído deu lugar ao seguinte do mesmo chat. */
+function replacedAtOf(plans: PlanView[]): Map<string, string> {
+  const byDate = [...plans].sort((a, b) =>
+    a.createdAt.localeCompare(b.createdAt),
+  )
+  const result = new Map<string, string>()
+  byDate.forEach((plan, index) => {
+    const next = byDate
+      .slice(index + 1)
+      .find((later) => later.chatId === plan.chatId)
+    if (plan.status === 'replaced' && next) result.set(plan.id, next.createdAt)
+  })
+  return result
 }
 
 /**
@@ -93,6 +118,7 @@ export function AgentChat({
   agentId,
   agentName,
   agentIcon,
+  capri = false,
 }: AgentChatProps) {
   const t = useTranslations('chat')
   const common = useTranslations('common')
@@ -115,8 +141,33 @@ export function AgentChat({
   const runner = messages.data?.runner
   const noRunner = rejectedNoRunner || runner === null
   const runId = pendingRunId(list)
+  const plans = usePlans(capri ? companyId : undefined, projectId).data ?? []
+  const [planParam, setPlanParam] = useQueryState('plan', parseAsString)
+  const [, setTab] = useQueryState('tab', parseAsString)
+  const composerRef = useRef<HTMLTextAreaElement>(null)
+  const queryClient = useQueryClient()
+  // a lista para de ser consultada sem plano aberto: ao enviar e quando a
+  // resposta acaba, a Capri pode ter proposto um
+  const reloadPlans = () => {
+    if (capri && companyId) {
+      void queryClient.invalidateQueries({
+        queryKey: plansQueryKey(companyId, projectId),
+      })
+    }
+  }
+  // os planos nascidos neste chat, pela execução da Capri que os propôs
+  const chatRuns = new Set(list.flatMap((m) => (m.runId ? [m.runId] : [])))
+  const chatPlans = plans
+    .filter((plan) => chatRuns.has(plan.proposedByRunId))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  const replacedAt = replacedAtOf(plans)
+  const panelPlans = plans.filter((plan) => plan.status !== 'replaced')
+  const selectedPlan =
+    panelPlans.find((plan) => plan.id === planParam) ?? panelPlans[0]
+  const latestPlan = chatPlans.filter((p) => p.status !== 'replaced').at(-1)
   const chat = companyId ? { companyId, projectId, agentId } : undefined
   const run = useRunStream(chat, runId, (id, final: RunStream) => {
+    reloadPlans()
     setFinishedRuns((current) => ({
       ...current,
       [id]: {
@@ -150,6 +201,7 @@ export function AgentChat({
     try {
       await send.mutateAsync(text)
       setNoCredit(null)
+      reloadPlans()
       return true
     } catch (error) {
       const code = errorCodeOf(error)
@@ -223,6 +275,35 @@ export function AgentChat({
       <Fragment key={message.id}>
         {newDay ? <DayDivider label={day} /> : null}
         <MessageScrollerItem messageId={message.id}>{body}</MessageScrollerItem>
+        {message.role === 'agent' && companyId
+          ? chatPlans
+              .filter((plan) => plan.proposedByRunId === message.runId)
+              .map((plan) => (
+                <MessageScrollerItem
+                  key={plan.id}
+                  messageId={`plan-${plan.id}`}
+                  // o plano muda a cada consulta: o log não lê o cartão de novo
+                  aria-live="off"
+                  className="flex flex-col gap-4 pl-10 max-md:pl-0"
+                >
+                  <PlanCard
+                    plan={plan}
+                    replacedAt={replacedAt.get(plan.id) ?? null}
+                    companyId={companyId}
+                    projectId={projectId}
+                    onAdjust={() => composerRef.current?.focus()}
+                  />
+                  {plan.status === 'replaced' ? null : (
+                    <PlanStatusBox
+                      plan={plan}
+                      companyId={companyId}
+                      projectId={projectId}
+                      membership={membership}
+                    />
+                  )}
+                </MessageScrollerItem>
+              ))
+          : null}
       </Fragment>
     )
   })
@@ -244,98 +325,117 @@ export function AgentChat({
       </MessageScrollerItem>
     ) : null
 
+  const placeholder = noRunner
+    ? t('noRunner.placeholder')
+    : latestPlan?.status === 'awaiting_start'
+      ? t('placeholderAdjust', { agent: agentName })
+      : latestPlan && isPlanActive(latestPlan.status)
+        ? t('placeholderPlanRunning', { agent: agentName })
+        : t('placeholder', { agent: agentName })
+
   return (
-    <div className="flex h-[calc(100svh-3.5rem)] min-h-0 flex-col bg-surface">
-      <header className="flex h-14 shrink-0 items-center gap-2.5 border-b border-divider px-5 max-md:h-13 max-md:px-4">
-        <AgentFace
-          agentId={agentId}
-          name={agentName}
-          icon={agentIcon}
-          className="max-md:size-8"
-        />
-        <div className="flex min-w-0 flex-col gap-px">
-          <h1 className="font-display text-lg leading-lg font-semibold text-text max-md:text-md max-md:leading-sm">
-            {agentName}
-          </h1>
-          {running ? (
-            <p className="flex items-center gap-1.5 text-2xs font-medium text-text-muted md:hidden">
-              <span
-                aria-hidden="true"
-                className="size-1.5 rounded-full bg-live"
-              />
-              {t('status.replying')}
-            </p>
-          ) : null}
-        </div>
-      </header>
-
-      {noRunner ? (
-        <NoRunner />
-      ) : (
-        <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-          <MessageScroller className="flex-1">
-            <MessageScrollerViewport
-              role="log"
-              aria-live="polite"
-              aria-label={t('messagesLabel', { agent: agentName })}
-            >
-              <MessageScrollerContent className="mx-auto w-full max-w-chat gap-4.5 px-6 pt-4 pb-4 max-md:gap-4 max-md:px-4">
-                {messages.isError ? (
-                  <LoadError
-                    message={t('loadError')}
-                    retryLabel={t('retry')}
-                    onRetry={() => void messages.refetch()}
-                  />
-                ) : null}
-                {rows}
-                {live}
-              </MessageScrollerContent>
-            </MessageScrollerViewport>
-            <MessageScrollerButton />
-          </MessageScroller>
-        </MessageScrollerProvider>
-      )}
-
-      <footer className="mx-auto w-full max-w-chat shrink-0 px-6 pt-3 pb-5 max-md:px-2.5 max-md:pb-2">
-        {runner?.online === false && !rejectedNoRunner ? (
-          <Alert
-            variant="warning"
-            role="status"
-            className="mb-2.5 flex items-center gap-2.5 rounded-md px-3.5 py-2.5"
-          >
-            <Monitor
-              aria-hidden="true"
-              strokeWidth={1.4}
-              className="size-4 text-warn-text"
-            />
-            <AlertTitle className="flex-1 text-sm font-semibold">
-              {t('offline.title', { count: runner.stoppedAgents })}
-            </AlertTitle>
-            <span className="text-xs font-medium max-md:hidden">
-              {t('offline.hint')}
-            </span>
-          </Alert>
-        ) : null}
-        {noCredit ? (
-          <NoCredit message={noCredit} membership={membership} />
-        ) : null}
-        {send.isError && !noRunner && !noCredit ? (
-          <div className="mb-2.5">
-            <FormAlert>{common(errorMessageKey(send.error))}</FormAlert>
+    <div className="flex h-[calc(100svh-3.5rem)] min-h-0 bg-surface">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 shrink-0 items-center gap-2.5 border-b border-divider px-5 max-md:h-13 max-md:px-4">
+          <AgentFace
+            agentId={agentId}
+            name={agentName}
+            icon={agentIcon}
+            className="max-md:size-8"
+          />
+          <div className="flex min-w-0 flex-col gap-px">
+            <h1 className="font-display text-lg leading-lg font-semibold text-text max-md:text-md max-md:leading-sm">
+              {agentName}
+            </h1>
+            {running ? (
+              <p className="flex items-center gap-1.5 text-2xs font-medium text-text-muted md:hidden">
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 rounded-full bg-live"
+                />
+                {t('status.replying')}
+              </p>
+            ) : null}
           </div>
-        ) : null}
-        <ChatComposer
-          placeholder={
-            !noRunner
-              ? t('placeholder', { agent: agentName })
-              : t('noRunner.placeholder')
-          }
-          disabled={!chat || noRunner}
-          running={running}
-          onSend={onSend}
-          onStop={onStop}
+        </header>
+
+        {noRunner ? (
+          <NoRunner />
+        ) : (
+          <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+            <MessageScroller className="flex-1">
+              <MessageScrollerViewport
+                role="log"
+                aria-live="polite"
+                aria-label={t('messagesLabel', { agent: agentName })}
+              >
+                <MessageScrollerContent className="mx-auto w-full max-w-chat gap-4.5 px-6 pt-4 pb-4 max-md:gap-4 max-md:px-4">
+                  {messages.isError ? (
+                    <LoadError
+                      message={t('loadError')}
+                      retryLabel={t('retry')}
+                      onRetry={() => void messages.refetch()}
+                    />
+                  ) : null}
+                  {rows}
+                  {live}
+                </MessageScrollerContent>
+              </MessageScrollerViewport>
+              <MessageScrollerButton />
+            </MessageScroller>
+          </MessageScrollerProvider>
+        )}
+
+        <footer className="mx-auto w-full max-w-chat shrink-0 px-6 pt-3 pb-5 max-md:px-2.5 max-md:pb-2">
+          {runner?.online === false && !rejectedNoRunner ? (
+            <Alert
+              variant="warning"
+              role="status"
+              className="mb-2.5 flex items-center gap-2.5 rounded-md px-3.5 py-2.5"
+            >
+              <Monitor
+                aria-hidden="true"
+                strokeWidth={1.4}
+                className="size-4 text-warn-text"
+              />
+              <AlertTitle className="flex-1 text-sm font-semibold">
+                {t('offline.title', { count: runner.stoppedAgents })}
+              </AlertTitle>
+              <span className="text-xs font-medium max-md:hidden">
+                {t('offline.hint')}
+              </span>
+            </Alert>
+          ) : null}
+          {noCredit ? (
+            <NoCredit message={noCredit} membership={membership} />
+          ) : null}
+          {send.isError && !noRunner && !noCredit ? (
+            <div className="mb-2.5">
+              <FormAlert>{common(errorMessageKey(send.error))}</FormAlert>
+            </div>
+          ) : null}
+          <ChatComposer
+            inputRef={composerRef}
+            placeholder={placeholder}
+            disabled={!chat || noRunner}
+            running={running}
+            onSend={onSend}
+            onStop={onStop}
+          />
+        </footer>
+      </div>
+      {selectedPlan && companyId ? (
+        <PlanPanel
+          plans={panelPlans}
+          selected={selectedPlan}
+          onSelect={(id) => {
+            void setTab('plan')
+            void setPlanParam(id)
+          }}
+          companyId={companyId}
+          projectId={projectId}
         />
-      </footer>
+      ) : null}
     </div>
   )
 }

@@ -1,4 +1,10 @@
-import { isModelAllowed, nameKey, type Personality } from '@capricorn/agents'
+import {
+  isModelAllowed,
+  MANAGE_TEAMS_FORBIDDEN_MESSAGE,
+  nameKey,
+  type Personality,
+  SQUAD_OTHER_TEAM_MESSAGE,
+} from '@capricorn/agents'
 import { type AuditLog, AuthError } from '@capricorn/auth'
 import type { PersonAbility } from '@capricorn/authz'
 import {
@@ -6,6 +12,7 @@ import {
   type AgentPatch,
   type AgentRepository,
   NameTakenError,
+  type TeamRepository,
 } from '@capricorn/database'
 
 import { ConflictError, UnprocessableError } from '../errors.js'
@@ -21,12 +28,14 @@ import {
   RESERVED_NAME_KEYS,
   tidyName,
 } from './agent-roles.js'
+import { SQUAD_NOT_FOUND_MESSAGE } from './set-spending-limit.use-case.js'
 
 export interface UpdateAgentDeps extends AgentDetailDeps {
   readonly agents: Pick<
     AgentRepository,
     'findDetail' | 'listNameKeys' | 'update'
   >
+  readonly teams: Pick<TeamRepository, 'listTree' | 'moveAgent'>
   readonly audit: AuditLog
 }
 
@@ -40,6 +49,8 @@ export interface UpdateAgentInput {
     readonly personality?: Personality | undefined
     readonly modelId?: string | undefined
     readonly workModelId?: string | undefined
+    /** Muda o agente para este squad (da mesma equipe). */
+    readonly squadId?: string | undefined
   }
 }
 
@@ -57,6 +68,12 @@ export class UpdateAgent {
   constructor(private readonly deps: UpdateAgentDeps) {}
 
   async execute(input: UpdateAgentInput): Promise<AgentDetail> {
+    if (
+      input.patch.squadId !== undefined &&
+      input.ability.cannot('update', 'Squad')
+    ) {
+      throw new AuthError('forbidden', MANAGE_TEAMS_FORBIDDEN_MESSAGE)
+    }
     if (!input.ability.can('update', 'Agent')) {
       throw new AuthError('forbidden', EDIT_FORBIDDEN_MESSAGE)
     }
@@ -68,6 +85,7 @@ export class UpdateAgent {
     const patch: AgentPatch = {}
     const changes: AuditChange[] = []
 
+    const move = await this.checkMove(input, record)
     await this.checkName(input, record, patch, changes)
     this.checkModels(input, record, patch, changes)
     const { personality } = input.patch
@@ -97,12 +115,50 @@ export class UpdateAgent {
         })
       }
     }
+    if (move) {
+      const { fromSquadId } = await this.deps.teams.moveAgent({
+        agentId: record.id,
+        squadId: move.squadId,
+      })
+      await this.deps.audit.record({
+        companyId: input.companyId,
+        actorType: 'person',
+        actorId: input.userId,
+        action: 'agent.moved',
+        subjectType: 'Agent',
+        subjectId: record.id,
+        outcome: 'success',
+        metadata: { fromSquadId, toSquadId: move.squadId },
+      })
+    }
     const fresh = await findCompanyAgent(
       this.deps.agents,
       input.companyId,
       record.id,
     )
     return toAgentDetail(this.deps, fresh, input.ability)
+  }
+
+  /**
+   * Mover de squad: a Capri não se move (403), o squad tem de ser da empresa (404) e da mesma
+   * equipe do agente (422). `null` quando não há o que mover (sem `squadId` ou já está nele).
+   */
+  private async checkMove(
+    input: UpdateAgentInput,
+    record: AgentDetailRecord,
+  ): Promise<{ squadId: string } | null> {
+    const { squadId } = input.patch
+    if (squadId === undefined) return null
+    if (record.roleId === CAPRI_ROLE_ID) {
+      throw new AuthError('forbidden', MANAGE_TEAMS_FORBIDDEN_MESSAGE)
+    }
+    const tree = await this.deps.teams.listTree(input.companyId)
+    const team = tree.find((t) => t.squads.some((s) => s.id === squadId))
+    if (!team) throw new AuthError('not_found', SQUAD_NOT_FOUND_MESSAGE)
+    if (record.teamSector !== team.sector) {
+      throw new UnprocessableError('squad_other_team', SQUAD_OTHER_TEAM_MESSAGE)
+    }
+    return record.squadId === squadId ? null : { squadId }
   }
 
   /** Capri não muda de nome (422); nome de outro agente ou reservado → 409. */

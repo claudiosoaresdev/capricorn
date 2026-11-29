@@ -54,6 +54,7 @@ const RESTRICTIONS = (
   ['RECRUIT', 'OPERATOR', 'SPECIALIST', 'ELITE', 'LEGEND'] as const
 ).map((rank) => ({
   rank,
+  allowedActions: rank === 'OPERATOR' ? (['READ', 'EDIT'] as const) : [],
   deniedActions: rank === 'OPERATOR' ? (['PUSH'] as const) : [],
   approvalActions: rank === 'OPERATOR' ? (['RUN_COMMAND'] as const) : [],
 }))
@@ -143,6 +144,7 @@ describe('projects (open)', () => {
       path: '/Users/ana/site',
       restrictions: RESTRICTIONS.map((r) => ({
         ...r,
+        allowedActions: [...r.allowedActions],
         deniedActions: [...r.deniedActions],
         approvalActions: [...r.approvalActions],
       })),
@@ -166,6 +168,7 @@ describe('projects (open)', () => {
     expect(rows.find((r) => r.rank === 'OPERATOR')).toStrictEqual({
       projectId: 'p-open',
       rank: 'OPERATOR',
+      allowedActions: ['READ', 'EDIT'],
       deniedActions: ['PUSH'],
       approvalActions: ['RUN_COMMAND'],
     })
@@ -312,6 +315,7 @@ describe('projects.findRankPolicies', () => {
       path: '/tmp/x',
       restrictions: RESTRICTIONS.map((r) => ({
         ...r,
+        allowedActions: [...r.allowedActions],
         deniedActions: [...r.deniedActions],
         approvalActions: [...r.approvalActions],
       })),
@@ -322,9 +326,123 @@ describe('projects.findRankPolicies', () => {
     expect(policies).toHaveLength(5)
     expect(policies.find((p) => p.rank === 'OPERATOR')).toStrictEqual({
       rank: 'OPERATOR',
+      allowedActions: ['READ', 'EDIT'],
       deniedActions: ['PUSH'],
       approvalActions: ['RUN_COMMAND'],
     })
     expect(await projects.findRankPolicies('nada')).toStrictEqual([])
+  })
+})
+
+describe('projects.setRankCell', () => {
+  async function seedOpened() {
+    await seedRunner()
+    await projects.createOpened({
+      id: 'p-open',
+      companyId: 'company-acme',
+      name: 'Aberto',
+      createdAt: NOW,
+      membershipId: 'membership-ana',
+      runnerId: 'runner-1',
+      path: '/tmp/x',
+      restrictions: RESTRICTIONS.map((r) => ({
+        ...r,
+        allowedActions: [...r.allowedActions],
+        deniedActions: [...r.deniedActions],
+        approvalActions: [...r.approvalActions],
+      })),
+    })
+  }
+  const operator = async () =>
+    prisma.projectRankRestriction.findUniqueOrThrow({
+      where: { projectId_rank: { projectId: 'p-open', rank: 'OPERATOR' } },
+    })
+
+  it('setRankCell moves the action between lists', async () => {
+    await seedOpened()
+
+    const result = await projects.setRankCell({
+      projectId: 'p-open',
+      rank: 'OPERATOR',
+      action: 'PUSH',
+      level: 'allow',
+    })
+
+    expect(result).toStrictEqual({ previous: 'deny' })
+    const row = await operator()
+    expect(row.deniedActions).toStrictEqual([])
+    expect(row.allowedActions).toStrictEqual(['READ', 'EDIT', 'PUSH'])
+    expect(row.approvalActions).toStrictEqual(['RUN_COMMAND'])
+  })
+
+  it('setRankCell reports the level the action was in before', async () => {
+    await seedOpened()
+
+    expect(
+      await projects.setRankCell({
+        projectId: 'p-open',
+        rank: 'OPERATOR',
+        action: 'RUN_COMMAND',
+        level: 'deny',
+      }),
+    ).toStrictEqual({ previous: 'ask' })
+    expect(
+      await projects.setRankCell({
+        projectId: 'p-open',
+        rank: 'OPERATOR',
+        action: 'READ',
+        level: 'ask',
+      }),
+    ).toStrictEqual({ previous: 'allow' })
+    const row = await operator()
+    expect(row.deniedActions).toStrictEqual(['PUSH', 'RUN_COMMAND'])
+    expect(row.approvalActions).toStrictEqual(['READ'])
+  })
+
+  it('setRankCell creates the row when the rank has none', async () => {
+    await seedRunner()
+    await projects.create({
+      id: 'p-bare',
+      companyId: 'company-acme',
+      name: 'Sem linhas',
+    })
+
+    const result = await projects.setRankCell({
+      projectId: 'p-bare',
+      rank: 'ELITE',
+      action: 'EDIT',
+      level: 'ask',
+    })
+
+    expect(result).toStrictEqual({ previous: null })
+    expect(
+      await prisma.projectRankRestriction.findUniqueOrThrow({
+        where: { projectId_rank: { projectId: 'p-bare', rank: 'ELITE' } },
+      }),
+    ).toStrictEqual({
+      projectId: 'p-bare',
+      rank: 'ELITE',
+      allowedActions: [],
+      deniedActions: [],
+      approvalActions: ['EDIT'],
+    })
+  })
+
+  it('setRankCell reports null when the action was in no list', async () => {
+    await seedOpened()
+
+    const result = await projects.setRankCell({
+      projectId: 'p-open',
+      rank: 'RECRUIT',
+      action: 'READ',
+      level: 'allow',
+    })
+
+    expect(result).toStrictEqual({ previous: null })
+    expect(
+      (await projects.findRankPolicies('p-open')).find(
+        (p) => p.rank === 'RECRUIT',
+      )?.allowedActions,
+    ).toStrictEqual(['READ'])
   })
 })

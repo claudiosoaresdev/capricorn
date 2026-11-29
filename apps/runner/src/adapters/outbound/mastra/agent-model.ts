@@ -5,7 +5,9 @@ import {
 } from 'ai-sdk-provider-claude-code'
 
 import {
+  AGENT_TOOLS,
   type AgentBrief,
+  type AgentTool,
   buildAgentInstructions,
   CLAUDE_MCP_TOOL_TIMEOUT_MS,
   cliAliasFor,
@@ -14,8 +16,12 @@ import {
 import { findClaudeBinary } from '../claude-code/claude-binary.js'
 import { claudeEnvOverrides } from '../claude-code/claude-env.js'
 import type { AgentLanguageModel } from './agent-from-brief.js'
+import type { AssignSubtasksTool } from './assign-subtasks.tool.js'
 import type { ClaudeCodeTool } from './claude-code.tool.js'
+import type { CompleteTaskTool } from './complete-task.tool.js'
+import type { FeedPostTool } from './feed-post.tool.js'
 import type { ProposeHireTool } from './propose-hire.tool.js'
+import type { ProposePlanTool } from './propose-plan.tool.js'
 import type { UpdateProfileTool } from './update-profile.tool.js'
 
 /** Servidor MCP em processo que leva as tools do runner ao CLI do cérebro. */
@@ -26,6 +32,9 @@ export const AGENT_CLAUDE_CODE_TOOL = `mcp__${AGENT_MCP_SERVER}__claude_code`
 export const AGENT_UPDATE_PROFILE_TOOL = `mcp__${AGENT_MCP_SERVER}__update_profile`
 /** Nome com que o CLI vê a tool `propose_hire` (só a Capri a recebe). */
 export const AGENT_PROPOSE_HIRE_TOOL = `mcp__${AGENT_MCP_SERVER}__propose_hire`
+/** Nome com que o CLI vê uma tool de plano ou do feed (`feed_post`, `assign_subtasks`, `complete_task`, `propose_plan`). */
+export const AGENT_TOOL_NAME = (tool: AgentTool) =>
+  `mcp__${AGENT_MCP_SERVER}__${tool}`
 
 /** O que o cérebro entrega para montar o modelo de uma resposta. */
 export interface AgentModelRequest {
@@ -36,12 +45,18 @@ export interface AgentModelRequest {
     readonly update_profile: UpdateProfileTool
     /** Só para agente que pode contratar (`brief.hiring`). */
     readonly propose_hire?: ProposeHireTool
+    /** As tools de plano e do feed: só as pedidas na execução (`AgentReplyInput.tools`). */
+    readonly feed_post?: FeedPostTool
+    readonly assign_subtasks?: AssignSubtasksTool
+    readonly complete_task?: CompleteTaskTool
+    readonly propose_plan?: ProposePlanTool
   }
 }
 
 /**
  * Configuração do Claude Code que faz o papel de modelo do agente: sem nenhuma ferramenta embutida (`tools: []`),
- * só a `claude_code` e a `update_profile` (e a `propose_hire`, para quem pode contratar) pela ponte MCP liberadas, `dontAsk` sem pedidos de permissão (o que não
+ * só a `claude_code` e a `update_profile` (e as `extraTools`: `propose_hire` para quem pode contratar, as de plano e
+ * do feed pedidas na execução) pela ponte MCP liberadas, `dontAsk` sem pedidos de permissão (o que não
  * está liberado é negado), prompts literais, sem carregar configurações do disco nem outros MCPs, sem gravar a
  * sessão em `~/.claude/projects`, e com as instruções do agente como system prompt (no lugar do padrão do Claude
  * Code). Nunca `allowDangerouslySkipPermissions`.
@@ -52,8 +67,8 @@ export function agentModelSettings(options: {
   mcpServers: NonNullable<ClaudeCodeSettings['mcpServers']>
   env: Record<string, string | undefined>
   systemPrompt: string
-  /** Libera a `propose_hire` (só o agente que pode contratar). */
-  canProposeHire: boolean
+  /** Tools a mais da ponte MCP, já no nome do CLI (`mcp__capricorn__<tool>`). */
+  extraTools: readonly string[]
 }): ClaudeCodeSettings {
   return {
     cwd: options.cwd,
@@ -64,7 +79,7 @@ export function agentModelSettings(options: {
     allowedTools: [
       AGENT_CLAUDE_CODE_TOOL,
       AGENT_UPDATE_PROFILE_TOOL,
-      ...(options.canProposeHire ? [AGENT_PROPOSE_HIRE_TOOL] : []),
+      ...options.extraTools,
     ],
     permissionMode: 'dontAsk',
     permissionPrompts: 'none',
@@ -100,6 +115,11 @@ export const agentModel =
       request.brief.hiring === undefined
         ? undefined
         : request.tools.propose_hire
+    // o MCP em processo recebe só as tools pedidas, na ordem de `AGENT_TOOLS`
+    const agentTools = AGENT_TOOLS.flatMap((name) => {
+      const tool = request.tools[name]
+      return tool === undefined ? [] : [[name, tool] as const]
+    })
     return claudeCode(
       cliAliasFor(request.brief.modelId),
       agentModelSettings({
@@ -110,6 +130,7 @@ export const agentModel =
             claude_code: request.tools.claude_code,
             update_profile: request.tools.update_profile,
             ...(proposeHire === undefined ? {} : { propose_hire: proposeHire }),
+            ...Object.fromEntries(agentTools),
           }),
         },
         env: {
@@ -118,7 +139,10 @@ export const agentModel =
           MCP_TOOL_TIMEOUT: String(CLAUDE_MCP_TOOL_TIMEOUT_MS),
         },
         systemPrompt: buildAgentInstructions(request.brief),
-        canProposeHire: proposeHire !== undefined,
+        extraTools: [
+          ...(proposeHire === undefined ? [] : [AGENT_PROPOSE_HIRE_TOOL]),
+          ...agentTools.map(([name]) => AGENT_TOOL_NAME(name)),
+        ],
       }),
     )
   }

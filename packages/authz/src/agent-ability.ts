@@ -9,7 +9,7 @@ import type {
   ProjectPolicy,
 } from './types.ts'
 
-const NO_POLICY: ProjectPolicy = { denied: [], ask: [] }
+const NO_POLICY: ProjectPolicy = { allowed: [], denied: [], ask: [] }
 
 function hasActiveException(
   ctx: AgentContext,
@@ -24,8 +24,8 @@ function hasActiveException(
   )
 }
 
-// No CASL a regra posterior vence: padrão do rank, `!` do projeto, exceções, `—` do projeto e, por último,
-// o veto de `hire`. O CASL só diz "faz sozinho"; a distinção entre pedir e negar fica em `decideAgentAction`.
+// No CASL a regra posterior vence: padrão do rank, `✓` do projeto, `!` do projeto, `—` do projeto, exceções
+// ativas (ganham do `—`) e, por último, o veto de `hire`. O CASL só diz "faz sozinho"; a distinção entre pedir e negar fica em `decideAgentAction`.
 export function defineAbilityForAgent(ctx: AgentContext): AgentAbility {
   const { can, cannot, build } = new AbilityBuilder<AgentAbility>(
     createMongoAbility,
@@ -34,17 +34,21 @@ export function defineAbilityForAgent(ctx: AgentContext): AgentAbility {
   can([...RANK_DEFAULT_ACTIONS[ctx.rank]], 'Project')
 
   for (const [id, policy] of Object.entries(ctx.projectPolicies)) {
+    can([...policy.allowed], 'Project', { id })
+  }
+
+  for (const [id, policy] of Object.entries(ctx.projectPolicies)) {
     cannot([...policy.ask], 'Project', { id })
+  }
+
+  for (const [id, policy] of Object.entries(ctx.projectPolicies)) {
+    cannot([...policy.denied], 'Project', { id })
   }
 
   for (const exception of ctx.exceptions) {
     if (RANK_ORDER[ctx.rank] >= RANK_ORDER[exception.grantedAtRank]) {
       can(exception.action, 'Project', { id: exception.projectId })
     }
-  }
-
-  for (const [id, policy] of Object.entries(ctx.projectPolicies)) {
-    cannot([...policy.denied], 'Project', { id })
   }
 
   cannot('hire', 'Project')
@@ -59,13 +63,11 @@ export function decideAgentAction(
 ): AgentDecision {
   const policy = ctx.projectPolicies[projectId] ?? NO_POLICY
 
-  if (policy.denied.includes(action)) return 'deny'
   if (action === 'hire') return 'ask'
+  if (hasActiveException(ctx, action, projectId)) return 'allow'
+  if (policy.denied.includes(action)) return 'deny'
+  if (policy.allowed.includes(action)) return 'allow'
+  if (policy.ask.includes(action)) return 'ask'
 
-  const needsAsking =
-    !RANK_DEFAULT_ACTIONS[ctx.rank].includes(action) ||
-    policy.ask.includes(action)
-  if (needsAsking && !hasActiveException(ctx, action, projectId)) return 'ask'
-
-  return 'allow'
+  return RANK_DEFAULT_ACTIONS[ctx.rank].includes(action) ? 'allow' : 'ask'
 }

@@ -38,6 +38,8 @@ export interface ExceptionItem {
   agentName: string
   /** O rank de hoje do agente. */
   agentRank: RankName
+  /** O rank do agente quando a exceção foi dada: ela vale enquanto ele for esse ou mais. */
+  grantedAtRank: RankName
   action: ActionName
   grantedByName: string
   createdAt: string
@@ -101,6 +103,7 @@ const toItem = (
   agentId: view.agentId,
   agentName: view.agentName,
   agentRank: view.agentRank,
+  grantedAtRank: view.grantedAtRank,
   action: view.action,
   grantedByName: view.grantedByName,
   createdAt: view.createdAt.toISOString(),
@@ -109,7 +112,8 @@ const toItem = (
 })
 
 /**
- * A matriz do projeto (o padrão de cada rank com a política do projeto, sem exceções), as
+ * A matriz do projeto (o padrão de cada rank com a política do projeto, sem exceções; o ✓ libera
+ * mesmo acima do rank), as
  * exceções "Sempre para" ativas e as que caíram (revogadas nos últimos 7 dias, ou ativas mas
  * concedidas num rank acima do de hoje do agente: o `authz` já as ignora).
  */
@@ -155,6 +159,7 @@ export class GetProjectPermissions {
     const entries = RANKS.map((rank) => {
       const row = policies.find((policy) => lower(policy.rank) === rank)
       const policy: ProjectPolicy = {
+        allowed: row?.allowedActions.map(lower) ?? [],
         denied: row?.deniedActions.map(lower) ?? [],
         ask: row?.approvalActions.map(lower) ?? [],
       }

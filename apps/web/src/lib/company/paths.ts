@@ -24,6 +24,14 @@ export function samePageInCompany(
 export const agentHref = (agentId: string) =>
   `/agents/${encodeURIComponent(agentId)}`
 
+/** O squad aberto no painel de "Equipes e squads". */
+export const squadHref = (squadId: string) =>
+  `/teams?squad=${encodeURIComponent(squadId)}`
+
+/** Contratar já com o squad escolhido (se for do setor da função). */
+export const hireForSquadHref = (squadId: string) =>
+  `/agents/hire?squad=${encodeURIComponent(squadId)}`
+
 /** Chat com o agente num projeto; sem projeto, a ficha. */
 export const agentChatHref = (agentId: string, projectId: string | null) =>
   projectId
