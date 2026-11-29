@@ -118,6 +118,8 @@ export async function buildApp({
     await api.register(projectPermissionRoutes, {
       getProjectPermissions: container.agents.getProjectPermissions,
       revokePermissionException: container.agents.revokePermissionException,
+      setPermissionCell: container.agents.setPermissionCell,
+      grantPermissionException: container.agents.grantPermissionException,
     })
     await api.register(runnerRequestRoutes, {
       getMyRunner: container.agents.getMyRunner,

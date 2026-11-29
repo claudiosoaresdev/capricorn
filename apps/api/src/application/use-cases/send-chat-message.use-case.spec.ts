@@ -149,7 +149,8 @@ describe('SendChatMessage', () => {
     expect(payload.permissions).toEqual({
       READ: 'allow',
       EDIT: 'ask',
-      RUN_COMMAND: 'ask',
+      // o ✓ do projeto libera mesmo acima do rank
+      RUN_COMMAND: 'allow',
       PUSH: 'deny',
       MERGE: 'allow',
     })
