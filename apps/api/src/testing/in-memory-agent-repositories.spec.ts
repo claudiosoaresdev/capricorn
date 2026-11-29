@@ -802,6 +802,92 @@ describe('feed (em memória)', () => {
     ).toEqual(['a1'])
   })
 
+  it('listUnpostedReplies: respostas concluídas com texto e sem post, marcando o pedido de ajuda', async () => {
+    const reply = (
+      id: string,
+      fields: Partial<{
+        status: 'completed' | 'failed'
+        resultText: string | null
+        taskRole: 'reply' | 'work'
+        threadId: string | null
+        createdAt: Date
+      }> = {},
+    ) =>
+      repos.data.runs.set(id, {
+        id,
+        companyId: 'c1',
+        projectId: 'p1',
+        agentId: 'a1',
+        chatId: null,
+        taskId: null,
+        threadId: 'th1',
+        taskRole: 'reply',
+        squadId: null,
+        status: 'completed',
+        error: null,
+        sessionId: null,
+        resultText: 'Feito.',
+        costUsd: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        createdAt: at(1),
+        finishedAt: null,
+        ...fields,
+      })
+    reply('r-new', { createdAt: at(5) })
+    reply('r-help')
+    reply('r-posted')
+    reply('r-null', { resultText: null })
+    reply('r-blank', { resultText: ' \n ' })
+    reply('r-failed', { status: 'failed' })
+    reply('r-work', { taskRole: 'work' })
+    reply('r-orphan', { threadId: null })
+    await repos.feed.createPost({
+      threadId: 'th1',
+      type: 'message',
+      authorKind: 'agent',
+      text: 'já postei',
+      runId: 'r-posted',
+    })
+    const help = await repos.feed.createPost({
+      threadId: 'th1',
+      type: 'help_request',
+      authorKind: 'agent',
+      text: 'ajuda',
+    })
+    await repos.feed.createMentions([
+      {
+        id: 'm-help',
+        postId: help!.id,
+        threadId: 'th1',
+        projectId: 'p1',
+        agentId: 'a1',
+      },
+      // a menção de um post que sumiu não conta como pedido de ajuda
+      {
+        id: 'm-gone',
+        postId: 'sumiu',
+        threadId: 'th1',
+        projectId: 'p1',
+        agentId: 'a1',
+      },
+    ])
+    await repos.feed.markMentionsDelivered(['m-help'], 'r-help')
+    await repos.feed.markMentionsDelivered(['m-gone'], 'r-new')
+
+    const replies = await repos.feed.listUnpostedReplies()
+
+    expect(
+      replies.map(({ run, answersHelpRequest }) => [
+        run.id,
+        answersHelpRequest,
+      ]),
+    ).toEqual([
+      ['r-help', true],
+      ['r-new', false],
+    ])
+  })
+
   it('transaction desfaz planos e feed junto', async () => {
     await expect(
       repos.transaction(async (tx) => {

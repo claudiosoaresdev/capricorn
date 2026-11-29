@@ -1179,6 +1179,29 @@ export function createInMemoryAgentRepositories(
         }
         return count
       },
+      async listUnpostedReplies() {
+        return [...data.runs.values()]
+          .filter(
+            (run) =>
+              run.taskRole === 'reply' &&
+              run.status === 'completed' &&
+              run.threadId !== null &&
+              /\S/.test(run.resultText ?? '') &&
+              !data.feedPosts.some((post) => post.runId === run.id),
+          )
+          .sort(byCreatedAt)
+          .map((run) => ({
+            run: { ...run },
+            answersHelpRequest: data.feedMentions.some(
+              (mention) =>
+                mention.deliveredRunId === run.id &&
+                data.feedPosts.some(
+                  (post) =>
+                    post.id === mention.postId && post.type === 'help_request',
+                ),
+            ),
+          }))
+      },
     },
     approvals: {
       async create(record) {

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { PLAN_SWEEP_INTERVAL_MS, startPlanSweeper } from './plan-sweeper.js'
+import {
+  PLAN_SWEEP_INTERVAL_MS,
+  planRound,
+  startPlanSweeper,
+} from './plan-sweeper.js'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -91,5 +95,59 @@ describe('startPlanSweeper', () => {
     )
     expect(execute).toHaveBeenCalledTimes(2)
     await sweeper.stop()
+  })
+})
+
+describe('planRound', () => {
+  const work = (error?: Error) =>
+    vi.fn(() => (error ? Promise.reject(error) : Promise.resolve()))
+
+  it('advances the plans, then dispatches the mentions', async () => {
+    const order: string[] = []
+    const round = planRound(
+      { execute: async () => void order.push('plans') },
+      { execute: async () => void order.push('mentions') },
+    )
+
+    await round.execute()
+
+    expect(order).toEqual(['plans', 'mentions'])
+  })
+
+  it('a failure in the plans does not skip the mentions, and is thrown', async () => {
+    const mentions = work()
+    const round = planRound(
+      { execute: work(new Error('plano')) },
+      {
+        execute: mentions,
+      },
+    )
+
+    await expect(round.execute()).rejects.toThrow('plano')
+    expect(mentions).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failure in the mentions alone is thrown', async () => {
+    const round = planRound(
+      { execute: work() },
+      { execute: work(new Error('menção')) },
+    )
+
+    await expect(round.execute()).rejects.toThrow('menção')
+  })
+
+  it('both failing are thrown together', async () => {
+    const round = planRound(
+      { execute: work(new Error('plano')) },
+      { execute: work(new Error('menção')) },
+    )
+
+    const error: unknown = await round.execute().catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(AggregateError)
+    expect((error as AggregateError).errors).toEqual([
+      new Error('plano'),
+      new Error('menção'),
+    ])
   })
 })

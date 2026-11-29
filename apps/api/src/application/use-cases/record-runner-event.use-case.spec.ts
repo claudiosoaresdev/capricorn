@@ -1873,6 +1873,18 @@ describe('plans and feed', () => {
         expect(published).toEqual([])
       })
 
+      it('agent post with @ does not create a mention', async () => {
+        expect(
+          await useCase.execute(
+            'runner-1',
+            feedPost({ text: '@Vex e @Capri, alguém olha a busca?' }),
+          ),
+        ).toBe('applied')
+
+        expect(repos.data.feedPosts).toHaveLength(1)
+        expect(repos.data.feedMentions).toEqual([])
+      })
+
       it('repeated feed.post envelope creates one post', async () => {
         await useCase.execute('runner-1', feedPost())
 

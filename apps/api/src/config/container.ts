@@ -82,6 +82,7 @@ import { CreateRunnerRequest } from '../application/use-cases/create-runner-requ
 import { CreateSquad } from '../application/use-cases/create-squad.use-case.js'
 import { CreateTeam } from '../application/use-cases/create-team.use-case.js'
 import { DecideApproval } from '../application/use-cases/decide-approval.use-case.js'
+import { DispatchMentions } from '../application/use-cases/dispatch-mentions.use-case.js'
 import { DrawHire } from '../application/use-cases/draw-hire.use-case.js'
 import { GetAgent } from '../application/use-cases/get-agent.use-case.js'
 import { GetMyRunner } from '../application/use-cases/get-my-runner.use-case.js'
@@ -94,10 +95,14 @@ import { ListAgentEvents } from '../application/use-cases/list-agent-events.use-
 import { ListAgentHistory } from '../application/use-cases/list-agent-history.use-case.js'
 import { ListApprovals } from '../application/use-cases/list-approvals.use-case.js'
 import { ListChatMessages } from '../application/use-cases/list-chat-messages.use-case.js'
+import { ListFeedPosts } from '../application/use-cases/list-feed-posts.use-case.js'
+import { ListFeedThreads } from '../application/use-cases/list-feed-threads.use-case.js'
+import { ListMentionables } from '../application/use-cases/list-mentionables.use-case.js'
 import { ListPlans } from '../application/use-cases/list-plans.use-case.js'
 import { ListProjects } from '../application/use-cases/list-projects.use-case.js'
 import { ListRoles } from '../application/use-cases/list-roles.use-case.js'
 import { ListTeams } from '../application/use-cases/list-teams.use-case.js'
+import { PostToFeed } from '../application/use-cases/post-to-feed.use-case.js'
 import { ProcessDueApprovals } from '../application/use-cases/process-due-approvals.use-case.js'
 import { RecordRunnerEvent } from '../application/use-cases/record-runner-event.use-case.js'
 import { RegisterRunner } from '../application/use-cases/register-runner.use-case.js'
@@ -198,6 +203,13 @@ export interface AgentUseCases {
   readonly cancelPlan: CancelPlan
   readonly resumeTask: ResumeTask
   readonly retryTask: RetryTask
+  /** Rodada das menções do feed (no varredor dos planos, depois dele): respostas e posts delas. */
+  readonly dispatchMentions: DispatchMentions
+  /** Feed do projeto: threads, posts, escrever (com menções) e a lista do @. */
+  readonly listFeedThreads: ListFeedThreads
+  readonly listFeedPosts: ListFeedPosts
+  readonly postToFeed: PostToFeed
+  readonly listMentionables: ListMentionables
 }
 
 export interface Container {
@@ -433,6 +445,11 @@ function createAgentUseCases(
     cancelPlan: new CancelPlan(planActions),
     resumeTask: new ResumeTask(planActions),
     retryTask: new RetryTask(planActions),
+    dispatchMentions: new DispatchMentions(planDeps),
+    listFeedThreads: new ListFeedThreads(planDeps),
+    listFeedPosts: new ListFeedPosts(planDeps),
+    postToFeed: new PostToFeed(planDeps),
+    listMentionables: new ListMentionables(agents),
   }
 }
 

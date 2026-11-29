@@ -2,7 +2,10 @@ import { loadApiConfig } from '@capricorn/env/api'
 
 import { buildApp } from './adapters/inbound/http/build-app.js'
 import { startApprovalSweeper } from './adapters/inbound/jobs/approval-sweeper.js'
-import { startPlanSweeper } from './adapters/inbound/jobs/plan-sweeper.js'
+import {
+  planRound,
+  startPlanSweeper,
+} from './adapters/inbound/jobs/plan-sweeper.js'
 import { createContainer } from './config/container.js'
 
 const config = loadApiConfig(process.env)
@@ -15,9 +18,10 @@ const sweeper = startApprovalSweeper(
   undefined,
   app.log,
 )
-// Varredor dos planos (5 s): avança os planos ativos e despacha os passos prontos.
+// Varredor dos planos (5 s): avança os planos ativos, despacha os passos prontos e responde as
+// menções do feed (mesmo se o passo dos planos falhar).
 const planSweeper = startPlanSweeper(
-  { execute: () => container.agents.advancePlans.execute() },
+  planRound(container.agents.advancePlans, container.agents.dispatchMentions),
   undefined,
   app.log,
 )

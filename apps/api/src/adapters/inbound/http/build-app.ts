@@ -25,6 +25,7 @@ import { approvalRoutes } from './routes/approval.routes.js'
 import { authRoutes } from './routes/auth.routes.js'
 import { chatRoutes } from './routes/chat.routes.js'
 import { companyRoutes } from './routes/company.routes.js'
+import { feedRoutes } from './routes/feed.routes.js'
 import { healthRoutes } from './routes/health.routes.js'
 import { inviteRoutes } from './routes/invite.routes.js'
 import { planRoutes } from './routes/plan.routes.js'
@@ -155,6 +156,12 @@ export async function buildApp({
       cancelPlan: container.agents.cancelPlan,
       resumeTask: container.agents.resumeTask,
       retryTask: container.agents.retryTask,
+    })
+    await api.register(feedRoutes, {
+      listFeedThreads: container.agents.listFeedThreads,
+      listFeedPosts: container.agents.listFeedPosts,
+      postToFeed: container.agents.postToFeed,
+      listMentionables: container.agents.listMentionables,
     })
     await api.register(spendingRoutes, {
       getSpending: container.agents.getSpending,

@@ -34,3 +34,29 @@ export function startPlanSweeper(
     },
   }
 }
+
+/**
+ * A rodada do varredor: avança os planos e depois responde as menções do feed. A falha dos planos
+ * não pula as menções; o que falhou é relançado no fim (as duas falhas juntas).
+ */
+export function planRound(
+  advancePlans: { execute(): Promise<void> },
+  dispatchMentions: { execute(): Promise<void> },
+): { execute(): Promise<void> } {
+  return {
+    async execute() {
+      const errors: unknown[] = []
+      for (const work of [advancePlans, dispatchMentions]) {
+        try {
+          await work.execute()
+        } catch (error) {
+          errors.push(error)
+        }
+      }
+      if (errors.length === 1) throw errors[0]
+      if (errors.length > 1) {
+        throw new AggregateError(errors, 'falhas na rodada dos planos')
+      }
+    },
+  }
+}

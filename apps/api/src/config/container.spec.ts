@@ -52,6 +52,10 @@ describe('createContainer', () => {
     await expect(
       container.agents.advancePlans.execute(),
     ).resolves.toBeUndefined()
+    // e as menções do feed: sem menção pendente, nada a despachar
+    await expect(
+      container.agents.dispatchMentions.execute(),
+    ).resolves.toBeUndefined()
     expect(
       await container.agents.getMyRunner.execute({
         ability,
