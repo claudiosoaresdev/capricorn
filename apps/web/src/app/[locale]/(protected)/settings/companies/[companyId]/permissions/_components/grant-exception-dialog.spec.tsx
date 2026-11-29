@@ -24,6 +24,7 @@ const agent = (id: string, name: string, rank: 'recruit' | 'specialist') => ({
   iconFace: 1,
   iconScheme: 'a' as const,
   roleTitle: null,
+  status: 'idle' as const,
 })
 
 const engineering: Team[] = [
@@ -36,6 +37,10 @@ const engineering: Team[] = [
         id: 's1',
         name: 'Squad Web',
         leader: null,
+        leaderMode: 'auto',
+        leaderSetByName: null,
+        createdByName: null,
+        createdAt: '2026-10-12T12:00:00.000Z',
         agents: [
           agent('a1', 'Rook', 'specialist'),
           agent('a2', 'Pip', 'recruit'),
@@ -68,7 +73,7 @@ async function choose(agentName: RegExp, action: string) {
 describe('GrantExceptionDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    teams.mockResolvedValue(engineering)
+    teams.mockResolvedValue({ capri: null, teams: engineering })
     // o cmdk rola o item ativo para a vista; o jsdom não tem scrollIntoView
     Element.prototype.scrollIntoView = vi.fn()
   })
@@ -171,7 +176,7 @@ describe('GrantExceptionDialog', () => {
   })
 
   it('empresa sem agentes: a lista diz que não há', async () => {
-    teams.mockResolvedValue([])
+    teams.mockResolvedValue({ capri: null, teams: [] })
     renderDialog()
     fireEvent.click(await screen.findByRole('combobox', { name: 'Agente' }))
     expect(await screen.findByText('Nenhum agente na empresa.')).toBeDefined()

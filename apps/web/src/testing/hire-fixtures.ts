@@ -65,6 +65,10 @@ export const marketingTeams: Team[] = [
         id: 's1',
         name: 'Squad Lançamentos',
         leader: { id: 'a9', name: 'Vera', rank: 'elite' },
+        leaderMode: 'auto',
+        leaderSetByName: null,
+        createdByName: null,
+        createdAt: '2026-10-12T12:00:00.000Z',
         agents: [
           {
             id: 'a9',
@@ -73,6 +77,7 @@ export const marketingTeams: Team[] = [
             iconFace: 1,
             iconScheme: 'b',
             roleTitle: 'Estrategista de campanha',
+            status: 'idle',
           },
         ],
       },

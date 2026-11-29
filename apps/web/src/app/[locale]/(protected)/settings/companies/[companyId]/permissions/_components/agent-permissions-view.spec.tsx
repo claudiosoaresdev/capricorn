@@ -90,7 +90,7 @@ describe('AgentPermissionsView', () => {
     useCompanyStore.setState({ lastCompanyId: null })
     useProjectStore.setState({ lastProjectIdByCompany: { c1: 'p2' } })
     projects.mockResolvedValue(threeProjects())
-    teams.mockResolvedValue(marketingTeams)
+    teams.mockResolvedValue({ capri: null, teams: marketingTeams })
     // o cmdk rola o item ativo para a vista; o jsdom não tem scrollIntoView
     Element.prototype.scrollIntoView = vi.fn()
     const matrix = defaultMatrix()

@@ -183,6 +183,9 @@ export type HireDraw = {
   modelId: string
 }
 
+/** Situação do agente agora: em execução, parado ou recém-contratado (sem execução). */
+export type AgentStatus = 'working' | 'idle' | 'new'
+
 /** Um agente na árvore da empresa (`GET /companies/:id/teams`). */
 export type AgentCard = {
   id: string
@@ -191,12 +194,21 @@ export type AgentCard = {
   iconFace: number
   iconScheme: AgentIconScheme
   roleTitle: string | null
+  status: AgentStatus
 }
 
 export type TeamSquad = {
   id: string
   name: string
+  /** O líder que vale agora (automático ou escolhido); `null` = ninguém pode liderar. */
   leader: { id: string; name: string; rank: AgentRank } | null
+  leaderMode: 'auto' | 'manual'
+  /** Quem escolheu o líder (modo `manual`). */
+  leaderSetByName: string | null
+  /** Quem criou o squad; `null` = a Capri. */
+  createdByName: string | null
+  /** ISO. */
+  createdAt: string
   agents: AgentCard[]
 }
 
@@ -205,6 +217,12 @@ export type Team = {
   sector: Sector
   label: string
   squads: TeamSquad[]
+}
+
+/** `GET /companies/:id/teams`: a Capri (Diretoria, fora das equipes) e as equipes. */
+export type TeamsResponse = {
+  capri: AgentCard | null
+  teams: Team[]
 }
 
 /** `POST /companies/:id/agents`: squad existente (`id`) ou novo (`newName`). */

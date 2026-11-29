@@ -4,8 +4,10 @@ import {
   agentChatHref,
   agentHref,
   companyHref,
+  hireForSquadHref,
   samePageInCompany,
   samePageInProject,
+  squadHref,
 } from './paths'
 
 describe('caminhos da empresa', () => {
@@ -24,6 +26,13 @@ describe('caminhos da empresa', () => {
     )
     expect(samePageInCompany('/settings/profile', 'c2')).toBeNull()
     expect(samePageInCompany('/', 'c2')).toBeNull()
+  })
+})
+
+describe('squadHref / hireForSquadHref', () => {
+  it('painel do squad e contratar para o squad', () => {
+    expect(squadHref('s 1')).toBe('/teams?squad=s%201')
+    expect(hireForSquadHref('s 1')).toBe('/agents/hire?squad=s%201')
   })
 })
 

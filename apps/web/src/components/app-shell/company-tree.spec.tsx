@@ -35,6 +35,10 @@ const teams: Team[] = [
         id: 's1',
         name: 'Squad Lançamentos',
         leader: { id: 'a9', name: 'Vera', rank: 'elite' },
+        leaderMode: 'auto',
+        leaderSetByName: null,
+        createdByName: null,
+        createdAt: '2026-10-12T12:00:00.000Z',
         agents: [
           {
             id: 'a9',
@@ -43,6 +47,7 @@ const teams: Team[] = [
             iconFace: 1,
             iconScheme: 'b',
             roleTitle: 'Estrategista de campanha',
+            status: 'idle',
           },
           {
             id: 'a 2',
@@ -51,6 +56,7 @@ const teams: Team[] = [
             iconFace: 3,
             iconScheme: 'a',
             roleTitle: null,
+            status: 'idle',
           },
         ],
       },
@@ -92,8 +98,12 @@ describe('CompanyTree', () => {
     expect(within(tree).getByText('Produto')).toBeDefined()
     expect(get).toHaveBeenCalledWith('/companies/c1/teams')
 
+    const squad = within(tree).getByRole('link', { name: /Squad Lançamentos/ })
+    expect(squad.getAttribute('href')).toBe('/teams?squad=s1')
     fireEvent.click(
-      within(tree).getByRole('button', { name: /Squad Lançamentos/ }),
+      within(tree).getByRole('button', {
+        name: 'Mostrar agentes do Squad Lançamentos',
+      }),
     )
     const vera = await within(tree).findByRole('link', { name: /Vera/ })
     expect(vera.getAttribute('href')).toBe('/agents/a9')

@@ -133,6 +133,14 @@ describe('AppSidebar', () => {
     ).toBeNull()
   })
 
+  it('item Equipes e squads leva ao organograma', () => {
+    pathname = '/teams'
+    renderSidebar()
+    const link = screen.getByRole('link', { name: 'Equipes e squads' })
+    expect(link.getAttribute('href')).toBe('/teams')
+    expect(link.getAttribute('aria-current')).toBe('page')
+  })
+
   it('item Limites leva aos limites do mês, sem aviso com tudo em dia', async () => {
     pathname = '/limits'
     renderSidebar()

@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import type { AgentRank } from '@/lib/api/types'
 
 /** 1 (Recruta) a 5 (Lenda): quantas barras "▮" o rank tem. */
-const RANK_LEVEL: Record<AgentRank, number> = {
+export const RANK_LEVEL: Record<AgentRank, number> = {
   recruit: 1,
   operator: 2,
   specialist: 3,

@@ -3,7 +3,13 @@
 import { useTranslations } from 'next-intl'
 
 import { cn } from 'cn'
-import { GaugeIcon, HomeIcon, InboxIcon, SettingsIcon } from 'lucide-react'
+import {
+  GaugeIcon,
+  HomeIcon,
+  InboxIcon,
+  NetworkIcon,
+  SettingsIcon,
+} from 'lucide-react'
 
 import { CapricornLogo } from '@/components/auth/capricorn-logo'
 import {
@@ -43,6 +49,12 @@ const items = [
     match: (path: string) => path.startsWith('/approvals'),
   },
   {
+    href: '/teams',
+    key: 'teams',
+    icon: NetworkIcon,
+    match: (path: string) => path.startsWith('/teams'),
+  },
+  {
     href: '/limits',
     key: 'limits',
     icon: GaugeIcon,
@@ -59,7 +71,7 @@ const items = [
 /**
  * Barra lateral (Paper "Menu lateral"): Sidebar do shadcn com fundo fill-1,
  * marca e empresa no topo, navegação (item 32, ícone 16 text-muted; mouse
- * tint-hover, atual tint-selected), a árvore da empresa (equipe → squad →
+ * tint-hover, atual tint-selected; "Equipes e squads" leva ao organograma), a árvore da empresa (equipe → squad →
  * agente) e a conta no rodapé. Logo abaixo da empresa, o seletor de projeto;
  * "Abrir pasta" chama `onOpenFolder` (a janela "Abrir projeto"). "Sua vez" leva o número de pedidos pendentes
  * (ponto e número primary, como "1 sua vez" do Paper; some com 0). "Limites"

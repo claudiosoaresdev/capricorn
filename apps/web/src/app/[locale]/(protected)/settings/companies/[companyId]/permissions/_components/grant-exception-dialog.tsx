@@ -121,7 +121,7 @@ function GrantForm({
   const [action, setAction] = useState<EditableMatrixAction>()
   const [picking, setPicking] = useState(false)
 
-  const agents: AgentCard[] = (teams.data ?? []).flatMap((team) =>
+  const agents: AgentCard[] = (teams.data?.teams ?? []).flatMap((team) =>
     team.squads.flatMap((squad) => squad.agents),
   )
   const chosen = agents.find((agent) => agent.id === agentId)

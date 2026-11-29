@@ -335,6 +335,7 @@
       "settings": "Configuración",
       "approvals": "Tu turno",
       "pending": "{count, plural, one {# solicitud esperando} other {# solicitudes esperando}}",
+      "teams": "Equipos y squads",
       "limits": "Límites",
       "limitsAlert": {
         "warning": "Atención",
@@ -1044,7 +1045,8 @@
     "hire": "Contratar agente",
     "loading": "Cargando equipos…",
     "loadError": "No se pudieron cargar los equipos.",
-    "empty": "Todavía no hay equipos."
+    "empty": "Todavía no hay equipos.",
+    "toggleSquad": "Mostrar agentes de {squad}"
   },
   "agentProfile": {
     "title": "Ficha del agente",
@@ -1336,6 +1338,62 @@
         "max": "Usa como máximo US$ 1.000.000.",
         "cents": "Usa como máximo 2 decimales."
       }
+    }
+  },
+  "teams": {
+    "title": "Equipos y squads",
+    "summary": "{agents, plural, one {# agente} other {# agentes}} · {teams, plural, one {# equipo} other {# equipos}} · {squads, plural, one {# squad} other {# squads}}",
+    "summaryEmpty": "{agents, plural, one {# agente} other {# agentes}} · ningún equipo",
+    "loading": "Cargando los equipos…",
+    "loadError": "No se pudieron cargar los equipos.",
+    "retry": "Intentar de nuevo",
+    "newSquad": "Nuevo squad",
+    "newTeam": "Nuevo equipo",
+    "readOnly": "Solo Dueño y Admin cambian equipos y squads.",
+    "chart": "Organigrama",
+    "capriRole": "Dirección · fuera de los equipos",
+    "teamSquads": "Squads de {team}",
+    "noLeader": "sin líder",
+    "empty": {
+      "title": "Por ahora, solo Capri.",
+      "description": "Crea el primer equipo eligiendo un sector, o pídeselo a Capri: lee el proyecto y propone equipos y squads para que los apruebes.",
+      "create": "Crear primer equipo",
+      "askCapri": "Pedir a Capri"
+    },
+    "panel": {
+      "eyebrow": "Squad · {team}",
+      "close": "Cerrar",
+      "meta": "{agents, plural, one {# agente} other {# agentes}} · {working} trabajando · creado por {by} el {date}",
+      "capri": "Capri",
+      "leaderAuto": "Líder automático · mayor rango que puede liderar",
+      "leaderAutoReadOnly": "Líder automático · solo Dueño y Admin lo cambian",
+      "leaderManual": "Líder elegido por {person}",
+      "leaderManualUnknown": "Líder elegido",
+      "readOnlyLeader": "{leader} · solo Dueño y Admin lo cambian",
+      "change": "Cambiar",
+      "changeLabel": "Cambiar líder",
+      "members": "Miembros",
+      "noMembers": "Ningún otro agente en el squad.",
+      "memberLine": "{role} · {status}",
+      "status": {
+        "working": "trabajando",
+        "idle": "inactivo",
+        "new": "nuevo"
+      },
+      "memberActions": "Acciones de {name}",
+      "moveTo": "Mover a…",
+      "limit": "Límite del mes",
+      "limitOf": "US$ {spent} de {limit}",
+      "limitSpent": "US$ {spent}",
+      "limitUsage": "Uso del límite de {squad}",
+      "limitHint": "Al 80% avisa. Al 100% las ejecuciones del squad se pausan.",
+      "noOwnLimit": "Sin límite propio: usa el de la empresa.",
+      "hire": "Contratar para el squad",
+      "hireLeader": "Contratar quien lidere",
+      "move": "Mover agente",
+      "noLeaderTitle": "Nadie en este squad puede liderar.",
+      "noLeaderText": "{count, plural, =0 {El squad está vacío.} one {La función de {names} no lidera.} other {Las funciones de {names} no lideran.}} Las tareas nuevas del squad esperan hasta tener líder.",
+      "moveHere": "Mover a alguien aquí"
     }
   }
 }

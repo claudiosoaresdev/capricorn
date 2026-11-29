@@ -335,6 +335,7 @@
       "settings": "Settings",
       "approvals": "Your turn",
       "pending": "{count, plural, one {# request waiting} other {# requests waiting}}",
+      "teams": "Teams and squads",
       "limits": "Limits",
       "limitsAlert": {
         "warning": "Warning",
@@ -1044,7 +1045,8 @@
     "hire": "Hire agent",
     "loading": "Loading teams…",
     "loadError": "Could not load the teams.",
-    "empty": "No teams yet."
+    "empty": "No teams yet.",
+    "toggleSquad": "Show agents of {squad}"
   },
   "agentProfile": {
     "title": "Agent profile",
@@ -1336,6 +1338,62 @@
         "max": "Use at most US$ 1,000,000.",
         "cents": "Use at most 2 decimal places."
       }
+    }
+  },
+  "teams": {
+    "title": "Teams and squads",
+    "summary": "{agents, plural, one {# agent} other {# agents}} · {teams, plural, one {# team} other {# teams}} · {squads, plural, one {# squad} other {# squads}}",
+    "summaryEmpty": "{agents, plural, one {# agent} other {# agents}} · no teams",
+    "loading": "Loading teams…",
+    "loadError": "Couldn't load the teams.",
+    "retry": "Try again",
+    "newSquad": "New squad",
+    "newTeam": "New team",
+    "readOnly": "Only Owner and Admin change teams and squads.",
+    "chart": "Org chart",
+    "capriRole": "Board · outside the teams",
+    "teamSquads": "{team} squads",
+    "noLeader": "no leader",
+    "empty": {
+      "title": "For now, it's just Capri.",
+      "description": "Create the first team by choosing a sector, or ask Capri: she reads the project and proposes teams and squads for you to approve.",
+      "create": "Create first team",
+      "askCapri": "Ask Capri"
+    },
+    "panel": {
+      "eyebrow": "Squad · {team}",
+      "close": "Close",
+      "meta": "{agents, plural, one {# agent} other {# agents}} · {working} working · created by {by} on {date}",
+      "capri": "Capri",
+      "leaderAuto": "Automatic leader · highest rank that can lead",
+      "leaderAutoReadOnly": "Automatic leader · only Owner and Admin change it",
+      "leaderManual": "Leader chosen by {person}",
+      "leaderManualUnknown": "Chosen leader",
+      "readOnlyLeader": "{leader} · only Owner and Admin change it",
+      "change": "Change",
+      "changeLabel": "Change leader",
+      "members": "Members",
+      "noMembers": "No other agents in the squad.",
+      "memberLine": "{role} · {status}",
+      "status": {
+        "working": "working",
+        "idle": "idle",
+        "new": "new"
+      },
+      "memberActions": "{name} actions",
+      "moveTo": "Move to…",
+      "limit": "Monthly limit",
+      "limitOf": "US$ {spent} of {limit}",
+      "limitSpent": "US$ {spent}",
+      "limitUsage": "{squad} limit usage",
+      "limitHint": "At 80% it warns. At 100% the squad runs pause.",
+      "noOwnLimit": "No own limit: uses the company's.",
+      "hire": "Hire for the squad",
+      "hireLeader": "Hire someone who leads",
+      "move": "Move agent",
+      "noLeaderTitle": "No one in this squad can lead.",
+      "noLeaderText": "{count, plural, =0 {The squad is empty.} one {{names}'s role doesn't lead.} other {The roles of {names} don't lead.}} New squad tasks wait until there is a leader.",
+      "moveHere": "Move someone here"
     }
   }
 }
