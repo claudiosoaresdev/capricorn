@@ -65,6 +65,29 @@ describe('permissionPostText', () => {
     ).toBe('Vex pediu para rodar npm test')
   })
 
+  it('an empty (or blank) command counts as no command', () => {
+    for (const command of ['', '   ']) {
+      expect(
+        permissionPostText('Vex', {
+          ...request,
+          action: 'EDIT',
+          toolName: 'Edit',
+          command,
+          path: 'src/a.ts',
+        }),
+      ).toBe('Vex pediu para editar src/a.ts')
+    }
+    expect(
+      permissionPostText('Vex', {
+        ...request,
+        action: 'RUN_COMMAND',
+        toolName: 'Bash',
+        command: '',
+        path: '',
+      }),
+    ).toBe('Vex pediu para rodar Bash')
+  })
+
   it('without command: the action verb and the path, else the tool', () => {
     expect(
       permissionPostText('Vex', {

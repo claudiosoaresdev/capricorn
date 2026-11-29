@@ -10,6 +10,8 @@ import type {
   ProjectRepository,
   ProjectRunnerRepository,
   RunnerRepository,
+  RunRepository,
+  RunStatusName,
 } from '@capricorn/database'
 
 import type { ClockPort } from '../ports/outbound/clock.port.js'
@@ -26,8 +28,10 @@ export interface RegisterRunnerDeps {
   readonly projectRunners: Pick<ProjectRunnerRepository, 'upsertMany'>
   readonly cloudCommands: Pick<
     CloudCommandRepository,
-    'listPending' | 'retarget'
+    'listPending' | 'retarget' | 'ack'
   >
+  /** Para não reenviar o comando de uma execução que já terminou. */
+  readonly runs: Pick<RunRepository, 'findById'>
   readonly memberships: Pick<
     MembershipRepository,
     'findByUserAndCompany' | 'listForUser'
@@ -38,6 +42,11 @@ export interface RegisterRunnerDeps {
 }
 
 type IgnoredReason = 'not_found' | 'not_owner_or_admin'
+
+/** A execução já terminou: o comando que a começaria não vale mais. */
+const TERMINAL: readonly RunStatusName[] = ['completed', 'failed', 'cancelled']
+/** Comandos que começam uma execução (os que não podem rodar de novo depois do fim dela). */
+const STARTS_RUN: ReadonlySet<string> = new Set(['task.assign', 'chat.message'])
 
 /**
  * `runner.hello` de uma sessão DESKTOP: grava o runner (um por sessão) e passa para ele os
@@ -132,13 +141,34 @@ export class RegisterRunner {
     return { runnerId: runner.id }
   }
 
-  /** Comandos do runner ainda sem `ack`, do mais antigo ao mais novo (inválidos ficam de fora). */
+  /**
+   * Comandos do runner ainda sem `ack`, do mais antigo ao mais novo (inválidos ficam de fora). Um
+   * `task.assign` ou `chat.message` cuja execução já terminou no banco (o `ack` se perdeu, ou ela
+   * foi cancelada com o runner desligado) não é reenviado: fica confirmado aqui.
+   */
   async pendingCommands(runnerId: string): Promise<CloudCommand[]> {
-    return (await this.deps.cloudCommands.listPending(runnerId))
+    const commands = (await this.deps.cloudCommands.listPending(runnerId))
       .map(({ id, type, payload }) =>
         cloudCommandSchema.safeParse({ id, type, payload }),
       )
       .flatMap((parsed) => (parsed.success ? [parsed.data] : []))
+    const pending: CloudCommand[] = []
+    for (const command of commands) {
+      if (STARTS_RUN.has(command.type)) {
+        const { runId } = command.payload as { runId: string }
+        const run = await this.deps.runs.findById(runId)
+        if (run && TERMINAL.includes(run.status)) {
+          await this.deps.cloudCommands.ack(
+            runnerId,
+            command.id,
+            this.deps.clock.now(),
+          )
+          continue
+        }
+      }
+      pending.push(command)
+    }
+    return pending
   }
 
   /** O runner caiu: guarda quando foi visto por último. */

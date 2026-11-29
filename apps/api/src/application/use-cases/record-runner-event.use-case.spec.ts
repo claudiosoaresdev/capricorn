@@ -2000,6 +2000,29 @@ describe('plans and feed', () => {
         })
       })
 
+      it('a help_request from a reply run never creates a mention (no reply loops)', async () => {
+        const general = await repos.feed.findOrCreateGeneral('acme', 'p1')
+        await taskRun('run-reply', 'vex', 'reply', null, general.id)
+
+        expect(
+          await useCase.execute(
+            'runner-1',
+            feedPost({
+              runId: 'run-reply',
+              agentId: 'vex',
+              kind: 'help_request',
+              targetSquadId: 'squad-qa',
+            }),
+          ),
+        ).toBe('applied')
+
+        expect(repos.data.feedPosts[0]).toMatchObject({
+          type: 'help_request',
+          targetSquadId: 'squad-qa',
+        })
+        expect(repos.data.feedMentions).toEqual([])
+      })
+
       it('a subtask run posts in the thread of the top task', async () => {
         const [sub] = await repos.plans.createSubtasks('t1', [
           { title: 'Tela', detail: '', assigneeId: 'vex' },
@@ -2425,6 +2448,73 @@ describe('plans and feed', () => {
 
         expect(repos.data.approvals.size).toBe(1)
         expect(repos.data.feedPosts).toEqual([])
+      })
+
+      it('run.finished expires the still-pending permission requests of the run (they leave Sua vez)', async () => {
+        await repos.runs.create({
+          id: 'run-chat-vex',
+          companyId: 'acme',
+          projectId: 'p1',
+          agentId: 'vex',
+          chatId: 'chat-vex',
+        })
+        await repos.runs.transition('run-chat-vex', ['queued'], {
+          status: 'running',
+        })
+        await useCase.execute('runner-1', permission('run-chat-vex', 'vex'))
+        const [pending] = [...repos.data.approvals.values()]
+        // outro pedido da mesma execução, já aprovado (dentro do Desfazer): fica como está
+        const decided = await repos.approvals.create({
+          companyId: 'acme',
+          projectId: 'p1',
+          type: 'permission',
+          requestedByAgentId: 'vex',
+          runId: 'run-chat-vex',
+          payload: {},
+          expiresAt: new Date(NOW.getTime() + 60_000),
+        })
+        await repos.approvals.transition(decided.id, ['pending'], {
+          status: 'approved',
+          undoUntil: new Date(NOW.getTime() + 30_000),
+        })
+        audit.events.length = 0
+
+        expect(
+          await useCase.execute('runner-1', {
+            id: 'ev-vex-end',
+            type: 'run.finished',
+            payload: {
+              type: 'run.finished',
+              runId: 'run-chat-vex',
+              seq: 1,
+              status: 'cancelled',
+              text: '',
+              costUsd: 0,
+              inputTokens: 0,
+              outputTokens: 0,
+            },
+          }),
+        ).toBe('applied')
+
+        expect(repos.data.approvals.get(pending!.id)).toMatchObject({
+          status: 'expired',
+          expiresAt: NOW,
+        })
+        expect(repos.data.approvals.get(decided.id)!.status).toBe('approved')
+        // expirado na hora, ninguém avisa o runner da execução que já terminou
+        expect((await repos.approvals.listDue(NOW)).toNotify).toEqual([])
+        expect(audit.events).toEqual([
+          expect.objectContaining({
+            actorType: 'system',
+            action: 'approval.expired',
+            subjectId: pending!.id,
+            metadata: {
+              type: 'permission',
+              projectId: 'p1',
+              runId: 'run-chat-vex',
+            },
+          }),
+        ])
       })
 
       it('permission request of a task run whose task is gone opens the request only', async () => {

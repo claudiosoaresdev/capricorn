@@ -81,7 +81,10 @@ export class PlanWithoutRunnerError extends Error {
 }
 
 type UpdateAction = Extract<MachineAction, { kind: 'update' }>
-/** Um `update` e o que vem depois dele até o próximo (despacho, subtarefa solo, posts, conclusão). */
+/**
+ * Um `update` e o que vem depois dele até o próximo (despacho, subtarefa solo, posts, conclusão).
+ * Um `update` com `join` (as dependências reprovadas pelo Verificar) entra no `tail` do grupo.
+ */
 type Group = { update: UpdateAction; tail: MachineAction[] }
 /** `stop`: guarda perdida (o plano para nesta rodada); `failed`: tarefa de cima falhou aqui. */
 type Outcome = 'applied' | 'stop' | 'failed'
@@ -172,9 +175,12 @@ export class AdvancePlans {
     { update, tail }: Group,
     summary: () => string,
   ): Promise<Outcome> {
-    // a tarefa como fica depois do `update` do grupo (o despacho lê a sessão e a rodada daqui)
+    // as tarefas como ficam depois dos `update` do grupo (o despacho lê a sessão e a rodada daqui)
+    const updates = [update, ...tail.filter(isUpdate)]
     const view = new Map(state)
-    view.set(update.taskId, { ...state.get(update.taskId)!, ...update.patch })
+    for (const u of updates) {
+      view.set(u.taskId, { ...view.get(u.taskId)!, ...u.patch })
+    }
     // leituras do despacho antes da transação (resumo, permissões, pedido e thread)
     const prepared = new Map<MachineAction, PreparedDispatch>()
     for (const action of tail) {
@@ -196,7 +202,13 @@ export class AdvancePlans {
           }),
         )
       } catch (error) {
-        if (!(error instanceof AgentGoneError)) throw error
+        // o agente de uma dependência (`join`) saiu: o grupo inteiro fica para a próxima rodada
+        if (
+          !(error instanceof AgentGoneError) ||
+          action.taskId !== update.taskId
+        ) {
+          throw error
+        }
         return this.failGone(plan, state, update, error.message)
       }
     }
@@ -223,9 +235,11 @@ export class AdvancePlans {
     }
     for (const dispatch of prepared.values())
       deliverDispatch(this.deps, dispatch)
-    state.set(update.taskId, view.get(update.taskId)!)
-    if (update.patch.status === 'failed') {
-      await this.auditFailed(plan, update.taskId, update.patch.failureReason)
+    for (const u of updates) {
+      state.set(u.taskId, view.get(u.taskId)!)
+      if (u.patch.status === 'failed') {
+        await this.auditFailed(plan, u.taskId, u.patch.failureReason)
+      }
     }
     if (tail.some((a) => a.kind === 'complete')) {
       await this.deps.audit.record({
@@ -481,11 +495,15 @@ export class AdvancePlans {
 function groupsOf(actions: readonly MachineAction[]): Group[] {
   const groups: Group[] = []
   for (const action of actions) {
-    if (action.kind === 'update') groups.push({ update: action, tail: [] })
-    else groups.at(-1)!.tail.push(action)
+    if (action.kind === 'update' && action.join !== true) {
+      groups.push({ update: action, tail: [] })
+    } else groups.at(-1)!.tail.push(action)
   }
   return groups
 }
+
+const isUpdate = (action: MachineAction): action is UpdateAction =>
+  action.kind === 'update'
 
 /**
  * Revisor do "Verificar os critérios": agente de squad com rank ≥ Especialista, fora da Capri e

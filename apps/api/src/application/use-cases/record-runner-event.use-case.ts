@@ -218,6 +218,8 @@ export class RecordRunnerEvent {
     if (owner?.runnerId !== runnerId) return 'ignored'
 
     let outcome: RecordOutcome
+    /** Pedidos de permissão que a execução terminada deixou pendentes (expiram junto). */
+    let superseded: string[] = []
     try {
       // tudo ou nada: se algo falhar depois do insert, o evento some junto e o reenvio do
       // runner (mesmo id) aplica de novo, em vez de cair como repetido
@@ -239,7 +241,7 @@ export class RecordRunnerEvent {
           if (!began) await tx.runEvents.deleteByRun(runId, event.id)
           await tx.chatMessages.updateStatusByRun(runId, 'person', 'delivered')
         } else if (event.type === 'run.finished') {
-          await this.finish(tx, run.chatId, event.payload)
+          superseded = await this.finish(tx, run.chatId, event.payload)
         }
         return 'applied'
       })
@@ -248,6 +250,17 @@ export class RecordRunnerEvent {
       throw error
     }
     if (outcome === 'duplicate') return outcome
+    for (const approvalId of superseded) {
+      await this.deps.audit.record({
+        companyId: run.companyId,
+        actorType: 'system',
+        action: 'approval.expired',
+        subjectType: 'ApprovalRequest',
+        subjectId: approvalId,
+        outcome: 'success',
+        metadata: { type: 'permission', projectId: run.projectId, runId },
+      })
+    }
     this.deps.hub.publish(runId, event)
     return 'applied'
   }
@@ -722,7 +735,13 @@ export class RecordRunnerEvent {
         eventId: event.id,
       })
       if (!post) return 'duplicate'
-      if (help && leaderId !== null && leaderId !== agentId) {
+      // a resposta numa thread (`reply`) nunca vira orientação: nada de resposta puxando resposta
+      if (
+        help &&
+        run.taskRole !== 'reply' &&
+        leaderId !== null &&
+        leaderId !== agentId
+      ) {
         await tx.feed.createMentions([
           {
             postId: post.id,
@@ -876,12 +895,16 @@ export class RecordRunnerEvent {
    * Termina a execução com o texto final em `resultText`. `chatId` nulo = execução de tarefa ou
    * do feed: não há mensagem de chat; o que a execução muda na tarefa e no feed é da máquina do
    * plano (`AdvancePlans`) e das respostas do feed, que leem a execução terminada.
+   *
+   * Os pedidos de permissão da execução ainda pendentes expiram na mesma transação (ninguém mais
+   * espera por eles): saem da Sua vez e do contador, e aprovar depois dá 410. Os já decididos
+   * (inclusive dentro do Desfazer) ficam como estão. Devolve os ids expirados.
    */
   private async finish(
     tx: AgentTransactionRepositories,
     chatId: string | null,
     finished: Finished,
-  ): Promise<void> {
+  ): Promise<string[]> {
     // update condicional: entre entregas repetidas ou concorrentes, só uma termina a execução
     const won = await tx.runs.transition(finished.runId, ACTIVE, {
       status: finished.status,
@@ -894,7 +917,11 @@ export class RecordRunnerEvent {
       finishedAt: this.deps.clock.now(),
     })
     if (!won) throw new SupersededFinish()
-    if (chatId === null) return
+    const superseded = await tx.approvals.expirePendingOfRun(
+      finished.runId,
+      this.deps.clock.now(),
+    )
+    if (chatId === null) return superseded
     const status: ChatMessageStatusName =
       finished.status === 'completed' ? 'done' : 'failed'
     await tx.chatMessages.create({
@@ -905,6 +932,7 @@ export class RecordRunnerEvent {
       runId: finished.runId,
     })
     await tx.chatMessages.updateStatusByRun(finished.runId, 'person', status)
+    return superseded
   }
 }
 

@@ -133,6 +133,13 @@ export interface ApprovalRepository {
    * por pedido) ou se a decisão ainda pode ser desfeita (ou já foi).
    */
   markRunnerNotified(id: string, at: Date): Promise<boolean>
+  /**
+   * A execução terminou: os pedidos de permissão dela ainda `pending` expiram agora (`expiresAt`
+   * passa a ser `at`, o momento em que deixaram de valer) e saem da Sua vez; o runner não precisa
+   * de aviso (já marcado). Decididos (inclusive dentro do Desfazer) e pedidos de outro tipo ficam
+   * como estão. Devolve os ids expirados.
+   */
+  expirePendingOfRun(runId: string, at: Date): Promise<string[]>
 }
 
 export type PrismaApprovalRepositories = { approvals: ApprovalRepository }
@@ -311,6 +318,21 @@ export function createPrismaApprovalRepositories(
           data: { runnerNotifiedAt: at },
         })
         return count === 1
+      },
+      async expirePendingOfRun(runId, at) {
+        const where = { runId, type: 'PERMISSION', status: 'PENDING' } as const
+        const rows = await prisma.approvalRequest.findMany({
+          where,
+          select: { id: true },
+          orderBy: { createdAt: 'asc' },
+        })
+        if (rows.length === 0) return []
+        const ids = rows.map((r) => r.id)
+        await prisma.approvalRequest.updateMany({
+          where: { ...where, id: { in: ids } },
+          data: { status: 'EXPIRED', expiresAt: at, runnerNotifiedAt: at },
+        })
+        return ids
       },
     },
   }

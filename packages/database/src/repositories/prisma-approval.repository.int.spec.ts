@@ -8,9 +8,11 @@ import {
 } from '../testing/fixtures.ts'
 import { createTestPrisma, truncateAll } from '../testing/test-database.ts'
 import { createPrismaApprovalRepositories } from './prisma-approval.repository.ts'
+import { createPrismaRunRepositories } from './prisma-run.repository.ts'
 
 const prisma = createTestPrisma()
 const { approvals } = createPrismaApprovalRepositories(prisma)
+const { runs } = createPrismaRunRepositories(prisma)
 
 const DAY = 24 * 60
 
@@ -385,6 +387,51 @@ describe('approvals: aviso ao runner', () => {
 
     expect([...due.toNotify].sort()).toStrictEqual(['expired', 'rej-late'])
     expect(due.toExecute).toStrictEqual(['approved'])
+  })
+
+  it('expirePendingOfRun expira só as permissões pendentes da execução, já avisadas, vencidas agora', async () => {
+    for (const id of ['run-1', 'run-2']) {
+      await runs.create({
+        id,
+        companyId: world.companyId,
+        projectId: world.projectId,
+        agentId: world.agentId,
+        chatId: null,
+      })
+    }
+    await approvals.create(
+      permission({ id: 'p-a', runId: 'run-1', createdAt: NOW }),
+    )
+    await approvals.create(
+      permission({ id: 'p-b', runId: 'run-1', createdAt: minutesFrom(NOW, 1) }),
+    )
+    await approvals.create(permission({ id: 'p-dec', runId: 'run-1' }))
+    await approvals.create(permission({ id: 'p-outra', runId: 'run-2' }))
+    await approvals.create(aHire({ id: 'hire', runId: 'run-1' }))
+    await approvals.transition(
+      'p-dec',
+      ['pending'],
+      decide('approved', 'user-bruno', NOW),
+    )
+    const at = minutesFrom(NOW, 10)
+
+    expect(await approvals.expirePendingOfRun('run-1', at)).toStrictEqual([
+      'p-a',
+      'p-b',
+    ])
+
+    for (const id of ['p-a', 'p-b']) {
+      expect(await approvals.findById(id)).toMatchObject({
+        status: 'expired',
+        expiresAt: at,
+      })
+    }
+    // ninguém avisa o runner de uma execução que já acabou
+    expect((await approvals.listDue(at)).toNotify).toStrictEqual([])
+    expect((await approvals.findById('p-dec'))!.status).toBe('approved')
+    expect((await approvals.findById('p-outra'))!.status).toBe('pending')
+    expect((await approvals.findById('hire'))!.status).toBe('pending')
+    expect(await approvals.expirePendingOfRun('run-1', at)).toStrictEqual([])
   })
 
   it('markRunnerNotified vale uma vez só e tira o pedido de toNotify', async () => {

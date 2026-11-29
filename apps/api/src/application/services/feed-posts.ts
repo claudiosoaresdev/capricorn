@@ -49,10 +49,11 @@ export function permissionPostText(
   agent: string,
   request: PermissionRequest,
 ): string {
-  if (request.command !== null) {
-    return `${agent} pediu para rodar ${request.command}`
-  }
-  return `${agent} pediu para ${PERMISSION_VERBS[request.action]} ${request.path ?? request.toolName}`
+  // comando (ou caminho) vazio conta como ausente: o texto nunca termina em "rodar "
+  const command = request.command?.trim()
+  if (command) return `${agent} pediu para rodar ${command}`
+  const target = request.path?.trim() ? request.path : request.toolName
+  return `${agent} pediu para ${PERMISSION_VERBS[request.action]} ${target}`
 }
 
 export interface ThreadOfTaskDeps {

@@ -95,6 +95,11 @@ export type MachineAction =
       from: TaskStatus
       runId: string | null
       patch: TaskPatch
+      /**
+       * Entra no grupo (transação) do `update` anterior em vez de abrir outro: a reprova do
+       * Verificar devolve as dependências junto com o próprio Verificar, tudo ou nada.
+       */
+      join?: true
     }
   | {
       kind: 'dispatch'
@@ -162,6 +167,8 @@ export function stepPlan(
 class PlanStepper {
   readonly actions: MachineAction[] = []
   private readonly updates = new Map<string, UpdateAction>()
+  /** Os `update` novos entram no grupo do anterior (`join`). */
+  private joining = false
   private readonly top: Live[]
   private readonly subs: Live[]
 
@@ -296,14 +303,18 @@ class PlanStepper {
             )
           } else if (t.outcome === 'rework') {
             const note = t.outcomeNote
-            const works = this.deps(t).filter((d) => d.kind === 'work')
-            for (const dep of works) this.rework(dep, note)
+            // o Verificar volta a esperar e as dependências voltam ao líder numa transação só:
+            // se uma delas não grava, o Verificar não roda de novo sobre o trabalho de antes
             this.update(t, {
               status: 'pending',
               outcome: null,
               outcomeNote: null,
               attempts: 0,
             })
+            const works = this.deps(t).filter((d) => d.kind === 'work')
+            this.joining = true
+            for (const dep of works) this.rework(dep, note)
+            this.joining = false
           } else {
             this.fail(t, run)
           }
@@ -572,6 +583,7 @@ class PlanStepper {
         from: t.origin.status,
         runId: t.origin.currentRun?.id ?? null,
         patch: {},
+        ...(this.joining ? { join: true as const } : {}),
       }
       this.updates.set(t.id, action)
       this.actions.push(action)

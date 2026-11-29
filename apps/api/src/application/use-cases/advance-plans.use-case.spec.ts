@@ -112,6 +112,7 @@ describe('AdvancePlans', () => {
         workspace: {
           slug: 'central-de-ajuda',
           branch: 'capricorn/plan-central-de-ajuda',
+          commitMessage: 'Central de ajuda: tarefa 1 · Tarefa 1',
         },
         resumeSessionId: null,
       }),
@@ -596,6 +597,106 @@ describe('AdvancePlans', () => {
     expect(await postsOf(first.id)).toEqual([])
     expect(topTask(repos, other.id, 2).status).toBe('distributing')
     expect(sent).toHaveLength(1)
+  })
+
+  describe('Verificar asks for rework', () => {
+    /** O Verificar (Rui) terminou pedindo rework da tarefa 1. */
+    async function verifyAskedRework() {
+      const work = await workDone()
+      await repos.plans.createSubtasks(work.id, [
+        { title: 'FAQ', detail: '', assigneeId: 'kim' },
+      ])
+      repos.data.agents.get('rui')!.rank = 'specialist'
+      await useCase.execute()
+      const verify = topTask(repos, plan.id, 2)
+      expect(verify).toMatchObject({ status: 'working', verifierId: 'rui' })
+      setTask(repos, verify.id, {
+        outcome: 'rework',
+        outcomeNote: 'O critério 1 falhou',
+      })
+      await repos.runs.update(verify.currentRunId!, { status: 'completed' })
+      return { work, verify }
+    }
+
+    it('the dependency and the Verificar change together', async () => {
+      const { work, verify } = await verifyAskedRework()
+
+      await useCase.execute()
+
+      expect(topTask(repos, plan.id, 2)).toMatchObject({
+        status: 'pending',
+        currentRunId: null,
+        outcome: null,
+      })
+      expect(topTask(repos, plan.id, 1)).toMatchObject({
+        status: 'distributing',
+        reworks: 1,
+        reworkNote: 'O critério 1 falhou',
+      })
+      expect(assigns().at(-1)).toMatchObject({
+        role: 'distribute',
+        taskId: work.id,
+        agentId: 'iara',
+      })
+      expect(runsOf(verify.id)).toHaveLength(1)
+    })
+
+    it('a dependency that cannot be sent back undoes the Verificar too (no re-run on unchanged work)', async () => {
+      const { verify } = await verifyAskedRework()
+      const verifyRun = verify.currentRunId
+      vi.spyOn(repos.cloudCommands, 'enqueue').mockRejectedValueOnce(
+        new Error('fila caiu'),
+      )
+
+      await expect(useCase.execute()).rejects.toBeInstanceOf(PlanStepError)
+
+      // nada gravado: o Verificar continua com a execução terminada e a tarefa 1 entregue
+      expect(topTask(repos, plan.id, 2)).toMatchObject({
+        status: 'working',
+        currentRunId: verifyRun,
+        outcome: 'rework',
+      })
+      expect(topTask(repos, plan.id, 1).status).toBe('done')
+      expect(runsOf(verify.id)).toHaveLength(1)
+
+      // a próxima rodada aplica as duas juntas
+      await useCase.execute()
+      expect(topTask(repos, plan.id, 2).status).toBe('pending')
+      expect(topTask(repos, plan.id, 1).status).toBe('distributing')
+      expect(runsOf(verify.id)).toHaveLength(1)
+    })
+
+    it('a dependency whose leader left in the meantime: the whole group waits for the next round', async () => {
+      await verifyAskedRework()
+      const findDetail = repos.agents.findDetail.bind(repos.agents)
+      vi.spyOn(repos.agents, 'findDetail').mockImplementation(async (id) =>
+        id === 'iara' ? null : findDetail(id),
+      )
+
+      await expect(useCase.execute()).rejects.toBeInstanceOf(PlanStepError)
+
+      expect(topTask(repos, plan.id, 2).status).toBe('working')
+      expect(topTask(repos, plan.id, 1).status).toBe('done')
+    })
+
+    it('a dependency failing at the rework ceiling is audited with the group', async () => {
+      const { work } = await verifyAskedRework()
+      setTask(repos, work.id, { reworks: 2 })
+
+      await useCase.execute()
+
+      expect(topTask(repos, plan.id, 1)).toMatchObject({
+        status: 'failed',
+        failureReason: '3 reprovas',
+      })
+      expect(topTask(repos, plan.id, 2).status).toBe('pending')
+      expect(audit.events).toContainEqual(
+        expect.objectContaining({
+          action: 'task.failed',
+          subjectId: work.id,
+        }),
+      )
+    })
   })
 
   it('a failure while preparing a dispatch skips that group too', async () => {

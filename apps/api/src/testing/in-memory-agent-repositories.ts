@@ -1355,6 +1355,22 @@ export function createInMemoryAgentRepositories(
         data.approvalNotifiedAt.set(id, at)
         return true
       },
+      async expirePendingOfRun(runId, at) {
+        const ids: string[] = []
+        for (const a of data.approvals.values()) {
+          if (
+            a.runId !== runId ||
+            a.type !== 'permission' ||
+            a.status !== 'pending'
+          ) {
+            continue
+          }
+          Object.assign(a, { status: 'expired', expiresAt: at })
+          data.approvalNotifiedAt.set(a.id, at)
+          ids.push(a.id)
+        }
+        return ids
+      },
     },
     permissionExceptions: {
       async create({ id, createdAt, ...input }) {

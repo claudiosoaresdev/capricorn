@@ -1040,6 +1040,23 @@ describe('stepPlan · verify', () => {
       }),
     ])
     expect(planStatus).toBe('running')
+    // Verificar primeiro (abre o grupo); as dependências entram no mesmo grupo (`join`)
+    const updates = ofKind(actions, 'update')
+    expect(updates.map((u) => [u.taskId, u.join])).toEqual([
+      ['v', undefined],
+      ['t1', true],
+      ['t2', true],
+    ])
+    expect(
+      actions.findIndex((a) => a.kind === 'update' && a.taskId === 'v'),
+    ).toBe(0)
+  })
+
+  it('outside the Verificar rework, no update joins the previous group', () => {
+    const { actions } = stepPlan([work1, work2, verify()], ctx())
+    expect(ofKind(actions, 'update').every((u) => u.join === undefined)).toBe(
+      true,
+    )
   })
 
   it('verify rework counts toward MAX_REWORKS of each dependency', () => {
