@@ -42,7 +42,14 @@ const postView = z.object({
           .nullable()
           .describe('`null`: o agente saiu da empresa.'),
       }),
-      z.object({ kind: z.literal('person'), name: z.string() }),
+      z.object({
+        kind: z.literal('person'),
+        userId: z
+          .string()
+          .nullable()
+          .describe('Quem postou; `null` se o post não guardou.'),
+        name: z.string(),
+      }),
       z.object({ kind: z.literal('system') }),
     ])
     .describe('Quem escreveu.'),

@@ -50,7 +50,7 @@ describe('feed routes', () => {
       post: {
         id: expect.any(String),
         type: 'message',
-        author: { kind: 'person', name: 'Ana' },
+        author: { kind: 'person', userId: expect.any(String), name: 'Ana' },
         text: '@Vex, prioriza os termos de instalação',
         targetSquad: null,
         approvalId: null,

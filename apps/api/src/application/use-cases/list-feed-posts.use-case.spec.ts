@@ -89,7 +89,7 @@ describe('ListFeedPosts', () => {
     const { posts } = await useCase.execute(input())
 
     expect(posts.map((p) => p.author)).toEqual(
-      Array(3).fill({ kind: 'person', name: 'Ana' }),
+      Array(3).fill({ kind: 'person', userId: 'user-ana', name: 'Ana' }),
     )
     expect(findById).toHaveBeenCalledTimes(1)
   })
@@ -138,7 +138,7 @@ describe('ListFeedPosts', () => {
       {
         id: personPost.id,
         type: 'message',
-        author: { kind: 'person', name: 'Ana' },
+        author: { kind: 'person', userId: 'user-ana', name: 'Ana' },
         text: '@Vex, prioriza a instalação',
         targetSquad: null,
         approvalId: null,
@@ -185,7 +185,7 @@ describe('ListFeedPosts', () => {
         },
       },
       { kind: 'agent', agent: null },
-      { kind: 'person', name: 'Pessoa' },
+      { kind: 'person', userId: 'user-sumiu', name: 'Pessoa' },
       expect.objectContaining({ kind: 'agent' }),
     ])
     expect(posts[3]!.targetSquad).toBeNull()
@@ -206,7 +206,7 @@ describe('ListFeedPosts', () => {
 
     expect(posts.map((p) => p.author)).toStrictEqual([
       { kind: 'agent', agent: null },
-      { kind: 'person', name: 'Pessoa' },
+      { kind: 'person', userId: null, name: 'Pessoa' },
     ])
   })
 

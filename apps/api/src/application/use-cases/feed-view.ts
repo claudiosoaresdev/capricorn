@@ -30,10 +30,13 @@ export interface ThreadInput extends FeedInput {
   readonly threadId: string
 }
 
-/** Quem escreveu o post. Agente que saiu da empresa: `agent: null`. */
+/**
+ * Quem escreveu o post. Agente que saiu da empresa: `agent: null`. Pessoa: o `userId` (para a
+ * web mostrar "Você" nos posts de quem lê; `null` se o post não guardou) e o nome.
+ */
 export type PostAuthor =
   | { kind: 'agent'; agent: AgentMini | null }
-  | { kind: 'person'; name: string }
+  | { kind: 'person'; userId: string | null; name: string }
   | { kind: 'system' }
 
 export interface PostView {
@@ -134,7 +137,11 @@ export async function loadFeedAuthors(
         return { kind: 'agent', agent: agent(post.authorAgentId) }
       }
       if (post.authorKind === 'person') {
-        return { kind: 'person', name: await personName(post.authorUserId) }
+        return {
+          kind: 'person',
+          userId: post.authorUserId,
+          name: await personName(post.authorUserId),
+        }
       }
       return { kind: 'system' }
     },
