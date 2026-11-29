@@ -32,6 +32,7 @@ import { Link, usePathname } from '@/i18n/navigation'
 
 import { CompanySwitcher } from './company-switcher'
 import { CompanyTree } from './company-tree'
+import { ProjectNav } from './project-nav'
 import { ProjectSwitcher } from './project-switcher'
 import { UserMenu } from './user-menu'
 
@@ -72,7 +73,9 @@ const items = [
  * Barra lateral (Paper "Menu lateral"): Sidebar do shadcn com fundo fill-1,
  * marca e empresa no topo, navegação (item 32, ícone 16 text-muted; mouse
  * tint-hover, atual tint-selected; "Equipes e squads" leva ao organograma), a
- * árvore da empresa (equipe → squad → agente) e a conta no rodapé. Logo abaixo
+ * grupo "Neste projeto" ("Planos", com "{n} trabalhando", leva ao chat da
+ * Capri na aba Plano), a árvore da empresa (equipe → squad → agente) e a
+ * conta no rodapé. Logo abaixo
  * da empresa, o seletor de projeto; "Abrir pasta" chama `onOpenFolder` (a
  * janela "Abrir projeto"). "Sua vez" leva o número de pedidos pendentes (ponto
  * e número primary, como "1 sua vez" do Paper; some com 0). "Limites" leva o
@@ -183,6 +186,7 @@ export function AppSidebar({
             </nav>
           </SidebarGroupContent>
         </SidebarGroup>
+        <ProjectNav onNavigate={closeMobile} />
         <CompanyTree onNavigate={closeMobile} />
       </SidebarContent>
 

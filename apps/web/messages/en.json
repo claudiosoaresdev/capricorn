@@ -53,7 +53,12 @@
       "team_exists": "This sector already has a team.",
       "role_cannot_lead": "This agent's role can't lead.",
       "squad_other_team": "Only squads in the same team. To change sector, hire in the other team.",
-      "not_squad_member": "This agent is not in this squad."
+      "not_squad_member": "This agent is not in this squad.",
+      "plan_not_awaiting_start": "This plan has already started or was replaced.",
+      "plan_finished": "This plan has already ended.",
+      "task_not_paused": "This task is not paused.",
+      "task_not_failed": "This task has not failed.",
+      "agent_gone": "The agent is no longer in the squad."
     },
     "rateLimited": {
       "title": "Too many attempts",
@@ -344,7 +349,10 @@
       "limitsAlert": {
         "warning": "Warning",
         "exhausted": "Out of credit"
-      }
+      },
+      "project": "In this project",
+      "plans": "Plans",
+      "plansWorking": "{count} working"
     },
     "company": {
       "switch": "Switch company",
@@ -879,7 +887,9 @@
       "denied": "Denied",
       "openRequest": "Open request",
       "openPermissions": "Open permissions"
-    }
+    },
+    "placeholderAdjust": "Ask {agent} to adjust the plan",
+    "placeholderPlanRunning": "Send {agent} a note without stopping the plan"
   },
   "hire": {
     "title": "Hire agent",
@@ -1461,6 +1471,141 @@
       "noAgents": "No one to move.",
       "submit": "Move {name}",
       "submitEmpty": "Move"
+    }
+  },
+  "plan": {
+    "time": "{hour}:{minute}",
+    "card": {
+      "title": "Plan · {title}",
+      "counts": "{tasks, plural, one {# task} other {# tasks}} · {squads, plural, one {# squad} other {# squads}}",
+      "acceptance": "Acceptance: {text}",
+      "verifyAcceptance": "Specialist+ reviewer who delivered nothing",
+      "documentAcceptance": "Spec {file} written · automatic step",
+      "verifySquad": "Quality",
+      "noSquad": "—",
+      "after": "after {list}",
+      "noDeps": "—",
+      "start": "Start plan",
+      "adjust": "Adjust",
+      "estimate": "estimate US$ {usd} · ~{minutes} min",
+      "replaced": "Replaced",
+      "replacedAt": "replaced at {time}",
+      "cancelled": "Cancelled",
+      "cancelledAt": "{done} of {total} done · cancelled at {time}"
+    },
+    "timeline": {
+      "started": "You started the plan · {time}",
+      "cancelled": "You cancelled the plan · {time}",
+      "completed": "Plan <strong>Completed</strong> · {time} · Document wrote the spec",
+      "source": "Source: <code>{file}</code> · {elapsed} · US$ {cost} estimated"
+    },
+    "box": {
+      "task": "Task {n} · {title}",
+      "paused": {
+        "badge": "Paused · No approval",
+        "expired": "expired {time}",
+        "title": "Nobody allowed {agent}’s command in 24 h",
+        "body": "The plan depends on this step, so it stopped here.",
+        "resume": "Resume and ask again",
+        "talk": "Talk to {agent}"
+      },
+      "failed": {
+        "badge": "Failed",
+        "attempts": "{count, plural, one {# attempt} other {# attempts}}",
+        "title": "{title} failed",
+        "retry": "Try again",
+        "openRun": "See the run"
+      },
+      "noCredit": {
+        "badge": "No credit",
+        "squad": "{squad} · monthly limit",
+        "title": "{squad} reached 100% of the limit",
+        "body": "{agent} and the rest of the squad paused. Other tasks keep going on their squads’ credit. Only Owner or Admin change the limit.",
+        "increase": "Raise limit",
+        "spending": "See squad spending"
+      },
+      "cancelled": {
+        "badge": "Cancelled",
+        "plan": "Plan · {title}",
+        "meta": "{time} · {done} of {total} done",
+        "title": "The plan was cancelled",
+        "body": "What was already done stays on branch {branch} and in the feed.",
+        "feed": "See in feed"
+      },
+      "agent": "the agent"
+    },
+    "panel": {
+      "label": "Plan panel",
+      "tab": "Plan",
+      "eyebrow": "BOARD PLANS",
+      "pick": "{index} of {total}",
+      "pickLabel": "Choose plan",
+      "status": {
+        "awaiting_start": "Awaiting start",
+        "running": "Working",
+        "paused": "Paused",
+        "no_credit": "No credit",
+        "failed": "Failed",
+        "completed": "Completed",
+        "cancelled": "Cancelled",
+        "waiting_leader": "No leader",
+        "waiting_reviewer": "No reviewer"
+      },
+      "detail": {
+        "awaiting_start": "· {tasks, plural, one {# task} other {# tasks}} · {squads, plural, one {# squad} other {# squads}} · nothing running",
+        "running": "· {done} of {total} done · {agents, plural, one {# agent} other {# agents}}{queued, plural, =0 {} other { · # queued}} · {elapsed}",
+        "waiting_leader": "· task {n} waiting for a leader · {done} of {total} done",
+        "waiting_reviewer": "· task {n} waiting for a reviewer · {done} of {total} done",
+        "paused": "· {count, plural, one {# step without approval} other {# steps without approval}} · {done} of {total} done",
+        "failed": "· task {n} failed · {done} of {total} done",
+        "no_credit": "· {squad} at the limit · {done} of {total} done",
+        "completed": "· {done} of {total} done · {elapsed} · US$ {cost}",
+        "cancelled": "· {done} of {total} done · cancelled at {time}"
+      },
+      "cancel": "Cancel plan",
+      "confirm": {
+        "title": "Cancel the plan {title}?",
+        "description": "{runs, plural, =0 {Nothing is running now.} one {The running execution stops now.} other {The # running executions stop now.}} The remaining tasks don’t start and Document doesn’t run. This can’t be undone.",
+        "keepsEyebrow": "WHAT STAYS",
+        "keeps": "What was already done stays on the branch and in the feed.",
+        "branch": "{branch} · {done} of {total} done",
+        "back": "Back",
+        "confirm": "Cancel plan",
+        "pending": "Cancelling…"
+      }
+    },
+    "task": {
+      "title": "{n} · {title}",
+      "reviewer": "reviewer",
+      "noLeader": "no leader",
+      "noReviewer": "no reviewer",
+      "notRun": "won’t run",
+      "status": {
+        "waiting": "Waiting",
+        "waitingDeps": "Waiting",
+        "working": "Working",
+        "queued": "Queued",
+        "done": "Done",
+        "paused": "Paused",
+        "noCredit": "No credit",
+        "failed": "Failed",
+        "cancelled": "Cancelled",
+        "noLeader": "No leader",
+        "noReviewer": "No reviewer"
+      },
+      "detail": {
+        "leaderDistributes": "· leader assigns",
+        "deps": "· {count, plural, one {task} other {tasks}} {list}",
+        "progress": "· {done} of {total}",
+        "queued": "· waiting for a slot",
+        "paused": "· No approval",
+        "noCredit": "· 100% of the limit",
+        "failed": "· {count, plural, one {# attempt} other {# attempts}}",
+        "stoppedAt": "· stopped at {done} of {total}",
+        "notStarted": "· didn’t start",
+        "openTeams": "· Open Teams →"
+      },
+      "subtasks": "Subtasks of task {n}"
     }
   }
 }

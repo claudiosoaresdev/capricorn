@@ -53,7 +53,12 @@
       "team_exists": "Já existe uma equipe desse setor.",
       "role_cannot_lead": "A função deste agente não lidera.",
       "squad_other_team": "Só squads da mesma equipe. Para mudar de setor, contrate na outra equipe.",
-      "not_squad_member": "Este agente não está neste squad."
+      "not_squad_member": "Este agente não está neste squad.",
+      "plan_not_awaiting_start": "Este plano já começou ou foi substituído.",
+      "plan_finished": "Este plano já terminou.",
+      "task_not_paused": "Esta tarefa não está pausada.",
+      "task_not_failed": "Esta tarefa não falhou.",
+      "agent_gone": "O agente não está mais no squad."
     },
     "rateLimited": {
       "title": "Muitas tentativas",
@@ -344,7 +349,10 @@
       "limitsAlert": {
         "warning": "Atenção",
         "exhausted": "Sem crédito"
-      }
+      },
+      "project": "Neste projeto",
+      "plans": "Planos",
+      "plansWorking": "{count} trabalhando"
     },
     "company": {
       "switch": "Trocar de empresa",
@@ -879,7 +887,9 @@
       "denied": "Recusado",
       "openRequest": "Abrir pedido",
       "openPermissions": "Abrir permissões"
-    }
+    },
+    "placeholderAdjust": "Peça um ajuste no plano para {agent}",
+    "placeholderPlanRunning": "Mandar recado para {agent} sem parar o plano"
   },
   "hire": {
     "title": "Contratar agente",
@@ -1461,6 +1471,141 @@
       "noAgents": "Ninguém para mover.",
       "submit": "Mover {name}",
       "submitEmpty": "Mover"
+    }
+  },
+  "plan": {
+    "time": "{hour}h{minute}",
+    "card": {
+      "title": "Plano · {title}",
+      "counts": "{tasks, plural, one {# tarefa} other {# tarefas}} · {squads, plural, one {# squad} other {# squads}}",
+      "acceptance": "Aceite: {text}",
+      "verifyAcceptance": "Revisor Especialista+ que não fez nenhuma entrega",
+      "documentAcceptance": "Ficha {file} escrita · passo automático",
+      "verifySquad": "Qualidade",
+      "noSquad": "—",
+      "after": "após {list}",
+      "noDeps": "—",
+      "start": "Iniciar plano",
+      "adjust": "Ajustar",
+      "estimate": "estimativa US$ {usd} · ~{minutes} min",
+      "replaced": "Substituído",
+      "replacedAt": "substituído às {time}",
+      "cancelled": "Cancelado",
+      "cancelledAt": "{done} de {total} prontos · cancelado às {time}"
+    },
+    "timeline": {
+      "started": "Você iniciou o plano · {time}",
+      "cancelled": "Você cancelou o plano · {time}",
+      "completed": "Plano <strong>Concluído</strong> · {time} · Documentar escreveu a ficha",
+      "source": "Fonte: <code>{file}</code> · {elapsed} · US$ {cost} estimado"
+    },
+    "box": {
+      "task": "Tarefa {n} · {title}",
+      "paused": {
+        "badge": "Pausado · Sem aprovação",
+        "expired": "expirou {time}",
+        "title": "Ninguém liberou o comando do {agent} em 24 h",
+        "body": "O plano depende deste passo, então ele parou aqui.",
+        "resume": "Retomar e pedir de novo",
+        "talk": "Falar com {agent}"
+      },
+      "failed": {
+        "badge": "Falhou",
+        "attempts": "{count, plural, one {# tentativa} other {# tentativas}}",
+        "title": "{title} falhou",
+        "retry": "Tentar de novo",
+        "openRun": "Ver a execução"
+      },
+      "noCredit": {
+        "badge": "Sem crédito",
+        "squad": "{squad} · limite do mês",
+        "title": "{squad} chegou a 100% do limite",
+        "body": "{agent} e o resto do squad pausaram. As outras tarefas seguem com o crédito dos squads delas. Só Dono ou Admin mudam o limite.",
+        "increase": "Aumentar limite",
+        "spending": "Ver gastos do squad"
+      },
+      "cancelled": {
+        "badge": "Cancelado",
+        "plan": "Plano · {title}",
+        "meta": "{time} · {done} de {total} prontos",
+        "title": "O plano foi cancelado",
+        "body": "O que já foi feito fica na branch {branch} e no feed.",
+        "feed": "Ver no feed"
+      },
+      "agent": "agente"
+    },
+    "panel": {
+      "label": "Painel do plano",
+      "tab": "Plano",
+      "eyebrow": "PLANOS DA DIRETORIA",
+      "pick": "{index} de {total}",
+      "pickLabel": "Escolher plano",
+      "status": {
+        "awaiting_start": "Aguardando início",
+        "running": "Trabalhando",
+        "paused": "Pausado",
+        "no_credit": "Sem crédito",
+        "failed": "Falhou",
+        "completed": "Concluído",
+        "cancelled": "Cancelado",
+        "waiting_leader": "Sem líder",
+        "waiting_reviewer": "Sem revisor"
+      },
+      "detail": {
+        "awaiting_start": "· {tasks, plural, one {# tarefa} other {# tarefas}} · {squads, plural, one {# squad} other {# squads}} · nada rodando",
+        "running": "· {done} de {total} prontos · {agents, plural, one {# agente} other {# agentes}}{queued, plural, =0 {} other { · # na fila}} · {elapsed}",
+        "waiting_leader": "· tarefa {n} esperando líder · {done} de {total} prontos",
+        "waiting_reviewer": "· tarefa {n} esperando revisor · {done} de {total} prontos",
+        "paused": "· {count, plural, one {# passo sem aprovação} other {# passos sem aprovação}} · {done} de {total} prontos",
+        "failed": "· tarefa {n} falhou · {done} de {total} prontos",
+        "no_credit": "· {squad} no limite · {done} de {total} prontos",
+        "completed": "· {done} de {total} prontos · {elapsed} · US$ {cost}",
+        "cancelled": "· {done} de {total} prontos · cancelado às {time}"
+      },
+      "cancel": "Cancelar plano",
+      "confirm": {
+        "title": "Cancelar o plano {title}?",
+        "description": "{runs, plural, =0 {Nada está rodando agora.} one {A execução em andamento para agora.} other {As # execuções em andamento param agora.}} As tarefas que faltam não começam e Documentar não roda. Não dá para desfazer.",
+        "keepsEyebrow": "O QUE FICA",
+        "keeps": "O que já foi feito fica na branch e no feed.",
+        "branch": "{branch} · {done} de {total} prontos",
+        "back": "Voltar",
+        "confirm": "Cancelar plano",
+        "pending": "Cancelando…"
+      }
+    },
+    "task": {
+      "title": "{n} · {title}",
+      "reviewer": "revisor",
+      "noLeader": "sem líder",
+      "noReviewer": "sem revisor",
+      "notRun": "não roda",
+      "status": {
+        "waiting": "Aguardando",
+        "waitingDeps": "Esperando",
+        "working": "Trabalhando",
+        "queued": "Na fila",
+        "done": "Concluído",
+        "paused": "Pausado",
+        "noCredit": "Sem crédito",
+        "failed": "Falhou",
+        "cancelled": "Cancelado",
+        "noLeader": "Sem líder",
+        "noReviewer": "Sem revisor"
+      },
+      "detail": {
+        "leaderDistributes": "· líder distribui",
+        "deps": "· {count, plural, one {tarefa} other {tarefas}} {list}",
+        "progress": "· {done} de {total}",
+        "queued": "· espera vaga",
+        "paused": "· Sem aprovação",
+        "noCredit": "· 100% do limite",
+        "failed": "· {count, plural, one {# tentativa} other {# tentativas}}",
+        "stoppedAt": "· parou em {done} de {total}",
+        "notStarted": "· não começou",
+        "openTeams": "· Abrir Equipes →"
+      },
+      "subtasks": "Subtarefas da tarefa {n}"
     }
   }
 }

@@ -3,10 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useCurrentCompany } from '@/hooks/use-current-company'
 import { api, ensureAccessToken } from '@/lib/api/client'
-import type { ChatHistory, ChatMessage } from '@/lib/api/types'
+import type { ChatHistory, ChatMessage, PlanView } from '@/lib/api/types'
 import { copyText } from '@/lib/clipboard'
 import { apiError } from '@/testing/api-error'
 import { sessionAs } from '@/testing/hire-fixtures'
+import { at, planView, withTasks } from '@/testing/plan-fixtures'
 import { renderWithProviders } from '@/testing/providers'
 
 import { AgentChat } from './agent-chat'
@@ -815,5 +816,145 @@ describe('AgentChat', () => {
         screen.queryByRole('link', { name: 'Abrir permissões' }),
       ).toBeNull()
     })
+  })
+
+  describe('chat da Capri: plano', () => {
+    const plansUrl = '/companies/c1/projects/p1/plans'
+
+    function capriWith(
+      plans: PlanView[],
+      messages: ChatMessage[],
+      search = '',
+    ) {
+      get.mockImplementation((url: string) =>
+        Promise.resolve(url === plansUrl ? { data: plans } : history(messages)),
+      )
+      const onUrlUpdate = vi.fn()
+      renderWithProviders(
+        <AgentChat projectId="p1" agentId="a1" agentName="Capri" capri />,
+        { searchParams: search, onUrlUpdate },
+      )
+      return { onUrlUpdate }
+    }
+
+    const conversation = [
+      person({ text: 'Quero uma central de ajuda nova.' }),
+      agent({ text: 'Quebrei em 5 tarefas.' }),
+    ]
+
+    it('rascunho: cartão sob a mensagem da execução, painel e o compositor de ajuste', async () => {
+      capriWith([planView()], conversation)
+
+      const card = await screen.findByText('Plano · Central de ajuda')
+      const reply = screen.getByText('Quebrei em 5 tarefas.')
+      expect(
+        reply.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+      expect(
+        screen.getByRole('complementary', { name: 'Painel do plano' }),
+      ).toBeDefined()
+      expect(screen.getByRole('tab', { name: 'Plano' })).toBeDefined()
+      const box = screen.getByPlaceholderText(
+        'Peça um ajuste no plano para Capri',
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Ajustar' }))
+      expect(document.activeElement).toBe(box)
+      expect(get).toHaveBeenCalledWith(plansUrl)
+    })
+
+    it('rodando: "Mandar recado…"; substituído recolhido com a hora do seguinte', async () => {
+      const old = planView({
+        id: 'old',
+        status: 'replaced',
+        createdAt: at(18, 20),
+      })
+      const other = planView({
+        id: 'other',
+        chatId: 'chat9',
+        proposedByRunId: 'r9',
+        createdAt: at(18, 22),
+      })
+      const current = planView({
+        id: 'new',
+        status: 'running',
+        startedAt: at(18, 30),
+        createdAt: at(18, 24),
+      })
+      capriWith([current, other, old], conversation)
+
+      expect(await screen.findByText('substituído às 18h24')).toBeDefined()
+      expect(
+        screen.getByPlaceholderText(
+          'Mandar recado para Capri sem parar o plano',
+        ),
+      ).toBeDefined()
+      expect(screen.getByText('Você iniciou o plano · 18h30')).toBeDefined()
+      // o painel mostra os do projeto sem os substituídos, o mais novo primeiro
+      expect(
+        screen.getByRole('button', { name: 'Escolher plano' }).textContent,
+      ).toBe('1 de 2')
+      // o plano de outra conversa não tem cartão aqui
+      expect(screen.getAllByText('Plano · Central de ajuda')).toHaveLength(2)
+    })
+
+    it('?plan=<id> escolhe o plano do painel; o seletor grava tab e plan', async () => {
+      const first = planView({
+        id: 'pl-a',
+        title: 'Busca nova',
+        proposedByRunId: 'rx',
+      })
+      const second = planView({ id: 'pl-b', proposedByRunId: 'ry' })
+      const { onUrlUpdate } = capriWith(
+        [first, second],
+        conversation,
+        '?plan=pl-b',
+      )
+      expect(
+        await screen.findByRole('heading', {
+          level: 2,
+          name: 'Central de ajuda',
+        }),
+      ).toBeDefined()
+      fireEvent.pointerDown(
+        screen.getByRole('button', { name: 'Escolher plano' }),
+        { button: 0, ctrlKey: false },
+      )
+      fireEvent.click(
+        await screen.findByRole('menuitemradio', { name: 'Busca nova' }),
+      )
+      await waitFor(() =>
+        expect(onUrlUpdate).toHaveBeenCalledWith(
+          expect.objectContaining({ queryString: '?plan=pl-a&tab=plan' }),
+        ),
+      )
+    })
+
+    it('concluído: compositor normal; sem planos: sem painel', async () => {
+      const done = withTasks(
+        planView({
+          status: 'completed',
+          startedAt: at(18, 22),
+          finishedAt: at(19, 47),
+        }),
+        {},
+      )
+      capriWith([done], conversation)
+      expect(await screen.findByText('Plano · Central de ajuda')).toBeDefined()
+      expect(screen.getByPlaceholderText('Mensagem para Capri')).toBeDefined()
+    })
+
+    it('sem planos não há painel; fora da Capri nem pede os planos', async () => {
+      capriWith([], conversation)
+      await screen.findByText('Quebrei em 5 tarefas.')
+      await waitFor(() => expect(get).toHaveBeenCalledWith(plansUrl))
+      expect(screen.queryByRole('complementary')).toBeNull()
+    })
+  })
+
+  it('outro agente: não pede os planos', async () => {
+    get.mockResolvedValue(history([person(), agent()]))
+    renderChat()
+    await screen.findByText('É um monorepo.')
+    expect(get).not.toHaveBeenCalledWith('/companies/c1/projects/p1/plans')
   })
 })

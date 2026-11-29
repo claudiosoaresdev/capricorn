@@ -9,6 +9,9 @@ import { useCurrentCompany } from '@/hooks/use-current-company'
 
 import { AgentChat } from './agent-chat'
 
+/** Função da Capri (Diretoria): o chat dela ganha o plano. */
+const CAPRI_ROLE_ID = 'board.director'
+
 /**
  * Chat com o agente contratado: nome e rosto vêm da ficha
  * (`GET /companies/:companyId/agents/:agentId`) da empresa dona do projeto.
@@ -56,6 +59,7 @@ export function ProjectAgentChat({
       agentId={agentId}
       agentName={agent.data.name}
       agentIcon={{ face: agent.data.iconFace, scheme: agent.data.iconScheme }}
+      capri={agent.data.role?.id === CAPRI_ROLE_ID}
     />
   )
 }

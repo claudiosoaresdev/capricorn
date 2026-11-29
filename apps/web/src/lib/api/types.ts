@@ -517,3 +517,84 @@ export type CreatedProject = {
   name: string
   linkRequestId: string | null
 }
+
+/** Situação de um plano da Capri (`@capricorn/agents` `PLAN_STATUSES`). */
+export type PlanStatus =
+  | 'awaiting_start'
+  | 'running'
+  | 'paused'
+  | 'no_credit'
+  | 'failed'
+  | 'completed'
+  | 'cancelled'
+  | 'replaced'
+
+export type PlanTaskKind = 'work' | 'verify' | 'document' | 'subtask'
+
+export type PlanTaskStatus =
+  | 'pending'
+  | 'waiting_leader'
+  | 'waiting_reviewer'
+  | 'distributing'
+  | 'working'
+  | 'reviewing'
+  | 'paused_no_approval'
+  | 'paused_no_credit'
+  | 'failed'
+  | 'done'
+  | 'cancelled'
+
+/** Um agente no plano (a Capri inclusa). */
+export type PlanAgent = {
+  id: string
+  name: string
+  rank: AgentRank
+  iconFace: number
+  iconScheme: AgentIconScheme
+}
+
+/** Uma tarefa do plano (ou subtarefa, com `subtasks` vazia). */
+export type PlanTask = {
+  id: string
+  n: number
+  kind: PlanTaskKind
+  title: string
+  acceptance: string
+  status: PlanTaskStatus
+  /** `null`: sem squad, ou o squad não existe mais. */
+  squad: { id: string; name: string } | null
+  dependsOn: number[]
+  leader: PlanAgent | null
+  assignee: PlanAgent | null
+  verifier: PlanAgent | null
+  attempts: number
+  reworks: number
+  failureReason: string | null
+  /** A execução atual espera vaga no runner ("Na fila"). */
+  queued: boolean
+  /** O pedido de permissão que expirou e segura o passo. */
+  pausedApproval: { id: string; summary: string; expiredAt: string } | null
+  threadId: string | null
+  /** Só as da rodada atual. */
+  subtasks: PlanTask[]
+}
+
+/** `GET /companies/:id/projects/:projectId/plans` (mais novo primeiro); datas em ISO. */
+export type PlanView = {
+  id: string
+  chatId: string
+  proposedByRunId: string
+  title: string
+  summary: string
+  slug: string
+  branch: string
+  status: PlanStatus
+  estimateUsd: number
+  estimateMinutes: number
+  costUsd: number
+  createdAt: string
+  startedAt: string | null
+  finishedAt: string | null
+  fichaPath: string
+  tasks: PlanTask[]
+}
