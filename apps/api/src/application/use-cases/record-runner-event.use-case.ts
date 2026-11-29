@@ -420,7 +420,7 @@ export class RecordRunnerEvent {
           type: 'approval',
           authorKind: 'agent',
           authorAgentId: agentId,
-          text: permissionPostText(request),
+          text: permissionPostText(agent.name, request),
           approvalId: approval.id,
           runId,
           eventId: `approval:${approval.id}`,
@@ -772,6 +772,14 @@ export class RecordRunnerEvent {
 
     return this.inTransaction(async (tx) => {
       if (!(await this.firstDelivery(tx, event))) return 'duplicate'
+      // a tarefa pode ter mudado depois da leitura (plano cancelado, outra execução): confere e
+      // segura a linha (update com guarda) antes de gravar; a outra rodada concorrente espera
+      const still = await tx.plans.updateTask(
+        task.id,
+        { status: 'distributing' },
+        { status: ['distributing'], currentRunId: runId },
+      )
+      if (!still) throw new IgnoredEvent()
       const thread = await threadOfTask(tx, task)
       if (!thread) throw new IgnoredEvent()
       const tasks = (await tx.plans.listByProject(run.projectId)).flatMap(

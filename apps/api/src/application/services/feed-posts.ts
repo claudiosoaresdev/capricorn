@@ -1,4 +1,4 @@
-import type { PermissionRequest } from '@capricorn/agents'
+import type { FlowAction, PermissionRequest } from '@capricorn/agents'
 import type {
   FeedRepository,
   PlanRepository,
@@ -28,12 +28,29 @@ export const systemPostText = {
   planCancelled: (person: string) => `Plano cancelado por ${person}`,
 } as const
 
+/** Verbo do pedido sem comando (arquivo ou tool), como na Sua vez: "ler", "editar"… */
+const PERMISSION_VERBS: Record<FlowAction, string> = {
+  READ: 'ler',
+  EDIT: 'editar',
+  RUN_COMMAND: 'rodar',
+  PUSH: 'fazer push com',
+  MERGE: 'fazer merge com',
+}
+
 /**
- * Texto do post `approval` que um pedido de permissão de tarefa deixa na thread: a mesma linha
- * que o runner mostra no stream ("Esperando a Sua vez · …"), com o comando, o arquivo ou a tool.
+ * Texto do post `approval` que um pedido de permissão de tarefa deixa na thread (Paper p-Y-0):
+ * "{agente} pediu para rodar {comando}"; sem comando, o verbo da ação e o arquivo (ou a tool):
+ * "{agente} pediu para editar {caminho}". A web põe "● Sua vez · " antes e "Abrir em Sua vez →"
+ * depois.
  */
-export function permissionPostText(request: PermissionRequest): string {
-  return `Esperando a Sua vez · ${request.command ?? request.path ?? request.toolName}`
+export function permissionPostText(
+  agent: string,
+  request: PermissionRequest,
+): string {
+  if (request.command !== null) {
+    return `${agent} pediu para rodar ${request.command}`
+  }
+  return `${agent} pediu para ${PERMISSION_VERBS[request.action]} ${request.path ?? request.toolName}`
 }
 
 export interface ThreadOfTaskDeps {

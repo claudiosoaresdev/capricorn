@@ -49,22 +49,52 @@ describe('permissionPostText', () => {
     path: null,
   }
 
-  it('shows the command, else the path, else the tool', () => {
-    expect(permissionPostText(request)).toBe(
-      'Esperando a Sua vez · git push origin main',
+  it('command: "{agente} pediu para rodar {comando}"', () => {
+    expect(permissionPostText('Vex', request)).toBe(
+      'Vex pediu para rodar git push origin main',
     )
     expect(
-      permissionPostText({
+      permissionPostText('Vex', {
+        ...request,
+        action: 'RUN_COMMAND',
+        command: 'npm test',
+      }),
+    ).toBe('Vex pediu para rodar npm test')
+  })
+
+  it('without command: the action verb and the path, else the tool', () => {
+    expect(
+      permissionPostText('Vex', {
         ...request,
         action: 'EDIT',
         toolName: 'Edit',
         command: null,
         path: 'src/a.ts',
       }),
-    ).toBe('Esperando a Sua vez · src/a.ts')
+    ).toBe('Vex pediu para editar src/a.ts')
     expect(
-      permissionPostText({ ...request, toolName: 'WebFetch', command: null }),
-    ).toBe('Esperando a Sua vez · WebFetch')
+      permissionPostText('Vex', {
+        ...request,
+        action: 'READ',
+        toolName: 'Read',
+        command: null,
+        path: 'docs/x.md',
+      }),
+    ).toBe('Vex pediu para ler docs/x.md')
+    expect(
+      permissionPostText('Vex', {
+        ...request,
+        action: 'RUN_COMMAND',
+        toolName: 'WebFetch',
+        command: null,
+      }),
+    ).toBe('Vex pediu para rodar WebFetch')
+    expect(permissionPostText('Vex', { ...request, command: null })).toBe(
+      'Vex pediu para fazer push com Bash',
+    )
+    expect(
+      permissionPostText('Vex', { ...request, action: 'MERGE', command: null }),
+    ).toBe('Vex pediu para fazer merge com Bash')
   })
 })
 

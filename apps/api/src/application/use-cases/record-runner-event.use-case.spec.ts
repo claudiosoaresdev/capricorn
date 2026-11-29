@@ -1601,6 +1601,27 @@ describe('plans and feed', () => {
       ])
     })
 
+    it('two propose_plan calls in the same Capri run: the second replaces the draft', async () => {
+      await useCase.execute('runner-1', planProposed())
+
+      expect(
+        await useCase.execute(
+          'runner-1',
+          planProposed('ev-plan-2', proposal({ title: 'Ajuste' })),
+        ),
+      ).toBe('applied')
+
+      expect(
+        plans().map(({ proposedByRunId, status }) => ({
+          proposedByRunId,
+          status,
+        })),
+      ).toEqual([
+        { proposedByRunId: 'run-capri', status: 'replaced' },
+        { proposedByRunId: 'run-capri', status: 'awaiting_start' },
+      ])
+    })
+
     it('a slug taken in the project gets a free one', async () => {
       await useCase.execute('runner-1', planProposed())
 
@@ -2137,6 +2158,25 @@ describe('plans and feed', () => {
         ])
       })
 
+      it('task cancelled between the read and the write: ignored, nothing written', async () => {
+        const original = repos.plans.updateTask.bind(repos.plans)
+        vi.spyOn(repos.plans, 'updateTask').mockImplementationOnce(
+          async (id, patch, guard) => {
+            // "Cancelar plano" chegou entre a leitura da tarefa e a transação
+            await original('t1', { status: 'cancelled' })
+            return original(id, patch, guard)
+          },
+        )
+
+        expect(await useCase.execute('runner-1', subtasksEvent())).toBe(
+          'ignored',
+        )
+
+        expect(childrenOf('t1')).toEqual([])
+        expect(repos.data.feedPosts).toEqual([])
+        expect(repos.data.runEvents.has('ev-subtasks')).toBe(false)
+      })
+
       it('task.subtasks outside distributing is ignored', async () => {
         await repos.plans.updateTask('t1', { status: 'working' })
 
@@ -2348,7 +2388,7 @@ describe('plans and feed', () => {
             type: 'approval',
             authorKind: 'agent',
             authorAgentId: 'vex',
-            text: 'Esperando a Sua vez · git push origin main',
+            text: 'Vex pediu para rodar git push origin main',
             approvalId: approval!.id,
             runId: 'run-vex',
           }),
