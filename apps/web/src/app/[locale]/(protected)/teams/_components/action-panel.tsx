@@ -72,7 +72,7 @@ export function ActionPanel({
           </Button>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
+        <div className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-5">
           {error ? (
             <FormAlert>
               {apiErrorMessage(error) ?? common(errorMessageKey(error))}

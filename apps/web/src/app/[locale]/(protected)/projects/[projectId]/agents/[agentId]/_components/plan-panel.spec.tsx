@@ -57,6 +57,14 @@ describe('PlanPanel', () => {
   })
   afterEach(() => vi.useRealTimers())
 
+  it('a área que rola é o bloco de contenção dos textos sr-only, que não esticam a página', () => {
+    renderPanel(planView())
+    const scroller = screen.getByRole('tabpanel')
+    expect(scroller.className).toContain('relative')
+    expect(scroller.className).toContain('overflow-y-auto')
+    expect(scroller.className).toContain('overscroll-contain')
+  })
+
   it('aguardando início: aba Plano, eyebrow, seletor, título, status, branch, resumo e o grafo', () => {
     renderPanel(planView())
     expect(screen.getByRole('tab', { name: 'Plano' })).toBeDefined()

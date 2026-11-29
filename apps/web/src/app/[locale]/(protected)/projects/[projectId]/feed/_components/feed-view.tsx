@@ -155,7 +155,7 @@ export function FeedView({ projectId }: { projectId: string }) {
       </section>
       <aside
         className={cn(
-          'w-panel shrink-0 overflow-y-auto border-l border-divider bg-surface max-lg:w-full max-lg:border-l-0',
+          'relative w-panel shrink-0 overflow-y-auto overscroll-contain border-l border-divider bg-surface max-lg:w-full max-lg:border-l-0',
           threadParam && 'max-lg:hidden',
         )}
       >
