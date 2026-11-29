@@ -241,6 +241,8 @@ describe('ListFeedPosts', () => {
       mention(ask.id, 'quem-saiu', 1),
       mention(again.id, 'vex', 2),
       mention(help.id, 'vera', 3),
+      // feita há mais de 24 h: esquecida, fora
+      mention(ask.id, 'rui', -24 * 60 - 1),
     ])
     const reply = async (
       agentId: string,

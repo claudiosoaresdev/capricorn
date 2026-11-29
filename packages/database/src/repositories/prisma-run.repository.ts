@@ -211,7 +211,7 @@ export function createPrismaRunRepositories(
           WHERE "runId" IN (${Prisma.join([...runIds])})
             AND "type" IN ('run.tool', 'run.started')
             AND "seq" >= 0
-          ORDER BY "runId", "seq" DESC`
+          ORDER BY "runId", "seq" DESC, "createdAt" DESC, "id" DESC`
         return new Map(
           rows.map(({ runId, summary, at }) => [runId, { summary, at }]),
         )

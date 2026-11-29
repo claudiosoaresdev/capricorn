@@ -5,6 +5,7 @@ import type {
   RunEventRepository,
 } from '@capricorn/database'
 
+import type { ClockPort } from '../ports/outbound/clock.port.js'
 import { ROLE_FALLBACK_TITLE } from '../services/agent-brief.js'
 import {
   type FeedAuthors,
@@ -44,7 +45,11 @@ export interface ListFeedPostsDeps extends FeedViewDeps {
     'findThread' | 'listPosts' | 'listOpenMentions'
   >
   readonly runEvents: Pick<RunEventRepository, 'latestActivity'>
+  readonly clock: ClockPort
 }
+
+/** Uma menção sem resposta há mais que isso é esquecida: não fica "vai responder" para sempre. */
+export const OPEN_MENTION_WINDOW_MS = 24 * 60 * 60 * 1000
 
 /** Do menos ao mais adiantado: com várias menções ao mesmo agente, vale a mais adiantada. */
 const STATE_ORDER: readonly RespondingView['state'][] = [
@@ -72,7 +77,10 @@ export class ListFeedPosts {
         limit: FEED_PAGE_SIZE,
       }),
       loadFeedAuthors(this.deps, input.companyId),
-      this.deps.feed.listOpenMentions(thread.id),
+      this.deps.feed.listOpenMentions(
+        thread.id,
+        new Date(this.deps.clock.now().getTime() - OPEN_MENTION_WINDOW_MS),
+      ),
     ])
     return {
       posts: await presentPosts(authors, posts),

@@ -358,6 +358,26 @@ describe('runEvents.latestActivity', () => {
       anEvent({ id: 'd2', runId: 'run-2', seq: 1, type: 'run.delta' }),
     )
 
+    // mesmo seq (não deveria acontecer): desempata pela data e pelo id
+    await runEvents.insertIgnoringDuplicate(
+      anEvent({
+        id: 's3a',
+        runId: 'run-3',
+        seq: 0,
+        type: 'run.started',
+        createdAt: minutesFrom(NOW, 7),
+      }),
+    )
+    await runEvents.insertIgnoringDuplicate(
+      anEvent({
+        id: 's3b',
+        runId: 'run-3',
+        seq: 0,
+        type: 'run.started',
+        createdAt: minutesFrom(NOW, 8),
+      }),
+    )
+
     const activity = await runEvents.latestActivity(['run-1', 'run-2', 'run-3'])
 
     expect(activity).toStrictEqual(
@@ -367,6 +387,7 @@ describe('runEvents.latestActivity', () => {
           { summary: 'Rodando npm run build', at: minutesFrom(NOW, 2) },
         ],
         ['run-2', { summary: null, at: minutesFrom(NOW, 5) }],
+        ['run-3', { summary: null, at: minutesFrom(NOW, 8) }],
       ]),
     )
     expect(await runEvents.latestActivity([])).toStrictEqual(new Map())

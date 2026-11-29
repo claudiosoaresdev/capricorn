@@ -1186,11 +1186,12 @@ export function createInMemoryAgentRepositories(
         }
         return count
       },
-      async listOpenMentions(threadId) {
+      async listOpenMentions(threadId, since) {
         return data.feedMentions
           .filter(
             (m) =>
               m.threadId === threadId &&
+              m.createdAt >= since &&
               data.feedPosts.some(
                 (p) => p.id === m.postId && p.authorKind === 'person',
               ),
@@ -1571,7 +1572,13 @@ export function createInMemoryAgentRepositories(
               e.seq >= 0 &&
               (e.type === 'run.tool' || e.type === 'run.started'),
           )
-          .sort((a, b) => a.seq - b.seq)
+          .sort(
+            // como no Postgres: seq, depois a data e o id
+            (a, b) =>
+              a.seq - b.seq ||
+              a.createdAt.getTime() - b.createdAt.getTime() ||
+              a.id.localeCompare(b.id),
+          )
         // a última por seq vence
         for (const e of events) {
           activity.set(e.runId, {

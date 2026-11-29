@@ -132,9 +132,11 @@ export interface FeedRepository {
   markMentionsDelivered(ids: readonly string[], runId: string): Promise<number>
   /**
    * As menções da thread feitas por pessoa ainda sem resposta (`OpenMention`), da mais antiga
-   * para a mais nova. A entregue a uma execução que terminou sai (a resposta já vem no post).
+   * para a mais nova, só as feitas a partir de `since` (uma menção esquecida não fica "vai
+   * responder" para sempre). A entregue a uma execução que terminou sai (a resposta já vem no
+   * post).
    */
-  listOpenMentions(threadId: string): Promise<OpenMention[]>
+  listOpenMentions(threadId: string, since: Date): Promise<OpenMention[]>
   /** As respostas (`reply`) com thread que terminaram e ainda não foram dadas (`UnpostedReply`), da mais antiga para a mais nova. */
   listUnpostedReplies(): Promise<UnpostedReply[]>
 }
@@ -265,7 +267,7 @@ export function createPrismaFeedRepository(
         })
         return count
       },
-      async listOpenMentions(threadId) {
+      async listOpenMentions(threadId, since) {
         const rows = await prisma.$queryRaw<
           {
             agentId: string
@@ -279,6 +281,7 @@ export function createPrismaFeedRepository(
           JOIN "FeedPost" p ON p."id" = m."postId"
           LEFT JOIN "Run" r ON r."id" = m."deliveredRunId"
           WHERE m."threadId" = ${threadId}
+            AND m."createdAt" >= ${since}
             AND p."authorKind" = 'PERSON'::"FeedAuthorKind"
             AND (m."deliveredRunId" IS NULL
               OR r."status" IN ('QUEUED'::"RunStatus", 'RUNNING'::"RunStatus"))

@@ -395,6 +395,8 @@ describe('feed open mentions', () => {
       // menção feita por agente (pedido de ajuda) e de outra thread: fora
       mention(byAgent!.id, thread.id, 'a-2', 5),
       mention(elsewhere!.id, other.id, 'a-4', 6),
+      // antes do corte (`since`): fora
+      mention(person!.id, thread.id, 'a-4', -2),
     ])
     const ids = new Map(
       (await feed.listPendingMentions()).map((m) => [
@@ -409,7 +411,9 @@ describe('feed open mentions', () => {
     await feed.markMentionsDelivered([ids.get(`${person!.id}:a-2`)!], 'r-queue')
     await feed.markMentionsDelivered([ids.get(`${person!.id}:a-3`)!], 'r-done')
 
-    expect(await feed.listOpenMentions(thread.id)).toStrictEqual([
+    expect(
+      await feed.listOpenMentions(thread.id, minutesFrom(NOW, 0)),
+    ).toStrictEqual([
       {
         agentId: world.agentId,
         run: { id: 'r-run', status: 'running' },
