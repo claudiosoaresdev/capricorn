@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { SquadNameTakenError, TeamExistsError } from '@capricorn/database'
+import {
+  PlanSlugTakenError,
+  SquadNameTakenError,
+  TeamExistsError,
+} from '@capricorn/database'
 
 import { createInMemoryAgentRepositories } from './in-memory-agent-repositories.js'
 
@@ -336,5 +340,363 @@ describe('teams (em memória)', () => {
     const [team] = await repos.teams.listTree('c1')
 
     expect(team!.squads[0]!.createdBy).toEqual({ userId: 'u9', name: 'u9' })
+  })
+})
+
+describe('runs.listActiveByAgent (em memória)', () => {
+  it('lista as execuções na fila ou rodando do agente, da mais antiga para a mais nova', async () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 10, 29, 12, minute))
+    const run = (id: string, status: string, minute: number, agentId = 'a1') =>
+      repos.data.runs.set(id, {
+        id,
+        agentId,
+        status,
+        createdAt: at(minute),
+      } as never)
+    run('r1', 'running', 2)
+    run('r2', 'queued', 1)
+    run('r3', 'completed', 0)
+    run('r4', 'queued', 0, 'a2')
+
+    expect((await repos.runs.listActiveByAgent('a1')).map((r) => r.id)).toEqual(
+      ['r2', 'r1'],
+    )
+  })
+
+  it('create grava a execução de tarefa sem chat', async () => {
+    const run = await repos.runs.create({
+      companyId: 'c1',
+      projectId: 'p1',
+      agentId: 'a1',
+      chatId: null,
+      taskId: 't1',
+      threadId: 'th1',
+      taskRole: 'review',
+    })
+
+    expect(run).toMatchObject({
+      chatId: null,
+      taskId: 't1',
+      threadId: 'th1',
+      taskRole: 'review',
+      resultText: null,
+    })
+    expect(
+      await repos.runs.create({
+        companyId: 'c1',
+        projectId: 'p1',
+        agentId: 'a1',
+        chatId: 'chat-1',
+      }),
+    ).toMatchObject({ taskId: null, threadId: null, taskRole: null })
+  })
+})
+
+describe('plans (em memória)', () => {
+  const NOW = new Date('2026-11-29T12:00:00Z')
+  const draft = (
+    overrides: Partial<Parameters<typeof repos.plans.createDraft>[0]> = {},
+  ) =>
+    repos.plans.createDraft({
+      companyId: 'c1',
+      projectId: 'p1',
+      chatId: 'chat-1',
+      proposedByRunId: 'run-p1',
+      slug: 'login',
+      title: 'Login',
+      summary: 'Resumo',
+      estimateUsd: 1,
+      estimateMinutes: 30,
+      createdByUserId: 'u1',
+      tasks: [
+        { n: 1, kind: 'work', title: 'T1', acceptance: 'A1', squadId: 's1' },
+        {
+          id: 'task-verify',
+          n: 2,
+          kind: 'verify',
+          title: 'T2',
+          acceptance: 'A2',
+          dependsOn: [1],
+          createdAt: NOW,
+        },
+      ],
+      ...overrides,
+    })
+
+  it('createDraft cria o rascunho com as tarefas e troca o anterior do mesmo chat', async () => {
+    const first = await draft()
+    const other = await draft({ chatId: 'chat-2', slug: 'outro' })
+
+    const second = await draft({
+      id: 'plan-2',
+      slug: 'login-2',
+      createdAt: NOW,
+    })
+
+    expect(second).toMatchObject({
+      id: 'plan-2',
+      status: 'awaiting_start',
+      startedAt: null,
+      createdAt: NOW,
+    })
+    expect((await repos.plans.findById(first.id))?.status).toBe('replaced')
+    expect((await repos.plans.findById(other.id))?.status).toBe(
+      'awaiting_start',
+    )
+    expect(await repos.plans.findById('nada')).toBeNull()
+    const [listed] = await repos.plans.listByProject('p1')
+    expect(listed!.id).toBe('plan-2')
+    expect(listed!.tasks.map((t) => [t.n, t.kind, t.dependsOn])).toEqual([
+      [1, 'work', []],
+      [2, 'verify', [1]],
+    ])
+    expect(listed!.tasks[0]).toMatchObject({
+      status: 'pending',
+      squadId: 's1',
+      detail: '',
+      currentRun: null,
+    })
+    expect(listed!.tasks[1]!.id).toBe('task-verify')
+  })
+
+  it('slug repetido no projeto → PlanSlugTakenError, sem trocar o rascunho', async () => {
+    const first = await draft()
+
+    await expect(draft()).rejects.toBeInstanceOf(PlanSlugTakenError)
+
+    expect((await repos.plans.findById(first.id))?.status).toBe(
+      'awaiting_start',
+    )
+    expect(await repos.plans.listSlugs('p1')).toEqual(['login'])
+    expect(await repos.plans.listSlugs('p9')).toEqual([])
+  })
+
+  it('listActive e transitionPlan', async () => {
+    const plan = await draft()
+    expect(await repos.plans.listActive()).toEqual([])
+
+    const start = () =>
+      repos.plans.transitionPlan(plan.id, ['awaiting_start'], {
+        status: 'running',
+        startedByUserId: 'u1',
+      })
+    expect(await start()).toBe(true)
+    expect(await start()).toBe(false)
+    expect(await repos.plans.transitionPlan('nada', ['running'], {})).toBe(
+      false,
+    )
+
+    expect((await repos.plans.listActive()).map((p) => p.id)).toEqual([plan.id])
+  })
+
+  it('updateTask com guarda de status perde para a mudança concorrente', async () => {
+    await draft()
+    const task = (await repos.plans.listByProject('p1'))[0]!.tasks[0]!
+    await repos.runs.create({
+      id: 'run-t1',
+      companyId: 'c1',
+      projectId: 'p1',
+      agentId: 'a1',
+      chatId: null,
+      taskId: task.id,
+      taskRole: 'work',
+    })
+
+    expect(
+      await repos.plans.updateTask(task.id, {
+        status: 'working',
+        currentRunId: 'run-t1',
+      }),
+    ).toBe(true)
+    const results = await Promise.all([
+      repos.plans.updateTask(
+        task.id,
+        { status: 'done' },
+        { status: ['working'] },
+      ),
+      repos.plans.updateTask(
+        task.id,
+        { status: 'done' },
+        { status: ['working'] },
+      ),
+    ])
+    expect(results.filter(Boolean)).toHaveLength(1)
+    expect(await repos.plans.updateTask('nada', { status: 'done' })).toBe(false)
+
+    const listed = (await repos.plans.listByProject('p1'))[0]!.tasks[0]!
+    expect(listed).toMatchObject({ status: 'done' })
+    expect(listed.currentRun).toMatchObject({ id: 'run-t1' })
+    expect((await repos.plans.findTaskByRun('run-t1'))?.id).toBe(task.id)
+    expect(await repos.plans.findTaskByRun('nada')).toBeNull()
+  })
+
+  it('createSubtasks numera as filhas 1..k e continua na rodada seguinte', async () => {
+    await draft()
+    const parent = (await repos.plans.listByProject('p1'))[0]!.tasks[0]!
+    await repos.plans.updateTask(parent.id, { reworks: 1, assigneeId: 'x' })
+
+    const created = await repos.plans.createSubtasks(parent.id, [
+      { title: 'a', detail: 'd', assigneeId: 'a2' },
+      { id: 'sub-b', title: 'b', detail: '', assigneeId: 'a1' },
+    ])
+    const more = await repos.plans.createSubtasks(parent.id, [
+      { title: 'c', detail: '', assigneeId: 'a1' },
+    ])
+
+    expect(created.map((t) => [t.n, t.kind, t.round, t.squadId])).toEqual([
+      [1, 'subtask', 1, 's1'],
+      [2, 'subtask', 1, 's1'],
+    ])
+    expect(created[1]!.id).toBe('sub-b')
+    expect(more.map((t) => t.n)).toEqual([3])
+    // subtarefa sem responsável (o agente saiu) não entra
+    await repos.plans.updateTask(more[0]!.id, { assigneeId: null })
+    expect(await repos.plans.listAssigneeIds(parent.planId)).toEqual([
+      'a1',
+      'a2',
+    ])
+    await expect(
+      repos.plans.createSubtasks('nada', [
+        { title: 'x', detail: '', assigneeId: 'a1' },
+      ]),
+    ).rejects.toThrow()
+  })
+})
+
+describe('feed (em memória)', () => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 10, 29, 12, minute))
+
+  it('a Geral e a thread da tarefa nascem uma vez só', async () => {
+    const general = await repos.feed.findOrCreateGeneral('c1', 'p1')
+    const again = await repos.feed.findOrCreateGeneral('c1', 'p1')
+    const task = await repos.feed.createTaskThread('c1', 'p1', 't1')
+    const taskAgain = await repos.feed.createTaskThread('c1', 'p1', 't1')
+
+    expect(again.id).toBe(general.id)
+    expect(general).toMatchObject({ generalOf: 'p1', taskId: null })
+    expect(taskAgain.id).toBe(task.id)
+    expect(task).toMatchObject({ taskId: 't1', generalOf: null })
+    expect(await repos.feed.findThread(task.id)).toEqual(task)
+    expect(await repos.feed.findThread('nada')).toBeNull()
+  })
+
+  it('posts: eventId repetido → null; listThreads e listPosts', async () => {
+    const general = await repos.feed.findOrCreateGeneral('c1', 'p1')
+    const task = await repos.feed.createTaskThread('c1', 'p1', 't1')
+    repos.data.feedThreads.get(task.id)!.createdAt = at(30)
+    await repos.feed.findOrCreateGeneral('c1', 'p2')
+
+    const first = await repos.feed.createPost({
+      threadId: general.id,
+      type: 'message',
+      authorKind: 'person',
+      authorUserId: 'u1',
+      text: 'p1',
+      eventId: 'ev-1',
+      createdAt: at(1),
+    })
+    expect(first).toMatchObject({
+      authorAgentId: null,
+      authorUserId: 'u1',
+      targetSquadId: null,
+      approvalId: null,
+      runId: null,
+      eventId: 'ev-1',
+    })
+    expect(
+      await repos.feed.createPost({
+        threadId: general.id,
+        type: 'message',
+        authorKind: 'person',
+        text: 'de novo',
+        eventId: 'ev-1',
+      }),
+    ).toBeNull()
+    for (const minute of [2, 3]) {
+      await repos.feed.createPost({
+        threadId: general.id,
+        type: 'report',
+        authorKind: 'agent',
+        authorAgentId: 'a1',
+        text: `p${minute}`,
+        createdAt: at(minute),
+      })
+    }
+    await repos.feed.createPost({
+      threadId: general.id,
+      type: 'system',
+      authorKind: 'system',
+      text: 'sem data',
+    })
+
+    const threads = await repos.feed.listThreads('p1')
+    expect(threads.map((t) => [t.id, t.postCount])).toEqual([
+      [task.id, 0],
+      [general.id, 4],
+    ])
+    expect(threads[1]!.lastPost?.text).toBe('p3')
+
+    expect(
+      (await repos.feed.listPosts(general.id, { limit: 2 })).map((p) => p.text),
+    ).toEqual(['p2', 'p3'])
+    expect(
+      (await repos.feed.listPosts(general.id, { after: at(1), limit: 5 })).map(
+        (p) => p.text,
+      ),
+    ).toEqual(['p2', 'p3'])
+  })
+
+  it('menções pendentes e entregues', async () => {
+    await repos.feed.createMentions([
+      {
+        postId: 'post-1',
+        threadId: 'th1',
+        projectId: 'p1',
+        agentId: 'a1',
+        createdAt: at(2),
+      },
+      {
+        id: 'm-old',
+        postId: 'post-1',
+        threadId: 'th1',
+        projectId: 'p1',
+        agentId: 'a2',
+      },
+    ])
+
+    const pending = await repos.feed.listPendingMentions()
+    expect(pending.map((m) => m.agentId)).toEqual(['a2', 'a1'])
+    expect(pending[0]).toMatchObject({ id: 'm-old', deliveredRunId: null })
+
+    expect(await repos.feed.markMentionsDelivered(['m-old'], 'run-1')).toBe(1)
+    expect(await repos.feed.markMentionsDelivered(['m-old'], 'run-2')).toBe(0)
+    expect(
+      (await repos.feed.listPendingMentions()).map((m) => m.agentId),
+    ).toEqual(['a1'])
+  })
+
+  it('transaction desfaz planos e feed junto', async () => {
+    await expect(
+      repos.transaction(async (tx) => {
+        await tx.feed.findOrCreateGeneral('c1', 'p1')
+        await tx.plans.createDraft({
+          companyId: 'c1',
+          projectId: 'p1',
+          chatId: 'chat-1',
+          proposedByRunId: 'run-1',
+          slug: 's',
+          title: 'T',
+          summary: '',
+          estimateUsd: 0,
+          estimateMinutes: 1,
+          createdByUserId: 'u1',
+          tasks: [],
+        })
+        throw new Error('desfaz')
+      }),
+    ).rejects.toThrow('desfaz')
+
+    expect(repos.data.plans.size).toBe(0)
+    expect(repos.data.feedThreads.size).toBe(0)
   })
 })

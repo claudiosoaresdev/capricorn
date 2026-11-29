@@ -1,0 +1,227 @@
+import type { FeedPostType } from '@capricorn/agents'
+
+import type {
+  FeedMention as MentionRow,
+  FeedPost as PostRow,
+  FeedThread as ThreadRow,
+  Prisma,
+} from '../generated/client.ts'
+import { fromPrismaEnum, toPrismaEnum } from './enum-mapping.ts'
+
+export type FeedAuthorKindName = 'agent' | 'person' | 'system'
+
+export type ThreadRecord = {
+  id: string
+  companyId: string
+  projectId: string
+  /** A tarefa da thread; `null` na Geral. */
+  taskId: string | null
+  /** Na Geral, o id do projeto; senão `null`. */
+  generalOf: string | null
+  createdAt: Date
+}
+
+export type PostRecord = {
+  id: string
+  threadId: string
+  type: FeedPostType
+  authorKind: FeedAuthorKindName
+  authorAgentId: string | null
+  authorUserId: string | null
+  text: string
+  targetSquadId: string | null
+  approvalId: string | null
+  runId: string | null
+  /** Id do envelope do runner que gerou o post (contra reenvio). */
+  eventId: string | null
+  createdAt: Date
+}
+
+export type NewPost = {
+  id?: string
+  threadId: string
+  type: FeedPostType
+  authorKind: FeedAuthorKindName
+  authorAgentId?: string | null
+  authorUserId?: string | null
+  text: string
+  targetSquadId?: string | null
+  approvalId?: string | null
+  runId?: string | null
+  eventId?: string | null
+  createdAt?: Date
+}
+
+export type ThreadSummary = ThreadRecord & {
+  postCount: number
+  lastPost: PostRecord | null
+}
+
+export type MentionRecord = {
+  id: string
+  postId: string
+  threadId: string
+  projectId: string
+  agentId: string
+  /** A execução que levou a menção ao agente; `null` = pendente. */
+  deliveredRunId: string | null
+  createdAt: Date
+}
+
+export type NewMention = Omit<
+  MentionRecord,
+  'id' | 'deliveredRunId' | 'createdAt'
+> & {
+  id?: string
+  createdAt?: Date
+}
+
+export interface FeedRepository {
+  /** A thread Geral do projeto; criada na primeira vez (uma só, mesmo com chamadas concorrentes). */
+  findOrCreateGeneral(
+    companyId: string,
+    projectId: string,
+  ): Promise<ThreadRecord>
+  /** A thread da tarefa; se já existe, devolve a que existe. */
+  createTaskThread(
+    companyId: string,
+    projectId: string,
+    taskId: string,
+  ): Promise<ThreadRecord>
+  /** Threads do projeto com o total de posts e o último, da atividade mais recente para a mais antiga. */
+  listThreads(projectId: string): Promise<ThreadSummary[]>
+  findThread(id: string): Promise<ThreadRecord | null>
+  /**
+   * Posts em ordem de criação. Sem `after`, a última página (os `limit` mais novos); com `after`,
+   * os `limit` primeiros depois dessa data (consulta a cada 5 s).
+   */
+  listPosts(
+    threadId: string,
+    page: { after?: Date; limit: number },
+  ): Promise<PostRecord[]>
+  /** Grava o post; `null` = `eventId` repetido (reenvio do runner), nada gravado. */
+  createPost(post: NewPost): Promise<PostRecord | null>
+  createMentions(rows: readonly NewMention[]): Promise<void>
+  /** Menções ainda não entregues, da mais antiga para a mais nova. */
+  listPendingMentions(): Promise<MentionRecord[]>
+  /** Marca como entregues pela execução `runId` as que ainda estão pendentes; devolve quantas. */
+  markMentionsDelivered(ids: readonly string[], runId: string): Promise<number>
+}
+
+export type PrismaFeedRepository = { feed: FeedRepository }
+
+function toPost(row: PostRow): PostRecord {
+  return {
+    ...row,
+    type: fromPrismaEnum(row.type),
+    authorKind: fromPrismaEnum(row.authorKind),
+  }
+}
+
+const toThread = (row: ThreadRow): ThreadRecord => ({ ...row })
+const toMention = (row: MentionRow): MentionRecord => ({ ...row })
+
+export function createPrismaFeedRepository(
+  prisma: Prisma.TransactionClient,
+): PrismaFeedRepository {
+  /**
+   * Cria sem erro de único (`ON CONFLICT DO NOTHING`, que não aborta a transação em volta); se já
+   * existia (corrida ou repetição), devolve a que existe.
+   */
+  async function createOnce(
+    data: Prisma.FeedThreadCreateManyInput,
+    where: Prisma.FeedThreadWhereUniqueInput,
+  ): Promise<ThreadRecord> {
+    const [created] = await prisma.feedThread.createManyAndReturn({
+      data: [data],
+      skipDuplicates: true,
+    })
+    return toThread(
+      created ?? (await prisma.feedThread.findUniqueOrThrow({ where })),
+    )
+  }
+
+  return {
+    feed: {
+      findOrCreateGeneral(companyId, projectId) {
+        return createOnce(
+          { companyId, projectId, generalOf: projectId },
+          { generalOf: projectId },
+        )
+      },
+      createTaskThread(companyId, projectId, taskId) {
+        return createOnce({ companyId, projectId, taskId }, { taskId })
+      },
+      async listThreads(projectId) {
+        const rows = await prisma.feedThread.findMany({
+          where: { projectId },
+          include: {
+            _count: { select: { posts: true } },
+            posts: {
+              orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+              take: 1,
+            },
+          },
+        })
+        const summaries = rows.map(({ _count, posts, ...thread }) => ({
+          ...toThread(thread),
+          postCount: _count.posts,
+          lastPost: posts[0] ? toPost(posts[0]) : null,
+        }))
+        const activity = (t: ThreadSummary) =>
+          (t.lastPost?.createdAt ?? t.createdAt).getTime()
+        return summaries.sort((a, b) => activity(b) - activity(a))
+      },
+      async findThread(id) {
+        const row = await prisma.feedThread.findUnique({ where: { id } })
+        return row ? toThread(row) : null
+      },
+      async listPosts(threadId, { after, limit }) {
+        if (after) {
+          const rows = await prisma.feedPost.findMany({
+            where: { threadId, createdAt: { gt: after } },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: limit,
+          })
+          return rows.map(toPost)
+        }
+        const rows = await prisma.feedPost.findMany({
+          where: { threadId },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: limit,
+        })
+        return rows.reverse().map(toPost)
+      },
+      async createPost({ type, authorKind, ...post }) {
+        const [row] = await prisma.feedPost.createManyAndReturn({
+          data: [
+            {
+              ...post,
+              type: toPrismaEnum(type),
+              authorKind: toPrismaEnum(authorKind),
+            },
+          ],
+          skipDuplicates: true,
+        })
+        return row ? toPost(row) : null
+      },
+      async createMentions(rows) {
+        await prisma.feedMention.createMany({ data: [...rows] })
+      },
+      async listPendingMentions() {
+        const rows = await prisma.feedMention.findMany({
+          where: { deliveredRunId: null },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        })
+        return rows.map(toMention)
+      },
+      async markMentionsDelivered(ids, runId) {
+        const { count } = await prisma.feedMention.updateMany({
+          where: { id: { in: [...ids] }, deliveredRunId: null },
+          data: { deliveredRunId: runId },
+        })
+        return count
+      },
+    },
+  }
+}

@@ -282,6 +282,31 @@ describe('RecordRunnerEvent', () => {
     expect(agentMessages()[0]).toMatchObject({ text: '', status: 'failed' })
   })
 
+  it('run.finished of a run without chat only finishes the run (no chat message)', async () => {
+    await repos.runs.create({
+      id: 'run-task',
+      companyId: 'acme',
+      projectId: 'p1',
+      agentId: 'agent-1',
+      chatId: null,
+      taskId: 'task-1',
+      taskRole: 'work',
+    })
+
+    const outcome = await useCase.execute('runner-1', {
+      ...finished('ev-task-end'),
+      payload: { ...finished().payload, runId: 'run-task' },
+    } as RecordableRunnerEvent)
+
+    expect(outcome).toBe('applied')
+    expect(repos.data.runs.get('run-task')).toMatchObject({
+      status: 'completed',
+      sessionId: 'claude-1',
+      costUsd: 0.25,
+    })
+    expect(agentMessages()).toEqual([])
+  })
+
   it('plan and feed events are acked and ignored until plans are recorded', async () => {
     const events: RecordableRunnerEvent[] = [
       {

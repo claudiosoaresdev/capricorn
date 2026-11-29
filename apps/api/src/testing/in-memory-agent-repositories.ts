@@ -18,8 +18,13 @@ import {
   type ChatMessageRecord,
   type ChatRecord,
   type CloudCommandRecord,
+  type MentionRecord,
   NameTakenError,
   type PermissionExceptionRecord,
+  type PlanRecord,
+  PlanSlugTakenError,
+  type PlanWithTasks,
+  type PostRecord,
   type ProjectRecord,
   type ProjectRunnerRecord,
   type RankRestrictionInput,
@@ -29,10 +34,13 @@ import {
   type RunRecord,
   type SpendingLimitRecord,
   SquadNameTakenError,
+  type TaskRecord,
   TeamExistsError,
   type TeamTree,
   type TeamTreeAgent,
   type TeamTreePerson,
+  type ThreadRecord,
+  type ThreadSummary,
 } from '@capricorn/database'
 
 import type { AgentRepositories } from '../application/ports/outbound/agent-repositories.port.js'
@@ -79,6 +87,14 @@ export type InMemorySquad = {
 const byCreatedAt = <T extends { createdAt: Date }>(a: T, b: T) =>
   a.createdAt.getTime() - b.createdAt.getTime()
 
+/** Planos que o varredor olha (como no banco). */
+const ACTIVE_PLAN_STATUSES: readonly PlanRecord['status'][] = [
+  'running',
+  'paused',
+  'no_credit',
+  'failed',
+]
+
 /**
  * Repositórios dos agentes em memória, com os dados expostos para os specs conferirem.
  * `audit`: a auditoria gravada (a mesma do auth) que `auditEvents` lê; sem ela, uma vazia.
@@ -121,6 +137,11 @@ export function createInMemoryAgentRepositories(
     limits: [] as (SpendingLimitRecord & { companyId: string })[],
     /** Nome de cada pessoa nos chats e nos pedidos (no banco vem da tabela de usuários). */
     userNames: new Map<string, string>(),
+    plans: new Map<string, PlanRecord>(),
+    tasks: new Map<string, TaskRecord>(),
+    feedThreads: new Map<string, ThreadRecord>(),
+    feedPosts: [] as PostRecord[],
+    feedMentions: [] as MentionRecord[],
   }
 
   const person = (userId: string | null | undefined): TeamTreePerson | null =>
@@ -168,6 +189,69 @@ export function createInMemoryAgentRepositories(
         for (const [k, v] of source as Map<string, unknown>) target.set(k, v)
       }
     }
+  }
+
+  /** O plano com as tarefas (topo e subtarefas, por criação e número) e a execução atual de cada. */
+  const withTasks = (plan: PlanRecord): PlanWithTasks => ({
+    ...structuredClone(plan),
+    tasks: [...data.tasks.values()]
+      .filter((t) => t.planId === plan.id)
+      .sort((a, b) => byCreatedAt(a, b) || a.n - b.n)
+      .map((t) => {
+        const run = t.currentRunId ? data.runs.get(t.currentRunId) : undefined
+        return {
+          ...structuredClone(t),
+          currentRun: run ? { ...run } : null,
+        }
+      }),
+  })
+  const newTask = (
+    fields: Pick<TaskRecord, 'planId' | 'n' | 'kind' | 'title' | 'acceptance'> &
+      Partial<TaskRecord>,
+  ): TaskRecord => ({
+    id: nextId('task'),
+    parentId: null,
+    detail: '',
+    squadId: null,
+    dependsOn: [],
+    status: 'pending',
+    leaderId: null,
+    assigneeId: null,
+    verifierId: null,
+    attempts: 0,
+    reworks: 0,
+    outcome: null,
+    outcomeNote: null,
+    reworkNote: null,
+    pendingRole: null,
+    solo: false,
+    round: 0,
+    pausedApprovalId: null,
+    failureReason: null,
+    currentRunId: null,
+    sessionId: null,
+    startedAt: null,
+    finishedAt: null,
+    createdAt: EPOCH,
+    ...fields,
+  })
+  /** Acha a thread pelo critério; senão cria (uma só, como os únicos do banco). */
+  const threadOnce = (
+    match: (t: ThreadRecord) => boolean,
+    fields: Pick<ThreadRecord, 'companyId' | 'projectId'> &
+      Partial<ThreadRecord>,
+  ): ThreadRecord => {
+    const found = [...data.feedThreads.values()].find(match)
+    if (found) return { ...found }
+    const thread: ThreadRecord = {
+      id: nextId('thread'),
+      taskId: null,
+      generalOf: null,
+      createdAt: EPOCH,
+      ...fields,
+    }
+    data.feedThreads.set(thread.id, thread)
+    return { ...thread }
   }
 
   /** As execuções da empresa com `createdAt` em `[from, to)`. */
@@ -780,6 +864,10 @@ export function createInMemoryAgentRepositories(
           id: run.id ?? nextId('run'),
           ...run,
           squadId: run.squadId ?? null,
+          taskId: run.taskId ?? null,
+          threadId: run.threadId ?? null,
+          taskRole: run.taskRole ?? null,
+          resultText: null,
           status: 'queued',
           error: null,
           sessionId: null,
@@ -807,6 +895,218 @@ export function createInMemoryAgentRepositories(
         if (!run || !from.includes(run.status)) return false
         Object.assign(run, patch)
         return true
+      },
+      async listActiveByAgent(agentId) {
+        return runsOf(agentId)
+          .filter((r) => r.status === 'queued' || r.status === 'running')
+          .sort(byCreatedAt)
+          .map((r) => ({ ...r }))
+      },
+    },
+    plans: {
+      async createDraft({ tasks, ...input }) {
+        // valida antes de gravar: erro não deixa nada pela metade
+        const taken = [...data.plans.values()].some(
+          (p) => p.projectId === input.projectId && p.slug === input.slug,
+        )
+        if (taken) throw new PlanSlugTakenError()
+        for (const plan of data.plans.values()) {
+          if (
+            plan.chatId === input.chatId &&
+            plan.status === 'awaiting_start'
+          ) {
+            plan.status = 'replaced'
+          }
+        }
+        const plan: PlanRecord = {
+          ...input,
+          id: input.id ?? nextId('plan'),
+          status: 'awaiting_start',
+          startedByUserId: null,
+          startedAt: null,
+          finishedAt: null,
+          cancelledByUserId: null,
+          createdAt: input.createdAt ?? EPOCH,
+        }
+        data.plans.set(plan.id, plan)
+        for (const { id, createdAt, ...task } of tasks) {
+          const record = newTask({
+            ...task,
+            planId: plan.id,
+            dependsOn: [...(task.dependsOn ?? [])],
+            createdAt: createdAt ?? plan.createdAt,
+          })
+          if (id) record.id = id
+          data.tasks.set(record.id, record)
+        }
+        return structuredClone(plan)
+      },
+      async findById(id) {
+        const plan = data.plans.get(id)
+        return plan ? structuredClone(plan) : null
+      },
+      async listByProject(projectId) {
+        return [...data.plans.values()]
+          .filter((p) => p.projectId === projectId)
+          .sort((a, b) => byCreatedAt(b, a))
+          .map(withTasks)
+      },
+      async listActive() {
+        return [...data.plans.values()]
+          .filter((p) => ACTIVE_PLAN_STATUSES.includes(p.status))
+          .sort(byCreatedAt)
+          .map(withTasks)
+      },
+      async transitionPlan(id, from, patch) {
+        const plan = data.plans.get(id)
+        if (!plan || !from.includes(plan.status)) return false
+        Object.assign(plan, patch)
+        return true
+      },
+      async updateTask(id, patch, guard = {}) {
+        const task = data.tasks.get(id)
+        if (!task || (guard.status && !guard.status.includes(task.status))) {
+          return false
+        }
+        Object.assign(task, structuredClone(patch))
+        return true
+      },
+      async createSubtasks(parentId, subtasks) {
+        const parent = data.tasks.get(parentId)
+        if (!parent) throw new Error(`tarefa ${parentId} não existe`)
+        const start = Math.max(
+          0,
+          ...[...data.tasks.values()]
+            .filter((t) => t.parentId === parentId)
+            .map((t) => t.n),
+        )
+        return subtasks.map(({ id, ...subtask }, i) => {
+          const record = newTask({
+            ...subtask,
+            planId: parent.planId,
+            parentId,
+            n: start + i + 1,
+            kind: 'subtask',
+            acceptance: '',
+            squadId: parent.squadId,
+            round: parent.reworks,
+          })
+          if (id) record.id = id
+          data.tasks.set(record.id, record)
+          return structuredClone(record)
+        })
+      },
+      async listSlugs(projectId) {
+        return [...data.plans.values()]
+          .filter((p) => p.projectId === projectId)
+          .map((p) => p.slug)
+          .sort()
+      },
+      async findTaskByRun(runId) {
+        const taskId = data.runs.get(runId)?.taskId
+        const task = taskId ? data.tasks.get(taskId) : undefined
+        return task ? structuredClone(task) : null
+      },
+      async listAssigneeIds(planId) {
+        const ids = [...data.tasks.values()]
+          .filter((t) => t.planId === planId && t.parentId !== null)
+          .flatMap((t) => (t.assigneeId ? [t.assigneeId] : []))
+        return [...new Set(ids)].sort()
+      },
+    },
+    feed: {
+      async findOrCreateGeneral(companyId, projectId) {
+        return threadOnce((t) => t.generalOf === projectId, {
+          companyId,
+          projectId,
+          generalOf: projectId,
+        })
+      },
+      async createTaskThread(companyId, projectId, taskId) {
+        return threadOnce((t) => t.taskId === taskId, {
+          companyId,
+          projectId,
+          taskId,
+        })
+      },
+      async listThreads(projectId) {
+        const activity = (t: ThreadSummary) =>
+          (t.lastPost?.createdAt ?? t.createdAt).getTime()
+        return [...data.feedThreads.values()]
+          .filter((t) => t.projectId === projectId)
+          .map((thread): ThreadSummary => {
+            const posts = data.feedPosts.filter((p) => p.threadId === thread.id)
+            const last = posts.sort(byCreatedAt).at(-1)
+            return {
+              ...thread,
+              postCount: posts.length,
+              lastPost: last ? { ...last } : null,
+            }
+          })
+          .sort((a, b) => activity(b) - activity(a))
+      },
+      async findThread(id) {
+        const thread = data.feedThreads.get(id)
+        return thread ? { ...thread } : null
+      },
+      async listPosts(threadId, { after, limit }) {
+        const posts = data.feedPosts
+          .filter((p) => p.threadId === threadId)
+          .sort(byCreatedAt)
+        const page = after
+          ? posts.filter((p) => p.createdAt > after).slice(0, limit)
+          : posts.slice(-limit)
+        return page.map((p) => ({ ...p }))
+      },
+      async createPost(post) {
+        if (
+          post.eventId &&
+          data.feedPosts.some((p) => p.eventId === post.eventId)
+        ) {
+          return null
+        }
+        const record: PostRecord = {
+          id: post.id ?? nextId('post'),
+          threadId: post.threadId,
+          type: post.type,
+          authorKind: post.authorKind,
+          authorAgentId: post.authorAgentId ?? null,
+          authorUserId: post.authorUserId ?? null,
+          text: post.text,
+          targetSquadId: post.targetSquadId ?? null,
+          approvalId: post.approvalId ?? null,
+          runId: post.runId ?? null,
+          eventId: post.eventId ?? null,
+          createdAt: post.createdAt ?? EPOCH,
+        }
+        data.feedPosts.push(record)
+        return { ...record }
+      },
+      async createMentions(rows) {
+        for (const { id, createdAt, ...row } of rows) {
+          data.feedMentions.push({
+            ...row,
+            id: id ?? nextId('mention'),
+            deliveredRunId: null,
+            createdAt: createdAt ?? EPOCH,
+          })
+        }
+      },
+      async listPendingMentions() {
+        return data.feedMentions
+          .filter((m) => m.deliveredRunId === null)
+          .sort(byCreatedAt)
+          .map((m) => ({ ...m }))
+      },
+      async markMentionsDelivered(ids, runId) {
+        let count = 0
+        for (const mention of data.feedMentions) {
+          if (ids.includes(mention.id) && mention.deliveredRunId === null) {
+            mention.deliveredRunId = runId
+            count++
+          }
+        }
+        return count
       },
     },
     approvals: {

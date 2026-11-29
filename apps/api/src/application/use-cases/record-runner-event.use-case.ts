@@ -510,9 +510,10 @@ export class RecordRunnerEvent {
     return taken ? null : name
   }
 
+  /** `chatId` nulo = execução de tarefa ou do feed: só termina a execução (o resto é da Task 12). */
   private async finish(
     tx: AgentTransactionRepositories,
-    chatId: string,
+    chatId: string | null,
     finished: Finished,
   ): Promise<void> {
     // update condicional: entre entregas repetidas ou concorrentes, só uma termina a execução
@@ -526,6 +527,7 @@ export class RecordRunnerEvent {
       finishedAt: this.deps.clock.now(),
     })
     if (!won) throw new SupersededFinish()
+    if (chatId === null) return
     const status: ChatMessageStatusName =
       finished.status === 'completed' ? 'done' : 'failed'
     await tx.chatMessages.create({
