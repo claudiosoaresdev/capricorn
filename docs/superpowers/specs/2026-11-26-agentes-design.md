@@ -582,7 +582,11 @@ Definidos no handoff do Paper (26/11/2026). Seguem o padrão `{ code, message }`
 - **Worktree [escolha do Claudio]:** uma worktree e uma branch por plano, em `~/.capricorn/worktrees/<projectId>/<slug>`
   com branch `capricorn/plan-<slug>`, fora do repositório (a pasta só tem o que o git rastreia, então o `.env` não vai
   junto). Fecha o §17 "worktree por tarefa ou na pasta". Projeto sem git não roda plano ("O projeto não usa git:
-  planos precisam de git."). A worktree fica depois do plano; PR e limpeza ficam para depois.
+  planos precisam de git."). A worktree fica depois do plano; PR e limpeza ficam para depois. Cada execução de passo
+  que termina concluída faz commit do que mudou na branch do plano (`<plano>: tarefa n · título`, autor
+  `<agente> (Capricorn)`, hooks desligados, nunca `push`); a pasta do usuário não é tocada.
+- **Entrega [escolha do Claudio, 9c]:** o marco foi entregue em duas partes no mesmo plano: 5a Equipes e 5b Plano e
+  feed.
 - **Cancelar [escolha do Claudio]:** só "Cancelar plano". A orientação pelo chat direto (§9.1) fica para depois.
 - **Sem crédito:** tarefas pausam por "Sem crédito" e voltam sozinhas quando o crédito volta.
 - **Regras do builder:** 1 execução por agente por vez (o resto "Na fila"); 1 nova tentativa automática antes de
