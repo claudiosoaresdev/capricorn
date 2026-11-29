@@ -232,7 +232,10 @@ export function PlanPanel({
             </TabsTrigger>
           </TabsList>
         </div>
-        <TabsContent value="plan" className="min-h-0 flex-1 overflow-y-auto">
+        <TabsContent
+          value="plan"
+          className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        >
           <div className="flex flex-col gap-4 p-5">
             <div className="flex flex-col gap-2.5">
               <div className="flex items-center justify-between">
