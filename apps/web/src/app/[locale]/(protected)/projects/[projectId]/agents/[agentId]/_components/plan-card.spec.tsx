@@ -203,4 +203,15 @@ describe('PlanCard', () => {
       'Juno · na fila · entra quando terminar o que está fazendo',
     ])
   })
+
+  it('começando com um líder só: o verbo no singular', () => {
+    renderCard(
+      withTasks(planView({ status: 'running' }), {
+        2: { leader: planView().tasks[0]!.leader },
+      }),
+    )
+    expect(
+      screen.getByText('Nyx recebe as tarefas 1 e 2 em instantes'),
+    ).toBeDefined()
+  })
 })

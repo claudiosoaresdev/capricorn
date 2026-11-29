@@ -11,6 +11,7 @@ import {
 import {
   activitiesOf,
   agentOf,
+  busyAgents,
   isPlanActive,
   isPlanFinished,
   isPlanStarting,
@@ -58,20 +59,63 @@ describe('plan-format', () => {
     expect(activitiesOf(planTask())).toEqual([])
   })
 
-  it('começando: rodando, ninguém trabalhando nem na fila e nada pronto', () => {
+  it('começando: rodando, toda tarefa esperando, ninguém com atividade', () => {
     const plan = planView({ status: 'running' })
+    const working = {
+      agentId: 'nyx',
+      agentName: 'Nyx',
+      state: 'working' as const,
+      summary: null,
+      at: '2026-11-29T21:30:00.000Z',
+    }
     expect(isPlanStarting(plan)).toBe(true)
+    expect(
+      isPlanStarting(withTasks(plan, { 3: { status: 'waiting_leader' } })),
+    ).toBe(true)
     expect(isPlanStarting({ ...plan, status: 'awaiting_start' })).toBe(false)
     expect(isPlanStarting({ ...plan, working: 1 })).toBe(false)
     expect(isPlanStarting({ ...plan, queued: 1 })).toBe(false)
-    expect(isPlanStarting(withTasks(plan, { 1: { status: 'done' } }))).toBe(
+    // nos intervalos entre execuções: o status real vale, não o Começando
+    for (const status of [
+      'distributing',
+      'working',
+      'reviewing',
+      'done',
+    ] as const) {
+      expect(isPlanStarting(withTasks(plan, { 1: { status } }))).toBe(false)
+    }
+    expect(isPlanStarting(withTasks(plan, { 1: { activity: working } }))).toBe(
       false,
     )
     expect(
       isPlanStarting(
-        withTasks(plan, { 1: { status: 'working', subtasks: [subtask()] } }),
+        withTasks(plan, {
+          1: { subtasks: [subtask({ status: 'pending', activity: working })] },
+        }),
       ),
     ).toBe(false)
+  })
+
+  it('agentes ocupados: os que trabalham agora em alguma tarefa do plano', () => {
+    const working = {
+      agentId: 'juno',
+      agentName: 'Juno',
+      state: 'working' as const,
+      summary: null,
+      at: '2026-11-29T21:30:00.000Z',
+    }
+    const plan = withTasks(planView({ status: 'running' }), {
+      1: {
+        subtasks: [
+          subtask({ activity: working }),
+          subtask({
+            id: 'x',
+            activity: { ...working, agentId: 'pip', state: 'queued' },
+          }),
+        ],
+      },
+    })
+    expect([...busyAgents(plan)]).toEqual(['juno'])
   })
 
   it('tarefas que começam: as sem dependência', () => {

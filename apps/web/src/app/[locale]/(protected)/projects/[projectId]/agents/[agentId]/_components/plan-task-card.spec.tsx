@@ -27,8 +27,14 @@ vi.mock('@/i18n/navigation', () => ({
 
 const [guias, , visual, verify, documentar] = helpCenterTasks()
 
-const renderCard = (task: PlanTask, starting = false) =>
-  renderWithProviders(<PlanTaskCard task={task} starting={starting} />)
+const renderCard = (
+  task: PlanTask,
+  starting = false,
+  busy: ReadonlySet<string> = new Set(),
+) =>
+  renderWithProviders(
+    <PlanTaskCard task={task} starting={starting} busyAgents={busy} />,
+  )
 
 const doing = (
   agentName: string,
@@ -151,10 +157,39 @@ describe('PlanTaskCard', () => {
     expect(screen.getByText('Juno')).toBeDefined()
   })
 
-  it('na fila: "Na fila · espera vaga", sem barra', () => {
-    renderCard(planTask({ status: 'working', queued: true }))
-    expect(statusLine()).toBe('Na fila· espera vaga')
+  it('na fila: só "Na fila" (sem dizer por quê), sem barra', () => {
+    const a = renderCard(planTask({ status: 'working', queued: true }))
+    expect(statusLine()).toBe('Na fila')
     expect(screen.queryByRole('progressbar')).toBeNull()
+    a.unmount()
+    // sem agente conhecido
+    renderCard(
+      planTask({ status: 'working', queued: true, leader: null }),
+      false,
+      new Set(['nyx']),
+    )
+    expect(statusLine()).toBe('Na fila')
+  })
+
+  it('na fila com o agente ocupado em outra tarefa: "{agente} termina outra coisa antes"', () => {
+    const a = renderCard(
+      planTask({
+        status: 'working',
+        queued: true,
+        activity: doing('Nyx', null, 'queued'),
+      }),
+      false,
+      new Set(['nyx']),
+    )
+    expect(statusLine()).toBe('Na fila· Nyx termina outra coisa antes')
+    a.unmount()
+    // sem a atividade: o agente da tarefa
+    renderCard(
+      planTask({ status: 'working', queued: true }),
+      false,
+      new Set(['nyx']),
+    )
+    expect(statusLine()).toBe('Na fila· Nyx termina outra coisa antes')
   })
 
   it('sem líder: rosto tracejado, "sem líder" e Abrir Equipes', () => {
@@ -231,7 +266,7 @@ describe('PlanTaskCard', () => {
     expect(screen.queryByText(/^após/)).toBeNull()
   })
 
-  it('atividade agora: o que cada agente faz, no lugar da lista de subtarefas', () => {
+  it('atividade agora: o que cada agente faz, acima da lista de subtarefas, com o rótulo', () => {
     renderCard(
       planTask({
         status: 'working',
@@ -256,12 +291,19 @@ describe('PlanTaskCard', () => {
       }),
     )
     expect(statusLine()).toBe('Trabalhando· 0 de 3')
+    expect(screen.getByText('Atividade agora')).toBeDefined()
+    const activity = screen.getByRole('list', {
+      name: 'Atividade agora na tarefa 1',
+    })
+    const subtasks = screen.getByRole('list', {
+      name: 'Subtarefas da tarefa 1',
+    })
+    // a atividade vem antes da lista de subtarefas
     expect(
-      screen.queryByRole('list', { name: 'Subtarefas da tarefa 1' }),
-    ).toBeNull()
-    const rows = within(
-      screen.getByRole('list', { name: 'Atividade agora na tarefa 1' }),
-    )
+      activity.compareDocumentPosition(subtasks) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    const rows = within(activity)
       .getAllByRole('listitem')
       .map((row) => row.textContent)
     expect(rows).toEqual([

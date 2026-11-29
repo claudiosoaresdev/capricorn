@@ -198,13 +198,14 @@ function StartingLeaders({ plan }: { plan: PlanView }) {
     const agent = agentOf(task)
     return agent ? [agent.name] : []
   })
+  // o verbo concorda com os líderes ("Nyx recebe as tarefas 1 e 2")
+  const names = [...new Set(leaders)]
   return (
     <span className="text-xs leading-xs text-text-muted">
       {leaders.length === tasks.length && leaders.length > 0
         ? t('leaders', {
-            leaders: format.list([...new Set(leaders)], {
-              type: 'conjunction',
-            }),
+            leaders: format.list(names, { type: 'conjunction' }),
+            leaderCount: names.length,
             count: tasks.length,
             list: format.list(
               tasks.map((task) => String(task.n)),

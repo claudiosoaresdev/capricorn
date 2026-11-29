@@ -1510,7 +1510,7 @@
       "cancelledAt": "{done} de {total} prontos · cancelado às {time}",
       "starting": {
         "title": "Começando o plano…",
-        "leaders": "{leaders} {count, plural, one {recebe a tarefa {list}} other {recebem as tarefas {list}}} em instantes",
+        "leaders": "{leaders} {leaderCount, plural, one {recebe} other {recebem}} {count, plural, one {a tarefa {list}} other {as tarefas {list}}} em instantes",
         "generic": "Os líderes recebem as tarefas em instantes"
       }
     },
@@ -1519,8 +1519,9 @@
       "cancelled": "O plano foi cancelado · {time}",
       "completed": "Plano <strong>Concluído</strong> · {time} · Documentar escreveu a ficha",
       "source": "Fonte: <code>{file}</code> · {elapsed} · US$ {cost} estimado",
-      "queued": "Tarefa {n} na fila · o runner já roda 3 execuções · {agent} entra quando uma terminar",
-      "working": "{working, plural, one {# agente trabalhando} other {# agentes trabalhando}}{queued, plural, =0 {} other { · # na fila}} · o runner roda até 3 por vez, 1 por agente"
+      "queued": "Tarefa {n} na fila · {agent} entra assim que puder",
+      "working": "{working, plural, one {# agente trabalhando} other {# agentes trabalhando}}{queued, plural, =0 {} other { · # na fila}} · o runner roda até 3 por vez, 1 por agente",
+      "queuedBusy": "Tarefa {n} na fila · {agent} termina outra coisa antes"
     },
     "box": {
       "task": "Tarefa {n} · {title}",
@@ -1641,7 +1642,6 @@
         "leaderDistributes": "· líder distribui",
         "deps": "· {count, plural, one {tarefa} other {tarefas}} {list}",
         "progress": "· {done} de {total}",
-        "queued": "· espera vaga",
         "paused": "· Sem aprovação",
         "noCredit": "· 100% do limite",
         "failed": "· {count, plural, one {# tentativa} other {# tentativas}}",
@@ -1649,10 +1649,12 @@
         "notStarted": "· não começou",
         "openTeams": "· Abrir Equipes →",
         "goesTo": "· vai para {agent}",
-        "agents": "· {count, plural, one {# agente} other {# agentes}}"
+        "agents": "· {count, plural, one {# agente} other {# agentes}}",
+        "busy": "· {agent} termina outra coisa antes"
       },
       "subtasks": "Subtarefas da tarefa {n}",
-      "activity": "Atividade agora na tarefa {n}"
+      "activity": "Atividade agora na tarefa {n}",
+      "activityTitle": "Atividade agora"
     },
     "capri": "Capri",
     "activity": {

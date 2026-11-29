@@ -82,6 +82,23 @@ describe('keepResponding', () => {
     ).toEqual([{ ...vexWorking, leftAt: 1000 }])
   })
 
+  it('a linha do sistema "{agente} não conseguiu responder." também tira o agente', () => {
+    const failed = feedPost({
+      type: 'system',
+      author: { kind: 'system' },
+      text: 'Vex não conseguiu responder.',
+    })
+    const other = feedPost({
+      type: 'system',
+      author: { kind: 'system' },
+      text: 'Pip não conseguiu responder.',
+    })
+    expect(keepResponding([kept], [], [failed], 1000)).toEqual([])
+    expect(keepResponding([kept], [], [other], 1000)).toEqual([
+      { ...vexWorking, leftAt: 1000 },
+    ])
+  })
+
   it('quem volta para a lista da API perde o prazo', () => {
     const left = [{ ...vexWorking, leftAt: 1000 }]
     expect(keepResponding(left, [vexWorking], [], 2000)).toEqual([kept])

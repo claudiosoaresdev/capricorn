@@ -18,6 +18,7 @@ import type { PlanView } from '@/lib/api/types'
 
 import { CancelPlanButton } from './plan-cancel'
 import {
+  busyAgents,
   doneCount,
   isPlanFinished,
   isPlanStarting,
@@ -212,6 +213,7 @@ export function PlanPanel({
   const index = plans.findIndex((item) => item.id === plan.id) + 1
   // "Começando": as tarefas sem dependência vão para os líderes em instantes
   const starting = isPlanStarting(plan)
+  const busy = busyAgents(plan)
 
   return (
     <aside
@@ -314,6 +316,7 @@ export function PlanPanel({
                         <PlanTaskCard
                           task={task}
                           starting={starting && task.dependsOn.length === 0}
+                          busyAgents={busy}
                         />
                       </li>
                     ))}

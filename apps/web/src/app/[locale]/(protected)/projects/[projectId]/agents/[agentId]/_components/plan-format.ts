@@ -63,16 +63,33 @@ export const activitiesOf = (task: PlanTask): PlanTaskActivity[] =>
     step.activity ? [step.activity] : [],
   )
 
+/** Tarefa de cima que ainda não começou ("Começando" só com todas assim). */
+const NOT_STARTED: ReadonlySet<PlanTaskStatus> = new Set([
+  'pending',
+  'waiting_leader',
+  'waiting_reviewer',
+])
+
 /**
  * "Começando" (Paper "Plano · Iniciado · Começando"): o plano rodando antes
- * de qualquer agente pegar a primeira tarefa (ninguém trabalhando nem na
- * fila, nada pronto).
+ * de qualquer agente pegar a primeira tarefa. Toda tarefa de cima ainda
+ * esperando e ninguém com execução: um intervalo entre execuções (líder
+ * distribuindo, tarefa pronta) mostra o status real.
  */
 export const isPlanStarting = (plan: PlanView) =>
   plan.status === 'running' &&
   plan.working === 0 &&
   plan.queued === 0 &&
-  !allTasks(plan).some((task) => task.status === 'done')
+  plan.tasks.every((task) => NOT_STARTED.has(task.status)) &&
+  allTasks(plan).every((task) => task.activity === null)
+
+/** Agentes trabalhando agora em alguma tarefa do plano (o na fila deles espera isso acabar). */
+export const busyAgents = (plan: PlanView): ReadonlySet<string> =>
+  new Set(
+    allTasks(plan).flatMap((task) =>
+      task.activity?.state === 'working' ? [task.activity.agentId] : [],
+    ),
+  )
 
 /** As tarefas que os líderes recebem ao começar: as sem dependência. */
 export const startingTasks = (plan: PlanView) =>

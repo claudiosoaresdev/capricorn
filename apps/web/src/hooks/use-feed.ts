@@ -51,8 +51,15 @@ export type FeedPostsData = {
 }
 
 /**
+ * A linha que a API posta quando a resposta não sai (texto fixo dela; o post
+ * não traz a execução, então o nome identifica o agente).
+ */
+const failedText = (agent: string) => `${agent} não conseguiu responder.`
+
+/**
  * Quem está respondendo depois de uma leitura: os da API, na ordem dela, e
- * quem saiu dela até o post dele chegar (nos posts novos) ou passar o prazo,
+ * quem saiu dela até o post dele (ou "{agente} não conseguiu responder.")
+ * chegar nos posts novos ou passar o prazo,
  * para a tela não ficar vazia entre o fim da execução e a resposta.
  */
 export function keepResponding(
@@ -69,8 +76,17 @@ export function keepResponding(
         : [],
     ),
   )
+  // o varredor não conseguiu a resposta: a linha do sistema, pelo nome
+  const failed = new Set(
+    incoming.flatMap((post) => (post.type === 'system' ? [post.text] : [])),
+  )
   const left = previous
-    .filter((item) => !present.has(item.agentId) && !posted.has(item.agentId))
+    .filter(
+      (item) =>
+        !present.has(item.agentId) &&
+        !posted.has(item.agentId) &&
+        !failed.has(failedText(item.agentName)),
+    )
     .map((item) => ({ ...item, leftAt: item.leftAt ?? now }))
     .filter((item) => now - item.leftAt < RESPONDING_GRACE_MS)
   return [...current.map((item) => ({ ...item, leftAt: null })), ...left]

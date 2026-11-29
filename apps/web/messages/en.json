@@ -1510,7 +1510,7 @@
       "cancelledAt": "{done} of {total} done · cancelled at {time}",
       "starting": {
         "title": "Starting the plan…",
-        "leaders": "{leaders} {count, plural, one {gets task {list}} other {get tasks {list}}} in a moment",
+        "leaders": "{leaders} {leaderCount, plural, one {gets} other {get}} {count, plural, one {task {list}} other {tasks {list}}} in a moment",
         "generic": "The leaders get the tasks in a moment"
       }
     },
@@ -1519,8 +1519,9 @@
       "cancelled": "The plan was cancelled · {time}",
       "completed": "Plan <strong>Completed</strong> · {time} · Document wrote the spec",
       "source": "Source: <code>{file}</code> · {elapsed} · US$ {cost} estimated",
-      "queued": "Task {n} queued · the runner already runs 3 executions · {agent} starts when one ends",
-      "working": "{working, plural, one {# agent working} other {# agents working}}{queued, plural, =0 {} other { · # queued}} · the runner runs up to 3 at a time, 1 per agent"
+      "queued": "Task {n} queued · {agent} starts as soon as possible",
+      "working": "{working, plural, one {# agent working} other {# agents working}}{queued, plural, =0 {} other { · # queued}} · the runner runs up to 3 at a time, 1 per agent",
+      "queuedBusy": "Task {n} queued · {agent} finishes something else first"
     },
     "box": {
       "task": "Task {n} · {title}",
@@ -1641,7 +1642,6 @@
         "leaderDistributes": "· leader assigns",
         "deps": "· {count, plural, one {task} other {tasks}} {list}",
         "progress": "· {done} of {total}",
-        "queued": "· waiting for a slot",
         "paused": "· No approval",
         "noCredit": "· 100% of the limit",
         "failed": "· {count, plural, one {# attempt} other {# attempts}}",
@@ -1649,10 +1649,12 @@
         "notStarted": "· didn’t start",
         "openTeams": "· Open Teams →",
         "goesTo": "· goes to {agent}",
-        "agents": "· {count, plural, one {# agent} other {# agents}}"
+        "agents": "· {count, plural, one {# agent} other {# agents}}",
+        "busy": "· {agent} finishes something else first"
       },
       "subtasks": "Subtasks of task {n}",
-      "activity": "Activity now on task {n}"
+      "activity": "Activity now on task {n}",
+      "activityTitle": "Activity now"
     },
     "capri": "Capri",
     "activity": {

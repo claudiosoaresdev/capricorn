@@ -21,7 +21,7 @@ import type {
 } from '@/lib/api/types'
 import { squadHref } from '@/lib/company/paths'
 
-import { agentOf, doneCount, usePlanFormat } from './plan-format'
+import { agentOf, busyAgents, doneCount, usePlanFormat } from './plan-format'
 
 type PlanStatusBoxProps = {
   plan: PlanView
@@ -124,6 +124,7 @@ export function PlanStatusBox({
     `/projects/${projectId}/agents/${agent.id}`
   const progress = { done: doneCount(plan), total: plan.tasks.length }
   const finished = plan.status === 'completed' || plan.status === 'cancelled'
+  const busy = busyAgents(plan)
 
   return (
     <div className="flex flex-col gap-4">
@@ -144,14 +145,24 @@ export function PlanStatusBox({
 
       {finished
         ? null
-        : queuedSteps(plan).map(({ top, step }) => (
-            <SystemLine key={`queued-${step.id}`} tone="info">
-              {t('timeline.queued', {
-                n: top.n,
-                agent: agentOf(step)?.name ?? t('box.agent'),
-              })}
-            </SystemLine>
-          ))}
+        : queuedSteps(plan).map(({ top, step }) => {
+            const agent = agentOf(step)
+            const agentId = step.activity?.agentId ?? agent?.id
+            // ocupado em outra tarefa do plano; senão, sem dizer por quê
+            const key =
+              agentId !== undefined && busy.has(agentId)
+                ? 'timeline.queuedBusy'
+                : 'timeline.queued'
+            return (
+              <SystemLine key={`queued-${step.id}`} tone="info">
+                {t(key, {
+                  n: top.n,
+                  agent:
+                    step.activity?.agentName ?? agent?.name ?? t('box.agent'),
+                })}
+              </SystemLine>
+            )
+          })}
 
       {finished
         ? null

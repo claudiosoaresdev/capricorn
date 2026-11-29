@@ -133,6 +133,18 @@ describe('PlanPanel', () => {
     expect(header()).toBe('Trabalhando· 1 de 5 prontos · 14m 08s')
   })
 
+  it('intervalo entre execuções (líder distribuindo, ninguém agora): o status real, não Começando', () => {
+    renderPanel(
+      withTasks(planView({ status: 'running', ...started }), {
+        1: { status: 'distributing' },
+      }),
+    )
+    expect(header()).toBe('Trabalhando· 0 de 5 prontos · 14m 08s')
+    // tarefa 1 (distribuindo) e 2 (aguardando): o status real
+    expect(screen.getAllByText('· líder distribui')).toHaveLength(2)
+    expect(screen.queryByText(/Começando/)).toBeNull()
+  })
+
   it('começando: "entregando as tarefas 1 e 2 aos líderes" e "vai para {líder}"', () => {
     renderPanel(planView({ status: 'running', ...started }))
     expect(header()).toBe('Começando· entregando as tarefas 1 e 2 aos líderes')
