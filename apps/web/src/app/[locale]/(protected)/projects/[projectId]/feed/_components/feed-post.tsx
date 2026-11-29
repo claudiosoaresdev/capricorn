@@ -4,12 +4,13 @@ import type { ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { cn } from 'cn'
-import { ArrowRight, Check } from 'lucide-react'
+import { ArrowRight, Check, Info } from 'lucide-react'
 
 import { AgentFace } from '@/components/agent-face'
 import { RankBars } from '@/components/agent-rank'
 import { Badge } from '@/components/ui/badge'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
+import { Button } from '@/components/ui/button'
 import { Link } from '@/i18n/navigation'
 import type { FeedPost as FeedPostView, PlanTaskStatus } from '@/lib/api/types'
 
@@ -108,6 +109,36 @@ export function withMentions(text: string): ReactNode[] {
   )
 }
 
+/**
+ * Aviso sob o post de pessoa sem menção (Paper "Post sem menção"): ícone de
+ * info, "Nenhum agente foi chamado…" e o link "Chamar @{agente}".
+ */
+function NoMentionNote({
+  agent,
+  onCall,
+}: {
+  agent?: string
+  onCall?: (agent: string) => void
+}) {
+  const t = useTranslations('feed.post')
+  return (
+    <p className="flex flex-wrap items-center justify-end gap-1.5 text-xs leading-xs font-medium text-text-muted">
+      <Info aria-hidden="true" strokeWidth={1.8} className="size-3 shrink-0" />
+      <span>{t('noMention')}</span>
+      {agent && onCall ? (
+        <Button
+          variant="link"
+          size="inline"
+          onClick={() => onCall(agent)}
+          className="text-xs leading-xs"
+        >
+          {t('call', { agent })}
+        </Button>
+      ) : null}
+    </p>
+  )
+}
+
 type FeedPostProps = {
   post: FeedPostView
   projectId: string
@@ -115,6 +146,11 @@ type FeedPostProps = {
   mentioned?: string[]
   /** Quem lê: o post dele mostra "Você" no lugar do nome. */
   meId?: string
+  /**
+   * O post (enviado agora) não chamou ninguém: o aviso "Nenhum agente foi
+   * chamado" e, com `agent`, "Chamar @{agente}".
+   */
+  noMention?: { agent?: string; onCall?: (agent: string) => void }
 }
 
 /**
@@ -130,6 +166,7 @@ export function FeedPost({
   projectId,
   mentioned = [],
   meId,
+  noMention,
 }: FeedPostProps) {
   const t = useTranslations('feed.post')
   const timeOf = useFeedTime()
@@ -230,6 +267,7 @@ export function FeedPost({
             </span>
           </p>
         ))}
+        {noMention ? <NoMentionNote {...noMention} /> : null}
       </div>
     )
   }

@@ -74,6 +74,12 @@ export type NewRunEvent = Omit<RunEventRecord, 'payload' | 'createdAt'> & {
   createdAt?: Date
 }
 
+/**
+ * O que a execução está fazendo agora: o `summary` da última ferramenta (`run.tool`) e quando
+ * ela começou; antes da primeira ferramenta, `summary: null` e o início (`run.started`).
+ */
+export type RunActivity = { summary: string | null; at: Date }
+
 export interface RunRepository {
   create(run: NewRun): Promise<RunRecord>
   update(id: string, patch: RunUpdate): Promise<RunRecord>
@@ -100,6 +106,12 @@ export interface RunEventRepository {
    * As linhas de deduplicação fora do stream (`seq -1`, como o `agent.profile`) ficam.
    */
   deleteByRun(runId: string, keepId: string): Promise<number>
+  /**
+   * A atividade (`RunActivity`) de cada execução, numa consulta só. Execução sem `run.started`
+   * nem `run.tool` no stream fica fora do mapa. O texto (`run.delta`) depois da ferramenta não
+   * conta: vale a última ferramenta.
+   */
+  latestActivity(runIds: readonly string[]): Promise<Map<string, RunActivity>>
 }
 
 export type PrismaRunRepositories = {
@@ -186,6 +198,23 @@ export function createPrismaRunRepositories(
           where: { runId, seq: { gte: 0 }, id: { not: keepId } },
         })
         return count
+      },
+      async latestActivity(runIds) {
+        if (runIds.length === 0) return new Map()
+        const rows = await prisma.$queryRaw<
+          { runId: string; summary: string | null; at: Date }[]
+        >`
+          SELECT DISTINCT ON ("runId") "runId",
+            CASE WHEN "type" = 'run.tool' THEN "payload"->>'summary' END AS "summary",
+            "createdAt" AS "at"
+          FROM "RunEvent"
+          WHERE "runId" IN (${Prisma.join([...runIds])})
+            AND "type" IN ('run.tool', 'run.started')
+            AND "seq" >= 0
+          ORDER BY "runId", "seq" DESC, "createdAt" DESC, "id" DESC`
+        return new Map(
+          rows.map(({ runId, summary, at }) => [runId, { summary, at }]),
+        )
       },
     },
   }

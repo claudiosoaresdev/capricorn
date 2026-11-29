@@ -21,6 +21,34 @@ const agentMini = z.object({
   iconScheme: z.enum(['a', 'b']),
 })
 
+const taskActivity = z
+  .object({
+    agentId: z.string(),
+    agentName: z
+      .string()
+      .describe('O nome do agente; "Agente" se ele saiu da empresa.'),
+    state: z
+      .enum(['queued', 'working'])
+      .describe(
+        '`queued`: na fila (o agente está ocupado); `working`: rodando.',
+      ),
+    summary: z
+      .string()
+      .nullable()
+      .describe(
+        'Rodando: a última ferramenta (ex.: "Rodando npm run build", "Lendo app/page.tsx"); `null` na fila ou antes da primeira ferramenta.',
+      ),
+    at: z
+      .string()
+      .describe(
+        'ISO: na fila, quando entrou; rodando, quando a última ferramenta começou (ou o início da execução).',
+      ),
+  })
+  .nullable()
+  .describe(
+    'O que o agente da execução atual está fazendo agora; `null` sem execução na fila ou rodando.',
+  )
+
 const taskFields = {
   id: z.string(),
   n: z.number().int(),
@@ -41,6 +69,7 @@ const taskFields = {
     .describe(
       'A execução atual ainda não começou: o agente está ocupado ("Na fila").',
     ),
+  activity: taskActivity,
   pausedApproval: z
     .object({ id: z.string(), summary: z.string(), expiredAt: z.string() })
     .nullable()
@@ -79,6 +108,18 @@ const planView = z.object({
   estimateUsd: z.number(),
   estimateMinutes: z.number().int(),
   costUsd: z.number().describe('Soma das execuções das tarefas do plano.'),
+  working: z
+    .number()
+    .int()
+    .describe(
+      'Tarefas e subtarefas com o agente trabalhando agora (`activity.state` `working`).',
+    ),
+  queued: z
+    .number()
+    .int()
+    .describe(
+      'Tarefas e subtarefas com a execução na fila (`activity.state` `queued`).',
+    ),
   createdAt: z.string(),
   startedAt: z.string().nullable(),
   finishedAt: z.string().nullable(),

@@ -37,10 +37,14 @@ describe('feed.service', () => {
   })
 
   it('lista os posts: sem cursor os mais novos; com cursor (data, id) os seguintes', async () => {
-    get.mockResolvedValue({ data: { posts: [feedPost()] } })
-    await expect(listFeedPosts('c 1', 'p1', 'th 1')).resolves.toEqual([
-      feedPost(),
-    ])
+    const responding = [
+      { agentId: 'vex', agentName: 'Vex', state: 'waiting', summary: null },
+    ]
+    get.mockResolvedValue({ data: { posts: [feedPost()], responding } })
+    await expect(listFeedPosts('c 1', 'p1', 'th 1')).resolves.toEqual({
+      posts: [feedPost()],
+      responding,
+    })
     expect(get).toHaveBeenCalledWith(`${base}/threads/th%201/posts`, {
       params: {},
     })

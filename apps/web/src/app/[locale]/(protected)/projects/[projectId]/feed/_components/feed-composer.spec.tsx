@@ -1,10 +1,12 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { createRef } from 'react'
+
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { capriMentionable, mentionable } from '@/testing/feed-fixtures'
 import { renderWithProviders } from '@/testing/providers'
 
-import { FeedComposer } from './feed-composer'
+import { FeedComposer, type FeedComposerHandle } from './feed-composer'
 
 const agents = [
   capriMentionable,
@@ -232,6 +234,31 @@ describe('FeedComposer', () => {
     expect(screen.getByRole('listbox')).toBeDefined()
     input.setSelectionRange(4, 4)
     fireEvent.keyUp(input, { key: 'ArrowRight' })
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('insertMention: põe "@Nome " no fim do texto e foca o campo', () => {
+    const ref = createRef<FeedComposerHandle>()
+    const onTextChange = vi.fn()
+    renderWithProviders(
+      <FeedComposer
+        ref={ref}
+        placeholder="Escreva"
+        context="Geral"
+        mentionables={agents}
+        onSend={vi.fn(async () => true)}
+        onTextChange={onTextChange}
+      />,
+    )
+    const input = screen.getByRole('combobox') as HTMLTextAreaElement
+    act(() => ref.current!.insertMention('Vex'))
+    expect(input.value).toBe('@Vex ')
+    expect(document.activeElement).toBe(input)
+    fireEvent.change(input, { target: { value: '@Vex oi' } })
+    act(() => ref.current!.insertMention('Pip'))
+    expect(input.value).toBe('@Vex oi @Pip ')
+    expect(onTextChange).toHaveBeenLastCalledWith('@Vex oi @Pip ')
+    // a lista do @ não abre: o nome já está completo
     expect(screen.queryByRole('listbox')).toBeNull()
   })
 })

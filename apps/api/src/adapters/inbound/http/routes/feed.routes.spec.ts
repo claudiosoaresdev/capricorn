@@ -59,9 +59,23 @@ describe('feed routes', () => {
       mentioned: [{ agentId: 'vex', name: 'Vex' }],
     })
     expect(t.agents.data.feedMentions).toHaveLength(1)
+    const responding = async () =>
+      (
+        await t.call({
+          method: 'GET',
+          url: `${base()}/threads/${world.searchThread.id}/posts`,
+          token,
+        })
+      ).json().responding
+    expect(await responding()).toStrictEqual([
+      { agentId: 'vex', agentName: 'Vex', state: 'waiting', summary: null },
+    ])
 
     // a rodada do varredor leva a menção ao Vex numa execução de resposta
     await t.container.agents.dispatchMentions.execute()
+    expect(await responding()).toStrictEqual([
+      { agentId: 'vex', agentName: 'Vex', state: 'queued', summary: null },
+    ])
     const [reply] = [...t.agents.data.runs.values()]
     expect(reply).toMatchObject({
       agentId: 'vex',
@@ -88,6 +102,8 @@ describe('feed routes', () => {
       ['person', '@Vex, prioriza os termos de instalação'],
       ['agent', 'Priorizei.'],
     ])
+    // respondeu: ninguém mais respondendo
+    expect(listed.json().responding).toEqual([])
   })
 
   it('GET threads: Geral first, then the task threads', async () => {

@@ -18,11 +18,13 @@ import type { PlanView } from '@/lib/api/types'
 
 import { CancelPlanButton } from './plan-cancel'
 import {
-  activity,
+  busyAgents,
   doneCount,
   isPlanFinished,
+  isPlanStarting,
   layersOf,
   squadCount,
+  startingTasks,
   usePlanFormat,
 } from './plan-format'
 import { PlanTaskCard } from './plan-task-card'
@@ -95,15 +97,29 @@ function useHeader(plan: PlanView): {
           detail: t(`detail.${key}`, { n: waiting.n, done, total }),
         }
       }
+      if (isPlanStarting(plan)) {
+        const starting = startingTasks(plan).map((task) => task.n)
+        return {
+          tone: 'info',
+          label: t('status.starting'),
+          detail: t('detail.starting', {
+            count: starting.length,
+            list: fmt.list(starting),
+          }),
+        }
+      }
+      const elapsed = fmt.elapsed(plan.startedAt ?? plan.createdAt, now)
       return {
         tone: 'live',
         label: t('status.running'),
-        detail: t('detail.running', {
-          done,
-          total,
-          ...activity(plan),
-          elapsed: fmt.elapsed(plan.startedAt ?? plan.createdAt, now),
-        }),
+        detail:
+          plan.working + plan.queued > 0
+            ? t('detail.running', {
+                working: plan.working,
+                queued: plan.queued,
+                elapsed,
+              })
+            : t('detail.runningIdle', { done, total, elapsed }),
       }
     }
     case 'paused':
@@ -195,6 +211,9 @@ export function PlanPanel({
   const done = doneCount(plan)
   const total = plan.tasks.length
   const index = plans.findIndex((item) => item.id === plan.id) + 1
+  // "Começando": as tarefas sem dependência vão para os líderes em instantes
+  const starting = isPlanStarting(plan)
+  const busy = busyAgents(plan)
 
   return (
     <aside
@@ -294,7 +313,11 @@ export function PlanPanel({
                   <ol className="flex flex-wrap justify-center gap-2.5">
                     {layer.map((task) => (
                       <li key={task.id}>
-                        <PlanTaskCard task={task} />
+                        <PlanTaskCard
+                          task={task}
+                          starting={starting && task.dependsOn.length === 0}
+                          busyAgents={busy}
+                        />
                       </li>
                     ))}
                   </ol>

@@ -9,12 +9,15 @@ import {
 } from '@/testing/plan-fixtures'
 
 import {
-  activity,
+  activitiesOf,
   agentOf,
+  busyAgents,
   isPlanActive,
   isPlanFinished,
+  isPlanStarting,
   layersOf,
   squadCount,
+  startingTasks,
 } from './plan-format'
 
 describe('plan-format', () => {
@@ -39,18 +42,84 @@ describe('plan-format', () => {
     expect(agentOf(subtask())).toBe(juno)
   })
 
-  it('atividade: agentes sem repetir, sem agente não conta, e os na fila', () => {
-    const plan = withTasks(planView(), {
+  it('atividade: a da tarefa e a das subtarefas, sem as nulas', () => {
+    const working = {
+      agentId: 'juno',
+      agentName: 'Juno',
+      state: 'working' as const,
+      summary: 'Rodando npm run build',
+      at: '2026-11-29T21:30:00.000Z',
+    }
+    const queued = { ...working, state: 'queued' as const, summary: null }
+    const task = planTask({
+      activity: working,
+      subtasks: [subtask(), subtask({ id: 'x', activity: queued })],
+    })
+    expect(activitiesOf(task)).toEqual([working, queued])
+    expect(activitiesOf(planTask())).toEqual([])
+  })
+
+  it('começando: rodando, toda tarefa esperando, ninguém com atividade', () => {
+    const plan = planView({ status: 'running' })
+    const working = {
+      agentId: 'nyx',
+      agentName: 'Nyx',
+      state: 'working' as const,
+      summary: null,
+      at: '2026-11-29T21:30:00.000Z',
+    }
+    expect(isPlanStarting(plan)).toBe(true)
+    expect(
+      isPlanStarting(withTasks(plan, { 3: { status: 'waiting_leader' } })),
+    ).toBe(true)
+    expect(isPlanStarting({ ...plan, status: 'awaiting_start' })).toBe(false)
+    expect(isPlanStarting({ ...plan, working: 1 })).toBe(false)
+    expect(isPlanStarting({ ...plan, queued: 1 })).toBe(false)
+    // nos intervalos entre execuções: o status real vale, não o Começando
+    for (const status of [
+      'distributing',
+      'working',
+      'reviewing',
+      'done',
+    ] as const) {
+      expect(isPlanStarting(withTasks(plan, { 1: { status } }))).toBe(false)
+    }
+    expect(isPlanStarting(withTasks(plan, { 1: { activity: working } }))).toBe(
+      false,
+    )
+    expect(
+      isPlanStarting(
+        withTasks(plan, {
+          1: { subtasks: [subtask({ status: 'pending', activity: working })] },
+        }),
+      ),
+    ).toBe(false)
+  })
+
+  it('agentes ocupados: os que trabalham agora em alguma tarefa do plano', () => {
+    const working = {
+      agentId: 'juno',
+      agentName: 'Juno',
+      state: 'working' as const,
+      summary: null,
+      at: '2026-11-29T21:30:00.000Z',
+    }
+    const plan = withTasks(planView({ status: 'running' }), {
       1: {
-        status: 'working',
         subtasks: [
-          subtask({ status: 'working' }),
-          subtask({ id: 'x', status: 'working', queued: true }),
-          subtask({ id: 'y', status: 'working', assignee: null }),
+          subtask({ activity: working }),
+          subtask({
+            id: 'x',
+            activity: { ...working, agentId: 'pip', state: 'queued' },
+          }),
         ],
       },
     })
-    expect(activity(plan)).toEqual({ agents: 2, queued: 1 })
+    expect([...busyAgents(plan)]).toEqual(['juno'])
+  })
+
+  it('tarefas que começam: as sem dependência', () => {
+    expect(startingTasks(planView()).map((task) => task.n)).toEqual([1, 2])
   })
 
   it('camadas pela dependência mais funda; dependência desconhecida vai para o topo', () => {

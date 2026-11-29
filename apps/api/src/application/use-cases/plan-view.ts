@@ -16,6 +16,8 @@ import type {
   PlanRepository,
   PlanWithTasks,
   ProjectRepository,
+  RunActivity,
+  RunEventRepository,
   TaskWithRun,
   TeamRepository,
 } from '@capricorn/database'
@@ -53,6 +55,19 @@ export interface AgentMini {
   iconScheme: 'a' | 'b'
 }
 
+/**
+ * O que o agente da execução atual da tarefa está fazendo agora: `queued` (na fila, o agente está
+ * ocupado; `at` = quando entrou) ou `working` (rodando; `summary` = a última ferramenta, como
+ * "Rodando npm run build", `null` antes da primeira; `at` = quando ela começou, ou o início).
+ */
+export interface TaskActivity {
+  agentId: string
+  agentName: string
+  state: 'queued' | 'working'
+  summary: string | null
+  at: string
+}
+
 export interface TaskView {
   id: string
   n: number
@@ -70,6 +85,8 @@ export interface TaskView {
   failureReason: string | null
   /** A execução atual ainda não começou: o agente está ocupado ("Na fila"). */
   queued: boolean
+  /** A execução atual na fila ou rodando (`TaskActivity`); `null` sem execução ao vivo. */
+  activity: TaskActivity | null
   /** O pedido de permissão que expirou e segura o passo ("Pausado · Sem aprovação"). */
   pausedApproval: { id: string; summary: string; expiredAt: string } | null
   /** A thread da tarefa (a subtarefa fala na da mãe); `null` antes de o plano começar. */
@@ -93,6 +110,10 @@ export interface PlanView {
   estimateMinutes: number
   /** Soma das execuções das tarefas do plano. */
   costUsd: number
+  /** Tarefas e subtarefas com o agente trabalhando agora (`activity.state` `working`). */
+  working: number
+  /** Tarefas e subtarefas com a execução na fila (`activity.state` `queued`). */
+  queued: number
   createdAt: string
   startedAt: string | null
   finishedAt: string | null
@@ -123,6 +144,7 @@ export interface PlanViewDeps {
   readonly agentRoles: Pick<AgentRoleRepository, 'listByCompany'>
   readonly feed: Pick<FeedRepository, 'listThreads'>
   readonly approvals: Pick<ApprovalRepository, 'findById'>
+  readonly runEvents: Pick<RunEventRepository, 'latestActivity'>
 }
 
 /**
@@ -217,12 +239,19 @@ export async function presentPlans(
   projectId: string,
   plans: readonly PlanWithTasks[],
 ): Promise<PlanView[]> {
-  const [tree, capri, roleOf, threads, costs] = await Promise.all([
+  // a atividade das execuções rodando, numa consulta só
+  const running = plans.flatMap((p) =>
+    p.tasks.flatMap((t) =>
+      t.currentRun?.status === 'running' ? [t.currentRun.id] : [],
+    ),
+  )
+  const [tree, capri, roleOf, threads, costs, activity] = await Promise.all([
     deps.teams.listTree(companyId),
     deps.teams.findCapri(companyId),
     loadRoleLookup(deps.agentRoles, companyId),
     deps.feed.listThreads(projectId),
     deps.plans.costByPlan(plans.map((p) => p.id)),
+    deps.runEvents.latestActivity(running),
   ])
   const squads = tree.flatMap((team) => team.squads)
   const agents = new Map<string, AgentCard>(
@@ -237,6 +266,7 @@ export async function presentPlans(
       threads.flatMap((t) => (t.taskId ? [[t.taskId, t.id] as const] : [])),
     ),
     approvals: deps.approvals,
+    activity,
   }
   const views: PlanView[] = []
   for (const plan of plans) {
@@ -252,6 +282,9 @@ export async function presentPlans(
       }
       tasks.push(await taskView(world, top, top.id, subtasks))
     }
+    const states = tasks
+      .flatMap((t) => [t, ...t.subtasks])
+      .map((t) => t.activity?.state)
     views.push({
       id: plan.id,
       chatId: plan.chatId,
@@ -265,6 +298,8 @@ export async function presentPlans(
       estimateUsd: plan.estimateUsd,
       estimateMinutes: plan.estimateMinutes,
       costUsd: costs.get(plan.id)!,
+      working: states.filter((state) => state === 'working').length,
+      queued: states.filter((state) => state === 'queued').length,
       createdAt: plan.createdAt.toISOString(),
       startedAt: plan.startedAt?.toISOString() ?? null,
       finishedAt: plan.finishedAt?.toISOString() ?? null,
@@ -280,6 +315,7 @@ type World = {
   squadNames: ReadonlyMap<string, string>
   threadOf: ReadonlyMap<string, string>
   approvals: PlanViewDeps['approvals']
+  activity: ReadonlyMap<string, RunActivity>
 }
 
 async function taskView(
@@ -307,9 +343,35 @@ async function taskView(
     reworks: task.reworks,
     failureReason: task.failureReason,
     queued: task.currentRun?.status === 'queued',
+    activity: activityOf(world, task),
     pausedApproval: await pausedApprovalOf(world, task),
     threadId: world.threadOf.get(topId) ?? null,
     subtasks,
+  }
+}
+
+function activityOf(world: World, task: TaskWithRun): TaskActivity | null {
+  const run = task.currentRun
+  if (run?.status !== 'queued' && run?.status !== 'running') return null
+  // quem faz saiu da empresa: o nome genérico
+  const agentName = world.agents.get(run.agentId)?.name ?? ROLE_FALLBACK_TITLE
+  if (run.status === 'queued') {
+    return {
+      agentId: run.agentId,
+      agentName,
+      state: 'queued',
+      summary: null,
+      at: run.createdAt.toISOString(),
+    }
+  }
+  // rodando sem evento gravado ainda: desde que a execução foi criada
+  const now = world.activity.get(run.id)
+  return {
+    agentId: run.agentId,
+    agentName,
+    state: 'working',
+    summary: now?.summary ?? null,
+    at: (now?.at ?? run.createdAt).toISOString(),
   }
 }
 

@@ -1507,14 +1507,21 @@
       "replaced": "Replaced",
       "replacedAt": "replaced at {time}",
       "cancelled": "Cancelled",
-      "cancelledAt": "{done} of {total} done · cancelled at {time}"
+      "cancelledAt": "{done} of {total} done · cancelled at {time}",
+      "starting": {
+        "title": "Starting the plan…",
+        "leaders": "{leaders} {leaderCount, plural, one {gets} other {get}} {count, plural, one {task {list}} other {tasks {list}}} in a moment",
+        "generic": "The leaders get the tasks in a moment"
+      }
     },
     "timeline": {
       "started": "The plan started · {time}",
       "cancelled": "The plan was cancelled · {time}",
       "completed": "Plan <strong>Completed</strong> · {time} · Document wrote the spec",
       "source": "Source: <code>{file}</code> · {elapsed} · US$ {cost} estimated",
-      "queued": "Task {n} queued · the runner already runs 3 executions · {agent} starts when one ends"
+      "queued": "Task {n} queued · {agent} starts as soon as possible",
+      "working": "{working, plural, one {# agent working} other {# agents working}}{queued, plural, =0 {} other { · # queued}} · the runner runs up to 3 at a time, 1 per agent",
+      "queuedBusy": "Task {n} queued · {agent} finishes something else first"
     },
     "box": {
       "task": "Task {n} · {title}",
@@ -1581,18 +1588,21 @@
         "completed": "Completed",
         "cancelled": "Cancelled",
         "waiting_leader": "No leader",
-        "waiting_reviewer": "No reviewer"
+        "waiting_reviewer": "No reviewer",
+        "starting": "Starting"
       },
       "detail": {
         "awaiting_start": "· {tasks, plural, one {# task} other {# tasks}} · {squads, plural, one {# squad} other {# squads}} · nothing running",
-        "running": "· {done} of {total} done · {agents, plural, one {# agent} other {# agents}}{queued, plural, =0 {} other { · # queued}} · {elapsed}",
+        "running": "· {working, plural, one {# agent working} other {# agents working}}{queued, plural, =0 {} other { · # queued}} · {elapsed}",
         "waiting_leader": "· task {n} waiting for a leader · {done} of {total} done",
         "waiting_reviewer": "· task {n} waiting for a reviewer · {done} of {total} done",
         "paused": "· {count, plural, one {# step without approval} other {# steps without approval}} · {done} of {total} done",
         "failed": "· task {n} failed · {done} of {total} done",
         "no_credit": "· {squad} at the limit · {done} of {total} done",
         "completed": "· {done} of {total} done · {elapsed} · US$ {cost}",
-        "cancelled": "· {done} of {total} done · cancelled at {time}"
+        "cancelled": "· {done} of {total} done · cancelled at {time}",
+        "starting": "· handing {count, plural, one {task {list} to the leader} other {tasks {list} to the leaders}}",
+        "runningIdle": "· {done} of {total} done · {elapsed}"
       },
       "cancel": "Cancel plan",
       "confirm": {
@@ -1625,23 +1635,33 @@
         "failed": "Failed",
         "cancelled": "Cancelled",
         "noLeader": "No leader",
-        "noReviewer": "No reviewer"
+        "noReviewer": "No reviewer",
+        "starting": "Starting"
       },
       "detail": {
         "leaderDistributes": "· leader assigns",
         "deps": "· {count, plural, one {task} other {tasks}} {list}",
         "progress": "· {done} of {total}",
-        "queued": "· waiting for a slot",
         "paused": "· No approval",
         "noCredit": "· 100% of the limit",
         "failed": "· {count, plural, one {# attempt} other {# attempts}}",
         "stoppedAt": "· stopped at {done} of {total}",
         "notStarted": "· didn’t start",
-        "openTeams": "· Open Teams →"
+        "openTeams": "· Open Teams →",
+        "goesTo": "· goes to {agent}",
+        "agents": "· {count, plural, one {# agent} other {# agents}}",
+        "busy": "· {agent} finishes something else first"
       },
-      "subtasks": "Subtasks of task {n}"
+      "subtasks": "Subtasks of task {n}",
+      "activity": "Activity now on task {n}",
+      "activityTitle": "Activity now"
     },
-    "capri": "Capri"
+    "capri": "Capri",
+    "activity": {
+      "working": "working",
+      "queued": "queued",
+      "queuedLong": "queued · starts when it finishes what it is doing"
+    }
   },
   "feed": {
     "pageTitle": "Project feed",
@@ -1697,7 +1717,9 @@
       "approval": "Your turn",
       "openApproval": "Open in Your turn →",
       "mentioned": "Became a message to <strong>{agent}</strong> · enters their next turn",
-      "you": "You"
+      "you": "You",
+      "noMention": "No agent was called. For an agent to reply, mention it with @.",
+      "call": "Call @{agent}"
     },
     "composer": {
       "placeholderTask": "Write in the thread · use @ to talk to an agent",
@@ -1721,6 +1743,11 @@
     },
     "goneTask": "Removed task",
     "subtitleNoProject": "{count, plural, one {# thread} other {# threads}} · everything the agents talk about",
-    "refreshError": "Could not refresh the feed."
+    "refreshError": "Could not refresh the feed.",
+    "responding": {
+      "label": "Who will reply",
+      "working": "<strong>{agent}</strong> is replying",
+      "waiting": "<strong>{agent}</strong> will reply after finishing what it is doing"
+    }
   }
 }

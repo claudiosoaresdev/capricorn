@@ -85,20 +85,25 @@ describe('PlanPanel', () => {
     expect(screen.getByRole('button', { name: 'Cancelar plano' })).toBeDefined()
   })
 
-  it('rodando: "Trabalhando · {p} de {n} prontos · {a} agentes · {tempo}" e os cartões', () => {
-    const plan = withTasks(planView({ status: 'running', ...started }), {
-      1: {
-        status: 'working',
-        subtasks: [
-          subtask({ status: 'done' }),
-          subtask({ id: 'st2', assignee: pip, status: 'working' }),
-          subtask({ id: 'st3', assignee: juno, status: 'working' }),
-        ],
+  it('rodando: "Trabalhando · {n} agentes trabalhando · {m} na fila · {tempo}" e os cartões', () => {
+    const plan = withTasks(
+      planView({ status: 'running', ...started, working: 3, queued: 1 }),
+      {
+        1: {
+          status: 'working',
+          subtasks: [
+            subtask({ status: 'done' }),
+            subtask({ id: 'st2', assignee: pip, status: 'working' }),
+            subtask({ id: 'st3', assignee: juno, status: 'working' }),
+          ],
+        },
+        2: { status: 'distributing' },
       },
-      2: { status: 'distributing' },
-    })
+    )
     renderPanel(plan)
-    expect(header()).toBe('Trabalhando· 0 de 5 prontos · 4 agentes · 14m 08s')
+    expect(header()).toBe(
+      'Trabalhando· 3 agentes trabalhando · 1 na fila · 14m 08s',
+    )
     // a barra do plano e a da tarefa 1 (1 de 3)
     expect(
       screen.getAllByRole('progressbar', { name: 'Trabalhando' }),
@@ -108,15 +113,44 @@ describe('PlanPanel', () => {
     ).toBeDefined()
   })
 
-  it('rodando com tarefa na fila e sem início gravado', () => {
+  it('rodando: 1 agente, sem fila e sem início gravado', () => {
     renderPanel(
-      withTasks(planView({ status: 'running', createdAt: at(18, 30) }), {
-        2: { status: 'working', queued: true },
+      planView({
+        status: 'running',
+        createdAt: at(18, 30),
+        working: 1,
       }),
     )
-    expect(header()).toBe(
-      'Trabalhando· 0 de 5 prontos · 1 agente · 1 na fila · 6m 08s',
+    expect(header()).toBe('Trabalhando· 1 agente trabalhando · 6m 08s')
+  })
+
+  it('rodando entre passos (ninguém agora, algo pronto): "{p} de {n} prontos"', () => {
+    renderPanel(
+      withTasks(planView({ status: 'running', ...started }), {
+        1: { status: 'done' },
+      }),
     )
+    expect(header()).toBe('Trabalhando· 1 de 5 prontos · 14m 08s')
+  })
+
+  it('intervalo entre execuções (líder distribuindo, ninguém agora): o status real, não Começando', () => {
+    renderPanel(
+      withTasks(planView({ status: 'running', ...started }), {
+        1: { status: 'distributing' },
+      }),
+    )
+    expect(header()).toBe('Trabalhando· 0 de 5 prontos · 14m 08s')
+    // tarefa 1 (distribuindo) e 2 (aguardando): o status real
+    expect(screen.getAllByText('· líder distribui')).toHaveLength(2)
+    expect(screen.queryByText(/Começando/)).toBeNull()
+  })
+
+  it('começando: "entregando as tarefas 1 e 2 aos líderes" e "vai para {líder}"', () => {
+    renderPanel(planView({ status: 'running', ...started }))
+    expect(header()).toBe('Começando· entregando as tarefas 1 e 2 aos líderes')
+    expect(screen.getByText('· vai para Nyx')).toBeDefined()
+    expect(screen.getByText('· vai para Vex')).toBeDefined()
+    expect(screen.getByText('· tarefas 1 e 2')).toBeDefined()
   })
 
   it('sem líder e sem revisor por cima do Trabalhando', () => {

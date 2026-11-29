@@ -21,7 +21,7 @@ import type {
 } from '@/lib/api/types'
 import { squadHref } from '@/lib/company/paths'
 
-import { agentOf, doneCount, usePlanFormat } from './plan-format'
+import { agentOf, busyAgents, doneCount, usePlanFormat } from './plan-format'
 
 type PlanStatusBoxProps = {
   plan: PlanView
@@ -92,7 +92,9 @@ function noCreditSquads(plan: PlanView) {
 
 /**
  * O que acontece com o plano, abaixo do cartão no chat: "O plano começou"
- * (a API não diz quem iniciou ou cancelou, então o texto é neutro), as linhas
+ * (a API não diz quem iniciou ou cancelou, então o texto é neutro), quantos
+ * agentes trabalham e quantos esperam (Paper "Rodando · O que cada agente
+ * faz"), as linhas
  * "Tarefa {n} na fila", os cartões de passo (Paper "Pausado · Sem
  * aprovação", "Falhou", "Sem crédito" e, da Task 17, "Sem líder", "Sem
  * revisor" e "Cancelado") e, no fim, "Plano Concluído" com
@@ -122,6 +124,7 @@ export function PlanStatusBox({
     `/projects/${projectId}/agents/${agent.id}`
   const progress = { done: doneCount(plan), total: plan.tasks.length }
   const finished = plan.status === 'completed' || plan.status === 'cancelled'
+  const busy = busyAgents(plan)
 
   return (
     <div className="flex flex-col gap-4">
@@ -131,16 +134,35 @@ export function PlanStatusBox({
         </SystemLine>
       ) : null}
 
+      {plan.status === 'running' && plan.working + plan.queued > 0 ? (
+        <SystemLine tone="live">
+          {t('timeline.working', {
+            working: plan.working,
+            queued: plan.queued,
+          })}
+        </SystemLine>
+      ) : null}
+
       {finished
         ? null
-        : queuedSteps(plan).map(({ top, step }) => (
-            <SystemLine key={`queued-${step.id}`} tone="info">
-              {t('timeline.queued', {
-                n: top.n,
-                agent: agentOf(step)?.name ?? t('box.agent'),
-              })}
-            </SystemLine>
-          ))}
+        : queuedSteps(plan).map(({ top, step }) => {
+            const agent = agentOf(step)
+            const agentId = step.activity?.agentId ?? agent?.id
+            // ocupado em outra tarefa do plano; senão, sem dizer por quê
+            const key =
+              agentId !== undefined && busy.has(agentId)
+                ? 'timeline.queuedBusy'
+                : 'timeline.queued'
+            return (
+              <SystemLine key={`queued-${step.id}`} tone="info">
+                {t(key, {
+                  n: top.n,
+                  agent:
+                    step.activity?.agentName ?? agent?.name ?? t('box.agent'),
+                })}
+              </SystemLine>
+            )
+          })}
 
       {finished
         ? null

@@ -6,15 +6,23 @@ import { useTranslations } from 'next-intl'
 import { cn } from 'cn'
 import { Check, Pause, X } from 'lucide-react'
 
+import { AgentActivity } from '@/components/agent-activity'
 import { AgentFace } from '@/components/agent-face'
 import { RankBars } from '@/components/agent-rank'
 import { Card } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { Link } from '@/i18n/navigation'
-import type { PlanAgent, PlanTask, PlanTaskStatus } from '@/lib/api/types'
+import type {
+  PlanAgent,
+  PlanTask,
+  PlanTaskActivity,
+  PlanTaskStatus,
+} from '@/lib/api/types'
 
-import { agentOf, usePlanFormat } from './plan-format'
+import { activitiesOf, agentOf, usePlanFormat } from './plan-format'
 import { DocGlyph } from './plan-icons'
+
+const NO_AGENTS: ReadonlySet<string> = new Set()
 
 /** Cor do status (Task 17): Trabalhando/Concluído live; Esperando/Na fila info… */
 type Tone = 'live' | 'info' | 'warn' | 'danger' | 'muted'
@@ -44,12 +52,40 @@ type Look = {
 const doneOf = (task: PlanTask) =>
   task.subtasks.filter((sub) => sub.status === 'done').length
 
-function useLook(task: PlanTask): Look {
+function useLook(
+  task: PlanTask,
+  starting: boolean,
+  busyAgents: ReadonlySet<string>,
+): Look {
   const t = useTranslations('plan.task')
   const fmt = usePlanFormat()
   const total = task.subtasks.length
   const done = doneOf(task)
   const progress = total > 0 ? t('detail.progress', { done, total }) : null
+  // Sem líder pesa mais que o Começando (a tarefa não tem para onde ir)
+  if (starting && task.status !== 'waiting_leader') {
+    const agent = agentOf(task)
+    return {
+      tone: 'info',
+      icon: 'waiting',
+      label: t('status.starting'),
+      detail: agent ? t('detail.goesTo', { agent: agent.name }) : null,
+    }
+  }
+  const working = new Set(
+    activitiesOf(task)
+      .filter((activity) => activity.state === 'working')
+      .map((activity) => activity.agentId),
+  ).size
+  // na fila: só diz por quê quando o agente trabalha em outra tarefa do plano
+  // (a fila do runner cheio não chega na tela)
+  const queuedDetail = () => {
+    const agentId = task.activity?.agentId ?? agentOf(task)?.id
+    if (agentId === undefined || !busyAgents.has(agentId)) return null
+    return t('detail.busy', {
+      agent: task.activity?.agentName ?? agentOf(task)!.name,
+    })
+  }
   switch (task.status) {
     case 'pending':
       return task.dependsOn.length > 0
@@ -92,7 +128,7 @@ function useLook(task: PlanTask): Look {
             tone: 'info',
             icon: 'waiting',
             label: t('status.queued'),
-            detail: t('detail.queued'),
+            detail: queuedDetail(),
           }
         : {
             tone: 'live',
@@ -102,7 +138,9 @@ function useLook(task: PlanTask): Look {
               progress ??
               (task.status === 'distributing'
                 ? t('detail.leaderDistributes')
-                : null),
+                : working > 0
+                  ? t('detail.agents', { count: working })
+                  : null),
             bar: total > 0 ? (done / total) * 100 : undefined,
           }
     case 'paused_no_approval':
@@ -157,11 +195,22 @@ function useLook(task: PlanTask): Look {
  * subtarefas, a barra e a lista "Concluído / Trabalhando / Na fila".
  * Documentar é o cartão tracejado compacto.
  */
-export function PlanTaskCard({ task }: { task: PlanTask }) {
+export function PlanTaskCard({
+  task,
+  starting = false,
+  busyAgents = NO_AGENTS,
+}: {
+  task: PlanTask
+  /** O plano está "Começando" e esta tarefa vai para o líder em instantes. */
+  starting?: boolean
+  /** Quem trabalha agora no plano (`busyAgents`): explica o "Na fila". */
+  busyAgents?: ReadonlySet<string>
+}) {
   const t = useTranslations('plan.task')
   const tCard = useTranslations('plan.card')
   const tPlan = useTranslations('plan')
-  const look = useLook(task)
+  const look = useLook(task, starting, busyAgents)
+  const activities = activitiesOf(task)
 
   // as dependências, em texto, em qualquer estado (o traço do grafo não diz de quem)
   const deps =
@@ -268,6 +317,14 @@ export function PlanTaskCard({ task }: { task: PlanTask }) {
           className="-mt-1 bg-fill-2 *:data-[slot=progress-indicator]:bg-live"
         />
       ) : null}
+      {activities.length > 0 ? (
+        <div className="flex flex-col gap-1.5">
+          <p className="text-xs leading-xs font-semibold text-text-muted">
+            {t('activityTitle')}
+          </p>
+          <ActivityList n={task.n} activities={activities} />
+        </div>
+      ) : null}
       {task.subtasks.length > 0 ? (
         <ul
           aria-label={t('subtasks', { n: task.n })}
@@ -279,6 +336,46 @@ export function PlanTaskCard({ task }: { task: PlanTask }) {
         </ul>
       ) : null}
     </Card>
+  )
+}
+
+/**
+ * "Atividade agora" (Paper "Rodando · O que cada agente faz"): uma linha por
+ * execução da tarefa, "{agente} · {ferramenta}" ou "{agente} · na fila".
+ */
+export function ActivityList({
+  n,
+  activities,
+  queuedText = 'queued',
+  className,
+}: {
+  n: number
+  activities: PlanTaskActivity[]
+  /** O texto da fila: curto no painel, longo no chat. */
+  queuedText?: 'queued' | 'queuedLong'
+  className?: string
+}) {
+  const t = useTranslations('plan')
+  return (
+    <ul
+      aria-label={t('task.activity', { n })}
+      className={cn('flex flex-col gap-1.5', className)}
+    >
+      {activities.map((activity, index) => (
+        <li key={`${activity.agentId}-${index}`}>
+          <AgentActivity
+            name={activity.agentName}
+            state={activity.state}
+            summary={activity.summary}
+            fallback={
+              activity.state === 'working'
+                ? t('activity.working')
+                : t(`activity.${queuedText}`)
+            }
+          />
+        </li>
+      ))}
+    </ul>
   )
 }
 

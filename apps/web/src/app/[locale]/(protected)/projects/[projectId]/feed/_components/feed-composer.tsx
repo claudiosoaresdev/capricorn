@@ -2,7 +2,9 @@
 
 import {
   type KeyboardEvent,
+  type Ref,
   useId,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
@@ -27,7 +29,14 @@ import {
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import type { FeedMentionable } from '@/lib/api/types'
 
+/** O que quem chama pode fazer no campo ("Chamar @{agente}" do aviso sem menção). */
+export type FeedComposerHandle = {
+  /** Põe "@Nome " no fim do texto e foca o campo. */
+  insertMention: (name: string) => void
+}
+
 type FeedComposerProps = {
+  ref?: Ref<FeedComposerHandle>
   placeholder: string
   /** O chip "Em …": "Tarefa {n} · {título}" ou "Geral do projeto". */
   context: string
@@ -66,6 +75,7 @@ function mentionQuery(text: string, caret: number) {
  * agentes aparecem quando ganham tarefa.
  */
 export function FeedComposer({
+  ref,
   placeholder,
   context,
   mentionables,
@@ -130,6 +140,19 @@ export function FeedComposer({
       input.setSelectionRange(before.length, before.length),
     )
   }
+
+  useImperativeHandle(ref, () => ({
+    insertMention(name) {
+      const gap = text === '' || /\s$/.test(text) ? '' : ' '
+      const next = `${text}${gap}@${name} `
+      update(next, next.length)
+      const input = inputRef.current as HTMLTextAreaElement
+      input.focus()
+      requestAnimationFrame(() =>
+        input.setSelectionRange(next.length, next.length),
+      )
+    },
+  }))
 
   async function submit() {
     const trimmed = text.trim()

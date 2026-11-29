@@ -73,6 +73,27 @@ describe('PlanStatusBox', () => {
     expect(screen.getByText('O plano começou · 18h22')).toBeDefined()
   })
 
+  it('rodando: quantos trabalham e quantos esperam, com a regra do runner', () => {
+    const a = renderBox(
+      planView({ status: 'running', ...started, working: 3, queued: 1 }),
+    )
+    expect(
+      screen.getByText(
+        '3 agentes trabalhando · 1 na fila · o runner roda até 3 por vez, 1 por agente',
+      ),
+    ).toBeDefined()
+    a.unmount()
+    const b = renderBox(planView({ status: 'running', ...started, working: 1 }))
+    expect(
+      screen.getByText(
+        '1 agente trabalhando · o runner roda até 3 por vez, 1 por agente',
+      ),
+    ).toBeDefined()
+    b.unmount()
+    renderBox(planView({ status: 'paused', ...started, working: 1 }))
+    expect(screen.queryByText(/o runner roda até/)).toBeNull()
+  })
+
   it('pausado sem aprovação: textos do Paper e Retomar chama resume', async () => {
     vi.mocked(resumeTask).mockResolvedValue(planView())
     renderBox(
@@ -404,28 +425,36 @@ describe('PlanStatusBox', () => {
     ).toBeDefined()
   })
 
-  it('na fila (Task 17): uma linha por passo esperando vaga', () => {
+  it('na fila: uma linha por passo; com o agente ocupado no plano, "termina outra coisa antes"', () => {
     renderBox(
       withTasks(planView({ status: 'running', ...started }), {
         1: {
           status: 'working',
           subtasks: [
             subtask({ status: 'working', queued: true, assignee: null }),
+            subtask({
+              id: 'st2',
+              status: 'working',
+              activity: {
+                agentId: 'vex',
+                agentName: 'Vex',
+                state: 'working',
+                summary: null,
+                at: at(18, 30),
+              },
+            }),
           ],
         },
         2: { status: 'working', queued: true },
       }),
     )
     expect(
-      screen.getByText(
-        'Tarefa 2 na fila · o runner já roda 3 execuções · Vex entra quando uma terminar',
-      ),
+      screen.getByText('Tarefa 2 na fila · Vex termina outra coisa antes'),
     ).toBeDefined()
     expect(
-      screen.getByText(
-        'Tarefa 1 na fila · o runner já roda 3 execuções · agente entra quando uma terminar',
-      ),
+      screen.getByText('Tarefa 1 na fila · agente entra assim que puder'),
     ).toBeDefined()
+    expect(screen.queryByText(/o runner já roda/)).toBeNull()
   })
 
   it('plano terminado não mostra fila nem sem líder', () => {

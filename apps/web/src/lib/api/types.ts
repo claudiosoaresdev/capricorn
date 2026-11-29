@@ -560,6 +560,19 @@ export type PlanAgent = {
   iconScheme: AgentIconScheme
 }
 
+/**
+ * A execução atual da tarefa: na fila (o agente está ocupado; `summary`
+ * nulo) ou rodando (`summary`: a última ferramenta, nula antes da primeira).
+ */
+export type PlanTaskActivity = {
+  agentId: string
+  /** "Agente" se o agente saiu da empresa. */
+  agentName: string
+  state: 'queued' | 'working'
+  summary: string | null
+  at: string
+}
+
 /** Uma tarefa do plano (ou subtarefa, com `subtasks` vazia). */
 export type PlanTask = {
   id: string
@@ -579,6 +592,8 @@ export type PlanTask = {
   failureReason: string | null
   /** A execução atual espera vaga no runner ("Na fila"). */
   queued: boolean
+  /** O que o agente faz agora; `null` sem execução atual (ou já terminada). */
+  activity: PlanTaskActivity | null
   /** O pedido de permissão que expirou e segura o passo. */
   pausedApproval: { id: string; summary: string; expiredAt: string } | null
   threadId: string | null
@@ -606,6 +621,10 @@ export type PlanView = {
   finishedAt: string | null
   fichaPath: string
   tasks: PlanTask[]
+  /** Tarefas e subtarefas (da rodada atual) com execução rodando. */
+  working: number
+  /** Tarefas e subtarefas (da rodada atual) com execução na fila. */
+  queued: number
 }
 
 /** Tipo do post do feed (`@capricorn/agents` `FEED_POST_TYPES`). */
@@ -658,6 +677,18 @@ export type FeedMentionable = {
   name: string
   squadName: string | null
   status: 'working' | 'waiting' | 'idle'
+}
+
+/**
+ * Quem uma pessoa mencionou na thread e ainda não respondeu: `waiting` (a
+ * menção não foi entregue), `queued` (a resposta está na fila) ou `working`
+ * (respondendo; `summary` é a última ferramenta).
+ */
+export type FeedResponding = {
+  agentId: string
+  agentName: string
+  state: 'waiting' | 'queued' | 'working'
+  summary: string | null
 }
 
 /** `POST …/feed/threads/:threadId/posts`: o post e os agentes que viraram mensagem. */

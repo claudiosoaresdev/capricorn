@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -61,7 +61,10 @@ describe('ThreadView', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     vi.mocked(getCurrentUser).mockResolvedValue(sessionAs('owner'))
-    vi.mocked(listFeedPosts).mockResolvedValue(paperPosts())
+    vi.mocked(listFeedPosts).mockResolvedValue({
+      posts: paperPosts(),
+      responding: [],
+    })
     vi.mocked(listMentionables).mockResolvedValue([
       capriMentionable,
       mentionable({ agentId: 'vex', name: 'Vex', squadName: 'Squad Busca' }),
@@ -110,14 +113,14 @@ describe('ThreadView', () => {
 
   it('thread de tarefa sem plano carregado: só os agentes e os posts', async () => {
     vi.mocked(listPlans).mockResolvedValue([])
-    vi.mocked(listFeedPosts).mockResolvedValue([])
+    vi.mocked(listFeedPosts).mockResolvedValue({ posts: [], responding: [] })
     renderThread(taskThread({ postCount: 1 }))
     expect(await screen.findByText('1 post')).toBeDefined()
     expect(await screen.findByText('Nenhum post ainda')).toBeDefined()
   })
 
   it('Geral: "THREAD GERAL", a descrição e "Nenhum post ainda"; composer "Escreva na Geral"', async () => {
-    vi.mocked(listFeedPosts).mockResolvedValue([])
+    vi.mocked(listFeedPosts).mockResolvedValue({ posts: [], responding: [] })
     renderThread(generalThread())
     expect(screen.getByText('THREAD GERAL')).toBeDefined()
     expect(
@@ -213,8 +216,88 @@ describe('ThreadView', () => {
     expect(
       await screen.findByText('Não deu para carregar os posts.'),
     ).toBeDefined()
-    vi.mocked(listFeedPosts).mockResolvedValue([])
+    vi.mocked(listFeedPosts).mockResolvedValue({ posts: [], responding: [] })
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
     expect(await screen.findByText('Nenhum post ainda')).toBeDefined()
+  })
+
+  it('quem está respondendo: "{agente} está respondendo" com a ferramenta; na fila, "vai responder quando terminar"', async () => {
+    vi.mocked(listFeedPosts).mockResolvedValue({
+      posts: paperPosts(),
+      responding: [
+        {
+          agentId: 'vex',
+          agentName: 'Vex',
+          state: 'working',
+          summary: 'Lendo search/sinonimos.json',
+        },
+        { agentId: 'pip', agentName: 'Pip', state: 'queued', summary: null },
+      ],
+    })
+    renderThread()
+    const list = await screen.findByRole('list', {
+      name: 'Quem vai responder',
+    })
+    const rows = within(list).getAllByRole('listitem')
+    expect(rows[0]!.textContent).toBe(
+      'Vex está respondendoLendo search/sinonimos.json',
+    )
+    expect(rows[1]!.textContent).toBe(
+      'Pip vai responder quando terminar o que está fazendo',
+    )
+  })
+
+  it('sem ninguém respondendo: sem a lista', async () => {
+    renderThread()
+    await screen.findByText('Decisão')
+    expect(
+      screen.queryByRole('list', { name: 'Quem vai responder' }),
+    ).toBeNull()
+  })
+
+  it('enviar sem menção: o aviso e "Chamar @{líder}" põe a menção no campo', async () => {
+    const mine = feedPost({
+      id: 'mine',
+      author: { kind: 'person', userId: 'u1', name: 'Claudio' },
+      text: 'Prioriza os termos de instalação.',
+      createdAt: '2026-12-01T10:00:00.000Z',
+    })
+    vi.mocked(postToFeed).mockResolvedValue({ post: mine, mentioned: [] })
+    renderThread()
+    await screen.findByText(
+      'Squad Busca · líder Vex · 2 agentes nesta thread · 11 posts',
+    )
+    fireEvent.change(input(), {
+      target: { value: 'Prioriza os termos de instalação.' },
+    })
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    expect(
+      await screen.findByText(
+        'Nenhum agente foi chamado. Para um agente responder, mencione com @.',
+      ),
+    ).toBeDefined()
+    await waitFor(() => expect(input().value).toBe(''))
+    fireEvent.click(screen.getByRole('button', { name: 'Chamar @Vex' }))
+    expect(input().value).toBe('@Vex ')
+  })
+
+  it('Geral sem menção: chama a Capri', async () => {
+    vi.mocked(listFeedPosts).mockResolvedValue({ posts: [], responding: [] })
+    vi.mocked(postToFeed).mockResolvedValue({
+      post: feedPost({
+        id: 'mine',
+        author: { kind: 'person', userId: 'u1', name: 'Claudio' },
+      }),
+      mentioned: [],
+    })
+    renderThread(generalThread())
+    await screen.findByText('Nenhum post ainda')
+    await waitFor(() => expect(listMentionables).toHaveBeenCalled())
+    fireEvent.change(input(), { target: { value: 'oi' } })
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Chamar @Capri' }),
+    )
+    expect(input().value).toBe('@Capri ')
   })
 })
