@@ -205,6 +205,17 @@ export type TaskUpdate = Partial<
 export type TaskWithRun = TaskRecord & { currentRun: RunRecord | null }
 export type PlanWithTasks = PlanRecord & { tasks: TaskWithRun[] }
 
+/**
+ * Um pedido expirado que segura um passo: a tarefa (ou subtarefa) está `paused_no_approval` com
+ * ele em `pausedApprovalId`. `task` é a tarefa de cima (a da thread e do "Retomar").
+ */
+export type BlockingApproval = {
+  approvalId: string
+  planId: string
+  projectId: string
+  task: { id: string; n: number; title: string }
+}
+
 export interface PlanRepository {
   /**
    * Grava o rascunho (`awaiting_start`) com as tarefas e, na mesma transação, marca `replaced` o
@@ -242,6 +253,12 @@ export interface PlanRepository {
   findTaskByRun(runId: string): Promise<TaskRecord | null>
   /** Quem entregou no plano: o `assigneeId` das subtarefas, sem repetir. */
   listAssigneeIds(planId: string): Promise<string[]>
+  /** Soma do `costUsd` das execuções das tarefas de cada plano (plano sem execução: 0). */
+  costByPlan(planIds: readonly string[]): Promise<Map<string, number>>
+  /** Os pedidos expirados que seguram um passo de plano da empresa (ver `BlockingApproval`). */
+  listBlockingApprovals(companyId: string): Promise<BlockingApproval[]>
+  /** Tarefas "Sem líder" (`waiting_leader`) da empresa, por squad (squad sem nenhuma fica de fora). */
+  countWaitingLeader(companyId: string): Promise<Map<string, number>>
 }
 
 export type PrismaPlanRepository = { plans: PlanRepository }
@@ -467,6 +484,54 @@ export function createPrismaPlanRepository(
           orderBy: { assigneeId: 'asc' },
         })
         return rows.map((r) => r.assigneeId!)
+      },
+      async costByPlan(planIds) {
+        const rows = await prisma.run.findMany({
+          where: { task: { planId: { in: [...planIds] } } },
+          select: { costUsd: true, task: { select: { planId: true } } },
+        })
+        // soma em decimal (sem erro de ponto flutuante) e só no fim vira número
+        const sums = new Map<string, Prisma.Decimal>()
+        for (const { costUsd, task } of rows) {
+          const sum = sums.get(task!.planId)
+          sums.set(task!.planId, sum ? sum.plus(costUsd) : costUsd)
+        }
+        return new Map(planIds.map((id) => [id, sums.get(id)?.toNumber() ?? 0]))
+      },
+      async listBlockingApprovals(companyId) {
+        const rows = await prisma.task.findMany({
+          where: {
+            plan: { companyId },
+            status: 'PAUSED_NO_APPROVAL',
+            pausedApprovalId: { not: null },
+          },
+          include: {
+            plan: { select: { projectId: true } },
+            parent: { select: { id: true, n: true, title: true } },
+          },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        })
+        return rows.map((row) => {
+          const top = row.parent ?? row
+          return {
+            approvalId: row.pausedApprovalId!,
+            planId: row.planId,
+            projectId: row.plan.projectId,
+            task: { id: top.id, n: top.n, title: top.title },
+          }
+        })
+      },
+      async countWaitingLeader(companyId) {
+        const rows = await prisma.task.groupBy({
+          by: ['squadId'],
+          where: {
+            plan: { companyId },
+            status: 'WAITING_LEADER',
+            squadId: { not: null },
+          },
+          _count: { _all: true },
+        })
+        return new Map(rows.map((r) => [r.squadId!, r._count._all]))
       },
     },
   }

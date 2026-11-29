@@ -634,6 +634,88 @@ describe('plans tasks', () => {
     expect(await plans.listAssigneeIds('nada')).toEqual([])
   })
 
+  it('costByPlan sums the runs of every task of each plan, subtasks included', async () => {
+    const [subtask] = await plans.createSubtasks(parentId, [
+      { title: 'a', detail: '', assigneeId: world.agentId },
+    ])
+    const planId = (await plans.listByProject(world.projectId))[0]!.id
+    const costs: [string, string | null, number][] = [
+      ['run-a', parentId, 0.1],
+      ['run-b', subtask!.id, 0.2],
+      // a execução que propôs o plano (do chat) não conta
+      ['run-c', null, 5],
+    ]
+    for (const [id, taskId, costUsd] of costs) {
+      await runs.create({
+        id,
+        companyId: world.companyId,
+        projectId: world.projectId,
+        agentId: world.agentId,
+        chatId: null,
+        taskId,
+      })
+      await runs.update(id, { costUsd })
+    }
+
+    expect(await plans.costByPlan([planId, 'nada'])).toStrictEqual(
+      new Map([
+        [planId, 0.3],
+        ['nada', 0],
+      ]),
+    )
+  })
+
+  it('listBlockingApprovals lists paused tasks with an expired request, by the top task', async () => {
+    const [subtask] = await plans.createSubtasks(parentId, [
+      { title: 'a', detail: '', assigneeId: world.agentId },
+    ])
+    const plan = (await plans.listByProject(world.projectId))[0]!
+    const other = plan.tasks.find((t) => t.n === 2 && t.parentId === null)!
+    await plans.updateTask(subtask!.id, {
+      status: 'paused_no_approval',
+      pausedApprovalId: 'ap-1',
+    })
+    // pausada só exibindo a filha (sem pedido), e pedido de tarefa que já voltou: ficam de fora
+    await plans.updateTask(parentId, { status: 'paused_no_approval' })
+    await plans.updateTask(other.id, {
+      status: 'working',
+      pausedApprovalId: 'ap-2',
+    })
+
+    expect(await plans.listBlockingApprovals(world.companyId)).toStrictEqual([
+      {
+        approvalId: 'ap-1',
+        planId: plan.id,
+        projectId: world.projectId,
+        task: { id: parentId, n: 1, title: 'Tarefa 1' },
+      },
+    ])
+    await plans.updateTask(other.id, { status: 'paused_no_approval' })
+    expect(
+      (await plans.listBlockingApprovals(world.companyId)).map((b) => [
+        b.approvalId,
+        b.task.id,
+      ]),
+    ).toStrictEqual([
+      // pela criação da tarefa: a 2 nasceu com o plano, a subtarefa depois
+      ['ap-2', other.id],
+      ['ap-1', parentId],
+    ])
+    expect(await plans.listBlockingApprovals('outra')).toStrictEqual([])
+  })
+
+  it('countWaitingLeader counts the tasks waiting for a leader, by squad', async () => {
+    const plan = (await plans.listByProject(world.projectId))[0]!
+    await plans.updateTask(parentId, { status: 'waiting_leader' })
+    // sem squad não conta
+    await plans.updateTask(plan.tasks[1]!.id, { status: 'waiting_leader' })
+
+    expect(await plans.countWaitingLeader(world.companyId)).toStrictEqual(
+      new Map([['squad-1', 1]]),
+    )
+    expect(await plans.countWaitingLeader('outra')).toStrictEqual(new Map())
+  })
+
   it('deleting the chat removes its plans and tasks', async () => {
     await prisma.chat.deleteMany()
 

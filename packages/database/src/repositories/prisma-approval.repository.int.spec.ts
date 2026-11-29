@@ -267,6 +267,39 @@ describe('approvals', () => {
     ).toStrictEqual([])
   })
 
+  it('listForCompany traz os de alsoIds mesmo expirados há mais de 24 h, só nos projetos pedidos', async () => {
+    await prisma.project.create({
+      data: { id: 'project-2', companyId: world.companyId, name: 'App' },
+    })
+    const at = (min: number) => minutesFrom(NOW, min)
+    for (const [id, projectId] of [
+      ['x-blocking', world.projectId],
+      ['x-old', world.projectId],
+      ['x-other', 'project-2'],
+    ] as const) {
+      await approvals.create(
+        aHire({ id, projectId, createdAt: at(-4000), expiresAt: at(-3000) }),
+      )
+      await approvals.transition(id, ['pending'], { status: 'expired' })
+    }
+    const since = minutesFrom(NOW, -DAY)
+
+    const mine = await approvals.listForCompany(world.companyId, {
+      projectIds: [world.projectId],
+      decidedSince: since,
+      alsoIds: ['x-blocking', 'x-other'],
+    })
+    expect(mine.map((v) => v.id)).toStrictEqual(['x-blocking'])
+    expect(
+      (
+        await approvals.listForCompany(world.companyId, {
+          projectIds: null,
+          decidedSince: since,
+        })
+      ).map((v) => v.id),
+    ).toStrictEqual([])
+  })
+
   it('listForCompany mostra o id de quem decidiu quando a pessoa não existe mais', async () => {
     await approvals.create(aHire())
     await approvals.transition(

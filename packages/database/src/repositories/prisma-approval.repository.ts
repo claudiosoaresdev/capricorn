@@ -95,6 +95,8 @@ export type ApprovalListFilter = {
   projectIds: readonly string[] | null
   /** Além dos pendentes, traz os que foram decididos (ou expiraram) a partir daqui. */
   decidedSince: Date
+  /** Estes vêm sempre, decididos quando for (ex.: o expirado que segura um passo de plano). */
+  alsoIds?: readonly string[]
 }
 
 export interface ApprovalRepository {
@@ -178,7 +180,10 @@ export function createPrismaApprovalRepositories(
         const row = await prisma.approvalRequest.findUnique({ where: { id } })
         return row ? toRecord(row) : null
       },
-      async listForCompany(companyId, { projectIds, decidedSince }) {
+      async listForCompany(
+        companyId,
+        { projectIds, decidedSince, alsoIds = [] },
+      ) {
         const rows = await prisma.approvalRequest.findMany({
           where: {
             companyId,
@@ -188,6 +193,7 @@ export function createPrismaApprovalRepositories(
               // quem expirou não tem `decidedAt`: vale o momento em que venceu
               { decidedAt: { gte: decidedSince } },
               { decidedAt: null, expiresAt: { gte: decidedSince } },
+              { id: { in: [...alsoIds] } },
             ],
           },
           orderBy: { createdAt: 'desc' },
