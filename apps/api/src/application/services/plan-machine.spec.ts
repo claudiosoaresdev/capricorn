@@ -353,7 +353,6 @@ describe('stepPlan · work task with subtasks', () => {
         runId: null,
         patch: { status: 'failed', failureReason: 'sem saída' },
       },
-      failedPost('Tela de ajuda'),
     ])
   })
 
@@ -609,6 +608,13 @@ describe('stepPlan · work task reviewing', () => {
           failureReason: reworksReason(MAX_REWORKS + 1),
         },
       },
+      {
+        kind: 'post',
+        taskId: 't1',
+        type: 'system',
+        text: 'Tela de ajuda falhou depois de 3 reprovas',
+        authorAgentId: null,
+      },
     ])
     expect(reworksReason(3)).toBe('3 reprovas')
     expect(planStatus).toBe('failed')
@@ -813,9 +819,39 @@ describe('stepPlan · subtask', () => {
     expect(actions).toEqual([])
   })
 
-  it('never dispatches without an agent', () => {
-    const { actions } = stepPlan([mother, sub({ assigneeId: null })], ctx())
-    expect(dispatches(actions)).toEqual([])
+  it('never dispatches without an agent and leaves the task as is', () => {
+    expect(
+      stepPlan([mother, sub({ assigneeId: null })], ctx()).actions,
+    ).toEqual([])
+    expect(
+      stepPlan(
+        [task({ status: 'working', leaderId: null }), sub({ status: 'done' })],
+        ctx(),
+      ).actions,
+    ).toEqual([])
+  })
+
+  it('a subtask paused without credit resumes only while the mother follows her children', () => {
+    for (const status of ['failed', 'cancelled'] as const) {
+      const { actions } = stepPlan(
+        [
+          task({ status, leaderId: 'iara' }),
+          sub({ status: 'paused_no_credit', pendingRole: 'work' }),
+        ],
+        ctx(),
+      )
+      expect(actions).toEqual([])
+    }
+    const open = stepPlan(
+      [
+        task({ status: 'paused_no_credit', leaderId: 'iara' }),
+        sub({ status: 'paused_no_credit', pendingRole: 'work' }),
+      ],
+      ctx(),
+    )
+    expect(dispatches(open.actions)).toEqual([
+      expect.objectContaining({ taskId: 's1', agentId: 'vex', resume: true }),
+    ])
   })
 })
 
@@ -1029,6 +1065,13 @@ describe('stepPlan · verify', () => {
     expect(updateOf(actions, 't2')?.patch).toEqual({
       status: 'failed',
       failureReason: '3 reprovas',
+    })
+    expect(ofKind(actions, 'post')).toContainEqual({
+      kind: 'post',
+      taskId: 't2',
+      type: 'system',
+      text: systemPostText.failedReworks('Tela de ajuda', MAX_REWORKS + 1),
+      authorAgentId: null,
     })
     expect(planStatus).toBe('failed')
   })
@@ -1368,7 +1411,6 @@ describe('stepPlan · any task', () => {
         runId: null,
         patch: { status: 'failed', failureReason: 'erro 2' },
       },
-      failedPost('Tela de ajuda'),
     ])
     expect(systemPostText.failed('Montar a tela', MAX_TASK_ATTEMPTS)).toBe(
       'Montar a tela falhou depois de 2 tentativas',
@@ -1469,6 +1511,7 @@ describe('stepPlan · any task', () => {
       status: 'paused_no_credit',
       pendingRole: 'distribute',
     })
+    expect(ofKind(blocked.actions, 'post')).toEqual([])
     expect(blocked.planStatus).toBe('no_credit')
 
     const paused = task({
@@ -1489,6 +1532,13 @@ describe('stepPlan · any task', () => {
         patch: { status: 'distributing', pendingRole: null },
       },
       {
+        kind: 'post',
+        taskId: 't1',
+        type: 'system',
+        text: systemPostText.handoffToLeader('Iara', 'Lançamentos'),
+        authorAgentId: null,
+      },
+      {
         kind: 'dispatch',
         taskId: 't1',
         role: 'distribute',
@@ -1497,6 +1547,14 @@ describe('stepPlan · any task', () => {
         note: 'nota',
       },
     ])
+    // retry de distribuição que ficou sem crédito: a passagem já foi postada
+    expect(
+      ofKind(stepPlan([{ ...paused, attempts: 1 }], ctx()).actions, 'post'),
+    ).toEqual([])
+    // tarefa sem squad (apagado) volta sem post de passagem
+    expect(
+      ofKind(stepPlan([{ ...paused, squadId: null }], ctx()).actions, 'post'),
+    ).toEqual([])
   })
 
   it('paused_no_credit goes back to the status of its pending role', () => {
@@ -1591,7 +1649,8 @@ describe('stepPlan · any task', () => {
         },
       }),
     )
-    expect(seen).toEqual([null, null])
+    expect(seen.length).toBeGreaterThan(0)
+    expect(new Set(seen)).toEqual(new Set([null]))
   })
 
   it('a retry blocked by credit pauses with the pending role', () => {

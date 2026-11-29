@@ -248,10 +248,10 @@ class PlanStepper {
 
   private stepSubtask(t: Live): void {
     if (t.status === 'pending') {
-      const mother = this.top.find((p) => p.id === t.parentId)
-      if (mother !== undefined && this.inChildrenPhase(mother)) {
+      const assignee = t.assigneeId
+      if (this.motherOpen(t) && assignee !== null) {
         this.update(t, { status: 'working' })
-        this.dispatch(t, 'work', false)
+        this.dispatch(t, 'work', assignee, false)
       }
       return
     }
@@ -281,7 +281,7 @@ class PlanStepper {
           assigneeId: reviewer,
           status: 'working',
         })
-        this.dispatch(t, 'verify', false)
+        this.dispatch(t, 'verify', reviewer, false)
         return
       }
       case 'working':
@@ -317,7 +317,7 @@ class PlanStepper {
     if (t.status === 'pending') {
       if (!this.depsDone(t)) return
       this.update(t, { assigneeId: this.ctx.capriId, status: 'working' })
-      this.dispatch(t, 'document', false)
+      this.dispatch(t, 'document', this.ctx.capriId, false)
       return
     }
     if (t.status === 'working') {
@@ -357,6 +357,13 @@ class PlanStepper {
       return
     }
     this.update(t, { leaderId: leader, solo: false, status: 'distributing' })
+    this.handoff(t, leader, squadId)
+    this.dispatch(t, 'distribute', leader, false, note)
+  }
+
+  /** "Capri passou a tarefa para o líder", só quando a distribuição vai sair (não sem crédito). */
+  private handoff(t: Live, leader: string, squadId: string): void {
+    if (this.creditBlocked(leader)) return
     this.post(
       t,
       'system',
@@ -366,7 +373,6 @@ class PlanStepper {
       ),
       null,
     )
-    this.dispatch(t, 'distribute', false, note)
   }
 
   /** Reprovação (do líder ou do Verificar): de volta ao líder com a nota, ou Falhou no teto. */
@@ -376,6 +382,12 @@ class PlanStepper {
         status: 'failed',
         failureReason: reworksReason(t.reworks + 1),
       })
+      this.post(
+        t,
+        'system',
+        systemPostText.failedReworks(t.title, t.reworks + 1),
+        null,
+      )
       return
     }
     this.update(t, {
@@ -393,13 +405,8 @@ class PlanStepper {
     const kids = this.children(t)
     const failed = kids.find((k) => k.status === 'failed')
     if (failed !== undefined) {
+      // a filha já postou a falha: a mãe só acompanha
       this.update(t, { status: 'failed', failureReason: failed.failureReason })
-      this.post(
-        t,
-        'system',
-        systemPostText.failed(t.title, MAX_TASK_ATTEMPTS),
-        null,
-      )
       return
     }
     let next: TaskStatus = 'working'
@@ -408,11 +415,12 @@ class PlanStepper {
     } else if (kids.some((k) => k.status === 'paused_no_credit')) {
       next = 'paused_no_credit'
     } else if (kids.length > 0 && kids.every((k) => k.status === 'done')) {
+      const leader = t.leaderId
       if (t.solo) {
         this.update(t, { status: 'done' })
-      } else {
+      } else if (leader !== null) {
         this.update(t, { status: 'reviewing' })
-        this.dispatch(t, 'review', false)
+        this.dispatch(t, 'review', leader, false)
       }
       return
     }
@@ -459,7 +467,7 @@ class PlanStepper {
         outcome: null,
         outcomeNote: null,
       })
-      this.dispatch(t, run.role, true)
+      this.dispatch(t, run.role, run.agentId, true)
       return
     }
     this.update(t, {
@@ -475,21 +483,27 @@ class PlanStepper {
   }
 
   private resumeCredit(t: Live, role: TaskRunRole): void {
-    const agent = this.agentOf(t, role)
+    const agent =
+      role === 'distribute' || role === 'review' ? t.leaderId : t.assigneeId
     if (agent === null || this.creditBlocked(agent)) return
+    // subtarefa só volta com a mãe acompanhando as filhas (não falhou nem foi cancelada)
+    if (t.parentId !== null && !this.motherOpen(t)) return
     this.update(t, { status: STATUS_OF_ROLE[role], pendingRole: null })
-    this.dispatch(t, role, true)
+    // a distribuição pausada antes de sair nunca postou a passagem para o líder
+    if (role === 'distribute' && t.attempts === 0 && t.squadId !== null) {
+      this.handoff(t, agent, t.squadId)
+    }
+    this.dispatch(t, role, agent, true)
   }
 
-  /** Despacha o papel para quem a tarefa já aponta; sem crédito, pausa com o papel pendente. */
+  /** Despacha o papel para o agente; sem crédito, pausa com o papel pendente. */
   private dispatch(
     t: Live,
     role: TaskRunRole,
+    agentId: string,
     resume: boolean,
     note: string | null = this.noteFor(t, role),
   ): void {
-    const agentId = this.agentOf(t, role)
-    if (agentId === null) return
     if (this.creditBlocked(agentId)) {
       this.update(t, { status: 'paused_no_credit', pendingRole: role })
       return
@@ -508,10 +522,10 @@ class PlanStepper {
     return this.ctx.creditBlocked(this.ctx.agentSquad.get(agentId) ?? null)
   }
 
-  private agentOf(t: Live, role: TaskRunRole): string | null {
-    return role === 'distribute' || role === 'review'
-      ? t.leaderId
-      : t.assigneeId
+  /** A mãe da subtarefa acompanha as filhas: `working` ou só mostrando a pausa de uma filha. */
+  private motherOpen(t: Live): boolean {
+    const mother = this.top.find((p) => p.id === t.parentId)
+    return mother !== undefined && this.inChildrenPhase(mother)
   }
 
   /** Orientação do passo: a nota da reprova para o líder, ou para quem faz sozinho. */

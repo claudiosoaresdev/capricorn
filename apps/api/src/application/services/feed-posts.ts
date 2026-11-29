@@ -24,6 +24,8 @@ export const systemPostText = {
     `Ninguém liberou o comando do ${agent} em 24 h`,
   failed: (title: string, attempts: number) =>
     `${title} falhou depois de ${attempts} tentativas`,
+  failedReworks: (title: string, reworks: number) =>
+    `${title} falhou depois de ${reworks} reprovas`,
   verifiedBy: (agent: string) => `verificou ${agent}`,
   planCancelled: (person: string) => `Plano cancelado por ${person}`,
 } as const

@@ -33,6 +33,9 @@ describe('systemPostText', () => {
     expect(systemPostText.failed('Tela', 2)).toBe(
       'Tela falhou depois de 2 tentativas',
     )
+    expect(systemPostText.failedReworks('Tela', 3)).toBe(
+      'Tela falhou depois de 3 reprovas',
+    )
     expect(systemPostText.verifiedBy('Sage')).toBe('verificou Sage')
     expect(systemPostText.planCancelled('Dona')).toBe(
       'Plano cancelado por Dona',
