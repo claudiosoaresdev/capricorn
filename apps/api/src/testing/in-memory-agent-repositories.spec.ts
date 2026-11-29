@@ -171,6 +171,21 @@ describe('teams (em memória)', () => {
     expect(repos.data.limits).toEqual([])
   })
 
+  it('createSquad ignora membro que não existe, como o Prisma', async () => {
+    const { teamId } = await seed()
+
+    const created = await repos.teams.createSquad({
+      companyId: 'c1',
+      teamId,
+      name: 'Novo',
+      memberIds: ['fantasma'],
+      createdByUserId: 'u1',
+      monthlyLimitUsd: null,
+    })
+
+    expect(repos.data.squads.has(created.id)).toBe(true)
+  })
+
   it('createSquad com nome em uso não move ninguém', async () => {
     const { launches, teamId } = await seed()
 
@@ -225,6 +240,13 @@ describe('teams (em memória)', () => {
     expect(await repos.teams.findSquad(launches)).toMatchObject({
       leaderMode: 'auto',
       leaderId: null,
+    })
+
+    await pin(launches, 'kim')
+    await repos.teams.moveAgent({ agentId: 'kim', squadId: launches })
+    expect(await repos.teams.findSquad(launches)).toMatchObject({
+      leaderMode: 'manual',
+      leaderId: 'kim',
     })
 
     repos.data.agents.get('kim')!.squadId = null

@@ -203,14 +203,20 @@ export function createPrismaTeamRepository(
             select: { squadId: true },
           })
           await tx.agent.update({ where: { id: agentId }, data: { squadId } })
-          await tx.squad.updateMany({
-            where: { leaderMode: 'MANUAL', leaderId: agentId },
-            data: {
-              leaderMode: 'AUTO',
-              leaderId: null,
-              leaderSetByUserId: null,
-            },
-          })
+          if (agent.squadId !== null && agent.squadId !== squadId) {
+            await tx.squad.updateMany({
+              where: {
+                id: agent.squadId,
+                leaderMode: 'MANUAL',
+                leaderId: agentId,
+              },
+              data: {
+                leaderMode: 'AUTO',
+                leaderId: null,
+                leaderSetByUserId: null,
+              },
+            })
+          }
           return { fromSquadId: agent.squadId }
         }, INTERACTIVE_TRANSACTION)
       },

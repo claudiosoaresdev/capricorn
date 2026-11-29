@@ -127,8 +127,12 @@ export function createInMemoryAgentRepositories(
   const runsOf = (agentId: string) =>
     [...data.runs.values()].filter((r) => r.agentId === agentId)
   /** O squad cujo líder manual saiu volta ao automático. */
-  const resetPinnedLeader = (left: (agentId: string) => boolean) => {
+  const resetPinnedLeader = (
+    left: (agentId: string) => boolean,
+    onlySquadId?: string | null,
+  ) => {
     for (const squad of data.squads.values()) {
+      if (onlySquadId !== undefined && squad.id !== onlySquadId) continue
       if (squad.leaderMode === 'manual' && left(squad.leaderId!)) {
         squad.leaderMode = 'auto'
         squad.leaderId = null
@@ -444,8 +448,10 @@ export function createInMemoryAgentRepositories(
           createdByUserId: input.createdByUserId,
         }
         data.squads.set(squad.id, squad)
-        for (const id of input.memberIds)
-          data.agents.get(id)!.squadId = squad.id
+        for (const id of input.memberIds) {
+          const member = data.agents.get(id)
+          if (member) member.squadId = squad.id
+        }
         resetPinnedLeader((agentId) => input.memberIds.includes(agentId))
         if (input.monthlyLimitUsd !== null) {
           data.limits.push({
@@ -481,7 +487,9 @@ export function createInMemoryAgentRepositories(
         if (!agent) throw new Error(`agente ${agentId} não existe`)
         const fromSquadId = agent.squadId ?? null
         agent.squadId = squadId
-        resetPinnedLeader((id) => id === agentId)
+        if (fromSquadId !== squadId) {
+          resetPinnedLeader((id) => id === agentId, fromSquadId)
+        }
         return { fromSquadId }
       },
       async listTree(companyId): Promise<TeamTree[]> {

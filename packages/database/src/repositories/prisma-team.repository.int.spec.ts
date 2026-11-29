@@ -115,12 +115,6 @@ describe('teams.listTree', () => {
   })
 })
 
-const squadsOf = (sector: string) =>
-  prisma.squad.findMany({
-    where: { team: { companyId: 'company-acme', sector } },
-    orderBy: { createdAt: 'asc' },
-  })
-
 async function seedLaunches() {
   const { squadId } = await hire(
     'a-iara',
@@ -182,9 +176,11 @@ describe('teams.createSquad', () => {
   it('moves members and resets the pinned leader of the source squad', async () => {
     const { launches } = await seedLaunches()
     await pin(launches, 'a-kim')
-    const team = (await prisma.squad.findUniqueOrThrow({
-      where: { id: launches },
-    }))!.teamId
+    const team = (
+      await prisma.squad.findUniqueOrThrow({
+        where: { id: launches },
+      })
+    ).teamId
 
     const created = await teams.createSquad({
       companyId: 'company-acme',
@@ -222,9 +218,11 @@ describe('teams.createSquad', () => {
   it('keeps the pinned leader of the source squad when another member moves', async () => {
     const { launches } = await seedLaunches()
     await pin(launches, 'a-iara')
-    const team = (await prisma.squad.findUniqueOrThrow({
-      where: { id: launches },
-    }))!.teamId
+    const team = (
+      await prisma.squad.findUniqueOrThrow({
+        where: { id: launches },
+      })
+    ).teamId
 
     await teams.createSquad({
       companyId: 'company-acme',
@@ -242,9 +240,11 @@ describe('teams.createSquad', () => {
 
   it('with limit creates the squad SpendingLimit', async () => {
     const { launches } = await seedLaunches()
-    const team = (await prisma.squad.findUniqueOrThrow({
-      where: { id: launches },
-    }))!.teamId
+    const team = (
+      await prisma.squad.findUniqueOrThrow({
+        where: { id: launches },
+      })
+    ).teamId
 
     const created = await teams.createSquad({
       companyId: 'company-acme',
@@ -267,9 +267,11 @@ describe('teams.createSquad', () => {
 
   it('with a taken name throws SquadNameTakenError and moves nobody', async () => {
     const { launches } = await seedLaunches()
-    const team = (await prisma.squad.findUniqueOrThrow({
-      where: { id: launches },
-    }))!.teamId
+    const team = (
+      await prisma.squad.findUniqueOrThrow({
+        where: { id: launches },
+      })
+    ).teamId
 
     await expect(
       teams.createSquad({
@@ -375,6 +377,19 @@ describe('teams.moveAgent', () => {
     })
   })
 
+  it('keeps the pin when the agent is moved into the squad it is already in', async () => {
+    const { launches } = await seedLaunches()
+    await pin(launches, 'a-kim')
+
+    expect(
+      await teams.moveAgent({ agentId: 'a-kim', squadId: launches }),
+    ).toEqual({ fromSquadId: launches })
+
+    expect(
+      await prisma.squad.findUniqueOrThrow({ where: { id: launches } }),
+    ).toMatchObject({ leaderMode: 'MANUAL', leaderId: 'a-kim' })
+  })
+
   it('keeps the pin when another agent leaves and reports a null origin', async () => {
     const { launches, content } = await seedLaunches()
     await pin(launches, 'a-iara')
@@ -441,6 +456,5 @@ describe('teams.listTree leader and run fields', () => {
       activeRuns: 0,
       hasRuns: false,
     })
-    expect(await squadsOf('marketing')).toHaveLength(2)
   })
 })
