@@ -2,6 +2,7 @@ import { loadApiConfig } from '@capricorn/env/api'
 
 import { buildApp } from './adapters/inbound/http/build-app.js'
 import { startApprovalSweeper } from './adapters/inbound/jobs/approval-sweeper.js'
+import { startPlanSweeper } from './adapters/inbound/jobs/plan-sweeper.js'
 import { createContainer } from './config/container.js'
 
 const config = loadApiConfig(process.env)
@@ -14,10 +15,16 @@ const sweeper = startApprovalSweeper(
   undefined,
   app.log,
 )
+// Varredor dos planos (5 s): avança os planos ativos e despacha os passos prontos.
+const planSweeper = startPlanSweeper(
+  { execute: () => container.agents.advancePlans.execute() },
+  undefined,
+  app.log,
+)
 // Os onClose do mesmo nível rodam do último para o primeiro: este (registrado depois do
-// buildApp) espera a rodada em andamento antes do container desconectar o Prisma.
+// buildApp) espera as rodadas em andamento antes do container desconectar o Prisma.
 app.addHook('onClose', async () => {
-  await sweeper.stop()
+  await Promise.all([sweeper.stop(), planSweeper.stop()])
 })
 
 // Encerramento limpo: `app.close()` dispara o onClose, que desconecta o Prisma.

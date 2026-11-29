@@ -4,6 +4,7 @@ import {
   defaultModelFor,
   type HireProposal,
   nameKey,
+  type RunCancelCommand,
   type Sector,
 } from '@capricorn/agents'
 import type { AuditLog } from '@capricorn/auth'
@@ -17,6 +18,7 @@ import {
   type PermissionExceptionRecord,
   type ProjectRunnerRepository,
   type Rank as PrismaRank,
+  type RunRecord,
   type RunRepository,
   SquadNameTakenError,
   type TeamRepository,
@@ -80,11 +82,20 @@ export interface ProcessDueApprovalsResult {
   failed: number
 }
 
-/** O `approval.resolved` já na fila e o runner que o recebe. */
-type Delivery = { runnerId: string; command: ApprovalResolvedCommand }
+/** O comando já na fila (`approval.resolved` ou `run.cancel`) e o runner que o recebe. */
+type Delivery = {
+  runnerId: string
+  command: ApprovalResolvedCommand | RunCancelCommand
+}
 
 /** Falha esperada da execução, com o motivo que a tela mostra. */
 class ExecutionFailure extends Error {}
+
+/** Execução de tarefa de plano que ainda espera a decisão (`running`). */
+const isWaitingTaskRun = (
+  run: RunRecord | null,
+): run is RunRecord & { taskId: string } =>
+  run?.status === 'running' && run.taskId !== null
 
 /** Classe e mensagem do erro inesperado, para a auditoria. */
 const describeError = (error: unknown) =>
@@ -97,7 +108,10 @@ const describeError = (error: unknown) =>
  *
  * Permissão aprovada: `executed`, o `approval.resolved` `allow` na fila (e na hora, se o runner
  * está ligado) e, com "Sempre para", a exceção no rank de hoje do agente. Recusada → `deny` com
- * o motivo; expirada → `deny` "O pedido expirou.". Marcar o aviso e enfileirar o comando são
+ * o motivo; expirada → `deny` "O pedido expirou.". Pedido de uma tarefa de plano cuja execução
+ * ainda espera (`running`) não recebe `deny` (decisão 7b): na mesma transação o pedido expira, a
+ * tarefa guarda `pausedApprovalId` e a execução recebe `run.cancel`; o varredor dos planos pausa
+ * a tarefa em "Sem aprovação" quando ela terminar. Marcar o aviso e enfileirar o comando são
  * uma transação só, condicional: o runner recebe uma decisão por pedido. Execução que já não
  * está `running` (falhou, foi cancelada ou terminou) só registra: nenhum comando reabre nada.
  *
@@ -121,7 +135,7 @@ export class ProcessDueApprovals {
       failed: 0,
     }
     for (const id of due.expired) {
-      if (await expireApproval(this.deps, id)) result.expired++
+      if (await this.expireOne(id, now)) result.expired++
     }
     const unexpected: unknown[] = []
     for (const id of due.toExecute) {
@@ -134,6 +148,83 @@ export class ProcessDueApprovals {
       throw new AggregateError(unexpected, 'falhas inesperadas ao contratar')
     }
     return result
+  }
+
+  /** Expira o pedido vencido; o de uma tarefa de plano que ainda espera pausa a tarefa. */
+  private async expireOne(id: string, now: Date): Promise<boolean> {
+    const record = await this.deps.approvals.findById(id)
+    const run =
+      record?.type === 'permission'
+        ? await this.deps.runs.findById(
+            (record.payload as PermissionApprovalPayload).runId,
+          )
+        : null
+    if (!isWaitingTaskRun(run)) return expireApproval(this.deps, id)
+    const paused = await this.pauseTask(record!, run, now, true)
+    if (paused) {
+      await this.deps.audit.record({
+        companyId: record!.companyId,
+        actorType: 'system',
+        action: 'approval.expired',
+        subjectType: 'ApprovalRequest',
+        subjectId: id,
+        outcome: 'success',
+        metadata: {
+          type: record!.type,
+          projectId: record!.projectId,
+          taskId: run.taskId,
+        },
+      })
+    }
+    return paused
+  }
+
+  /**
+   * Pedido expirado de uma tarefa de plano: na mesma transação (só quem expira, se `expire`) marca
+   * o aviso ao runner (nenhum `deny` depois), grava `pausedApprovalId` na tarefa cuja execução
+   * atual é esta e põe o `run.cancel` na fila; com o runner ligado, manda na hora. `false` se
+   * outra rodada (ou uma decisão) chegou antes.
+   */
+  private async pauseTask(
+    record: ApprovalRecord,
+    run: RunRecord & { taskId: string },
+    now: Date,
+    expire: boolean,
+  ): Promise<boolean> {
+    const owner = await this.deps.projectRunners.findByProject(run.projectId)
+    const delivery = await this.deps.transaction(async (tx) => {
+      if (
+        expire &&
+        !(await tx.approvals.transition(record.id, ['pending'], {
+          status: 'expired',
+        }))
+      ) {
+        return null
+      }
+      if (!(await tx.approvals.markRunnerNotified(record.id, now))) return null
+      await tx.plans.updateTask(
+        run.taskId,
+        { pausedApprovalId: record.id },
+        { currentRunId: run.id },
+      )
+      if (!owner) return undefined
+      const command: RunCancelCommand = {
+        id: this.deps.ids.next(),
+        type: 'run.cancel',
+        payload: { type: 'run.cancel', runId: run.id },
+      }
+      await tx.cloudCommands.enqueue({
+        id: command.id,
+        runnerId: owner.runnerId,
+        type: command.type,
+        payload: command.payload,
+        createdAt: now,
+      })
+      return { runnerId: owner.runnerId, command }
+    })
+    if (delivery === null) return false
+    if (delivery) this.send(delivery)
+    return true
   }
 
   /** `null`: outra rodada (ou um desfazer) chegou antes. Erro inesperado vai para `unexpected`. */
@@ -206,7 +297,9 @@ export class ProcessDueApprovals {
     now: Date,
   ): Promise<'executed' | null> {
     const { runId } = record.payload as PermissionApprovalPayload
-    const runnerId = await this.runnerWaiting(runId)
+    const runnerId = await this.runnerWaiting(
+      await this.deps.runs.findById(runId),
+    )
     // o rank de hoje, para a exceção do "Sempre para" (agente que sumiu não ganha exceção)
     const agent = await this.deps.agents.findDetail(record.requestedByAgentId)
     const done = await this.deps.transaction(async (tx) => {
@@ -245,7 +338,13 @@ export class ProcessDueApprovals {
     const record = await this.deps.approvals.findById(id)
     if (!record) return
     const { runId } = record.payload as PermissionApprovalPayload
-    const runnerId = await this.runnerWaiting(runId)
+    const run = await this.deps.runs.findById(runId)
+    // expirado por uma decisão tardia, numa tarefa de plano que ainda espera: pausa, sem `deny`
+    if (record.status === 'expired' && isWaitingTaskRun(run)) {
+      await this.pauseTask(record, run, now, false)
+      return
+    }
+    const runnerId = await this.runnerWaiting(run)
     const message =
       record.status === 'expired'
         ? APPROVAL_EXPIRED_MESSAGE
@@ -266,8 +365,7 @@ export class ProcessDueApprovals {
   }
 
   /** O runner do projeto da execução, se ela ainda espera (`running`); senão `null`. */
-  private async runnerWaiting(runId: string): Promise<string | null> {
-    const run = await this.deps.runs.findById(runId)
+  private async runnerWaiting(run: RunRecord | null): Promise<string | null> {
     if (run?.status !== 'running') return null
     const owner = await this.deps.projectRunners.findByProject(run.projectId)
     return owner?.runnerId ?? null

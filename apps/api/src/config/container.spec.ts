@@ -47,6 +47,10 @@ describe('createContainer', () => {
     expect(container.agents.runHub.isOnline('nada')).toBe(false)
     expect(container.agents.registerRunner).toBeDefined()
     expect(container.agents.recordRunnerEvent).toBeDefined()
+    // o varredor dos planos roda sobre os mesmos repositórios: sem plano ativo, nada a fazer
+    await expect(
+      container.agents.advancePlans.execute(),
+    ).resolves.toBeUndefined()
     expect(
       await container.agents.getMyRunner.execute({
         ability,

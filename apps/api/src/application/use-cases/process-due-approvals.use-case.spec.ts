@@ -661,6 +661,138 @@ describe('ProcessDueApprovals', () => {
       ])
     })
 
+    it('expired permission of a chat run still sends deny', async () => {
+      now = plus(APPROVAL_CREATED_AT, 86_400_000)
+      await useCase.execute()
+      await useCase.execute()
+
+      expect(sent.map((s) => s.command.type)).toEqual(['approval.resolved'])
+      expect(sent[0]!.command.payload).toMatchObject({ decision: 'deny' })
+      expect(
+        [...repos.data.commands.values()].some((c) => c.type === 'run.cancel'),
+      ).toBe(false)
+    })
+
+    describe('de uma tarefa de plano', () => {
+      let taskId: string
+
+      beforeEach(async () => {
+        const plan = await repos.plans.createDraft({
+          companyId: 'acme',
+          projectId: 'p1',
+          chatId: 'chat-capri',
+          proposedByRunId: 'run-capri',
+          slug: 'central',
+          title: 'Central',
+          summary: '',
+          estimateUsd: 1,
+          estimateMinutes: 1,
+          createdByUserId: 'u-ana',
+          tasks: [{ n: 1, kind: 'work', title: 'FAQ', acceptance: 'ok' }],
+        })
+        taskId = [...repos.data.tasks.values()].find(
+          (t) => t.planId === plan.id,
+        )!.id
+        Object.assign(repos.data.runs.get('run-perm')!, {
+          chatId: null,
+          taskId,
+          taskRole: 'work',
+        })
+        Object.assign(repos.data.tasks.get(taskId)!, {
+          status: 'working',
+          currentRunId: 'run-perm',
+        })
+        now = plus(APPROVAL_CREATED_AT, 86_400_000)
+        // só o pedido da tarefa vence nestes testes
+        repos.data.approvals.delete('a1')
+      })
+
+      const cancels = () =>
+        [...repos.data.commands.values()].filter((c) => c.type === 'run.cancel')
+
+      it('expired permission of a task run cancels the run and pauses the task', async () => {
+        expect(await useCase.execute()).toEqual({
+          expired: 1,
+          executed: 0,
+          failed: 0,
+        })
+        await useCase.execute()
+
+        expect((await repos.approvals.findById('a-perm'))?.status).toBe(
+          'expired',
+        )
+        expect(repos.data.approvalNotifiedAt.get('a-perm')).toEqual(now)
+        expect(repos.data.tasks.get(taskId)!.pausedApprovalId).toBe('a-perm')
+        const cancel = {
+          type: 'run.cancel',
+          payload: { type: 'run.cancel', runId: 'run-perm' },
+        }
+        expect(cancels()).toEqual([
+          expect.objectContaining({ runnerId: 'runner-1', ...cancel }),
+        ])
+        // nenhum deny: o runner recebe só o cancelamento
+        expect(sent).toEqual([
+          { runnerId: 'runner-1', command: expect.objectContaining(cancel) },
+        ])
+        expect(audit.events).toEqual([
+          {
+            companyId: 'acme',
+            actorType: 'system',
+            action: 'approval.expired',
+            subjectType: 'ApprovalRequest',
+            subjectId: 'a-perm',
+            outcome: 'success',
+            metadata: { type: 'permission', projectId: 'p1', taskId },
+          },
+        ])
+      })
+
+      it('expired by a late decision: the next round pauses instead of deny', async () => {
+        await repos.approvals.transition('a-perm', ['pending'], {
+          status: 'expired',
+        })
+
+        await useCase.execute()
+
+        expect(repos.data.tasks.get(taskId)!.pausedApprovalId).toBe('a-perm')
+        expect(sent.map((s) => s.command.type)).toEqual(['run.cancel'])
+        expect(audit.events).toEqual([])
+      })
+
+      it('project without a computer: pauses without a command', async () => {
+        await repos.projectRunners.deleteByProject('p1')
+
+        await useCase.execute()
+
+        expect(repos.data.tasks.get(taskId)!.pausedApprovalId).toBe('a-perm')
+        expect(cancels()).toEqual([])
+        expect(sent).toEqual([])
+      })
+
+      it('another round expired it first: nothing', async () => {
+        vi.spyOn(repos.approvals, 'transition').mockResolvedValueOnce(null)
+
+        expect(await useCase.execute()).toMatchObject({ expired: 0 })
+        expect(repos.data.tasks.get(taskId)!.pausedApprovalId).toBeNull()
+        expect(cancels()).toEqual([])
+      })
+
+      it('another round already notified the late expiry: nothing', async () => {
+        await repos.approvals.transition('a-perm', ['pending'], {
+          status: 'expired',
+        })
+        vi.spyOn(repos.approvals, 'markRunnerNotified').mockResolvedValueOnce(
+          false,
+        )
+
+        await useCase.execute()
+
+        expect(repos.data.tasks.get(taskId)!.pausedApprovalId).toBeNull()
+        expect(cancels()).toEqual([])
+        expect(sent).toEqual([])
+      })
+    })
+
     it('rodada repetida não manda de novo', async () => {
       await decidePermission('approved')
       await useCase.execute()

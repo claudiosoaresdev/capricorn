@@ -72,6 +72,7 @@ import { UuidIdGenerator } from '../adapters/outbound/system/uuid-id-generator.a
 import type { AgentRepositories } from '../application/ports/outbound/agent-repositories.port.js'
 import type { RandomPort } from '../application/ports/outbound/random.port.js'
 import { RunHub } from '../application/services/run-hub.js'
+import { AdvancePlans } from '../application/use-cases/advance-plans.use-case.js'
 import { CancelRun } from '../application/use-cases/cancel-run.use-case.js'
 import { CreateProject } from '../application/use-cases/create-project.use-case.js'
 import { CreateRole } from '../application/use-cases/create-role.use-case.js'
@@ -183,6 +184,8 @@ export interface AgentUseCases {
   readonly setSpendingLimit: SetSpendingLimit
   /** Rodada do varredor do Sua vez; quem liga o varredor é o `main.ts`. */
   readonly processDueApprovals: ProcessDueApprovals
+  /** Rodada do varredor dos planos (e o passo na hora ao iniciar um); ligado no `main.ts`. */
+  readonly advancePlans: AdvancePlans
 }
 
 export interface Container {
@@ -385,6 +388,16 @@ function createAgentUseCases(
       clock,
       ids,
       random,
+    }),
+    advancePlans: new AdvancePlans({
+      ...agents,
+      // o fuso da empresa fecha o mês do limite de gasto
+      companies: authDeps.companies,
+      users: authDeps.users,
+      hub: runHub,
+      audit: authDeps.audit,
+      clock,
+      ids,
     }),
   }
 }
