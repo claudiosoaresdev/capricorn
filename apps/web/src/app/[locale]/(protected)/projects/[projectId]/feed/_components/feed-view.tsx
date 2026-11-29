@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { cn } from 'cn'
@@ -46,6 +47,8 @@ export function FeedView({ projectId }: { projectId: string }) {
   const threads = useFeedThreads(companyId, projectId)
   const capri = useTeams(companyId).data?.capri
   const [threadParam, setThreadParam] = useQueryState('thread', parseAsString)
+  // rascunho por thread: trocar de thread e voltar não perde o texto
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
 
   const list = threads.data ?? []
   const selected = list.find((item) => item.id === threadParam) ?? list[0]
@@ -56,7 +59,9 @@ export function FeedView({ projectId }: { projectId: string }) {
     : t('subtitleNoProject', { count: list.length })
 
   let body
-  if (threads.isError) {
+  // só a primeira leitura que falha toma a tela; uma consulta de fundo que
+  // falha vira um aviso pequeno e o feed (com o rascunho) fica
+  if (threads.isError && !threads.data) {
     body = (
       <div className="p-6">
         <LoadError
@@ -79,11 +84,15 @@ export function FeedView({ projectId }: { projectId: string }) {
   } else {
     body = (
       <ThreadView
-        // trocar de thread zera as notas de menção
+        // trocar de thread zera as notas de menção (o rascunho fica em `drafts`)
         key={selected.id}
         thread={selected}
         companyId={companyId}
         projectId={projectId}
+        draft={drafts[selected.id]}
+        onDraftChange={(text) =>
+          setDrafts((current) => ({ ...current, [selected.id]: text }))
+        }
         empty={
           onlyGeneral ? (
             <FeedEmpty
@@ -127,6 +136,21 @@ export function FeedView({ projectId }: { projectId: string }) {
             {threads.data ? subtitle : null}
           </p>
         </header>
+        {threads.isError && threads.data ? (
+          <p
+            role="status"
+            className="flex items-center gap-2 border-b border-divider bg-danger-bg px-5 py-2 text-xs leading-xs font-medium text-danger-text"
+          >
+            {t('refreshError')}
+            <button
+              type="button"
+              onClick={() => void threads.refetch()}
+              className="font-semibold underline-offset-2 hover:underline"
+            >
+              {t('retry')}
+            </button>
+          </p>
+        ) : null}
         {body}
       </section>
       <aside

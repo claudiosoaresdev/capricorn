@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { capriMentionable, mentionable } from '@/testing/feed-fixtures'
 import { renderWithProviders } from '@/testing/providers'
@@ -20,19 +20,25 @@ const agents = [
 function renderComposer({
   onSend = vi.fn(async () => true),
   mentionables = agents,
-  disabled = false,
+  initialText,
+  onTextChange,
+  onMentionOpen,
 }: {
   onSend?: (text: string) => Promise<boolean>
   mentionables?: typeof agents
-  disabled?: boolean
+  initialText?: string
+  onTextChange?: (text: string) => void
+  onMentionOpen?: () => void
 } = {}) {
   renderWithProviders(
     <FeedComposer
       placeholder="Escreva na thread · use @ para falar com um agente"
       context="Tarefa 2 · Busca em português"
       mentionables={mentionables}
-      disabled={disabled}
       onSend={onSend}
+      initialText={initialText}
+      onTextChange={onTextChange}
+      onMentionOpen={onMentionOpen}
     />,
   )
   const input = screen.getByRole('combobox', {
@@ -50,6 +56,11 @@ const type = (input: HTMLTextAreaElement, value: string) =>
   })
 
 describe('FeedComposer', () => {
+  beforeAll(() => {
+    // o cmdk rola o item ativo para a vista; o jsdom não tem scrollIntoView
+    Element.prototype.scrollIntoView = vi.fn()
+  })
+
   it('placeholder, o chip "Em {contexto}" e a dica de envio', () => {
     renderComposer()
     expect(screen.getByText('Em')).toBeDefined()
@@ -105,7 +116,10 @@ describe('FeedComposer', () => {
     fireEvent.keyDown(input, { key: 'Tab' })
     expect(input.value).toBe('@Mika ')
     type(input, '@Mika e @')
-    fireEvent.mouseDown(screen.getByRole('option', { name: /Vex/ }))
+    const vex = screen.getByRole('option', { name: /Vex/ })
+    // apertar o botão não tira o foco do campo
+    expect(fireEvent.mouseDown(vex)).toBe(false)
+    fireEvent.click(vex)
     expect(input.value).toBe('@Mika e @Vex ')
   })
 
@@ -175,13 +189,38 @@ describe('FeedComposer', () => {
     expect(onSend).not.toHaveBeenCalled()
   })
 
-  it('desligado: campo e botão desligados', () => {
-    const { input } = renderComposer({ disabled: true })
-    expect(input.disabled).toBe(true)
-    expect(
-      (screen.getByRole('button', { name: 'Enviar' }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true)
+  it('rascunho: começa pelo texto dado e avisa cada mudança', () => {
+    const onTextChange = vi.fn()
+    const { input } = renderComposer({ initialText: 'meio', onTextChange })
+    expect(input.value).toBe('meio')
+    type(input, 'meio escrito')
+    expect(onTextChange).toHaveBeenLastCalledWith('meio escrito')
+  })
+
+  it('abrir a lista do @ avisa uma vez (para pedir os agentes de novo)', () => {
+    const onMentionOpen = vi.fn()
+    const { input } = renderComposer({ onMentionOpen })
+    type(input, 'oi')
+    expect(onMentionOpen).not.toHaveBeenCalled()
+    type(input, 'oi @')
+    type(input, 'oi @V')
+    expect(onMentionOpen).toHaveBeenCalledTimes(1)
+  })
+
+  it('Enter compondo (IME) com a lista aberta não escolhe', () => {
+    const { input } = renderComposer()
+    type(input, '@')
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    expect(input.value).toBe('@')
+    expect(screen.getByRole('listbox')).toBeDefined()
+  })
+
+  it('o ponteiro sobre um agente muda o destaque', () => {
+    const { input } = renderComposer()
+    type(input, '@')
+    fireEvent.pointerMove(screen.getByRole('option', { name: /Vex/ }))
+    expect(option(2).getAttribute('aria-selected')).toBe('true')
+    expect(input.getAttribute('aria-activedescendant')).toBe(option(2).id)
   })
 
   it('mover o cursor para fora da menção fecha a lista', () => {

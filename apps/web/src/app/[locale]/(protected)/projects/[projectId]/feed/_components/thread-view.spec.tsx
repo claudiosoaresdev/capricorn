@@ -7,6 +7,7 @@ import {
   postToFeed,
 } from '@/services/feed.service'
 import { listPlans } from '@/services/plans.service'
+import { getCurrentUser } from '@/services/session.service'
 import { apiError } from '@/testing/api-error'
 import {
   capriMentionable,
@@ -16,6 +17,7 @@ import {
   paperPosts,
   taskThread,
 } from '@/testing/feed-fixtures'
+import { sessionAs } from '@/testing/hire-fixtures'
 import { planTask, planView, vex } from '@/testing/plan-fixtures'
 import { renderWithProviders } from '@/testing/providers'
 
@@ -28,6 +30,7 @@ vi.mock('@/services/feed.service', () => ({
   listFeedThreads: vi.fn(),
 }))
 vi.mock('@/services/plans.service', () => ({ listPlans: vi.fn() }))
+vi.mock('@/services/session.service', () => ({ getCurrentUser: vi.fn() }))
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ href, children, ...props }: { href: string; children: unknown }) => (
     <a href={href} {...props}>
@@ -36,9 +39,19 @@ vi.mock('@/i18n/navigation', () => ({
   ),
 }))
 
-function renderThread(thread = taskThread()) {
+function renderThread(
+  thread = taskThread(),
+  draft?: string,
+  onDraftChange?: (text: string) => void,
+) {
   return renderWithProviders(
-    <ThreadView thread={thread} companyId="c1" projectId="p1" />,
+    <ThreadView
+      thread={thread}
+      companyId="c1"
+      projectId="p1"
+      draft={draft}
+      onDraftChange={onDraftChange}
+    />,
   )
 }
 
@@ -47,6 +60,7 @@ const input = () => screen.getByRole('combobox') as HTMLTextAreaElement
 describe('ThreadView', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    vi.mocked(getCurrentUser).mockResolvedValue(sessionAs('owner'))
     vi.mocked(listFeedPosts).mockResolvedValue(paperPosts())
     vi.mocked(listMentionables).mockResolvedValue([
       capriMentionable,
@@ -133,7 +147,7 @@ describe('ThreadView', () => {
   it('enviar com menção: o post entra e "✓ Virou mensagem para {agente} · entra no próximo turno dele"', async () => {
     const mine = feedPost({
       id: 'mine',
-      author: { kind: 'person', name: 'Claudio' },
+      author: { kind: 'person', userId: 'u1', name: 'Claudio' },
       text: '@Vex, prioriza os termos de instalação.',
       createdAt: '2026-12-01T10:00:00.000Z',
     })
@@ -159,17 +173,29 @@ describe('ThreadView', () => {
     expect(note.textContent).toBe(
       'Virou mensagem para Vex · entra no próximo turno dele',
     )
-    expect(screen.getByText('Claudio')).toBeDefined()
+    // o post é de quem lê (Paper RDO)
+    expect(await screen.findByText('Você')).toBeDefined()
     await waitFor(() => expect(input().value).toBe(''))
   })
 
-  it('"@" lista os mencionáveis do projeto', async () => {
+  it('"@" lista os mencionáveis do projeto, pedidos de novo ao abrir a lista', async () => {
+    // o cmdk rola o item ativo para a vista; o jsdom não tem scrollIntoView
+    Element.prototype.scrollIntoView = vi.fn()
     renderThread()
     await waitFor(() =>
       expect(listMentionables).toHaveBeenCalledWith('c1', 'p1'),
     )
     fireEvent.change(input(), { target: { value: '@' } })
     expect(await screen.findByRole('option', { name: /Vex/ })).toBeDefined()
+    await waitFor(() => expect(listMentionables).toHaveBeenCalledTimes(2))
+  })
+
+  it('o rascunho da thread volta no campo e cada mudança é guardada', () => {
+    const onDraftChange = vi.fn()
+    renderThread(taskThread(), 'pela metade', onDraftChange)
+    expect(input().value).toBe('pela metade')
+    fireEvent.change(input(), { target: { value: 'pela metade, agora' } })
+    expect(onDraftChange).toHaveBeenLastCalledWith('pela metade, agora')
   })
 
   it('erro ao enviar: aviso com a mensagem do código e o texto fica', async () => {

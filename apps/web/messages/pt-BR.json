@@ -1681,7 +1681,8 @@
       "report": "Relato ao líder",
       "approval": "Sua vez",
       "openApproval": "Abrir em Sua vez →",
-      "mentioned": "Virou mensagem para <strong>{agent}</strong> · entra no próximo turno dele"
+      "mentioned": "Virou mensagem para <strong>{agent}</strong> · entra no próximo turno dele",
+      "you": "Você"
     },
     "composer": {
       "placeholderTask": "Escreva na thread · use @ para falar com um agente",
@@ -1704,6 +1705,7 @@
       "noAgentsDescription": "Os agentes aparecem aqui quando ganham uma tarefa num plano. Por enquanto, fale com a Capri."
     },
     "goneTask": "Tarefa removida",
-    "subtitleNoProject": "{count, plural, one {# thread} other {# threads}} · tudo que os agentes conversam"
+    "subtitleNoProject": "{count, plural, one {# thread} other {# threads}} · tudo que os agentes conversam",
+    "refreshError": "Não deu para atualizar o feed."
   }
 }

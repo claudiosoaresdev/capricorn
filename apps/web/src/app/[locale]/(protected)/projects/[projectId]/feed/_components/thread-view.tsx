@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/message-scroller'
 import { useFeedPosts, useMentionables, usePostToFeed } from '@/hooks/use-feed'
 import { usePlans } from '@/hooks/use-plans'
+import { useSession } from '@/hooks/use-session'
 import { errorMessageKey } from '@/lib/api/errors'
 import type { FeedPost as FeedPostView, FeedThread } from '@/lib/api/types'
 
@@ -27,6 +28,9 @@ type ThreadViewProps = {
   projectId: string
   /** No lugar do cabeçalho e de "Nenhum post ainda" quando a thread não tem posts (o feed vazio). */
   empty?: ReactNode
+  /** O rascunho da thread (guardado por quem troca de thread). */
+  draft?: string
+  onDraftChange?: (text: string) => void
 }
 
 /** Agentes que escreveram nos posts carregados (sem repetir). */
@@ -51,11 +55,14 @@ export function ThreadView({
   companyId,
   projectId,
   empty,
+  draft,
+  onDraftChange,
 }: ThreadViewProps) {
   const t = useTranslations('feed')
   const common = useTranslations('common')
   const posts = useFeedPosts(companyId, projectId, thread.id)
-  const mentionables = useMentionables(companyId, projectId).data ?? []
+  const mentionables = useMentionables(companyId, projectId)
+  const meId = useSession().data?.user.id
   const send = usePostToFeed(companyId, projectId, thread.id)
   const task = thread.task
   // squad e líder vêm do plano (a thread só traz número, título e status)
@@ -155,6 +162,7 @@ export function ThreadView({
                     post={post}
                     projectId={projectId}
                     mentioned={mentioned[post.id]}
+                    meId={meId}
                   />
                 </MessageScrollerItem>
               ))}
@@ -178,9 +186,11 @@ export function ThreadView({
           context={
             task ? t('composer.task', { n: task.n, title: task.title }) : title
           }
-          mentionables={mentionables}
-          disabled={false}
+          mentionables={mentionables.data ?? []}
           onSend={onSend}
+          initialText={draft}
+          onTextChange={onDraftChange}
+          onMentionOpen={() => void mentionables.refetch()}
         />
       </footer>
     </div>

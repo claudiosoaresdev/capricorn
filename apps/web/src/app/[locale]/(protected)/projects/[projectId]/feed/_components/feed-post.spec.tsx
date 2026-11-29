@@ -18,9 +18,9 @@ vi.mock('@/i18n/navigation', () => ({
 const byId = (id: string) =>
   paperPosts().find((post) => post.id === id) as ReturnType<typeof feedPost>
 
-function renderPost(post = feedPost(), mentioned?: string[]) {
+function renderPost(post = feedPost(), mentioned?: string[], meId?: string) {
   return renderWithProviders(
-    <FeedPost post={post} projectId="p 1" mentioned={mentioned} />,
+    <FeedPost post={post} projectId="p 1" mentioned={mentioned} meId={meId} />,
   )
 }
 
@@ -99,7 +99,7 @@ describe('FeedPost', () => {
   it('pessoa: balão à direita e "✓ Virou mensagem para {agente}" por menção', () => {
     renderPost(
       feedPost({
-        author: { kind: 'person', name: 'Claudio' },
+        author: { kind: 'person', userId: 'u2', name: 'Claudio' },
         text: '@Vex, prioriza os termos de instalação.',
         createdAt: at(18, 31),
       }),
@@ -115,8 +115,23 @@ describe('FeedPost', () => {
   })
 
   it('pessoa sem menção: sem a nota', () => {
-    renderPost(feedPost({ author: { kind: 'person', name: 'Ana' } }))
+    renderPost(
+      feedPost({ author: { kind: 'person', userId: null, name: 'Ana' } }),
+      undefined,
+      'u1',
+    )
     expect(screen.queryByText(/Virou mensagem/)).toBeNull()
+    expect(screen.getByText('Ana')).toBeDefined()
+  })
+
+  it('o post de quem lê mostra "Você" (Paper RDO)', () => {
+    renderPost(
+      feedPost({ author: { kind: 'person', userId: 'u1', name: 'Ana' } }),
+      undefined,
+      'u1',
+    )
+    expect(screen.getByText('Você')).toBeDefined()
+    expect(screen.queryByText('Ana')).toBeNull()
   })
 })
 

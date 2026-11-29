@@ -26,6 +26,9 @@ vi.mock('@/hooks/use-current-company', () => ({ useCurrentCompany: vi.fn() }))
 vi.mock('@/hooks/use-current-project', () => ({ useCurrentProject: vi.fn() }))
 vi.mock('@/services/agents.service', () => ({ listTeams: vi.fn() }))
 vi.mock('@/services/plans.service', () => ({ listPlans: vi.fn() }))
+vi.mock('@/services/session.service', () => ({
+  getCurrentUser: vi.fn(async () => null),
+}))
 vi.mock('@/services/feed.service', () => ({
   listFeedThreads: vi.fn(),
   listFeedPosts: vi.fn(),
@@ -48,11 +51,11 @@ const company = {
 }
 
 function renderFeed(searchParams = '', onUrlUpdate = vi.fn()) {
-  renderWithProviders(<FeedView projectId="p1" />, {
+  const { queryClient } = renderWithProviders(<FeedView projectId="p1" />, {
     searchParams,
     onUrlUpdate,
   })
-  return { onUrlUpdate }
+  return { onUrlUpdate, queryClient }
 }
 
 describe('FeedView', () => {
@@ -224,5 +227,49 @@ describe('FeedView', () => {
     renderFeed()
     expect(listFeedThreads).not.toHaveBeenCalled()
     expect(screen.getByText('Carregando o feed…')).toBeDefined()
+  })
+
+  it('consulta de fundo que falha: aviso pequeno, a thread e o rascunho ficam', async () => {
+    const { queryClient } = renderFeed('?thread=th-2')
+    expect(
+      await screen.findByRole('heading', { name: 'Busca em português' }),
+    ).toBeDefined()
+    fireEvent.change(screen.getByRole('combobox'), {
+      target: { value: 'rascunho' },
+    })
+    vi.mocked(listFeedThreads).mockRejectedValueOnce(new Error('boom'))
+    await queryClient.refetchQueries()
+    expect(
+      await screen.findByText('Não deu para atualizar o feed.'),
+    ).toBeDefined()
+    expect(screen.queryByText('Não deu para carregar o feed.')).toBeNull()
+    expect((screen.getByRole('combobox') as HTMLTextAreaElement).value).toBe(
+      'rascunho',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    await waitFor(() =>
+      expect(screen.queryByText('Não deu para atualizar o feed.')).toBeNull(),
+    )
+  })
+
+  it('o rascunho de cada thread volta ao trocar de thread', async () => {
+    renderFeed('?thread=th-2')
+    await screen.findByRole('heading', { name: 'Busca em português' })
+    fireEvent.change(screen.getByRole('combobox'), {
+      target: { value: 'para a busca' },
+    })
+    const nav = screen.getByRole('navigation', { name: 'Threads do feed' })
+    fireEvent.click(
+      within(nav).getByRole('button', { name: /Geral do projeto/ }),
+    )
+    await screen.findByRole('heading', { name: 'Geral do projeto', level: 2 })
+    expect((screen.getByRole('combobox') as HTMLTextAreaElement).value).toBe('')
+    fireEvent.click(
+      within(nav).getByRole('button', { name: /Busca em português/ }),
+    )
+    await screen.findByRole('heading', { name: 'Busca em português' })
+    expect((screen.getByRole('combobox') as HTMLTextAreaElement).value).toBe(
+      'para a busca',
+    )
   })
 })

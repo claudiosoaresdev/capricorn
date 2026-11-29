@@ -112,7 +112,7 @@ describe('use-feed', () => {
   it('usePostToFeed: o post entra na thread na hora, em ordem, sem mexer no cursor; posts e threads são pedidos de novo', async () => {
     const mine = feedPost({
       id: 'mine',
-      author: { kind: 'person', name: 'Claudio' },
+      author: { kind: 'person', userId: 'u1', name: 'Claudio' },
       createdAt: '2026-12-01T10:00:00.000Z',
     })
     vi.mocked(postToFeed).mockResolvedValue({ post: mine, mentioned: [] })

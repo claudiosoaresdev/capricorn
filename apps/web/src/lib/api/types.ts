@@ -628,7 +628,7 @@ export type FeedThread = {
 /** Quem escreveu o post; `agent: null` = o agente saiu da empresa. */
 export type FeedAuthor =
   | { kind: 'agent'; agent: PlanAgent | null }
-  | { kind: 'person'; name: string }
+  | { kind: 'person'; userId: string | null; name: string }
   | { kind: 'system' }
 
 /** `GET …/feed/threads/:threadId/posts` (mais antigo primeiro); datas em ISO. */

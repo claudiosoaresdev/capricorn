@@ -113,6 +113,8 @@ type FeedPostProps = {
   projectId: string
   /** Agentes que a menção deste post (enviado agora) chamou. */
   mentioned?: string[]
+  /** Quem lê: o post dele mostra "Você" no lugar do nome. */
+  meId?: string
 }
 
 /**
@@ -120,9 +122,15 @@ type FeedPostProps = {
  * são linhas; `message`, `decision` e `report` têm rosto, nome, rank e hora
  * (com os selos "Decisão" e "Relato ao líder"); `help_request` tem fundo info,
  * "Pedido de ajuda → {squad}" e "Quem decide é o líder do {squad}."; `approval`
- * leva à Sua vez do projeto. O post de pessoa fica à direita, em balão.
+ * leva à Sua vez do projeto. O post de pessoa fica à direita, em balão
+ * ("Você" no de quem lê).
  */
-export function FeedPost({ post, projectId, mentioned = [] }: FeedPostProps) {
+export function FeedPost({
+  post,
+  projectId,
+  mentioned = [],
+  meId,
+}: FeedPostProps) {
   const t = useTranslations('feed.post')
   const timeOf = useFeedTime()
   const time = timeOf(post.createdAt)
@@ -188,7 +196,9 @@ export function FeedPost({ post, projectId, mentioned = [] }: FeedPostProps) {
             {time}
           </span>
           <span className="text-sm leading-sm font-semibold text-text">
-            {author.name}
+            {meId !== undefined && author.userId === meId
+              ? t('you')
+              : author.name}
           </span>
         </p>
         <Bubble variant="secondary" align="end" className="max-w-[460px]">

@@ -1681,7 +1681,8 @@
       "report": "Report to leader",
       "approval": "Your turn",
       "openApproval": "Open in Your turn →",
-      "mentioned": "Became a message to <strong>{agent}</strong> · enters their next turn"
+      "mentioned": "Became a message to <strong>{agent}</strong> · enters their next turn",
+      "you": "You"
     },
     "composer": {
       "placeholderTask": "Write in the thread · use @ to talk to an agent",
@@ -1704,6 +1705,7 @@
       "noAgentsDescription": "Agents show up here when they get a task in a plan. For now, talk to Capri."
     },
     "goneTask": "Removed task",
-    "subtitleNoProject": "{count, plural, one {# thread} other {# threads}} · everything the agents talk about"
+    "subtitleNoProject": "{count, plural, one {# thread} other {# threads}} · everything the agents talk about",
+    "refreshError": "Could not refresh the feed."
   }
 }
