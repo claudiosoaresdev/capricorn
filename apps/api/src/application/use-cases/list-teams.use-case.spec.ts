@@ -135,6 +135,8 @@ describe('ListTeams', () => {
                 iconFace: 3,
                 iconScheme: 'b',
                 roleTitle: 'QA',
+                canLeadSquad: false,
+                hiredAt: at(3),
                 status: 'new',
               },
               {
@@ -144,6 +146,8 @@ describe('ListTeams', () => {
                 iconFace: archIcon.face,
                 iconScheme: archIcon.scheme,
                 roleTitle: 'Arquiteto de software',
+                canLeadSquad: true,
+                hiredAt: at(4),
                 status: 'new',
               },
               {
@@ -153,6 +157,8 @@ describe('ListTeams', () => {
                 iconFace: 5,
                 iconScheme: 'a',
                 roleTitle: 'Tech lead',
+                canLeadSquad: true,
+                hiredAt: at(5),
                 status: 'new',
               },
             ],
@@ -173,6 +179,8 @@ describe('ListTeams', () => {
                 iconFace: 2,
                 iconScheme: 'a',
                 roleTitle: null,
+                canLeadSquad: false,
+                hiredAt: at(6),
                 status: 'new',
               },
               {
@@ -182,6 +190,8 @@ describe('ListTeams', () => {
                 iconFace: 9,
                 iconScheme: 'b',
                 roleTitle: null,
+                canLeadSquad: false,
+                hiredAt: at(7),
                 status: 'new',
               },
             ],
@@ -225,6 +235,8 @@ describe('ListTeams', () => {
       iconFace: 9,
       iconScheme: 'a',
       roleTitle: 'Diretora',
+      canLeadSquad: false,
+      hiredAt: at(1),
       status: 'new',
     })
     const launches = teams[0]!.squads[0]!

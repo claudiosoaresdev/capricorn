@@ -25,6 +25,10 @@ export interface AgentCard {
   iconScheme: 'a' | 'b'
   /** `null` se a função do agente não existe mais. */
   roleTitle: string | null
+  /** A função lidera squad (`false` sem função). */
+  canLeadSquad: boolean
+  /** Desempate do líder automático: contratado primeiro. */
+  hiredAt: Date
   /** Rodando algo agora, parado, ou novo (nunca rodou nada). */
   status: 'working' | 'idle' | 'new'
 }
@@ -89,6 +93,8 @@ export function toAgentCard(
     iconFace: icon.face,
     iconScheme: icon.scheme,
     roleTitle: roleOf(agent.roleId)?.title ?? null,
+    canLeadSquad: roleOf(agent.roleId)?.canLeadSquad ?? false,
+    hiredAt: agent.hiredAt,
     status: statusOf(agent),
   }
 }

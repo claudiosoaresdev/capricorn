@@ -7,7 +7,10 @@ import type { CreateSquad } from '../../../../application/use-cases/create-squad
 import type { CreateTeam } from '../../../../application/use-cases/create-team.use-case.js'
 import type { ListTeams } from '../../../../application/use-cases/list-teams.use-case.js'
 import type { SetSquadLeader } from '../../../../application/use-cases/set-squad-leader.use-case.js'
-import type { TeamView } from '../../../../application/use-cases/team-view.js'
+import type {
+  AgentCard,
+  TeamView,
+} from '../../../../application/use-cases/team-view.js'
 import { bearerSecurity, idParam } from './schemas.js'
 
 const tags = ['agents']
@@ -33,6 +36,8 @@ const agentCard = z.object({
   iconFace: z.number().int().min(1).max(16),
   iconScheme: z.enum(['a', 'b']),
   roleTitle: z.string().nullable(),
+  canLeadSquad: z.boolean().describe('A função lidera squad.'),
+  hiredAt: z.string(),
   status: z
     .enum(['working', 'idle', 'new'])
     .describe('Rodando algo, parado ou novo (nunca rodou nada).'),
@@ -59,12 +64,18 @@ const teamView = z.object({
   ),
 })
 
-/** Datas dos squads em ISO, como o resto da API. */
+/** Datas em ISO, como o resto da API. */
+const cardJson = (agent: AgentCard) => ({
+  ...agent,
+  hiredAt: agent.hiredAt.toISOString(),
+})
+
 const teamJson = (team: TeamView) => ({
   ...team,
   squads: team.squads.map((squad) => ({
     ...squad,
     createdAt: squad.createdAt.toISOString(),
+    agents: squad.agents.map(cardJson),
   })),
 })
 
@@ -125,7 +136,7 @@ export const teamRoutes: FastifyPluginAsyncZod<TeamRoutesOptions> = async (
       const { capri, teams } = await listTeams.execute({
         companyId: request.params.companyId,
       })
-      return { capri, teams: teams.map(teamJson) }
+      return { capri: capri && cardJson(capri), teams: teams.map(teamJson) }
     },
   )
 

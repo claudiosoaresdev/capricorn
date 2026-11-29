@@ -200,6 +200,8 @@ describe('rotas de contratação', () => {
                   iconFace: 4,
                   iconScheme: 'a',
                   roleTitle: 'Arquiteto de software',
+                  canLeadSquad: true,
+                  hiredAt: expect.any(String),
                   status: 'new',
                 },
               ],

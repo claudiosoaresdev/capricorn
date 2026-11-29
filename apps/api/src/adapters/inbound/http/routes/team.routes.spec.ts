@@ -55,6 +55,8 @@ describe('rotas de equipes e squads', () => {
       iconFace: 9,
       iconScheme: 'a',
       roleTitle: 'Diretora',
+      canLeadSquad: false,
+      hiredAt: '2026-11-01T00:00:00.000Z',
       status: 'new',
     })
     expect(body.teams.map((team) => team.sector)).toEqual([
