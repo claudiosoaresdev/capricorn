@@ -8,16 +8,20 @@ import {
   type CloudCommand,
   cloudCommandSchema,
   type FeedPostEvent,
+  feedPostPayload,
   type FolderInspectCommand,
   type FolderPickCommand,
   type PlanProposedEvent,
+  planProposedPayload,
   type ProjectLinkCommand,
   type RunEvent,
   runnerEventSchema,
   type RunnerReplyEvent,
   type TaskAssignCommand,
   type TaskCompleteEvent,
+  taskCompletePayload,
   type TaskSubtasksEvent,
+  taskSubtasksPayload,
 } from './protocol'
 
 const agent = {
@@ -517,6 +521,42 @@ describe('plan protocol', () => {
     expect(cloudCommandSchema.safeParse(taskAssign('boss')).success).toBe(false)
   })
 
+  it('task.assign refuses a slug outside the pattern and a branch that does not match', () => {
+    const command = taskAssign('work')
+    const withWorkspace = (workspace: { slug: string; branch: string }) =>
+      cloudCommandSchema.safeParse({
+        ...command,
+        payload: { ...command.payload, workspace },
+      }).success
+    expect(
+      withWorkspace({ slug: '../..', branch: 'capricorn/plan-../..' }),
+    ).toBe(false)
+    expect(withWorkspace({ slug: 'a--b', branch: 'capricorn/plan-a--b' })).toBe(
+      false,
+    )
+    expect(
+      withWorkspace({
+        slug: 'x'.repeat(61),
+        branch: `capricorn/plan-${'x'.repeat(61)}`,
+      }),
+    ).toBe(false)
+    expect(withWorkspace({ slug: 'central-de-ajuda', branch: 'main' })).toBe(
+      false,
+    )
+    expect(
+      withWorkspace({
+        slug: 'central-de-ajuda',
+        branch: 'capricorn/plan-outro',
+      }),
+    ).toBe(false)
+    expect(
+      withWorkspace({
+        slug: 'x'.repeat(60),
+        branch: `capricorn/plan-${'x'.repeat(60)}`,
+      }),
+    ).toBe(true)
+  })
+
   it('task.assign accepts a reply without plan, task nor workspace', () => {
     const command = taskAssign('reply')
     expect(
@@ -580,11 +620,56 @@ describe('plan protocol', () => {
     expect(runnerEventSchema.safeParse(complete('done')).success).toBe(true)
     expect(runnerEventSchema.safeParse(complete('rework')).success).toBe(true)
     expect(runnerEventSchema.safeParse(complete('maybe')).success).toBe(false)
+    const blank = (outcome: string, note: string) =>
+      runnerEventSchema.safeParse(
+        event({
+          type: 'task.complete',
+          runId: 'r1',
+          taskId: 't1',
+          outcome,
+          note,
+        }),
+      ).success
+    expect(blank('rework', '  ')).toBe(false)
+    expect(blank('done', '')).toBe(true)
   })
 
   it('plan.proposed validates the plan and refuses an invalid dependsOn', () => {
     expect(runnerEventSchema.safeParse(proposed([1])).success).toBe(true)
     expect(runnerEventSchema.safeParse(proposed([2])).success).toBe(false)
+  })
+
+  it('exports the plan event payload schemas for the runner tools', () => {
+    expect(
+      feedPostPayload.safeParse({
+        type: 'feed.post',
+        runId: 'r1',
+        agentId: 'a1',
+        kind: 'help_request',
+        text: 'Ajuda',
+        targetSquadId: null,
+      }).success,
+    ).toBe(false)
+    expect(
+      taskSubtasksPayload.safeParse({
+        type: 'task.subtasks',
+        runId: 'r1',
+        taskId: 't1',
+        subtasks: [{ title: 'Tela', detail: '', assigneeId: 'a2' }],
+      }).success,
+    ).toBe(true)
+    expect(
+      taskCompletePayload.safeParse({
+        type: 'task.complete',
+        runId: 'r1',
+        taskId: 't1',
+        outcome: 'rework',
+        note: '',
+      }).success,
+    ).toBe(false)
+    expect(planProposedPayload.safeParse(proposed([1]).payload).success).toBe(
+      true,
+    )
   })
 
   it('exposes the plan command and event types', () => {

@@ -53,4 +53,12 @@ describe('extractMentions', () => {
       'id-iara',
     ])
   })
+  it('collapses repeated spaces like nameKey and skips empty names', () => {
+    expect(extractMentions('@Iara  2 pode ver?', [iara, iara2])).toEqual([
+      'id-iara-2',
+    ])
+    expect(
+      extractMentions('@ Vex', [{ agentId: 'id-empty', name: '  ' }, vex]),
+    ).toEqual([])
+  })
 })

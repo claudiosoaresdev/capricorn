@@ -162,7 +162,7 @@ function rules(brief: AgentBrief, capri: boolean): string[] {
   ]
   if (!capri) {
     lines.push(
-      'Numa tarefa de plano, toda conversa com outros agentes é pelo feed (feed_post). Se precisar de outro squad, poste um help_request para ele: quem decide é o líder de lá. No chat, se o pedido for de outro setor, diga à pessoa para pedir à Capri.',
+      'Numa tarefa de plano, toda conversa com outros agentes é pelo feed (feed_post). Se precisar de outro squad, poste um help_request para ele: quem decide é o líder de lá. Mencionar outro agente no feed não faz ele responder na hora: a coordenação passa pelo seu líder ou por um help_request. No chat, se o pedido for de outro setor, diga à pessoa para pedir à Capri.',
     )
   }
   return lines

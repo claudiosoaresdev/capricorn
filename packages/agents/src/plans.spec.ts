@@ -11,6 +11,7 @@ import {
   MAX_TASK_ATTEMPTS,
   NO_GIT_MESSAGE,
   PLAN_BRANCH_PREFIX,
+  PLAN_SLUG_PATTERN,
   PLAN_STATUSES,
   planProposalSchema,
   slugForPlan,
@@ -196,6 +197,13 @@ describe('subtaskAssignmentSchema and taskOutcomeSchema', () => {
         assigneeId: '',
       }).success,
     ).toBe(false)
+    expect(
+      subtaskAssignmentSchema.safeParse({
+        title: '',
+        detail: 'Faça a tela',
+        assigneeId: 'a1',
+      }).success,
+    ).toBe(false)
     expect(taskOutcomeSchema.options).toEqual(['done', 'rework'])
     expect(taskOutcomeSchema.safeParse('maybe').success).toBe(false)
   })
@@ -204,6 +212,10 @@ describe('subtaskAssignmentSchema and taskOutcomeSchema', () => {
 describe('slugForPlan', () => {
   it('lowercases, strips accents and symbols', () => {
     expect(slugForPlan('Ação!', [])).toBe('acao')
+    expect(slugForPlan('Configurações à vista', [])).toBe(
+      'configuracoes-a-vista',
+    )
+    expect(PLAN_SLUG_PATTERN.test(slugForPlan('Ação  ---  Já', []))).toBe(true)
     expect(slugForPlan('  Central de  Ajuda / v2 ', [])).toBe(
       'central-de-ajuda-v2',
     )

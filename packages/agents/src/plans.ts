@@ -126,7 +126,7 @@ export const planProposalSchema = z
 export type PlanProposal = z.infer<typeof planProposalSchema>
 
 export const subtaskAssignmentSchema = z.object({
-  title: z.string().max(200),
+  title: z.string().min(1).max(200),
   detail: z.string().max(4000),
   assigneeId: z.string().min(1),
 })
@@ -137,10 +137,13 @@ export type TaskOutcome = z.infer<typeof taskOutcomeSchema>
 
 const SLUG_MAX = 60
 
+/** Formato do slug do plano (worktree, branch e ficha): `[a-z0-9]` em grupos separados por `-`. */
+export const PLAN_SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/
+
 const slugBase = (title: string) =>
   title
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/\p{Mn}/gu, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')

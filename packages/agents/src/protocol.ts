@@ -8,6 +8,8 @@ import {
 } from './permissions.ts'
 import {
   MAX_SUBTASKS,
+  PLAN_BRANCH_PREFIX,
+  PLAN_SLUG_PATTERN,
   planProposalSchema,
   subtaskAssignmentSchema,
   TASK_RUN_ROLES,
@@ -75,7 +77,19 @@ const taskAssignPayload = z.object({
   prompt: z.string(),
   agent: agentBriefSchema,
   permissions: agentPermissionsSchema,
-  workspace: z.object({ slug: z.string(), branch: z.string() }).nullable(),
+  workspace: z
+    .object({
+      slug: z.string().max(60).regex(PLAN_SLUG_PATTERN),
+      branch: z.string(),
+    })
+    .refine(
+      (workspace) => workspace.branch === PLAN_BRANCH_PREFIX + workspace.slug,
+      {
+        message: 'branch precisa ser capricorn/plan-<slug>',
+        path: ['branch'],
+      },
+    )
+    .nullable(),
   resumeSessionId: z.string().nullable(),
   squadMembers: z.array(z.object({ agentId: z.string(), name: z.string() })),
 })
@@ -141,7 +155,7 @@ const agentProfilePayload = z.object({
 })
 
 /** O agente postou no feed (`feed_post`). `help_request` vai para o líder de outro squad. */
-const feedPostPayload = z
+export const feedPostPayload = z
   .object({
     type: z.literal('feed.post'),
     runId: z.string(),
@@ -159,7 +173,7 @@ const feedPostPayload = z
   )
 
 /** O líder distribuiu a tarefa (`assign_subtasks`). */
-const taskSubtasksPayload = z.object({
+export const taskSubtasksPayload = z.object({
   type: z.literal('task.subtasks'),
   runId: z.string(),
   taskId: z.string(),
@@ -167,16 +181,24 @@ const taskSubtasksPayload = z.object({
 })
 
 /** O revisor fechou a tarefa (`complete_task`). */
-const taskCompletePayload = z.object({
-  type: z.literal('task.complete'),
-  runId: z.string(),
-  taskId: z.string(),
-  outcome: taskOutcomeSchema,
-  note: z.string().max(4000),
-})
+export const taskCompletePayload = z
+  .object({
+    type: z.literal('task.complete'),
+    runId: z.string(),
+    taskId: z.string(),
+    outcome: taskOutcomeSchema,
+    note: z.string().max(4000),
+  })
+  .refine(
+    (complete) => complete.outcome === 'done' || complete.note.trim() !== '',
+    {
+      message: 'rework precisa dizer o que falta',
+      path: ['note'],
+    },
+  )
 
 /** A Capri propôs um plano (`propose_plan`): vira rascunho, ou substitui o do mesmo chat. */
-const planProposedPayload = z.object({
+export const planProposedPayload = z.object({
   type: z.literal('plan.proposed'),
   runId: z.string(),
   agentId: z.string(),

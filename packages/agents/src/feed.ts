@@ -30,8 +30,10 @@ export function extractMentions(
 ): string[] {
   const keyed = candidates
     .map((candidate) => ({ ...candidate, key: nameKey(candidate.name) }))
+    .filter(({ key }) => key !== '')
     .sort((a, b) => b.key.length - a.key.length)
-  const lower = text.toLocaleLowerCase('pt-BR')
+  // como no `nameKey`: espaços seguidos contam como um (`@Iara  2` é a Iara 2)
+  const lower = text.replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR')
   const ids: string[] = []
   for (const match of lower.matchAll(/@/g)) {
     const at = match.index
