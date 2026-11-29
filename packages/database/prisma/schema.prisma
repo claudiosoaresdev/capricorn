@@ -536,7 +536,7 @@ model Run {
   thread        FeedThread? @relation(fields: [threadId], references: [id], onDelete: SetNull)
   squad         Squad?      @relation(fields: [squadId], references: [id], onDelete: SetNull)
   events        RunEvent[]
-  proposedPlan  Plan?       @relation("PlanProposedBy")
+  proposedPlans Plan[]      @relation("PlanProposedBy")
   currentOfTask Task?       @relation("TaskCurrentRun")
 
   @@index([chatId, createdAt])
@@ -677,7 +677,7 @@ model Plan {
   companyId         String
   projectId         String
   chatId            String // o chat da Capri em que o plano nasceu
-  proposedByRunId   String     @unique
+  proposedByRunId   String // a mesma execução da Capri pode propor de novo (substitui o rascunho)
   slug              String
   title             String
   summary           String
@@ -698,6 +698,7 @@ model Plan {
 
   @@unique([projectId, slug])
   @@index([projectId, createdAt])
+  @@index([proposedByRunId])
   @@index([chatId, status])
 }
 

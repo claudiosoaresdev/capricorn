@@ -171,6 +171,21 @@ describe('plans.createDraft', () => {
     expect(second.status).toBe('awaiting_start')
   })
 
+  it('two proposals from the same run: the second replaces the first draft', async () => {
+    const first = await plans.createDraft({ ...aPlan(), tasks: [aTask(1)] })
+
+    const second = await plans.createDraft({
+      ...aPlan({ slug: 'login-por-codigo-2' }),
+      tasks: [aTask(1)],
+    })
+
+    expect((await plans.findById(first.id))?.status).toBe('replaced')
+    expect(second).toMatchObject({
+      proposedByRunId: 'run-p1',
+      status: 'awaiting_start',
+    })
+  })
+
   it('does not replace a plan that already started, nor a draft of another chat', async () => {
     const started = await plans.createDraft({ ...aPlan(), tasks: [] })
     await plans.transitionPlan(started.id, ['awaiting_start'], {
