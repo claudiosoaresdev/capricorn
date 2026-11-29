@@ -77,7 +77,11 @@ export type NewMention = Omit<
   createdAt?: Date
 }
 
-/** Uma resposta (`reply`) que terminou com texto e ainda não virou post na thread. */
+/**
+ * Uma resposta (`reply`) que terminou (concluída, falhou ou cancelada) e ainda não foi dada na
+ * thread: nem o post do varredor (`eventId` `reply:{runId}` ou `reply-failed:{runId}`), nem uma
+ * mensagem ou decisão do próprio agente com `feed_post` nessa execução.
+ */
 export type UnpostedReply = {
   run: RunRecord
   /** A execução levou a menção de um pedido de ajuda (`help_request`): a resposta é a decisão. */
@@ -100,12 +104,13 @@ export interface FeedRepository {
   listThreads(projectId: string): Promise<ThreadSummary[]>
   findThread(id: string): Promise<ThreadRecord | null>
   /**
-   * Posts em ordem de criação. Sem `after`, a última página (os `limit` mais novos); com `after`,
-   * os `limit` primeiros depois dessa data (consulta a cada 5 s).
+   * Posts em ordem de criação (data, depois id). Sem `after`, a última página (os `limit` mais
+   * novos); com `after`, os `limit` primeiros depois dessa data (consulta a cada 5 s). Com
+   * `afterId` também, o cursor é (data, id): os do mesmo milissegundo depois dele entram.
    */
   listPosts(
     threadId: string,
-    page: { after?: Date; limit: number },
+    page: { after?: Date; afterId?: string; limit: number },
   ): Promise<PostRecord[]>
   /** Grava o post; `null` = `eventId` repetido (reenvio do runner), nada gravado. */
   createPost(post: NewPost): Promise<PostRecord | null>
@@ -115,10 +120,7 @@ export interface FeedRepository {
   listPendingMentions(): Promise<MentionRecord[]>
   /** Marca como entregues pela execução `runId` as que ainda estão pendentes; devolve quantas. */
   markMentionsDelivered(ids: readonly string[], runId: string): Promise<number>
-  /**
-   * Execuções `reply` concluídas, com texto e thread, que ainda não têm post com o seu `runId`
-   * (da mais antiga para a mais nova).
-   */
+  /** As respostas (`reply`) com thread que terminaram e ainda não foram dadas (`UnpostedReply`), da mais antiga para a mais nova. */
   listUnpostedReplies(): Promise<UnpostedReply[]>
 }
 
@@ -190,10 +192,18 @@ export function createPrismaFeedRepository(
         const row = await prisma.feedThread.findUnique({ where: { id } })
         return row ? toThread(row) : null
       },
-      async listPosts(threadId, { after, limit }) {
+      async listPosts(threadId, { after, afterId, limit }) {
         if (after) {
           const rows = await prisma.feedPost.findMany({
-            where: { threadId, createdAt: { gt: after } },
+            where: {
+              threadId,
+              OR: [
+                { createdAt: { gt: after } },
+                ...(afterId === undefined
+                  ? []
+                  : [{ createdAt: after, id: { gt: afterId } }]),
+              ],
+            },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take: limit,
           })
@@ -247,9 +257,15 @@ export function createPrismaFeedRepository(
             WHERE m."deliveredRunId" = r."id" AND p."type" = 'HELP_REQUEST'::"FeedPostType"
           ) AS "help"
           FROM "Run" r
-          WHERE r."taskRole" = 'reply' AND r."status" = 'COMPLETED'::"RunStatus"
-            AND r."threadId" IS NOT NULL AND r."resultText" ~ '[^[:space:]]'
-            AND NOT EXISTS (SELECT 1 FROM "FeedPost" p WHERE p."runId" = r."id")
+          WHERE r."taskRole" = 'reply'
+            AND r."status" IN ('COMPLETED'::"RunStatus", 'FAILED'::"RunStatus", 'CANCELLED'::"RunStatus")
+            AND r."threadId" IS NOT NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM "FeedPost" p
+              WHERE p."eventId" IN ('reply:' || r."id", 'reply-failed:' || r."id")
+                OR (p."runId" = r."id" AND p."authorKind" = 'AGENT'::"FeedAuthorKind"
+                    AND p."type" IN ('MESSAGE'::"FeedPostType", 'DECISION'::"FeedPostType"))
+            )
           ORDER BY r."createdAt", r."id"`
         const runs = new Map(
           (

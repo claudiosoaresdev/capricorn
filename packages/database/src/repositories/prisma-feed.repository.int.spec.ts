@@ -230,6 +230,23 @@ describe('feed posts', () => {
     })
     expect(after.map((p) => p.text)).toEqual(['p2', 'p3'])
   })
+
+  it('listPosts after (date, id): posts of the same millisecond are not skipped', async () => {
+    for (const id of ['post-a', 'post-b', 'post-c']) {
+      await feed.createPost(aPost(threadId, { id, text: id, createdAt: NOW }))
+    }
+
+    const sameMs = await feed.listPosts(threadId, {
+      after: NOW,
+      afterId: 'post-a',
+      limit: 5,
+    })
+    // só a data: os do mesmo milissegundo ficariam de fora
+    const dateOnly = await feed.listPosts(threadId, { after: NOW, limit: 5 })
+
+    expect(sameMs.map((p) => p.id)).toEqual(['post-b', 'post-c'])
+    expect(dateOnly).toEqual([])
+  })
 })
 
 describe('feed mentions', () => {
@@ -310,7 +327,7 @@ describe('feed replies', () => {
     id: string,
     threadId: string | null,
     fields: {
-      status?: 'COMPLETED' | 'FAILED' | 'RUNNING'
+      status?: 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'RUNNING'
       resultText?: string | null
       taskRole?: string
       createdAt?: Date
@@ -333,7 +350,7 @@ describe('feed replies', () => {
     })
   }
 
-  it('listUnpostedReplies: completed replies with text and no post yet, oldest first, flagging help requests', async () => {
+  it('listUnpostedReplies: ended replies not answered yet, oldest first, flagging help requests', async () => {
     const thread = await feed.findOrCreateGeneral(
       world.companyId,
       world.projectId,
@@ -342,12 +359,51 @@ describe('feed replies', () => {
       createdAt: minutesFrom(NOW, 2),
     })
     await replyRun('reply-help', thread.id, { createdAt: NOW })
-    // fora: já postada, sem texto, só espaços, falhou, rodando, outro papel, thread apagada
+    // um pedido de permissão da execução (post com o runId) não é a resposta: ela ainda entra
+    await replyRun('reply-approval', thread.id, {
+      createdAt: minutesFrom(NOW, 3),
+    })
+    await feed.createPost(
+      aPost(thread.id, { type: 'approval', runId: 'reply-approval' }),
+    )
+    // terminou mal: entra (o caso de uso posta o aviso)
+    await replyRun('reply-failed', thread.id, {
+      status: 'FAILED',
+      createdAt: minutesFrom(NOW, 4),
+    })
+    await replyRun('reply-cancelled', thread.id, {
+      status: 'CANCELLED',
+      createdAt: minutesFrom(NOW, 5),
+    })
+    await replyRun('reply-blank', thread.id, {
+      resultText: '  ',
+      createdAt: minutesFrom(NOW, 6),
+    })
+    // fora: já respondida pelo varredor, já avisada, o agente respondeu com feed_post (mensagem
+    // ou decisão), rodando, outro papel, thread apagada
     await replyRun('reply-posted', thread.id)
-    await feed.createPost(aPost(thread.id, { runId: 'reply-posted' }))
-    await replyRun('reply-null', thread.id, { resultText: null })
-    await replyRun('reply-blank', thread.id, { resultText: '  \n ' })
-    await replyRun('reply-failed', thread.id, { status: 'FAILED' })
+    await feed.createPost(
+      aPost(thread.id, {
+        runId: 'reply-posted',
+        eventId: 'reply:reply-posted',
+      }),
+    )
+    await replyRun('reply-warned', thread.id, { status: 'FAILED' })
+    await feed.createPost(
+      aPost(thread.id, {
+        type: 'system',
+        authorKind: 'system',
+        authorAgentId: null,
+        runId: 'reply-warned',
+        eventId: 'reply-failed:reply-warned',
+      }),
+    )
+    await replyRun('reply-said', thread.id)
+    await feed.createPost(aPost(thread.id, { runId: 'reply-said' }))
+    await replyRun('reply-decided', thread.id)
+    await feed.createPost(
+      aPost(thread.id, { type: 'decision', runId: 'reply-decided' }),
+    )
     await replyRun('reply-running', thread.id, { status: 'RUNNING' })
     await replyRun('work-run', thread.id, { taskRole: 'work' })
     await replyRun('reply-orphan', null)
@@ -370,9 +426,10 @@ describe('feed replies', () => {
         agentId: world.agentId,
       },
     ])
-    const [helpMention, plainMention] = await feed.listPendingMentions()
-    await feed.markMentionsDelivered([helpMention!.id], 'reply-help')
-    await feed.markMentionsDelivered([plainMention!.id], 'reply-new')
+    const pending = await feed.listPendingMentions()
+    const of = (postId: string) => pending.find((m) => m.postId === postId)!.id
+    await feed.markMentionsDelivered([of(help!.id)], 'reply-help')
+    await feed.markMentionsDelivered([of(plain!.id)], 'reply-new')
 
     const replies = await feed.listUnpostedReplies()
 
@@ -384,6 +441,10 @@ describe('feed replies', () => {
     ).toEqual([
       ['reply-help', true],
       ['reply-new', false],
+      ['reply-approval', false],
+      ['reply-failed', false],
+      ['reply-cancelled', false],
+      ['reply-blank', false],
     ])
     expect(replies[0]!.run).toMatchObject({
       taskRole: 'reply',
