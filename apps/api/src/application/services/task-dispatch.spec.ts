@@ -18,7 +18,7 @@ import {
 } from '../../testing/plan-world.js'
 import { ConflictError } from '../errors.js'
 import {
-  AGENT_GONE_MESSAGE,
+  AgentGoneError,
   DispatchConflictError,
   dispatchTask,
   REPLY_THREAD_SIZE,
@@ -259,7 +259,27 @@ describe('dispatchTask', () => {
         resume: false,
         note: null,
       }),
-    ).rejects.toThrow(AGENT_GONE_MESSAGE)
+    ).rejects.toThrow('O agente não está mais no squad.')
+    expect(repos.data.commands.size).toBe(0)
+  })
+
+  it('agent of another company than the plan → AgentGoneError with the name', async () => {
+    repos.data.agents.get('kim')!.companyId = 'beta'
+    const task = topTask(repos, plan.id, 1)
+
+    const error = await dispatchTask(deps, {
+      projectId: 'p1',
+      plan,
+      task,
+      threadId: null,
+      role: 'work',
+      agentId: 'kim',
+      resume: false,
+      note: null,
+    }).catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(AgentGoneError)
+    expect((error as Error).message).toBe('Kim não está mais no squad.')
     expect(repos.data.commands.size).toBe(0)
   })
 

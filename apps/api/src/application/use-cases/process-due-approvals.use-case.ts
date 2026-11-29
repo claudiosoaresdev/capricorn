@@ -6,6 +6,7 @@ import {
   nameKey,
   type RunCancelCommand,
   type Sector,
+  type TaskStatus,
 } from '@capricorn/agents'
 import type { AuditLog } from '@capricorn/auth'
 import {
@@ -90,6 +91,16 @@ type Delivery = {
 
 /** Falha esperada da execução, com o motivo que a tela mostra. */
 class ExecutionFailure extends Error {}
+
+/** Outra rodada (ou uma decisão) chegou antes: a transação inteira volta. */
+class LostRace extends Error {}
+
+/** Status da tarefa enquanto uma execução dela roda. */
+const RUNNING_TASK_STATUSES: readonly TaskStatus[] = [
+  'distributing',
+  'working',
+  'reviewing',
+]
 
 /** Execução de tarefa de plano que ainda espera a decisão (`running`). */
 const isWaitingTaskRun = (
@@ -180,10 +191,11 @@ export class ProcessDueApprovals {
   }
 
   /**
-   * Pedido expirado de uma tarefa de plano: na mesma transação (só quem expira, se `expire`) marca
-   * o aviso ao runner (nenhum `deny` depois), grava `pausedApprovalId` na tarefa cuja execução
-   * atual é esta e põe o `run.cancel` na fila; com o runner ligado, manda na hora. `false` se
-   * outra rodada (ou uma decisão) chegou antes.
+   * Pedido expirado de uma tarefa de plano, numa transação só (tudo ou nada): expira o pedido (se
+   * `expire`), marca o aviso ao runner (nenhum `deny` depois), grava `pausedApprovalId` na tarefa
+   * que ainda roda esta execução e põe o `run.cancel` na fila; com o runner ligado, manda na hora.
+   * Execução que já terminou `completed` não pausa nada (o passo acabou). `false` se outra rodada
+   * (ou uma decisão) chegou antes: nada fica gravado.
    */
   private async pauseTask(
     record: ApprovalRecord,
@@ -192,37 +204,47 @@ export class ProcessDueApprovals {
     expire: boolean,
   ): Promise<boolean> {
     const owner = await this.deps.projectRunners.findByProject(run.projectId)
-    const delivery = await this.deps.transaction(async (tx) => {
-      if (
-        expire &&
-        !(await tx.approvals.transition(record.id, ['pending'], {
-          status: 'expired',
-        }))
-      ) {
-        return null
-      }
-      if (!(await tx.approvals.markRunnerNotified(record.id, now))) return null
-      await tx.plans.updateTask(
-        run.taskId,
-        { pausedApprovalId: record.id },
-        { currentRunId: run.id },
-      )
-      if (!owner) return undefined
-      const command: RunCancelCommand = {
-        id: this.deps.ids.next(),
-        type: 'run.cancel',
-        payload: { type: 'run.cancel', runId: run.id },
-      }
-      await tx.cloudCommands.enqueue({
-        id: command.id,
-        runnerId: owner.runnerId,
-        type: command.type,
-        payload: command.payload,
-        createdAt: now,
+    let delivery: Delivery | undefined
+    try {
+      delivery = await this.deps.transaction(async (tx) => {
+        if (
+          expire &&
+          !(await tx.approvals.transition(record.id, ['pending'], {
+            status: 'expired',
+          }))
+        ) {
+          throw new LostRace()
+        }
+        if (!(await tx.approvals.markRunnerNotified(record.id, now))) {
+          throw new LostRace()
+        }
+        // terminou entre a leitura e agora: concluída não pausa nem cancela
+        const current = (await tx.runs.findById(run.id))!
+        if (current.status === 'completed') return undefined
+        await tx.plans.updateTask(
+          run.taskId,
+          { pausedApprovalId: record.id },
+          { status: RUNNING_TASK_STATUSES, currentRunId: run.id },
+        )
+        if (!owner) return undefined
+        const command: RunCancelCommand = {
+          id: this.deps.ids.next(),
+          type: 'run.cancel',
+          payload: { type: 'run.cancel', runId: run.id },
+        }
+        await tx.cloudCommands.enqueue({
+          id: command.id,
+          runnerId: owner.runnerId,
+          type: command.type,
+          payload: command.payload,
+          createdAt: now,
+        })
+        return { runnerId: owner.runnerId, command }
       })
-      return { runnerId: owner.runnerId, command }
-    })
-    if (delivery === null) return false
+    } catch (error) {
+      if (error instanceof LostRace) return false
+      throw error
+    }
     if (delivery) this.send(delivery)
     return true
   }

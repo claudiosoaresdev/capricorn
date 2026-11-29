@@ -51,7 +51,16 @@ export const SYSTEM_AUTHOR = 'Sistema'
 const GENERAL_PLAN = { title: 'Feed do projeto', summary: '' }
 const GENERAL_TASK = { n: 0, title: 'Geral', acceptance: '' }
 
-export const AGENT_GONE_MESSAGE = 'O agente desta tarefa não existe mais.'
+/** Motivo da falha quando quem faria o passo saiu (da empresa, ou foi desligado). */
+export const agentGoneReason = (name: string | null) =>
+  `${name ?? 'O agente'} não está mais no squad.`
+
+/** O agente do passo não existe mais ou não é da empresa do plano: o passo falha. */
+export class AgentGoneError extends Error {
+  constructor(readonly agentName: string | null) {
+    super(agentGoneReason(agentName))
+  }
+}
 
 export interface TaskDispatchDeps
   extends RunnerOfProjectDeps, AgentPermissionsDeps {
@@ -108,7 +117,8 @@ export class DispatchConflictError extends Error {
 /**
  * Lê tudo o que o `task.assign` leva, como está agora: o resumo do agente (sem contratação nem
  * planejamento), as permissões, o pedido (`buildTaskPrompt`), a worktree do plano e o runner do
- * projeto. Projeto sem computador → 409 `project_without_runner`; agente que sumiu → erro.
+ * projeto. Projeto sem computador → 409 `project_without_runner`; agente que sumiu (ou é de
+ * outra empresa que a do plano) → `AgentGoneError`.
  */
 export async function prepareDispatch(
   deps: TaskDispatchDeps,
@@ -122,7 +132,10 @@ export async function prepareDispatch(
     )
   }
   const detail = await deps.agents.findDetail(input.agentId)
-  if (!detail) throw new Error(AGENT_GONE_MESSAGE)
+  if (!detail) throw new AgentGoneError(null)
+  if (input.plan && detail.companyId !== input.plan.companyId) {
+    throw new AgentGoneError(detail.name)
+  }
   const teams = await loadTeamViews(deps, detail.companyId)
   // tarefa de plano não leva `hiring` nem `planning` (o runner descartaria os dois)
   const agent = buildBrief(detail, await roleOf(deps.agentRoles, detail), {

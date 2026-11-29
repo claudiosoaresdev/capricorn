@@ -777,6 +777,60 @@ describe('ProcessDueApprovals', () => {
         expect(cancels()).toEqual([])
       })
 
+      it('notifying fails after the expiry: everything rolls back', async () => {
+        vi.spyOn(repos.approvals, 'markRunnerNotified').mockResolvedValueOnce(
+          false,
+        )
+
+        expect(await useCase.execute()).toMatchObject({ expired: 0 })
+        expect((await repos.approvals.findById('a-perm'))?.status).toBe(
+          'pending',
+        )
+        expect(repos.data.tasks.get(taskId)!.pausedApprovalId).toBeNull()
+        expect(cancels()).toEqual([])
+        expect(audit.events).toEqual([])
+      })
+
+      it('run that already ended completed: expires without pausing or cancelling', async () => {
+        const findById = repos.runs.findById.bind(repos.runs)
+        let reads = 0
+        vi.spyOn(repos.runs, 'findById').mockImplementation(async (id) => {
+          const run = await findById(id)
+          // a primeira leitura vê a execução rodando; dentro da transação ela já concluiu
+          return ++reads === 1 ? run : { ...run!, status: 'completed' }
+        })
+
+        expect(await useCase.execute()).toMatchObject({ expired: 1 })
+        expect((await repos.approvals.findById('a-perm'))?.status).toBe(
+          'expired',
+        )
+        expect(repos.data.approvalNotifiedAt.has('a-perm')).toBe(true)
+        expect(repos.data.tasks.get(taskId)!.pausedApprovalId).toBeNull()
+        expect(cancels()).toEqual([])
+        expect(sent).toEqual([])
+      })
+
+      it('task no longer running its step (e.g. cancelled): not paused, the run is cancelled', async () => {
+        repos.data.tasks.get(taskId)!.status = 'cancelled'
+
+        await useCase.execute()
+
+        expect(repos.data.tasks.get(taskId)!.pausedApprovalId).toBeNull()
+        expect(cancels()).toHaveLength(1)
+      })
+
+      it('unexpected failure undoes the pause and is thrown', async () => {
+        vi.spyOn(repos.cloudCommands, 'enqueue').mockRejectedValueOnce(
+          new Error('fila caiu'),
+        )
+
+        await expect(useCase.execute()).rejects.toThrow('fila caiu')
+        expect((await repos.approvals.findById('a-perm'))?.status).toBe(
+          'pending',
+        )
+        expect(repos.data.tasks.get(taskId)!.pausedApprovalId).toBeNull()
+      })
+
       it('another round already notified the late expiry: nothing', async () => {
         await repos.approvals.transition('a-perm', ['pending'], {
           status: 'expired',

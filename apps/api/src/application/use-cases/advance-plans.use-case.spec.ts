@@ -19,9 +19,12 @@ import {
   topTask,
 } from '../../testing/plan-world.js'
 import { companiesOf, seedSpend } from '../../testing/spending-world.js'
-import { ConflictError } from '../errors.js'
 import { systemPostText } from '../services/feed-posts.js'
-import { AdvancePlans } from './advance-plans.use-case.js'
+import {
+  AdvancePlans,
+  PlanStepError,
+  PlanWithoutRunnerError,
+} from './advance-plans.use-case.js'
 
 let repos: InMemoryAgentRepositories
 let audit: RecordingAuditLog
@@ -453,6 +456,37 @@ describe('AdvancePlans', () => {
     expect(repos.data.messages).toHaveLength(1)
   })
 
+  it('document done on a plan cancelled after the read: no message, no report', async () => {
+    await workDone()
+    setTask(repos, topTask(repos, plan.id, 2).id, { status: 'done' })
+    const document = topTask(repos, plan.id, 3)
+    setTask(repos, document.id, {
+      status: 'working',
+      assigneeId: 'capri',
+      outcome: 'done',
+    })
+    seedTaskRun(repos, document, {
+      id: 'run-doc',
+      agentId: 'capri',
+      role: 'document',
+      status: 'completed',
+      text: 'Pronto',
+    })
+    const [read] = await repos.plans.listActive()
+    vi.spyOn(repos.plans, 'listActive').mockResolvedValueOnce([read!])
+    await repos.plans.transitionPlan(plan.id, ['running'], {
+      status: 'cancelled',
+    })
+
+    await expect(useCase.execute()).resolves.toBeUndefined()
+
+    expect(planStatus()).toBe('cancelled')
+    expect(topTask(repos, plan.id, 3).status).toBe('working')
+    expect(repos.data.messages).toEqual([])
+    expect(repos.data.feedPosts).toEqual([])
+    expect(audit.events).toEqual([])
+  })
+
   it('document start dispatches the Capri with the ficha', async () => {
     await workDone()
     setTask(repos, topTask(repos, plan.id, 2).id, { status: 'done' })
@@ -534,24 +568,165 @@ describe('AdvancePlans', () => {
     expect(assigns()).toHaveLength(2)
   })
 
-  it('a failure while writing the dispatch undoes the task update too', async () => {
+  it('a group that throws is undone and skipped; the next group still runs', async () => {
+    const other = await seedPlan(repos, {
+      chatId: 'c2',
+      slug: 'dois',
+      tasks: [{ squadId: 'launches' }, { squadId: 'launches' }],
+    })
+    await repos.plans.transitionPlan(plan.id, ['running'], {
+      status: 'completed',
+    })
     vi.spyOn(repos.cloudCommands, 'enqueue').mockRejectedValueOnce(
       new Error('fila caiu'),
     )
 
-    await expect(useCase.execute()).rejects.toThrow('fila caiu')
+    const error = await useCase.execute().catch((e: unknown) => e)
 
-    expect(topTask(repos, plan.id, 1)).toMatchObject({
+    const first = topTask(repos, other.id, 1)
+    expect(error).toBeInstanceOf(PlanStepError)
+    expect(error).toMatchObject({ planId: other.id, taskId: first.id })
+    expect((error as Error).message).toContain('fila caiu')
+    expect(first).toMatchObject({
       status: 'pending',
       currentRunId: null,
       leaderId: null,
     })
+    expect(runsOf(first.id)).toEqual([])
+    expect(await postsOf(first.id)).toEqual([])
+    expect(topTask(repos, other.id, 2).status).toBe('distributing')
+    expect(sent).toHaveLength(1)
+  })
+
+  it('a failure while preparing a dispatch skips that group too', async () => {
+    vi.spyOn(repos.permissionExceptions, 'listActive').mockRejectedValueOnce(
+      new Error('banco caiu'),
+    )
+
+    await expect(useCase.execute()).rejects.toBeInstanceOf(PlanStepError)
+    expect(topTask(repos, plan.id, 1).status).toBe('pending')
+  })
+
+  it('a task that already has a current run stops the plan quietly', async () => {
+    const update = repos.plans.updateTask.bind(repos.plans)
+    vi.spyOn(repos.plans, 'updateTask')
+      .mockImplementationOnce(update)
+      .mockResolvedValueOnce(false)
+
+    await expect(useCase.execute()).resolves.toBeUndefined()
+
+    expect(topTask(repos, plan.id, 1)).toMatchObject({
+      status: 'pending',
+      currentRunId: null,
+    })
     expect(repos.data.runs.size).toBe(0)
-    expect(repos.data.feedPosts).toEqual([])
-    expect(sent).toEqual([])
+    expect(assigns()).toEqual([])
+  })
+
+  describe('dispatch target gone', () => {
+    /** Tarefa 1 distribuindo com a execução da Iara que falhou: a nova tentativa vai para ela. */
+    async function failedOnce() {
+      await useCase.execute()
+      await repos.runs.update(topTask(repos, plan.id, 1).currentRunId!, {
+        status: 'failed',
+      })
+    }
+
+    it('agent removed: the task fails with "O agente não está mais no squad."', async () => {
+      await failedOnce()
+      repos.data.agents.delete('iara')
+
+      await expect(useCase.execute()).resolves.toBeUndefined()
+
+      const task = topTask(repos, plan.id, 1)
+      expect(task).toMatchObject({
+        status: 'failed',
+        failureReason: 'O agente não está mais no squad.',
+        currentRunId: null,
+        pendingRole: null,
+      })
+      expect(runsOf(task.id)).toHaveLength(1)
+      expect((await postsOf(task.id)).at(-1)!.text).toBe(
+        systemPostText.failed('Tarefa 1', 2),
+      )
+      expect(audit.events).toContainEqual(
+        expect.objectContaining({
+          action: 'task.failed',
+          subjectId: task.id,
+          metadata: {
+            planId: plan.id,
+            reason: 'O agente não está mais no squad.',
+          },
+        }),
+      )
+      expect(planStatus()).toBe('failed')
+    })
+
+    it('agent moved to another company: the reason has the name', async () => {
+      await failedOnce()
+      repos.data.agents.get('iara')!.companyId = 'beta'
+
+      await useCase.execute()
+
+      expect(topTask(repos, plan.id, 1).failureReason).toBe(
+        'Iara não está mais no squad.',
+      )
+    })
+
+    it('subtask whose assignee left: the subtask fails, the plan keeps its status', async () => {
+      const mother = topTask(repos, plan.id, 1)
+      setTask(repos, mother.id, { status: 'working', leaderId: 'iara' })
+      const [faq] = await repos.plans.createSubtasks(mother.id, [
+        { title: 'FAQ', detail: '', assigneeId: 'kim' },
+      ])
+      repos.data.agents.delete('kim')
+
+      await useCase.execute()
+
+      expect(repos.data.tasks.get(faq!.id)).toMatchObject({
+        status: 'failed',
+        failureReason: 'O agente não está mais no squad.',
+      })
+      expect(planStatus()).toBe('running')
+      // a mãe acompanha na próxima rodada
+      await useCase.execute()
+      expect(topTask(repos, plan.id, 1).status).toBe('failed')
+    })
+
+    it('lost guard while failing: stops quietly', async () => {
+      await failedOnce()
+      repos.data.agents.delete('iara')
+      vi.spyOn(repos.plans, 'updateTask').mockResolvedValueOnce(false)
+
+      await expect(useCase.execute()).resolves.toBeUndefined()
+      expect(topTask(repos, plan.id, 1).status).toBe('distributing')
+    })
+
+    it('unexpected failure while failing: undone and reported', async () => {
+      await failedOnce()
+      repos.data.agents.delete('iara')
+      vi.spyOn(repos.feed, 'createPost').mockRejectedValueOnce(
+        new Error('feed caiu'),
+      )
+
+      await expect(useCase.execute()).rejects.toBeInstanceOf(PlanStepError)
+      expect(topTask(repos, plan.id, 1).status).toBe('distributing')
+    })
   })
 
   it('error in one plan does not stop the next', async () => {
+    const next = await seedPlan(repos, { chatId: 'c3', slug: 'proximo' })
+    vi.spyOn(repos.teams, 'findCapri').mockRejectedValueOnce(
+      new Error('banco caiu'),
+    )
+
+    await expect(useCase.execute()).rejects.toThrow('banco caiu')
+
+    expect(topTask(repos, plan.id, 1).status).toBe('pending')
+    expect(topTask(repos, next.id, 1).status).toBe('distributing')
+  })
+
+  it('project without a computer: the plan waits, logged once per process', async () => {
     await repos.plans.transitionPlan(plan.id, ['running'], {
       status: 'completed',
     })
@@ -564,9 +739,14 @@ describe('AdvancePlans', () => {
 
     const error = await useCase.execute().catch((e: unknown) => e)
 
-    expect(error).toBeInstanceOf(ConflictError)
+    expect(error).toBeInstanceOf(PlanWithoutRunnerError)
+    expect(error).toMatchObject({ planId: broken.id })
     expect(topTask(repos, broken.id, 1).status).toBe('pending')
     expect(topTask(repos, next.id, 1).status).toBe('distributing')
+
+    await expect(useCase.execute()).resolves.toBeUndefined()
+    await expect(useCase.advance(broken.id)).resolves.toBeUndefined()
+    expect(topTask(repos, broken.id, 1).status).toBe('pending')
   })
 
   it('errors in several plans are thrown together after the round', async () => {
@@ -579,6 +759,7 @@ describe('AdvancePlans', () => {
 
     const error = await useCase.execute().catch((e: unknown) => e)
 
+    // projeto sem computador: um aviso por plano
     expect(error).toBeInstanceOf(AggregateError)
     expect((error as AggregateError).errors).toHaveLength(2)
   })
@@ -602,5 +783,13 @@ describe('AdvancePlans', () => {
 
       expect(assigns()).toEqual([])
     })
+  })
+})
+
+describe('PlanStepError', () => {
+  it('names the plan and the task, with the cause', () => {
+    const error = new PlanStepError('plan-1', 'task-1', 'algo')
+    expect(error.message).toBe('plano plan-1, tarefa task-1: algo')
+    expect(error.cause).toBe('algo')
   })
 })

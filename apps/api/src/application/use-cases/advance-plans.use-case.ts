@@ -1,4 +1,5 @@
 import type { PlanStatus } from '@capricorn/agents'
+import { MAX_TASK_ATTEMPTS } from '@capricorn/agents'
 import type { AuditLog } from '@capricorn/auth'
 import { RANK_ORDER } from '@capricorn/authz'
 import type {
@@ -11,6 +12,7 @@ import type {
 } from '@capricorn/database'
 
 import { PaymentRequiredError } from '../errors.js'
+import { systemPostText } from '../services/feed-posts.js'
 import {
   type MachineAction,
   type MachineContext,
@@ -22,12 +24,15 @@ import {
   type SpendingGateDeps,
 } from '../services/spending-gate.js'
 import {
+  AgentGoneError,
   deliverDispatch,
+  DispatchConflictError,
   type PreparedDispatch,
   prepareDispatch,
   type TaskDispatchDeps,
   writeDispatch,
 } from '../services/task-dispatch.js'
+import { runnerOfProject } from './agent-chat-access.js'
 import { type AgentCard, loadTeamViews, type SquadView } from './team-view.js'
 
 /** Planos que o varredor olha (cancelado, concluído, rascunho e substituído ficam de fora). */
@@ -53,20 +58,56 @@ export interface AdvancePlansDeps extends TaskDispatchDeps, SpendingGateDeps {
 /** A guarda de um `update` perdeu: outra rodada (ou uma pessoa) mexeu na tarefa antes. */
 class GuardLost extends Error {}
 
+/** Um grupo de ações que deu erro: pulado nesta rodada (o resto do passo segue). */
+export class PlanStepError extends Error {
+  constructor(
+    readonly planId: string,
+    readonly taskId: string,
+    cause: unknown,
+  ) {
+    super(
+      `plano ${planId}, tarefa ${taskId}: ${cause instanceof Error ? cause.message : String(cause)}`,
+      { cause },
+    )
+  }
+}
+
+/** O projeto do plano ficou sem computador: o plano espera (avisado uma vez por processo). */
+export class PlanWithoutRunnerError extends Error {
+  constructor(readonly planId: string) {
+    super(`plano ${planId}: o projeto não tem computador; o plano espera`)
+  }
+}
+
 type UpdateAction = Extract<MachineAction, { kind: 'update' }>
 /** Um `update` e o que vem depois dele até o próximo (despacho, subtarefa solo, posts, conclusão). */
 type Group = { update: UpdateAction; tail: MachineAction[] }
+/** `stop`: guarda perdida (o plano para nesta rodada); `failed`: tarefa de cima falhou aqui. */
+type Outcome = 'applied' | 'stop' | 'failed'
+
+/** Relança os erros da rodada: um como está, vários juntos. */
+function throwAll(errors: readonly unknown[]): void {
+  if (errors.length === 1) throw errors[0]
+  if (errors.length > 1) {
+    throw new AggregateError(errors, 'falhas ao avançar os planos')
+  }
+}
 
 /**
  * O varredor dos planos (a cada 5 s, e na hora ao iniciar um plano): para cada plano ativo monta
  * as tarefas e o mundo de agora, roda a máquina (`stepPlan`) e aplica as ações. O `update` de uma
  * tarefa (com a guarda de status e da execução atual) e o que vem depois dele (despacho, subtarefa
- * solo, posts, conclusão) entram numa transação só, na ordem; guarda perdida desfaz o grupo e o
- * plano para nesta rodada (a próxima relê). Depois grava o status do plano, só a partir do que
- * foi lido (um plano cancelado nunca é sobrescrito). Erro num plano não para os outros: a rodada
- * termina e relança (o varredor põe no log).
+ * solo, posts, conclusão) entram numa transação só, na ordem; guarda perdida (ou tarefa já
+ * ocupada) desfaz o grupo e o plano para nesta rodada (a próxima relê). Grupo que dá erro é pulado
+ * e o passo segue; despacho para agente que saiu faz a tarefa falhar. Projeto sem computador: o
+ * plano espera, avisado uma vez. Depois grava o status do plano, só a partir do que foi lido (um
+ * plano cancelado nunca é sobrescrito). Os erros da rodada são relançados no fim (o varredor põe
+ * no log), sem parar os outros planos.
  */
 export class AdvancePlans {
+  /** Planos já avisados de que o projeto ficou sem computador (neste processo). */
+  private readonly withoutRunner = new Set<string>()
+
   constructor(private readonly deps: AdvancePlansDeps) {}
 
   async execute(): Promise<void> {
@@ -74,15 +115,12 @@ export class AdvancePlans {
     const errors: unknown[] = []
     for (const plan of plans) {
       try {
-        await this.step(plan)
+        await this.step(plan, errors)
       } catch (error) {
         errors.push(error)
       }
     }
-    if (errors.length === 1) throw errors[0]
-    if (errors.length > 1) {
-      throw new AggregateError(errors, 'falhas ao avançar os planos')
-    }
+    throwAll(errors)
   }
 
   /** Um passo de um plano só (ex.: logo depois de iniciar). Plano que não anda: nada. */
@@ -90,35 +128,55 @@ export class AdvancePlans {
     const plan = await this.deps.plans.findById(planId)
     if (!plan || !ACTIVE_PLAN_STATUSES.includes(plan.status)) return
     const plans = await this.deps.plans.listByProject(plan.projectId)
-    await this.step(plans.find((p) => p.id === planId)!)
+    const errors: unknown[] = []
+    await this.step(
+      plans.find((p) => p.id === planId)!,
+      errors,
+    )
+    throwAll(errors)
   }
 
-  private async step(plan: PlanWithTasks): Promise<void> {
+  private async step(plan: PlanWithTasks, errors: unknown[]): Promise<void> {
+    const { runnerId } = await runnerOfProject(this.deps, plan.projectId)
+    if (runnerId === null) {
+      if (!this.withoutRunner.has(plan.id)) {
+        this.withoutRunner.add(plan.id)
+        errors.push(new PlanWithoutRunnerError(plan.id))
+      }
+      return
+    }
     const ctx = await this.contextOf(plan)
     const machine = plan.tasks.map(toMachine)
     const { actions, planStatus } = stepPlan(machine, ctx)
+    let status = planStatus
     const state = new Map(plan.tasks.map((t) => [t.id, t]))
     // o texto final do Documentar (o `complete` vem logo depois do `update` dele)
     const summary = () =>
       machine.find((t) => t.kind === 'document')!.currentRun!.text
     for (const group of groupsOf(actions)) {
-      if (!(await this.apply(plan, state, group, summary))) return
+      let outcome: Outcome
+      try {
+        outcome = await this.apply(plan, state, group, summary)
+      } catch (error) {
+        errors.push(new PlanStepError(plan.id, group.update.taskId, error))
+        continue
+      }
+      if (outcome === 'stop') return
+      if (outcome === 'failed') status = 'failed'
     }
-    if (planStatus !== plan.status) {
+    if (status !== plan.status) {
       // só a partir do status lido: cancelado (ou concluído) no meio tempo não é sobrescrito
-      await this.deps.plans.transitionPlan(plan.id, [plan.status], {
-        status: planStatus,
-      })
+      await this.deps.plans.transitionPlan(plan.id, [plan.status], { status })
     }
   }
 
-  /** Aplica um grupo numa transação; `false` se uma guarda perdeu (o plano para nesta rodada). */
+  /** Aplica um grupo numa transação (ou a falha da tarefa, se o agente do despacho saiu). */
   private async apply(
     plan: PlanWithTasks,
     state: Map<string, TaskWithRun>,
     { update, tail }: Group,
     summary: () => string,
-  ): Promise<boolean> {
+  ): Promise<Outcome> {
     // a tarefa como fica depois do `update` do grupo (o despacho lê a sessão e a rodada daqui)
     const view = new Map(state)
     view.set(update.taskId, { ...state.get(update.taskId)!, ...update.patch })
@@ -128,19 +186,24 @@ export class AdvancePlans {
       if (action.kind !== 'dispatch') continue
       const task = view.get(action.taskId)!
       const thread = await this.threadOf(plan, task)
-      prepared.set(
-        action,
-        await prepareDispatch(this.deps, {
-          projectId: plan.projectId,
-          plan,
-          task,
-          threadId: thread.id,
-          role: action.role,
-          agentId: action.agentId,
-          resume: action.resume,
-          note: action.note,
-        }),
-      )
+      try {
+        prepared.set(
+          action,
+          await prepareDispatch(this.deps, {
+            projectId: plan.projectId,
+            plan,
+            task,
+            threadId: thread.id,
+            role: action.role,
+            agentId: action.agentId,
+            resume: action.resume,
+            note: action.note,
+          }),
+        )
+      } catch (error) {
+        if (!(error instanceof AgentGoneError)) throw error
+        return this.failGone(plan, state, update, error.message)
+      }
     }
     const now = this.deps.clock.now()
     try {
@@ -155,22 +218,19 @@ export class AdvancePlans {
         }
       })
     } catch (error) {
-      if (error instanceof GuardLost) return false
+      if (
+        error instanceof GuardLost ||
+        error instanceof DispatchConflictError
+      ) {
+        return 'stop'
+      }
       throw error
     }
     for (const dispatch of prepared.values())
       deliverDispatch(this.deps, dispatch)
     state.set(update.taskId, view.get(update.taskId)!)
     if (update.patch.status === 'failed') {
-      await this.deps.audit.record({
-        companyId: plan.companyId,
-        actorType: 'system',
-        action: 'task.failed',
-        subjectType: 'Task',
-        subjectId: update.taskId,
-        outcome: 'success',
-        metadata: { planId: plan.id, reason: update.patch.failureReason },
-      })
+      await this.auditFailed(plan, update.taskId, update.patch.failureReason)
     }
     if (tail.some((a) => a.kind === 'complete')) {
       await this.deps.audit.record({
@@ -183,7 +243,68 @@ export class AdvancePlans {
         metadata: { projectId: plan.projectId, slug: plan.slug },
       })
     }
-    return true
+    return 'applied'
+  }
+
+  /**
+   * O agente do despacho saiu: no lugar do grupo, a tarefa falha (com a guarda do `update`, que
+   * também consome a execução terminada) e ganha o post de falha de sempre; "Tentar de novo"
+   * despacha de novo depois.
+   */
+  private async failGone(
+    plan: PlanWithTasks,
+    state: Map<string, TaskWithRun>,
+    update: UpdateAction,
+    reason: string,
+  ): Promise<Outcome> {
+    const task = state.get(update.taskId)!
+    const now = this.deps.clock.now()
+    const patch = {
+      ...update.patch,
+      status: 'failed' as const,
+      pendingRole: null,
+      failureReason: reason,
+    }
+    try {
+      await this.deps.transaction(async (tx) => {
+        const ok = await tx.plans.updateTask(update.taskId, patch, {
+          status: [update.from],
+          currentRunId: update.runId,
+        })
+        if (!ok) throw new GuardLost()
+        const thread = await this.threadOf(plan, task, tx.feed)
+        await tx.feed.createPost({
+          threadId: thread.id,
+          type: 'system',
+          authorKind: 'system',
+          text: systemPostText.failed(task.title, MAX_TASK_ATTEMPTS),
+          runId: update.runId,
+          createdAt: now,
+        })
+      })
+    } catch (error) {
+      if (error instanceof GuardLost) return 'stop'
+      throw error
+    }
+    state.set(update.taskId, { ...task, ...patch })
+    await this.auditFailed(plan, update.taskId, reason)
+    return task.parentId === null ? 'failed' : 'applied'
+  }
+
+  private async auditFailed(
+    plan: PlanWithTasks,
+    taskId: string,
+    reason: string | null | undefined,
+  ): Promise<void> {
+    await this.deps.audit.record({
+      companyId: plan.companyId,
+      actorType: 'system',
+      action: 'task.failed',
+      subjectType: 'Task',
+      subjectId: taskId,
+      outcome: 'success',
+      metadata: { planId: plan.id, reason },
+    })
   }
 
   /** A thread da tarefa de cima (subtarefa fala na da mãe), criada se faltar. */
@@ -267,6 +388,16 @@ export class AdvancePlans {
     text: string,
     now: Date,
   ): Promise<void> {
+    // cancelado (ou fechado) no meio tempo: nada de mensagem nem relato
+    const closed = await tx.plans.transitionPlan(
+      plan.id,
+      ACTIVE_PLAN_STATUSES,
+      {
+        status: 'completed',
+        finishedAt: now,
+      },
+    )
+    if (!closed) throw new GuardLost()
     const run = plan.tasks.find((t) => t.kind === 'document')!.currentRun!
     await tx.chatMessages.create({
       chatId: plan.chatId,
@@ -288,10 +419,6 @@ export class AdvancePlans {
       text,
       runId: run.id,
       createdAt: now,
-    })
-    await tx.plans.transitionPlan(plan.id, ACTIVE_PLAN_STATUSES, {
-      status: 'completed',
-      finishedAt: now,
     })
   }
 
