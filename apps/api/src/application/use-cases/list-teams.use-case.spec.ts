@@ -7,6 +7,12 @@ import {
   createInMemoryAgentRepositories,
   type InMemoryAgentRepositories,
 } from '../../testing/in-memory-agent-repositories.js'
+import {
+  seedPlan,
+  seedPlanWorld,
+  setTask,
+  topTask,
+} from '../../testing/plan-world.js'
 import { seedTeamWorld } from '../../testing/team-world.js'
 import { ListTeams } from './list-teams.use-case.js'
 
@@ -127,6 +133,7 @@ describe('ListTeams', () => {
             leaderSetByName: null,
             createdByName: null,
             createdAt: at(1),
+            waitingTasks: 0,
             agents: [
               {
                 id: 'a-qa',
@@ -171,6 +178,7 @@ describe('ListTeams', () => {
             leaderSetByName: null,
             createdByName: null,
             createdAt: at(2),
+            waitingTasks: 0,
             agents: [
               {
                 id: 'a-sem-funcao',
@@ -271,5 +279,32 @@ describe('ListTeams', () => {
       leaderMode: 'manual',
       leaderSetByName: 'u-ana',
     })
+  })
+
+  it('teams show waitingTasks', async () => {
+    const repos = createInMemoryAgentRepositories()
+    await seedPlanWorld(repos)
+    const plan = await seedPlan(repos, {
+      tasks: [
+        { squadId: 'content' },
+        { squadId: 'content' },
+        { squadId: 'core' },
+      ],
+    })
+    for (const n of [1, 2]) {
+      setTask(repos, topTask(repos, plan.id, n).id, {
+        status: 'waiting_leader',
+      })
+    }
+
+    const { teams } = await new ListTeams(repos).execute({ companyId: 'acme' })
+
+    expect(
+      teams.flatMap((t) => t.squads.map((s) => [s.id, s.waitingTasks])),
+    ).toEqual([
+      ['launches', 0],
+      ['content', 2],
+      ['core', 0],
+    ])
   })
 })

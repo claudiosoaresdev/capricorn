@@ -67,6 +67,21 @@ const approvalItem = z.object({
   rejectReason: z.string().optional(),
   failureReason: z.string().optional(),
   hiredAgentId: z.string().optional(),
+  state: z
+    .literal('expired_blocking')
+    .optional()
+    .describe(
+      'A permissão expirou e segura um passo de plano (Pausado · Sem aprovação) até alguém retomar.',
+    ),
+  task: z
+    .object({
+      planId: z.string(),
+      taskId: z.string(),
+      n: z.number().int(),
+      title: z.string(),
+    })
+    .optional()
+    .describe('Só no `expired_blocking`: a tarefa de cima do passo pausado.'),
   approvers: z.array(
     z.object({
       userId: z.string(),

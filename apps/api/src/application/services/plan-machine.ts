@@ -128,7 +128,7 @@ export const reworksReason = (reworks: number) => `${reworks} reprovas`
 const ACTIVE_RUN: ReadonlySet<RunStatusName> = new Set(['queued', 'running'])
 
 /** Status da tarefa enquanto a execução de cada papel roda. */
-const STATUS_OF_ROLE: Record<TaskRunRole, TaskStatus> = {
+export const STATUS_OF_ROLE: Record<TaskRunRole, TaskStatus> = {
   distribute: 'distributing',
   review: 'reviewing',
   work: 'working',

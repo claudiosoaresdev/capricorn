@@ -1024,6 +1024,48 @@ export function createInMemoryAgentRepositories(
           .flatMap((t) => (t.assigneeId ? [t.assigneeId] : []))
         return [...new Set(ids)].sort()
       },
+      async costByPlan(planIds) {
+        const sums = new Map(planIds.map((id) => [id, 0]))
+        for (const run of data.runs.values()) {
+          const planId = run.taskId ? data.tasks.get(run.taskId)?.planId : null
+          if (planId && sums.has(planId)) {
+            sums.set(planId, sums.get(planId)! + run.costUsd)
+          }
+        }
+        return sums
+      },
+      async listBlockingApprovals(companyId) {
+        return [...data.tasks.values()]
+          .filter(
+            (t) =>
+              data.plans.get(t.planId)?.companyId === companyId &&
+              t.status === 'paused_no_approval' &&
+              t.pausedApprovalId !== null,
+          )
+          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+          .map((t) => {
+            const top = t.parentId ? data.tasks.get(t.parentId)! : t
+            return {
+              approvalId: t.pausedApprovalId!,
+              planId: t.planId,
+              projectId: data.plans.get(t.planId)!.projectId,
+              task: { id: top.id, n: top.n, title: top.title },
+            }
+          })
+      },
+      async countWaitingLeader(companyId) {
+        const counts = new Map<string, number>()
+        for (const t of data.tasks.values()) {
+          if (
+            t.status === 'waiting_leader' &&
+            t.squadId !== null &&
+            data.plans.get(t.planId)?.companyId === companyId
+          ) {
+            counts.set(t.squadId, (counts.get(t.squadId) ?? 0) + 1)
+          }
+        }
+        return counts
+      },
     },
     feed: {
       async findOrCreateGeneral(companyId, projectId) {
@@ -1154,7 +1196,10 @@ export function createInMemoryAgentRepositories(
         const found = data.approvals.get(id)
         return found ? structuredClone(found) : null
       },
-      async listForCompany(companyId, { projectIds, decidedSince }) {
+      async listForCompany(
+        companyId,
+        { projectIds, decidedSince, alsoIds = [] },
+      ) {
         const since = decidedSince.getTime()
         const views = [...data.approvals.values()]
           .filter(
@@ -1162,6 +1207,7 @@ export function createInMemoryAgentRepositories(
               a.companyId === companyId &&
               (projectIds === null || projectIds.includes(a.projectId)) &&
               (a.status === 'pending' ||
+                alsoIds.includes(a.id) ||
                 (a.decidedAt ?? a.expiresAt).getTime() >= since),
           )
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())

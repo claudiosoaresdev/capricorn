@@ -73,6 +73,7 @@ import type { AgentRepositories } from '../application/ports/outbound/agent-repo
 import type { RandomPort } from '../application/ports/outbound/random.port.js'
 import { RunHub } from '../application/services/run-hub.js'
 import { AdvancePlans } from '../application/use-cases/advance-plans.use-case.js'
+import { CancelPlan } from '../application/use-cases/cancel-plan.use-case.js'
 import { CancelRun } from '../application/use-cases/cancel-run.use-case.js'
 import { CreateProject } from '../application/use-cases/create-project.use-case.js'
 import { CreateRole } from '../application/use-cases/create-role.use-case.js'
@@ -92,17 +93,21 @@ import { ListAgentEvents } from '../application/use-cases/list-agent-events.use-
 import { ListAgentHistory } from '../application/use-cases/list-agent-history.use-case.js'
 import { ListApprovals } from '../application/use-cases/list-approvals.use-case.js'
 import { ListChatMessages } from '../application/use-cases/list-chat-messages.use-case.js'
+import { ListPlans } from '../application/use-cases/list-plans.use-case.js'
 import { ListProjects } from '../application/use-cases/list-projects.use-case.js'
 import { ListRoles } from '../application/use-cases/list-roles.use-case.js'
 import { ListTeams } from '../application/use-cases/list-teams.use-case.js'
 import { ProcessDueApprovals } from '../application/use-cases/process-due-approvals.use-case.js'
 import { RecordRunnerEvent } from '../application/use-cases/record-runner-event.use-case.js'
 import { RegisterRunner } from '../application/use-cases/register-runner.use-case.js'
+import { ResumeTask } from '../application/use-cases/resume-task.use-case.js'
+import { RetryTask } from '../application/use-cases/retry-task.use-case.js'
 import { RevokePermissionException } from '../application/use-cases/revoke-permission-exception.use-case.js'
 import { SendChatMessage } from '../application/use-cases/send-chat-message.use-case.js'
 import { SetPermissionCell } from '../application/use-cases/set-permission-cell.use-case.js'
 import { SetSpendingLimit } from '../application/use-cases/set-spending-limit.use-case.js'
 import { SetSquadLeader } from '../application/use-cases/set-squad-leader.use-case.js'
+import { StartPlan } from '../application/use-cases/start-plan.use-case.js'
 import { StreamRunEvents } from '../application/use-cases/stream-run-events.use-case.js'
 import { UndoApproval } from '../application/use-cases/undo-approval.use-case.js'
 import { UpdateAgent } from '../application/use-cases/update-agent.use-case.js'
@@ -186,6 +191,12 @@ export interface AgentUseCases {
   readonly processDueApprovals: ProcessDueApprovals
   /** Rodada do varredor dos planos (e o passo na hora ao iniciar um); ligado no `main.ts`. */
   readonly advancePlans: AdvancePlans
+  /** Painel "Plano": listar, iniciar, cancelar, retomar e tentar de novo. */
+  readonly listPlans: ListPlans
+  readonly startPlan: StartPlan
+  readonly cancelPlan: CancelPlan
+  readonly resumeTask: ResumeTask
+  readonly retryTask: RetryTask
 }
 
 export interface Container {
@@ -269,6 +280,18 @@ function createAgentUseCases(
   const runHub = new RunHub()
   const clock = new SystemClock()
   const ids = new UuidIdGenerator()
+  const planDeps = {
+    ...agents,
+    // o fuso da empresa fecha o mês do limite de gasto
+    companies: authDeps.companies,
+    users: authDeps.users,
+    hub: runHub,
+    audit: authDeps.audit,
+    clock,
+    ids,
+  }
+  const advancePlans = new AdvancePlans(planDeps)
+  const planActions = { ...planDeps, advancePlans }
   return {
     runHub,
     createProject: new CreateProject({
@@ -389,16 +412,12 @@ function createAgentUseCases(
       ids,
       random,
     }),
-    advancePlans: new AdvancePlans({
-      ...agents,
-      // o fuso da empresa fecha o mês do limite de gasto
-      companies: authDeps.companies,
-      users: authDeps.users,
-      hub: runHub,
-      audit: authDeps.audit,
-      clock,
-      ids,
-    }),
+    advancePlans,
+    listPlans: new ListPlans(agents),
+    startPlan: new StartPlan(planActions),
+    cancelPlan: new CancelPlan(planActions),
+    resumeTask: new ResumeTask(planActions),
+    retryTask: new RetryTask(planActions),
   }
 }
 

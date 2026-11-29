@@ -14,6 +14,8 @@ import type {
   ApprovalRecord,
   ApprovalRepository,
   ApprovalView,
+  BlockingApproval,
+  PlanRepository,
   ProjectRepository,
 } from '@capricorn/database'
 import { agentIconFor } from '@capricorn/design-tokens'
@@ -87,6 +89,13 @@ export interface ApprovalItem {
   hiredAgentId?: string
   /** Quem pode decidir: Dono e Admins da empresa e os Membros do projeto do pedido. */
   approvers: ApprovalApprover[]
+  /**
+   * `expired_blocking`: a permissão expirou e segura um passo de plano ("Pausado · Sem
+   * aprovação") até alguém retomar; fica na fila (e na contagem) mesmo depois de 24 h.
+   */
+  state?: 'expired_blocking'
+  /** Só no `expired_blocking`: a tarefa de cima do passo pausado (para retomar e ver o feed). */
+  task?: { planId: string; taskId: string; n: number; title: string }
 }
 
 export interface ApprovalListView {
@@ -96,6 +105,7 @@ export interface ApprovalListView {
 
 export interface ListApprovalsDeps {
   readonly approvals: Pick<ApprovalRepository, 'listForCompany'>
+  readonly plans: Pick<PlanRepository, 'listBlockingApprovals'>
   readonly projects: Pick<ProjectRepository, 'findManyByIds'>
   readonly agentRoles: Pick<AgentRoleRepository, 'findById'>
   readonly memberships: Pick<MembershipRepository, 'listByCompany'>
@@ -116,7 +126,9 @@ export type Decider = ApprovalApprover & { projectIds: readonly string[] }
 
 /**
  * O Sua vez (spec 14.1): pedidos pendentes e os decididos nas últimas 24 h, pendentes primeiro.
- * Dono e Admin veem todos os projetos da empresa; Membro, só os dele.
+ * Logo depois deles, as permissões expiradas que seguram um passo de plano (`expired_blocking`,
+ * com a tarefa), que contam como pendentes até alguém retomar; os outros expirados seguem como
+ * hoje. Dono e Admin veem todos os projetos da empresa; Membro, só os dele.
  */
 export class ListApprovals {
   constructor(private readonly deps: ListApprovalsDeps) {}
@@ -124,19 +136,32 @@ export class ListApprovals {
   async execute(input: ListApprovalsInput): Promise<ApprovalListView> {
     const projectIds = await this.reach(input)
     const now = this.deps.clock.now()
+    const blocking = new Map(
+      (await this.deps.plans.listBlockingApprovals(input.companyId)).map(
+        (b) => [b.approvalId, b],
+      ),
+    )
     const views = await this.deps.approvals.listForCompany(input.companyId, {
       projectIds,
       decidedSince: new Date(now.getTime() - DECIDED_WINDOW_MS),
+      alsoIds: [...blocking.keys()],
     })
-    const items = await presentApprovals(
+    const presented = await presentApprovals(
       this.deps,
       input.companyId,
       views,
       input.ability.can('create', 'PermissionException'),
     )
+    const items = presented.map((item) => withBlocking(item, blocking))
+    const waiting = (item: ApprovalItem) =>
+      item.status === 'pending' || item.state === 'expired_blocking'
     return {
-      items,
-      pendingCount: items.filter((item) => item.status === 'pending').length,
+      items: [
+        ...items.filter((item) => item.status === 'pending'),
+        ...items.filter((item) => item.state === 'expired_blocking'),
+        ...items.filter((item) => !waiting(item)),
+      ],
+      pendingCount: items.filter(waiting).length,
     }
   }
 
@@ -154,6 +179,25 @@ export class ListApprovals {
       : person.projectIds.includes(projectId)
     if (!visible) throw new AuthError('not_found', PROJECT_NOT_FOUND_MESSAGE)
     return [projectId]
+  }
+}
+
+/** O pedido que segura um passo de plano ganha o estado e a tarefa. */
+function withBlocking(
+  item: ApprovalItem,
+  blocking: ReadonlyMap<string, BlockingApproval>,
+): ApprovalItem {
+  const found = blocking.get(item.id)
+  if (!found) return item
+  return {
+    ...item,
+    state: 'expired_blocking',
+    task: {
+      planId: found.planId,
+      taskId: found.task.id,
+      n: found.task.n,
+      title: found.task.title,
+    },
   }
 }
 

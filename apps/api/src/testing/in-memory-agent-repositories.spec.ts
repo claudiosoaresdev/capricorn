@@ -617,6 +617,69 @@ describe('plans (em memória)', () => {
       ]),
     ).rejects.toThrow()
   })
+
+  it('costByPlan soma as execuções das tarefas; listBlockingApprovals traz a tarefa de cima', async () => {
+    await draft()
+    const plan = (await repos.plans.listByProject('p1'))[0]!
+    const parent = plan.tasks[0]!
+    const [sub] = await repos.plans.createSubtasks(parent.id, [
+      { title: 'a', detail: '', assigneeId: 'a1' },
+    ])
+    for (const [id, taskId, cost] of [
+      ['r1', parent.id, 0.25],
+      ['r2', sub!.id, 0.5],
+      ['r3', null, 9],
+    ] as const) {
+      await repos.runs.create({
+        id,
+        companyId: 'c1',
+        projectId: 'p1',
+        agentId: 'a1',
+        chatId: null,
+        taskId,
+      })
+      await repos.runs.update(id, { costUsd: cost })
+    }
+    expect(await repos.plans.costByPlan([plan.id, 'nada'])).toEqual(
+      new Map([
+        [plan.id, 0.75],
+        ['nada', 0],
+      ]),
+    )
+
+    await repos.plans.updateTask(sub!.id, {
+      status: 'paused_no_approval',
+      pausedApprovalId: 'ap-1',
+    })
+    await repos.plans.updateTask('task-verify', {
+      status: 'paused_no_approval',
+      pausedApprovalId: 'ap-2',
+    })
+    await repos.plans.updateTask(parent.id, { status: 'paused_no_approval' })
+    expect(await repos.plans.listBlockingApprovals('c1')).toEqual([
+      // pela criação da tarefa (o Verificar foi criado em NOW, depois das outras)
+      {
+        approvalId: 'ap-1',
+        planId: plan.id,
+        projectId: 'p1',
+        task: { id: parent.id, n: 1, title: 'T1' },
+      },
+      {
+        approvalId: 'ap-2',
+        planId: plan.id,
+        projectId: 'p1',
+        task: { id: 'task-verify', n: 2, title: 'T2' },
+      },
+    ])
+    expect(await repos.plans.listBlockingApprovals('outra')).toEqual([])
+
+    await repos.plans.updateTask(parent.id, { status: 'waiting_leader' })
+    await repos.plans.updateTask('task-verify', { status: 'waiting_leader' })
+    expect(await repos.plans.countWaitingLeader('c1')).toEqual(
+      new Map([['s1', 1]]),
+    )
+    expect(await repos.plans.countWaitingLeader('outra')).toEqual(new Map())
+  })
 })
 
 describe('feed (em memória)', () => {

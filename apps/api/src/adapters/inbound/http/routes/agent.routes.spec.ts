@@ -205,6 +205,7 @@ describe('rotas de contratação', () => {
                   status: 'new',
                 },
               ],
+              waitingTasks: 0,
             },
           ],
         },

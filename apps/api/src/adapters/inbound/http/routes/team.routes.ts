@@ -60,6 +60,13 @@ const teamView = z.object({
         .describe('Quem criou o squad; `null` é a Capri.'),
       createdAt: z.string(),
       agents: z.array(agentCard),
+      waitingTasks: z
+        .number()
+        .int()
+        .optional()
+        .describe(
+          'Só na listagem: tarefas de plano "Sem líder" (esperando alguém poder liderar) do squad.',
+        ),
     }),
   ),
 })
