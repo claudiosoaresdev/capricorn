@@ -1,8 +1,12 @@
 import type {
   AgentBrief,
   AgentPermissions,
+  AgentPostKind,
+  AgentTool,
   HireProposal,
   MemoryProfile,
+  PlanProposal,
+  SubtaskAssignment,
 } from '@capricorn/agents'
 
 import type { ClaudePermission } from './claude-code.port.js'
@@ -15,10 +19,24 @@ export type BrainChunk =
   | { kind: 'profile'; profile: MemoryProfile }
   /** A Capri pediu uma contratação (`propose_hire`): a proposta já validada, que vai para o Sua vez. */
   | { kind: 'approval'; proposal: HireProposal }
+  /** A Capri propôs um plano (`propose_plan`), já validado: vira `plan.proposed`. */
+  | { kind: 'plan'; proposal: PlanProposal }
+  /** O agente postou no feed (`feed_post`), já validado: vira `feed.post`. */
+  | {
+      kind: 'feed'
+      post: { kind: AgentPostKind; text: string; targetSquadId: string | null }
+    }
+  /** O líder distribuiu a tarefa (`assign_subtasks`), já validado: vira `task.subtasks`. */
+  | { kind: 'subtasks'; subtasks: SubtaskAssignment[] }
+  /** Quem revisa fechou a etapa (`complete_task`), já validado: vira `task.complete`. */
+  | { kind: 'completion'; outcome: 'done' | 'rework'; note: string }
   | {
       kind: 'done'
       text: string
-      /** Sessão do Claude Code da última chamada da tool `claude_code` nesta resposta. */
+      /**
+       * Sessão do Claude Code da última chamada da tool `claude_code` nesta resposta (já no `init`: uma execução
+       * cancelada no meio ainda devolve a sessão).
+       */
       sessionId?: string
       /** Custo estimado do Claude Code (o custo do modelo do Mastra não entra). */
       costUsd: number
@@ -50,6 +68,14 @@ export interface AgentReplyInput {
   /** `null`: o Claude Code só lê, sem perguntar nada. */
   readonly permission: ClaudeCodePermission | null
   readonly signal: AbortSignal
+  /** Tools de plano e do feed desta execução (o chat manda `['propose_plan']` só com `brief.planning`). */
+  readonly tools: readonly AgentTool[]
+  /** Quem pode receber subtarefa no `assign_subtasks` (o `squadMembers` do `task.assign`). */
+  readonly squadMembers: readonly { agentId: string; name: string }[]
+  /** Squads que o `propose_plan` aceita (os de `brief.planning`). */
+  readonly squads: readonly { id: string }[]
+  /** Sessão do Claude Code a retomar (`--resume`) na primeira `claude_code`; `null`: sessão nova. */
+  readonly resumeSessionId: string | null
 }
 
 /** O "pensamento" do agente: responde a uma mensagem do chat em stream. */

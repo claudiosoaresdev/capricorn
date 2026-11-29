@@ -11,13 +11,37 @@ import {
   AGENT_CLAUDE_CODE_TOOL,
   AGENT_MCP_SERVER,
   AGENT_PROPOSE_HIRE_TOOL,
+  AGENT_TOOL_NAME,
   AGENT_UPDATE_PROFILE_TOOL,
   agentModel,
   agentModelSettings,
 } from './agent-model.js'
+import { createAssignSubtasksTool } from './assign-subtasks.tool.js'
 import { createClaudeCodeTool } from './claude-code.tool.js'
+import { createCompleteTaskTool } from './complete-task.tool.js'
+import { createFeedPostTool } from './feed-post.tool.js'
 import { createProposeHireTool } from './propose-hire.tool.js'
+import { createProposePlanTool } from './propose-plan.tool.js'
 import { createUpdateProfileTool } from './update-profile.tool.js'
+
+// guarda as tools que cada modelo pôs no servidor MCP em processo
+const mcp = vi.hoisted(() => ({
+  calls: [] as [string, Record<string, unknown>][],
+}))
+vi.mock('ai-sdk-provider-claude-code', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('ai-sdk-provider-claude-code')>()
+  return {
+    ...actual,
+    createAiSdkMcpServer: (
+      name: string,
+      tools: Parameters<typeof actual.createAiSdkMcpServer>[1],
+    ) => {
+      mcp.calls.push([name, tools])
+      return actual.createAiSdkMcpServer(name, tools)
+    },
+  }
+})
 
 // o provider confere que a pasta existe
 const cwd = tmpdir()
@@ -48,7 +72,7 @@ describe('agentModelSettings', () => {
       mcpServers: mcpServers as never,
       env,
       systemPrompt: 'Você é a Iara.',
-      canProposeHire: false,
+      extraTools: [],
     })
 
     expect(AGENT_CLAUDE_CODE_TOOL).toBe('mcp__capricorn__claude_code')
@@ -74,15 +98,22 @@ describe('agentModelSettings', () => {
     expect(settings).not.toHaveProperty('allowDangerouslySkipPermissions')
   })
 
-  it('only an agent that can hire gets propose_hire in allowedTools', () => {
+  it('extraTools are allowed after the two base tools', () => {
     const base = { cwd, mcpServers: {}, env: {}, systemPrompt: '' }
     expect(AGENT_PROPOSE_HIRE_TOOL).toBe('mcp__capricorn__propose_hire')
+    expect(AGENT_TOOL_NAME('feed_post')).toBe('mcp__capricorn__feed_post')
+    expect(AGENT_TOOL_NAME('propose_plan')).toBe('mcp__capricorn__propose_plan')
     expect(
-      agentModelSettings({ ...base, canProposeHire: true }).allowedTools,
-    ).toContain(AGENT_PROPOSE_HIRE_TOOL)
-    expect(
-      agentModelSettings({ ...base, canProposeHire: false }).allowedTools,
-    ).not.toContain(AGENT_PROPOSE_HIRE_TOOL)
+      agentModelSettings({
+        ...base,
+        extraTools: [AGENT_PROPOSE_HIRE_TOOL, AGENT_TOOL_NAME('feed_post')],
+      }).allowedTools,
+    ).toEqual([
+      AGENT_CLAUDE_CODE_TOOL,
+      AGENT_UPDATE_PROFILE_TOOL,
+      AGENT_PROPOSE_HIRE_TOOL,
+      'mcp__capricorn__feed_post',
+    ])
   })
 
   it('leaves the executable to the provider when claude is not on PATH', () => {
@@ -91,7 +122,7 @@ describe('agentModelSettings', () => {
       mcpServers: {},
       env: {},
       systemPrompt: '',
-      canProposeHire: false,
+      extraTools: [],
     })
     expect(settings).not.toHaveProperty('pathToClaudeCodeExecutable')
   })
@@ -204,6 +235,57 @@ describe('agentModel', () => {
       brief: { ...CAPRI_BRIEF, hiring },
     }) as ClaudeCodeLanguageModel
     expect(noTool.settings.allowedTools).not.toContain(AGENT_PROPOSE_HIRE_TOOL)
+  })
+
+  it('puts only the requested agent tools on the MCP server and in allowedTools', () => {
+    const mcpTools = () => Object.keys(mcp.calls.at(-1)![1]).sort()
+    const leader = agentModel(
+      {},
+      () => undefined,
+    )({
+      ...request(),
+      tools: {
+        ...tools(),
+        assign_subtasks: createAssignSubtasksTool(['a1'], () => {}),
+        feed_post: createFeedPostTool(() => {}),
+      },
+    }) as ClaudeCodeLanguageModel
+    expect(leader.settings.allowedTools).toEqual([
+      AGENT_CLAUDE_CODE_TOOL,
+      AGENT_UPDATE_PROFILE_TOOL,
+      'mcp__capricorn__feed_post',
+      'mcp__capricorn__assign_subtasks',
+    ])
+    expect(mcpTools()).toEqual([
+      'assign_subtasks',
+      'claude_code',
+      'feed_post',
+      'update_profile',
+    ])
+
+    const all = agentModel(
+      {},
+      () => undefined,
+    )({
+      ...request(),
+      tools: {
+        ...tools(),
+        complete_task: createCompleteTaskTool(() => {}),
+        propose_plan: createProposePlanTool([], () => {}),
+      },
+    }) as ClaudeCodeLanguageModel
+    expect(all.settings.allowedTools).toEqual([
+      AGENT_CLAUDE_CODE_TOOL,
+      AGENT_UPDATE_PROFILE_TOOL,
+      'mcp__capricorn__complete_task',
+      'mcp__capricorn__propose_plan',
+    ])
+    expect(mcpTools()).toEqual([
+      'claude_code',
+      'complete_task',
+      'propose_plan',
+      'update_profile',
+    ])
   })
 
   it('falls back to the bundled binary when claude is not on PATH', () => {

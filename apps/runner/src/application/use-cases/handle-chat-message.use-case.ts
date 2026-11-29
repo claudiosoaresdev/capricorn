@@ -186,6 +186,11 @@ export class HandleChatMessage {
       history,
       permission,
       signal,
+      // no chat, só a Capri que pode planejar (`planning`) propõe plano; tarefas de plano vêm pelo `task.assign`
+      tools: agent.planning === undefined ? [] : ['propose_plan'],
+      squadMembers: [],
+      squads: (agent.planning?.squads ?? []).map(({ id }) => ({ id })),
+      resumeSessionId: null,
     })
     for await (const chunk of chunks) {
       if (chunk.kind === 'done') return chunk
@@ -207,8 +212,17 @@ export class HandleChatMessage {
           kind: 'hire',
           request: chunk.proposal,
         })
-      } else
+      } else if (chunk.kind === 'plan') {
+        // idem: o rascunho do plano da Capri
+        this.deps.link.send({
+          type: 'plan.proposed',
+          runId,
+          agentId,
+          plan: chunk.proposal,
+        })
+      } else if (chunk.kind === 'tool')
         emit({ type: 'run.tool', name: chunk.name, summary: chunk.summary })
+      // `feed`, `subtasks` e `completion` só existem no `task.assign`: o chat não dá essas tools
     }
     // contrato do cérebro quebrado: terminou sem `done`
     throw new Error('O cérebro terminou sem done')

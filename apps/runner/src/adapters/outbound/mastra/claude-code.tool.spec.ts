@@ -66,6 +66,7 @@ describe('createClaudeCodeTool', () => {
     })
     expect(claude.requests[0]!.signal.aborted).toBe(false)
     expect(events).toEqual([
+      { kind: 'session', sessionId: 'sess-1' },
       { kind: 'tool', name: 'Read', summary: 'Lendo package.json' },
       { kind: 'delta', text: 'Next.js' },
       {
@@ -226,7 +227,37 @@ describe('createClaudeCodeTool', () => {
       emit,
     ).execute({ prompt: 'x' })
     expect(output).toBe('')
-    expect(events).toEqual([])
+    // a sessão já vem do `init`: a execução cancelada no meio ainda pode ser retomada
+    expect(events).toEqual([{ kind: 'session', sessionId: 'sess-9' }])
+  })
+
+  it('only the first call of the run resumes the given session', async () => {
+    const claude = new FakeClaudeCode([claudeResult()])
+    const tool = createClaudeCodeTool(
+      claude,
+      cwd,
+      'haiku',
+      new AbortController().signal,
+      () => {},
+      null,
+      'sess-old',
+    )
+    await tool.execute({ prompt: 'continue' })
+    await tool.execute({ prompt: 'mais' })
+    expect(claude.requests[0]!.resumeSessionId).toBe('sess-old')
+    expect(claude.requests[1]).not.toHaveProperty('resumeSessionId')
+  })
+
+  it('without a session to resume, no call resumes', async () => {
+    const claude = new FakeClaudeCode([claudeResult()])
+    await createClaudeCodeTool(
+      claude,
+      cwd,
+      'haiku',
+      new AbortController().signal,
+      () => {},
+    ).execute({ prompt: 'x' })
+    expect(claude.requests[0]).not.toHaveProperty('resumeSessionId')
   })
 
   it('reports the cost and fails when claude ends with an error', async () => {
