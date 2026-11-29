@@ -190,7 +190,7 @@ describe('rotas de contratação', () => {
               leader: { id: agent.id, name: 'Iara', rank: 'recruit' },
               leaderMode: 'auto',
               leaderSetByName: null,
-              createdByName: null,
+              createdByName: 'id-1',
               createdAt: expect.any(String),
               agents: [
                 {

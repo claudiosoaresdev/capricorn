@@ -107,6 +107,23 @@ describe('ChangeLeaderPanel', () => {
     expect(within(panel).getByText('função não lidera')).toBeDefined()
   })
 
+  it('rodapé fixo: o corpo rola e as ações ficam sempre visíveis', () => {
+    const { panel } = renderPanel()
+    const footer = panel.querySelector(
+      '[data-slot=action-panel-footer]',
+    ) as HTMLElement
+    expect(footer.className).toContain('sticky')
+    expect(footer.className).toContain('bottom-0')
+    expect(footer.className).toContain('bg-surface')
+    expect(
+      within(footer).getByRole('button', { name: 'Definir líder' }),
+    ).toBeDefined()
+    expect(panel.className).toContain('lg:sticky')
+    expect(panel.className).toContain('lg:h-[calc(100svh-3.5rem)]')
+    const body = footer.previousElementSibling as HTMLElement
+    expect(body.className).toContain('overflow-y-auto')
+  })
+
   it('manual sem líder válido: começa no automático', () => {
     const { panel } = renderPanel({
       ...docsSquad,

@@ -54,9 +54,7 @@ describe('SquadPanel', () => {
       within(aside).getByRole('heading', { name: 'Squad Lançamentos' }),
     ).toBeDefined()
     expect(
-      within(aside).getByText(
-        '4 agentes · 2 trabalhando · criado por Capri em 12/10',
-      ),
+      within(aside).getByText('4 agentes · 2 trabalhando · criado em 12/10'),
     ).toBeDefined()
 
     const leader = within(aside).getByRole('group', { name: 'Vera' })
@@ -130,9 +128,7 @@ describe('SquadPanel', () => {
     })
     const aside = panel('Squad Docs')
     expect(
-      within(aside).getByText(
-        '1 agente · 0 trabalhando · criado por Capri em 12/10',
-      ),
+      within(aside).getByText('1 agente · 0 trabalhando · criado em 12/10'),
     ).toBeDefined()
     expect(within(aside).getByText('Líder escolhido por Ana')).toBeDefined()
     expect(
@@ -269,7 +265,7 @@ describe('SquadPanel', () => {
   it('squad vazio com líder: "0 agentes"', () => {
     renderPanel({ squad: teamSquad({ agents: [] }) })
     expect(
-      screen.getByText('0 agentes · 0 trabalhando · criado por Capri em 12/10'),
+      screen.getByText('0 agentes · 0 trabalhando · criado em 12/10'),
     ).toBeDefined()
   })
 

@@ -96,10 +96,10 @@ export function SquadPanel({
             {squad.name}
           </h2>
           <p className="text-sm font-medium text-text-muted">
-            {t('meta', {
+            {t(squad.createdByName ? 'meta' : 'metaUnknownCreator', {
               agents: squad.agents.length,
               working,
-              by: squad.createdByName ?? t('capri'),
+              by: squad.createdByName ?? '',
               date: format.dateTime(new Date(squad.createdAt), {
                 day: '2-digit',
                 month: '2-digit',

@@ -51,9 +51,13 @@ export function ActionPanel({
   return (
     <aside
       aria-label={label}
-      className="flex shrink-0 flex-col border-t border-border bg-surface lg:w-panel lg:border-t-0 lg:border-l"
+      className="flex shrink-0 flex-col border-t border-border bg-surface lg:sticky lg:top-14 lg:h-[calc(100svh-3.5rem)] lg:w-panel lg:self-start lg:border-t-0 lg:border-l"
     >
-      <form noValidate onSubmit={submit} className="flex flex-1 flex-col">
+      <form
+        noValidate
+        onSubmit={submit}
+        className="flex min-h-0 flex-1 flex-col"
+      >
         <div className="flex h-14 shrink-0 items-center border-b border-divider px-5">
           <p className={cn(eyebrow, 'flex-1')}>{eyebrowText}</p>
           <Button
@@ -68,7 +72,7 @@ export function ActionPanel({
           </Button>
         </div>
 
-        <div className="flex flex-1 flex-col gap-4 p-5">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
           {error ? (
             <FormAlert>
               {apiErrorMessage(error) ?? common(errorMessageKey(error))}
@@ -77,7 +81,10 @@ export function ActionPanel({
           {children}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2 border-t border-divider px-5 py-4">
+        <div
+          data-slot="action-panel-footer"
+          className="sticky bottom-0 flex shrink-0 items-center gap-2 border-t border-divider bg-surface px-5 py-4"
+        >
           <Button
             type="submit"
             disabled={submitDisabled}

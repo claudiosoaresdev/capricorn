@@ -46,7 +46,12 @@ describe('OrgChart', () => {
     expect(
       within(capri).getByText('Diretoria · fora das equipes'),
     ).toBeDefined()
-    expect(within(capri).getByText('Lenda')).toBeDefined()
+    // selo do rank legível nos dois temas: fill-2 + texto, barras na cor do rank
+    const badge = within(capri).getByText('Lenda')
+    expect(badge.className).toContain('text-text')
+    expect(badge.className).not.toContain('bg-text')
+    expect(badge.className).not.toContain('text-on-dark')
+    expect(badge.firstElementChild?.className).toContain('text-rank-lenda')
 
     const marketing = screen.getByRole('list', { name: 'Squads de Marketing' })
     const team = marketing.closest('[data-slot=card]') as HTMLElement

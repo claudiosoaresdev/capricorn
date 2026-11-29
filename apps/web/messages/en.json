@@ -1368,6 +1368,7 @@
       "eyebrow": "Squad · {team}",
       "close": "Close",
       "meta": "{agents, plural, one {# agent} other {# agents}} · {working} working · created by {by} on {date}",
+      "metaUnknownCreator": "{agents, plural, one {# agent} other {# agents}} · {working} working · created on {date}",
       "capri": "Capri",
       "leaderAuto": "Automatic leader · highest rank that can lead",
       "leaderAutoReadOnly": "Automatic leader · only Owner and Admin change it",

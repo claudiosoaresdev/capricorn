@@ -359,6 +359,7 @@ export function createInMemoryAgentRepositories(
             teamId: team.id,
             name: newName,
             createdAt: input.hiredAt,
+            createdByUserId: input.hiredByUserId,
           })
         } else {
           squadId = input.squad.id

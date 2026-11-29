@@ -80,7 +80,7 @@ describe('teams.listTree', () => {
             leaderMode: 'auto',
             leaderId: null,
             leaderSetBy: null,
-            createdBy: null,
+            createdBy: { userId: 'user-ana', name: 'Ana' },
             agents: [
               {
                 id: 'a-iara',

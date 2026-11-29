@@ -7,8 +7,7 @@ import { cn } from 'cn'
 import { PlusIcon, TriangleAlertIcon } from 'lucide-react'
 
 import { AgentFace } from '@/components/agent-face'
-import { RANK_LEVEL, RankBars } from '@/components/agent-rank'
-import { Badge } from '@/components/ui/badge'
+import { RankBadge, RankBars } from '@/components/agent-rank'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import {
@@ -152,7 +151,6 @@ export function OrgChart({
 /** "Capri ▮▮▮▮▮ Lenda · Diretoria · fora das equipes" (Paper "Nó · Diretoria"). */
 function CapriCard({ capri }: { capri: AgentCard }) {
   const t = useTranslations('teams')
-  const ranks = useTranslations('hire.ranks')
   return (
     <Card
       role="group"
@@ -170,12 +168,7 @@ function CapriCard({ capri }: { capri: AgentCard }) {
           <span className="font-display text-md leading-5 font-semibold text-text">
             {capri.name}
           </span>
-          <Badge className="h-[18px] gap-1 rounded-xs bg-text px-1.5 py-0 text-2xs font-semibold text-on-dark">
-            <span aria-hidden="true" className="text-[8px] leading-[10px]">
-              {'▮'.repeat(RANK_LEVEL[capri.rank])}
-            </span>
-            {ranks(capri.rank)}
-          </Badge>
+          <RankBadge rank={capri.rank} />
         </div>
         <span className="text-xs font-medium text-text-muted">
           {t('capriRole')}

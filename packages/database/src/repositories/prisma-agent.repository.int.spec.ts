@@ -137,6 +137,11 @@ describe('agents.hire', () => {
       hiredAt: NOW,
       memoryProfile: null,
     })
+    // o squad novo guarda quem contratou como criador
+    const created = await prisma.squad.findUniqueOrThrow({
+      where: { id: first.squadId },
+    })
+    expect(created.createdByUserId).toBe('user-ana')
   })
 
   it('with duplicate nameKey throws NameTakenError and writes nothing', async () => {

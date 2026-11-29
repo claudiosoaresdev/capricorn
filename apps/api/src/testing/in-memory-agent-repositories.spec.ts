@@ -322,7 +322,11 @@ describe('teams (em memória)', () => {
       hasRuns: false,
     })
     const other = team!.squads.find((s) => s.id !== launches)!
-    expect(other).toMatchObject({ leaderSetBy: null, createdBy: null })
+    // o squad criado na contratação guarda quem contratou
+    expect(other).toMatchObject({
+      leaderSetBy: null,
+      createdBy: { userId: 'u1', name: 'Ana' },
+    })
   })
 
   it('listTree usa o id quando o nome da pessoa não é conhecido', async () => {
