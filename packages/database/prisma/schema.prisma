@@ -72,6 +72,8 @@ model User {
   pairingCodes       PairingCode[]
   runners            Runner[]
   chats              Chat[]
+  squadsLeaderSet    Squad[]             @relation("SquadLeaderSetBy")
+  squadsCreated      Squad[]             @relation("SquadCreatedBy")
 }
 
 model Company {
@@ -276,6 +278,7 @@ model Agent {
   memoryProfileUpdatedAt DateTime?
   company                Company                    @relation(fields: [companyId], references: [id])
   squad                  Squad?                     @relation(fields: [squadId], references: [id], onDelete: SetNull)
+  pinnedLeaderOf         Squad[]                    @relation("SquadPinnedLeader")
   permissionExceptions   AgentPermissionException[]
   chats                  Chat[]
   runs                   Run[]
@@ -298,17 +301,29 @@ model Team {
   @@unique([companyId, sector])
 }
 
+enum SquadLeaderMode {
+  AUTO
+  MANUAL
+}
+
 model Squad {
-  id        String          @id @default(uuid())
-  companyId String
-  teamId    String
-  name      String
-  createdAt DateTime        @default(now())
-  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  team      Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  agents    Agent[]
-  runs      Run[]
-  limits    SpendingLimit[]
+  id                String          @id @default(uuid())
+  companyId         String
+  teamId            String
+  name              String
+  createdAt         DateTime        @default(now())
+  leaderMode        SquadLeaderMode @default(AUTO)
+  leaderId          String? // líder escolhido por Dono/Admin (modo MANUAL)
+  leaderSetByUserId String?
+  createdByUserId   String? // nulo = a Capri/sistema
+  company           Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  team              Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  leader            Agent?          @relation("SquadPinnedLeader", fields: [leaderId], references: [id], onDelete: SetNull)
+  leaderSetBy       User?           @relation("SquadLeaderSetBy", fields: [leaderSetByUserId], references: [id], onDelete: SetNull)
+  createdBy         User?           @relation("SquadCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  agents            Agent[]
+  runs              Run[]
+  limits            SpendingLimit[]
 
   @@unique([companyId, name])
   @@index([teamId])

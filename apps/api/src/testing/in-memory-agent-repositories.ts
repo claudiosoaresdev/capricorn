@@ -1,4 +1,5 @@
 import {
+  type LeaderMode,
   type MemoryProfile,
   nameKey,
   PERMISSION_LEVELS,
@@ -28,7 +29,9 @@ import {
   type RunRecord,
   type SpendingLimitRecord,
   SquadNameTakenError,
+  TeamExistsError,
   type TeamTree,
+  type TeamTreePerson,
 } from '@capricorn/database'
 
 import type { AgentRepositories } from '../application/ports/outbound/agent-repositories.port.js'
@@ -66,6 +69,10 @@ export type InMemorySquad = {
   teamId: string
   name: string
   createdAt: Date
+  leaderMode?: LeaderMode
+  leaderId?: string | null
+  leaderSetByUserId?: string | null
+  createdByUserId?: string | null
 }
 
 const byCreatedAt = <T extends { createdAt: Date }>(a: T, b: T) =>
@@ -113,6 +120,21 @@ export function createInMemoryAgentRepositories(
     limits: [] as (SpendingLimitRecord & { companyId: string })[],
     /** Nome de cada pessoa nos chats e nos pedidos (no banco vem da tabela de usuários). */
     userNames: new Map<string, string>(),
+  }
+
+  const person = (userId: string | null | undefined): TeamTreePerson | null =>
+    userId ? { userId, name: data.userNames.get(userId) ?? userId } : null
+  const runsOf = (agentId: string) =>
+    [...data.runs.values()].filter((r) => r.agentId === agentId)
+  /** O squad cujo líder manual saiu volta ao automático. */
+  const resetPinnedLeader = (left: (agentId: string) => boolean) => {
+    for (const squad of data.squads.values()) {
+      if (squad.leaderMode === 'manual' && left(squad.leaderId!)) {
+        squad.leaderMode = 'auto'
+        squad.leaderId = null
+        squad.leaderSetByUserId = null
+      }
+    }
   }
 
   // transações em série; erro restaura a cópia tirada no começo (tudo ou nada)
@@ -393,6 +415,75 @@ export function createInMemoryAgentRepositories(
       },
     },
     teams: {
+      async createTeam({ companyId, sector }) {
+        const exists = [...data.teams.values()].some(
+          (t) => t.companyId === companyId && t.sector === sector,
+        )
+        if (exists) throw new TeamExistsError()
+        const team = {
+          id: nextId('team'),
+          companyId,
+          sector,
+          createdAt: EPOCH,
+        }
+        data.teams.set(team.id, team)
+        return { id: team.id }
+      },
+      async createSquad(input) {
+        // valida antes de gravar: erro não deixa nada pela metade
+        const taken = [...data.squads.values()].some(
+          (sq) => sq.companyId === input.companyId && sq.name === input.name,
+        )
+        if (taken) throw new SquadNameTakenError()
+        const squad: InMemorySquad = {
+          id: nextId('squad'),
+          companyId: input.companyId,
+          teamId: input.teamId,
+          name: input.name,
+          createdAt: EPOCH,
+          createdByUserId: input.createdByUserId,
+        }
+        data.squads.set(squad.id, squad)
+        for (const id of input.memberIds)
+          data.agents.get(id)!.squadId = squad.id
+        resetPinnedLeader((agentId) => input.memberIds.includes(agentId))
+        if (input.monthlyLimitUsd !== null) {
+          data.limits.push({
+            companyId: input.companyId,
+            squadId: squad.id,
+            amountUsd: input.monthlyLimitUsd,
+          })
+        }
+        return { id: squad.id }
+      },
+      async findSquad(id) {
+        const squad = data.squads.get(id)
+        return squad
+          ? {
+              id: squad.id,
+              companyId: squad.companyId,
+              teamId: squad.teamId,
+              name: squad.name,
+              leaderMode: squad.leaderMode ?? 'auto',
+              leaderId: squad.leaderId ?? null,
+            }
+          : null
+      },
+      async setLeader({ squadId, mode, leaderId, setByUserId }) {
+        const squad = data.squads.get(squadId)
+        if (!squad) throw new Error(`squad ${squadId} não existe`)
+        squad.leaderMode = mode
+        squad.leaderId = mode === 'manual' ? leaderId : null
+        squad.leaderSetByUserId = setByUserId
+      },
+      async moveAgent({ agentId, squadId }) {
+        const agent = data.agents.get(agentId)
+        if (!agent) throw new Error(`agente ${agentId} não existe`)
+        const fromSquadId = agent.squadId ?? null
+        agent.squadId = squadId
+        resetPinnedLeader((id) => id === agentId)
+        return { fromSquadId }
+      },
       async listTree(companyId): Promise<TeamTree[]> {
         return [...data.teams.values()]
           .filter((t) => t.companyId === companyId)
@@ -408,6 +499,10 @@ export function createInMemoryAgentRepositories(
                 id: squad.id,
                 name: squad.name,
                 createdAt: squad.createdAt,
+                leaderMode: squad.leaderMode ?? 'auto',
+                leaderId: squad.leaderId ?? null,
+                leaderSetBy: person(squad.leaderSetByUserId),
+                createdBy: person(squad.createdByUserId),
                 agents: [...data.agents.values()]
                   .filter((a) => a.squadId === squad.id)
                   .map((a) => ({
@@ -418,6 +513,10 @@ export function createInMemoryAgentRepositories(
                     iconScheme: a.iconScheme ?? null,
                     roleId: a.roleId ?? null,
                     hiredAt: a.hiredAt ?? EPOCH,
+                    activeRuns: runsOf(a.id).filter(
+                      (r) => r.status === 'queued' || r.status === 'running',
+                    ).length,
+                    hasRuns: runsOf(a.id).length > 0,
                   }))
                   .sort((x, y) => x.hiredAt.getTime() - y.hiredAt.getTime()),
               })),
