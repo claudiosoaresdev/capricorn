@@ -153,7 +153,7 @@ function ExceptionRow({
       person: item.grantedByName,
       date: day(item.createdAt),
       agent,
-      rank,
+      rank: t(`ranks.${lowerRank(item.grantedAtRank)}`),
     })
   }
 
@@ -214,17 +214,28 @@ function ExceptionRow({
 
 /** Célula clicável (Lê, Edita, Comandos, Push): cicla pode → pede → não pode. */
 function EditableCell({
+  companyId,
+  projectId,
   rank,
   action,
   value,
-  onCycle,
 }: {
+  companyId: string
+  projectId: string
   rank: AgentRank
   action: EditableMatrixAction
   value: MatrixDecision
-  onCycle: (level: MatrixDecision) => void
 }) {
   const t = useTranslations('company.permissions')
+  const tCommon = useTranslations('common')
+  const cell = { rank: upper(rank), action }
+  const setCell = useSetPermissionCell(companyId, projectId, cell, (error) => {
+    toast.error(
+      errorCodeOf(error) === 'unknown'
+        ? t('saveError')
+        : tCommon(errorMessageKey(error)),
+    )
+  })
   const next = nextPermissionLevel(value)
   const names = {
     rank: t(`ranks.${rank}`),
@@ -240,7 +251,7 @@ function EditableCell({
             type="button"
             variant="ghost"
             aria-label={t('cellLabel', names)}
-            onClick={() => onCycle(next)}
+            onClick={() => setCell.mutate({ ...cell, level: next })}
             className="mx-auto h-8 w-10 rounded-sm border border-transparent p-0 hover:border-border-hover hover:bg-tint-hover focus-visible:border-transparent focus-visible:shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-focus)] focus-visible:ring-0 dark:hover:bg-tint-hover"
           >
             <CellMark value={value} locked={false} />
@@ -309,7 +320,6 @@ function PermissionsBody({
   const tCommon = useTranslations('common')
   const permissions = useProjectPermissions(companyId, projectId)
   const revoke = useRevokeException(companyId, projectId)
-  const setCell = useSetPermissionCell(companyId, projectId)
   // o nível escolhido aparece na hora; se a gravação falhar, a célula volta
   const pending = useMutationState({
     filters: {
@@ -345,16 +355,6 @@ function PermissionsBody({
       .reverse()
       .find((input) => input.rank === rank && input.action === action)?.level ??
     matrix[rank][action]
-  const onCycle = (input: SetPermissionCellInput) =>
-    setCell.mutate(input, {
-      onError: (error) => {
-        toast.error(
-          errorCodeOf(error) === 'unknown'
-            ? t('saveError')
-            : tCommon(errorMessageKey(error)),
-        )
-      },
-    })
 
   return (
     <>
@@ -416,12 +416,11 @@ function PermissionsBody({
                   return canEdit && isEditable(action) ? (
                     <EditableCell
                       key={action}
+                      companyId={companyId}
+                      projectId={projectId}
                       rank={rank}
                       action={action}
                       value={value}
-                      onCycle={(level) =>
-                        onCycle({ rank: upper(rank), action, level })
-                      }
                     />
                   ) : (
                     <ReadCell
@@ -514,9 +513,15 @@ export function AgentPermissionsView({ companyId }: { companyId: string }) {
   const projects = useProjects(companyId)
   const current = useCurrentProject()
   const [chosen, setChosen] = useQueryState('projectId', parseAsString)
-  const projectId = chosen ?? current.project?.id
   const list = projects.data ?? []
+  // ?projectId= (o link do chat) só vale se for um projeto da lista
+  const known = list.some((project) => project.id === chosen) ? chosen : null
+  const waitingList = chosen !== null && projects.isPending
+  const projectId = known ?? (waitingList ? undefined : current.project?.id)
+  const pending = waitingList || (known === null && current.isPending)
   const canRevoke = can?.revokeException ?? false
+  const canEdit = can?.editPermissions ?? false
+  const canGrant = can?.grantException ?? false
 
   const selector =
     list.length > 0 && projectId ? (
@@ -536,7 +541,7 @@ export function AgentPermissionsView({ companyId }: { companyId: string }) {
     ) : null
 
   let body
-  if (current.isPending && !chosen) {
+  if (pending) {
     body = <Skeleton className="h-64 w-full" />
   } else if (!projectId) {
     body = <p className="text-sm text-text-muted">{t('noProject')}</p>
@@ -547,8 +552,8 @@ export function AgentPermissionsView({ companyId }: { companyId: string }) {
         companyId={companyId}
         projectId={projectId}
         canRevoke={canRevoke}
-        canEdit={can?.editPermissions ?? false}
-        canGrant={can?.grantException ?? false}
+        canEdit={canEdit}
+        canGrant={canGrant}
       />
     )
   }

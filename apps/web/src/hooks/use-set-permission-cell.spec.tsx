@@ -26,9 +26,17 @@ describe('useSetPermissionCell', () => {
     const key = projectPermissionsQueryKey('c1', 'p1')
     queryClient.setQueryData(key, permissionsView())
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
-    const { result } = renderHook(() => useSetPermissionCell('c1', 'p1'), {
-      wrapper,
-    })
+    const onError = vi.fn()
+    const { result } = renderHook(
+      () =>
+        useSetPermissionCell(
+          'c1',
+          'p1',
+          { rank: 'RECRUIT', action: 'EDIT' },
+          onError,
+        ),
+      { wrapper },
+    )
 
     const input = { rank: 'RECRUIT', action: 'EDIT', level: 'allow' } as const
     await act(() => result.current.mutateAsync(input))
@@ -41,5 +49,35 @@ describe('useSetPermissionCell', () => {
         .getMutationCache()
         .findAll({ mutationKey: setPermissionCellMutationKey('c1', 'p1') }),
     ).toHaveLength(1)
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('cada célula tem seu escopo; a falha chama onError', async () => {
+    const error = new Error('falhou')
+    setCell.mockRejectedValueOnce(error)
+    const { wrapper, queryClient } = createHookWrapper()
+    const onError = vi.fn()
+    const { result } = renderHook(
+      () =>
+        useSetPermissionCell(
+          'c1',
+          'p1',
+          { rank: 'ELITE', action: 'PUSH' },
+          onError,
+        ),
+      { wrapper },
+    )
+
+    await act(async () => {
+      await result.current
+        .mutateAsync({ rank: 'ELITE', action: 'PUSH', level: 'deny' })
+        .catch(() => {})
+    })
+
+    expect(onError.mock.calls[0]?.[0]).toBe(error)
+    const [mutation] = queryClient.getMutationCache().getAll()
+    expect(mutation?.options.scope).toEqual({
+      id: 'set-permission-cell:c1:p1:ELITE:PUSH',
+    })
   })
 })

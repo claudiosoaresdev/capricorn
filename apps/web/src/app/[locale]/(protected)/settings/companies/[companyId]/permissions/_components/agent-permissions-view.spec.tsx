@@ -362,6 +362,9 @@ describe('AgentPermissionsView', () => {
     await waitFor(() => expect(getPermissions).toHaveBeenCalledWith('c1', 'p3'))
     expect(getPermissions).not.toHaveBeenCalledWith('c1', 'p2')
     expect(
+      await screen.findByRole('rowheader', { name: /Lenda/ }),
+    ).toBeDefined()
+    expect(
       (
         (await screen.findByRole('combobox', {
           name: 'Projeto',
@@ -413,6 +416,111 @@ describe('AgentPermissionsView', () => {
     expect(within(manual).getByText('Revogada em 25/11')).toBeDefined()
     expect(within(manual).getByText('Revogada')).toBeDefined()
     expect(screen.queryByRole('button', { name: /Revogar/ })).toBeNull()
+  })
+
+  it('exceção ativa: vale enquanto o agente for o rank de quando foi dada', async () => {
+    getPermissions.mockResolvedValue(
+      permissionsView({
+        exceptions: [
+          exceptionItem({ agentRank: 'ELITE', grantedAtRank: 'OPERATOR' }),
+        ],
+      }),
+    )
+    renderView()
+
+    expect(
+      await screen.findByText('Rook · Elite pode fazer push'),
+    ).toBeDefined()
+    expect(
+      screen.getByText(
+        'Dada por Ana em 20/11 · vale enquanto Rook for Operador ou mais',
+      ),
+    ).toBeDefined()
+  })
+
+  it('dois cliques rápidos na mesma célula: grava em ordem e mostra o último', async () => {
+    getPermissions.mockResolvedValue(
+      withMatrix((matrix) => {
+        matrix.RECRUIT.EDIT = 'deny'
+      }),
+    )
+    const finishers: ((view: ProjectPermissionsView) => void)[] = []
+    setCell.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishers.push(resolve)
+        }),
+    )
+    renderView()
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Recruta · Edita: não pode. Clique para mudar para pode.',
+      }),
+    )
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Recruta · Edita: pode. Clique para mudar para pede na Sua vez.',
+      }),
+    )
+    // mostra o último clique enquanto grava
+    expect(
+      await screen.findByRole('button', {
+        name: 'Recruta · Edita: pede na Sua vez. Clique para mudar para não pode.',
+      }),
+    ).toBeDefined()
+    // a segunda gravação espera a primeira (mesma célula)
+    await waitFor(() => expect(setCell).toHaveBeenCalledTimes(1))
+    expect(setCell).toHaveBeenNthCalledWith(1, 'c1', 'p2', {
+      rank: 'RECRUIT',
+      action: 'EDIT',
+      level: 'allow',
+    })
+
+    finishers[0]?.(
+      withMatrix((matrix) => {
+        matrix.RECRUIT.EDIT = 'allow'
+      }),
+    )
+    await waitFor(() => expect(setCell).toHaveBeenCalledTimes(2))
+    expect(setCell).toHaveBeenNthCalledWith(2, 'c1', 'p2', {
+      rank: 'RECRUIT',
+      action: 'EDIT',
+      level: 'ask',
+    })
+    expect(cellsOf('Recruta')[1]).toBe(
+      'Recruta · Edita: pede na Sua vez. Clique para mudar para não pode.',
+    )
+
+    const saved = withMatrix((matrix) => {
+      matrix.RECRUIT.EDIT = 'ask'
+    })
+    getPermissions.mockResolvedValue(saved)
+    finishers[1]?.(saved)
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: /Recruta · Edita: pode/ }),
+      ).toBeNull(),
+    )
+    await waitFor(() => expect(getPermissions).toHaveBeenCalledTimes(3))
+    expect(cellsOf('Recruta')[1]).toBe(
+      'Recruta · Edita: pede na Sua vez. Clique para mudar para não pode.',
+    )
+  })
+
+  it('?projectId fora da lista: volta para o projeto atual', async () => {
+    renderView('owner', '?projectId=zzz')
+
+    await waitFor(() => expect(getPermissions).toHaveBeenCalledWith('c1', 'p2'))
+    expect(getPermissions).not.toHaveBeenCalledWith('c1', 'zzz')
+    expect(
+      (
+        (await screen.findByRole('combobox', {
+          name: 'Projeto',
+        })) as HTMLSelectElement
+      ).value,
+    ).toBe('p2')
   })
 
   it('sem exceções: a contagem zera e diz que não há', async () => {

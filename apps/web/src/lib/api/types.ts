@@ -343,6 +343,8 @@ export type PermissionExceptionItem = {
   agentId: string
   agentName: string
   agentRank: MatrixRank
+  /** O rank quando foi dada: vale enquanto o agente for esse ou mais. */
+  grantedAtRank: MatrixRank
   action: MatrixAction
   grantedByName: string
   createdAt: string
