@@ -155,6 +155,7 @@ export class GetProjectPermissions {
     const entries = RANKS.map((rank) => {
       const row = policies.find((policy) => lower(policy.rank) === rank)
       const policy: ProjectPolicy = {
+        allowed: [],
         denied: row?.deniedActions.map(lower) ?? [],
         ask: row?.approvalActions.map(lower) ?? [],
       }

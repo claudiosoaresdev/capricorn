@@ -486,7 +486,7 @@ Definidos no handoff do Paper (26/11/2026). Seguem o padrão `{ code, message }`
 - **Fora desta versão:** "Criar" fichas e "a Capri lê o projeto e propõe as primeiras fichas" (chegam com as
   fichas de funcionalidade); arrastar a pasta para a janela (o navegador não entrega o caminho); branch e
   "Alterados fora" no seletor (o seletor mostra Sua vez > Trabalhando > Em dia > Parado > Sem computador);
-  editar as permissões depois de abrir; transferir o projeto para outro computador.
+  editar as permissões depois de abrir (revertido em 29/11, ver abaixo); transferir o projeto para outro computador.
 - **Quem abre:** Dono e Admin (`ability.can('create', 'Project')`). Quem cria entra como membro do projeto
   (`ProjectMember`), para o projeto aparecer no `/me` dele.
 
@@ -512,12 +512,33 @@ Definidos no handoff do Paper (26/11/2026). Seguem o padrão `{ code, message }`
   enquanto o rank do agente for ≥ o rank de quando foi dada.
 - **Tela "Permissões dos agentes" [escolha do Claudio]:** ganha seletor de projeto, a matriz daquele projeto (só
   leitura) e a lista "Exceções neste projeto" com Revogar, como no Paper. Editar a matriz depois de aberta continua
-  fora.
+  fora (revertido em 29/11, ver abaixo).
 - **Espera no chat [escolha do Claudio]:** desenhar no Paper antes de codar uma linha no stream do tipo "Esperando
   a Sua vez · git push", com link para o pedido.
 - **Runner cai enquanto espera [escolha do Claudio]:** a execução termina `failed` com aviso. O pedido continua na
   Sua vez, mas aprovar depois só registra (e grava a exceção, se marcada); o agente não retoma.
 - **Vaga de execução [decisão do Claude]:** a execução que espera continua ocupando a vaga do runner (limite 3).
+
+**Decisões da edição de permissões (29/11/2026):**
+
+- **O problema:** o Recruta nasce só lendo e a matriz do projeto era só leitura, então não havia como liberar uma
+  ação sem esperar a promoção do agente ou abrir um pedido na Sua vez. **Esta parte reverte a decisão do marco 4 de
+  manter a matriz só para leitura, a pedido do usuário em 29/11/2026.** A matriz passa a ser editável por Dono e
+  Admin.
+- **✓ libera de verdade [escolha do Claudio]:** o ✓ do projeto libera a ação mesmo acima do padrão do rank
+  (`allowedActions` na linha do rank). `hire` continua sempre `ask`.
+- **Exceção ganha do — [escolha do Claudio]:** a exceção ativa do agente vence o `—` do projeto e vale enquanto o
+  rank atual for ≥ o rank de quando foi dada. O marco 4 dizia "`—` ganha de tudo"; agora não ganha.
+- **Editáveis [escolha do Claudio]:** `READ`, `EDIT`, `RUN_COMMAND` e `PUSH`. `MERGE`, `PLAN` e `HIRE` ficam só
+  leitura (padrão do rank).
+- **Nova ordem do `decideAgentAction`:** `hire` → `ask`; exceção ativa → `allow`; `—` → `deny`; ✓ → `allow`; `!` →
+  `ask`; padrão do rank → `allow`; senão `ask`. O `defineAbilityForAgent` dá o mesmo "faz sozinho" (`can` ⇔
+  `allow`).
+- **Exceção manual pela tela:** Dono e Admin podem dar uma exceção direto na tela de permissões, sem esperar um
+  pedido do agente.
+- **Quando vale:** na próxima execução. A API calcula os níveis a cada `chat.message` e o runner não guarda cache;
+  a mensagem que já está na fila do runner leva os níveis de quando foi enviada.
+- **Recusa no chat:** a mensagem de "sem permissão neste projeto" ganha um link para a tela de permissões.
 
 ## 16. Marcos sugeridos
 
