@@ -872,7 +872,8 @@
       "waiting": "Waiting for your turn",
       "allowed": "Allowed",
       "denied": "Denied",
-      "openRequest": "Open request"
+      "openRequest": "Open request",
+      "openPermissions": "Open permissions"
     }
   },
   "hire": {

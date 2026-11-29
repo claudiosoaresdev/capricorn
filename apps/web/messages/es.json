@@ -872,7 +872,8 @@
       "waiting": "Esperando tu turno",
       "allowed": "Permitido",
       "denied": "Rechazado",
-      "openRequest": "Abrir pedido"
+      "openRequest": "Abrir pedido",
+      "openPermissions": "Abrir permisos"
     }
   },
   "hire": {

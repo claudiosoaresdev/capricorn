@@ -741,4 +741,79 @@ describe('AgentChat', () => {
     expect(composer().disabled).toBe(true)
     expect(get).not.toHaveBeenCalled()
   })
+  describe('recusa por falta de permissão', () => {
+    const denied = (reason: string) =>
+      sse(
+        [
+          { type: 'run.started', seq: 0 },
+          {
+            type: 'run.tool',
+            seq: 1,
+            payload: {
+              name: 'Edit',
+              summary: `Recusado · Editando a.ts — ${reason}`,
+            },
+          },
+        ],
+        true,
+      ).response
+
+    async function sendWith(
+      role: 'owner' | 'admin' | 'member',
+      reason: string,
+    ) {
+      const mine = { ...company, role, projectIds: ['p1'] }
+      currentCompany.mockReturnValue({
+        company: mine,
+        companies: [mine],
+        isLoading: false,
+      })
+      get.mockImplementation(async (url: string) =>
+        url === '/me' ? { data: sessionAs(role, ['p1']) } : history([]),
+      )
+      post.mockResolvedValueOnce({
+        data: { messageId: 'm1', runId: 'r1', runner: 'online' },
+      })
+      fetchMock.mockResolvedValueOnce(denied(reason))
+      renderChat()
+      await waitFor(() => expect(get).toHaveBeenCalled())
+      get.mockImplementation(async (url: string) =>
+        url === '/me'
+          ? { data: sessionAs(role, ['p1']) }
+          : history([person({ text: 'Olá', status: 'queued' })]),
+      )
+      fireEvent.change(composer(), { target: { value: 'Olá' } })
+      fireEvent.keyDown(composer(), { key: 'Enter' })
+      await screen.findByText(reason)
+    }
+
+    it.each(['owner', 'admin'] as const)(
+      '%s vê o link para as permissões do projeto',
+      async (role) => {
+        await sendWith(role, 'Sem permissão neste projeto.')
+        const link = await screen.findByRole('link', {
+          name: 'Abrir permissões',
+        })
+        expect(link.getAttribute('href')).toBe(
+          '/settings/companies/c1/permissions?projectId=p1',
+        )
+      },
+    )
+
+    it('Membro vê só o motivo', async () => {
+      await sendWith('member', 'Sem permissão neste projeto.')
+      await waitFor(() => expect(get).toHaveBeenCalledWith('/me'))
+      expect(
+        screen.queryByRole('link', { name: 'Abrir permissões' }),
+      ).toBeNull()
+    })
+
+    it('recusa com outro motivo não mostra o link', async () => {
+      await sendWith('owner', 'Quero revisar.')
+      await waitFor(() => expect(get).toHaveBeenCalledWith('/me'))
+      expect(
+        screen.queryByRole('link', { name: 'Abrir permissões' }),
+      ).toBeNull()
+    })
+  })
 })
