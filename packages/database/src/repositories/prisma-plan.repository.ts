@@ -257,6 +257,11 @@ export interface PlanRepository {
   costByPlan(planIds: readonly string[]): Promise<Map<string, number>>
   /** Os pedidos expirados que seguram um passo de plano da empresa (ver `BlockingApproval`). */
   listBlockingApprovals(companyId: string): Promise<BlockingApproval[]>
+  /**
+   * "Cancelar plano": toda tarefa (e subtarefa) do plano ainda aberta vira `cancelled` (as
+   * `done`, `failed` e `cancelled` ficam); devolve quantas mudaram.
+   */
+  cancelOpenTasks(planId: string): Promise<number>
   /** Tarefas "Sem líder" (`waiting_leader`) da empresa, por squad (squad sem nenhuma fica de fora). */
   countWaitingLeader(companyId: string): Promise<Map<string, number>>
 }
@@ -520,6 +525,16 @@ export function createPrismaPlanRepository(
             task: { id: top.id, n: top.n, title: top.title },
           }
         })
+      },
+      async cancelOpenTasks(planId) {
+        const { count } = await prisma.task.updateMany({
+          where: {
+            planId,
+            status: { notIn: ['DONE', 'FAILED', 'CANCELLED'] },
+          },
+          data: { status: 'CANCELLED' },
+        })
+        return count
       },
       async countWaitingLeader(companyId) {
         const rows = await prisma.task.groupBy({

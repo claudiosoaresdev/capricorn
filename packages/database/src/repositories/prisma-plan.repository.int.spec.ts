@@ -704,6 +704,31 @@ describe('plans tasks', () => {
     expect(await plans.listBlockingApprovals('outra')).toStrictEqual([])
   })
 
+  it('cancelOpenTasks cancels every open task and subtask of the plan, keeping the closed ones', async () => {
+    const [a, b] = await plans.createSubtasks(parentId, [
+      { title: 'a', detail: '', assigneeId: world.agentId },
+      { title: 'b', detail: '', assigneeId: world.agentId },
+    ])
+    await plans.updateTask(a!.id, { status: 'done' })
+    await plans.updateTask(b!.id, { status: 'failed' })
+    await plans.updateTask(parentId, { status: 'working' })
+    const plan = (await plans.listByProject(world.projectId))[0]!
+
+    expect(await plans.cancelOpenTasks(plan.id)).toBe(2)
+    expect(
+      (await plans.listByProject(world.projectId))[0]!.tasks.map((t) => [
+        t.parentId === null ? t.n : -t.n,
+        t.status,
+      ]),
+    ).toStrictEqual([
+      [1, 'cancelled'],
+      [2, 'cancelled'],
+      [-1, 'done'],
+      [-2, 'failed'],
+    ])
+    expect(await plans.cancelOpenTasks(plan.id)).toBe(0)
+  })
+
   it('countWaitingLeader counts the tasks waiting for a leader, by squad', async () => {
     const plan = (await plans.listByProject(world.projectId))[0]!
     await plans.updateTask(parentId, { status: 'waiting_leader' })
