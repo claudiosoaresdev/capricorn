@@ -54,8 +54,8 @@ export interface HandleChatMessageDeps {
  *
  * Toda execução emite `run.started` (`seq` 0) e termina com um `run.finished` só, com `seq`
  * crescente de 1 em 1 entre eles. `run.started` sai quando a execução ganha vaga (no máximo
- * `MAX_CONCURRENT_RUNS` ao mesmo tempo; as outras esperam em fila FIFO). Cancelada ainda na
- * fila: `run.started` e logo `run.finished{status:'cancelled'}` (`seq` 0 e 1), sem chamar o
+ * `MAX_CONCURRENT_RUNS` ao mesmo tempo e uma por agente; as outras esperam em fila FIFO).
+ * Cancelada ainda na fila: `run.started` e logo `run.finished{status:'cancelled'}` (`seq` 0 e 1), sem chamar o
  * cérebro. Cancelada pelo `CancelRun` enquanto roda: `status:'cancelled'`, com o texto e o
  * erro que o cérebro devolver. Falha (login do Claude Code, projeto fora deste computador,
  * erro do cérebro ou exceção inesperada): `status:'failed'` com `error` em pt-BR.
@@ -75,7 +75,7 @@ export class HandleChatMessage {
   constructor(private readonly deps: HandleChatMessageDeps) {}
 
   async execute(command: ChatMessageCommand): Promise<void> {
-    const { runId } = command.payload
+    const { runId, agentId } = command.payload
     const { runs, link } = this.deps
     let seq = 0
     const emit = (
@@ -107,7 +107,7 @@ export class HandleChatMessage {
       }
     }
 
-    const gotSlot = await runs.acquire(controller.signal)
+    const gotSlot = await runs.acquire(controller.signal, agentId)
     emit({ type: 'run.started' })
     if (!gotSlot) {
       finish('cancelled', empty())
@@ -124,7 +124,7 @@ export class HandleChatMessage {
       )
     } finally {
       runs.unregister(runId)
-      runs.release()
+      runs.release(agentId)
     }
   }
 

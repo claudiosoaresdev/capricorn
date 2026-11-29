@@ -1,4 +1,4 @@
-/** Execuções ao mesmo tempo no runner inteiro (neste marco não há limite por agente). */
+/** Execuções ao mesmo tempo no runner inteiro; cada agente tem no máximo uma delas. */
 export const MAX_CONCURRENT_RUNS = 3
 
 /** Motivo do abort quando o runner desliga com a execução esperando a Sua vez (ela termina `failed`). */
@@ -6,11 +6,14 @@ export class RunnerGone extends Error {}
 
 /**
  * Estado compartilhado entre `HandleChatMessage` e `CancelRun`: o `AbortController` de cada
- * execução (pelo `runId`) e as vagas, com fila FIFO para quem passa do limite.
+ * execução (pelo `runId`) e as vagas. Uma vaga exige vaga global e o agente livre (uma execução
+ * por agente); quem não entra espera numa fila FIFO global, e cada vaga liberada vai para o
+ * primeiro da fila cujo agente está livre (pulando quem está com o agente ocupado).
  */
 export class RunRegistry {
   private readonly controllers = new Map<string, AbortController>()
-  private readonly waiting: (() => void)[] = []
+  private readonly waiting: { agentId: string; turn: () => void }[] = []
+  private readonly busyAgents = new Set<string>()
   private running = 0
 
   constructor(private readonly limit: number = MAX_CONCURRENT_RUNS) {}
@@ -49,32 +52,53 @@ export class RunRegistry {
   }
 
   /**
-   * Espera uma vaga. Resolve `true` com a vaga ocupada (chamar `release` depois) ou `false`
-   * se o `signal` abortou antes (sai da fila sem ocupar vaga).
+   * Espera uma vaga para o agente. Resolve `true` com a vaga ocupada (chamar `release(agentId)`
+   * depois) ou `false` se o `signal` abortou antes (sai da fila sem ocupar vaga).
    */
-  acquire(signal: AbortSignal): Promise<boolean> {
+  acquire(signal: AbortSignal, agentId: string): Promise<boolean> {
     if (signal.aborted) return Promise.resolve(false)
-    if (this.running < this.limit) {
-      this.running++
+    if (this.canEnter(agentId)) {
+      this.enter(agentId)
       return Promise.resolve(true)
     }
     return new Promise((resolve) => {
-      const turn = () => {
-        signal.removeEventListener('abort', leave)
-        this.running++
-        resolve(true)
+      const entry = {
+        agentId,
+        turn: () => {
+          signal.removeEventListener('abort', leave)
+          resolve(true)
+        },
       }
       const leave = () => {
-        this.waiting.splice(this.waiting.indexOf(turn), 1)
+        this.waiting.splice(this.waiting.indexOf(entry), 1)
         resolve(false)
       }
-      this.waiting.push(turn)
+      this.waiting.push(entry)
       signal.addEventListener('abort', leave, { once: true })
     })
   }
 
-  release(): void {
+  release(agentId: string): void {
     this.running--
-    this.waiting.shift()?.()
+    this.busyAgents.delete(agentId)
+    for (let i = 0; i < this.waiting.length;) {
+      const entry = this.waiting[i] as (typeof this.waiting)[number]
+      if (!this.canEnter(entry.agentId)) {
+        i++
+        continue
+      }
+      this.waiting.splice(i, 1)
+      this.enter(entry.agentId)
+      entry.turn()
+    }
+  }
+
+  private canEnter(agentId: string): boolean {
+    return this.running < this.limit && !this.busyAgents.has(agentId)
+  }
+
+  private enter(agentId: string): void {
+    this.running++
+    this.busyAgents.add(agentId)
   }
 }
