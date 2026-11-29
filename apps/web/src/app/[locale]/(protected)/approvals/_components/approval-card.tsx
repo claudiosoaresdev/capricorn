@@ -151,7 +151,12 @@ export function ApprovalSummary({
           {!pending
             ? t('summary.decided', {
                 state: t(`states.${stateKey(item)}`),
-                time: clock.day(item.decidedAt ?? item.createdAt),
+                // expirado não tem decisão: vale quando venceu
+                time: clock.day(
+                  item.status === 'expired'
+                    ? item.expiresAt
+                    : (item.decidedAt ?? item.createdAt),
+                ),
               })
             : item.hire
               ? t('summary.hireMeta', {

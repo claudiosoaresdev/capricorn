@@ -440,7 +440,13 @@ describe('ApprovalsView', () => {
     }
     listReturns(
       permission,
-      { ...permission, id: 'ap10', status: 'expired' },
+      {
+        ...permission,
+        id: 'ap10',
+        status: 'expired',
+        // venceu às 19h05 (pedido às 18h32): o resumo mostra quando expirou
+        expiresAt: '2026-11-27T22:05:00.000Z',
+      },
       { ...permission, id: 'ap11', status: 'executed' },
     )
     renderView()
@@ -449,7 +455,7 @@ describe('ApprovalsView', () => {
       screen.getByRole('complementary', { name: 'Pedido · Permissão' }),
     ).toBeDefined()
     expect(screen.getAllByText('Rook pede: Permissão')).toHaveLength(2)
-    expect(screen.getByText('Expirou · hoje 18h32')).toBeDefined()
+    expect(screen.getByText('Expirou · hoje 19h05')).toBeDefined()
     expect(screen.getByText('Aprovado · hoje 18h32')).toBeDefined()
     expect(screen.getAllByText('expira em 24 h').length).toBeGreaterThan(0)
 
@@ -638,7 +644,8 @@ describe('ApprovalsView', () => {
       listReturns(permissionApproval({ id: 'ap9' }), blockingApproval())
       renderView()
       await screen.findByRole('button', { name: 'Aprovar push' })
-      expect(screen.getByText('Expirou · ontem 18h32')).toBeDefined()
+      // pedido ontem 18h32, expirou hoje 18h32: o resumo mostra a expiração
+      expect(screen.getByText('Expirou · hoje 18h32')).toBeDefined()
       fireEvent.click(screen.getByRole('button', { name: 'Abrir' }))
       expect(
         await screen.findByText('O push do Rook ficou sem resposta'),

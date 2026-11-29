@@ -4,7 +4,7 @@ import { useId, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { cn } from 'cn'
-import { ClockIcon } from 'lucide-react'
+import { ClockIcon, InfoIcon } from 'lucide-react'
 
 import { AgentFace } from '@/components/agent-face'
 import { RANK_RING } from '@/components/agent-rank'
@@ -25,7 +25,9 @@ type Located = { agent: AgentCard; squad: TeamSquad }
  * `agentId` o agente é fixo (menu do membro); sem ele, "Quem mover" lista os
  * do squad aberto (`fromSquadId`) ou, com `targetSquadId` ("Mover alguém para
  * cá"), os dos outros squads, com o destino já marcado. Agente trabalhando:
- * "As tarefas em andamento terminam aqui; as novas vêm do {squad}."
+ * "As tarefas em andamento terminam aqui; as novas vêm do {squad}." Líder do
+ * squad atual: "{nome} lidera o {squad}. Lá o líder passa a ser o de maior
+ * rank que pode liderar." (Paper 8b).
  */
 export function MoveAgentPanel({
   companyId,
@@ -203,6 +205,16 @@ export function MoveAgentPanel({
       </RadioGroup>
 
       <p className="text-xs font-medium text-text-muted">{t('rule')}</p>
+
+      {current && dest && current.squad.leader?.id === current.agent.id ? (
+        // Paper 8b: quem sai é o líder do squad atual
+        <PanelNote icon={<InfoIcon aria-hidden="true" strokeWidth={1.4} />}>
+          {t('leaderLeaves', {
+            name: current.agent.name,
+            squad: shortSquadName(current.squad.name),
+          })}
+        </PanelNote>
+      ) : null}
 
       {current?.agent.status === 'working' && dest ? (
         <PanelNote icon={<ClockIcon aria-hidden="true" strokeWidth={1.4} />}>

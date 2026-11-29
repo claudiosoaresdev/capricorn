@@ -30,6 +30,19 @@ async function aProposalRun(id: string) {
   return id
 }
 
+/** Espera (sem prazo fixo) até um INSERT de plano neste banco estar esperando um lock. */
+async function waitForInsertBlockedOnLock(): Promise<void> {
+  for (;;) {
+    const [{ waiting }] = await prisma.$queryRaw<[{ waiting: number }]>`
+      SELECT count(*)::int AS waiting FROM pg_stat_activity
+      WHERE datname = current_database()
+        AND wait_event_type = 'Lock'
+        AND query LIKE 'INSERT INTO "public"."Plan"%'`
+    if (waiting > 0) return
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
+
 function aPlan(overrides: Partial<NewPlan> = {}): NewPlan {
   return {
     companyId: world.companyId,
@@ -247,7 +260,10 @@ describe('plans.createDraft', () => {
       ...aPlan({ proposedByRunId: 'run-p2', slug: 'outro' }),
       tasks: [],
     })
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    // barreira explícita: só solta A quando o INSERT de B já está parado no lock do índice
+    // (um rascunho por chat), esperando a transação de A — sem isso, sob carga, B podia chegar
+    // depois do commit de A e substituir o rascunho em vez de perder
+    await waitForInsertBlockedOnLock()
     release()
 
     const [resultA, resultB] = await Promise.allSettled([a, b])

@@ -1482,6 +1482,7 @@
       "destNoLeader": "sem líder · {count, plural, =0 {# agentes} one {# agente} other {# agentes}}",
       "current": "squad atual",
       "rule": "Só squads da mesma equipe. Para mudar de setor, contrate na outra equipe.",
+      "leaderLeaves": "{name} lidera o {squad}. Lá o líder passa a ser o de maior rank que pode liderar.",
       "working": "{name} tem {count, plural, one {# tarefa} other {# tarefas}} em andamento. As tarefas em andamento terminam aqui; as novas vêm do {squad}.",
       "noAgents": "Ninguém para mover.",
       "submit": "Mover {name}",

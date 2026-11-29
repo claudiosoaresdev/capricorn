@@ -72,6 +72,20 @@ describe('MoveAgentPanel', () => {
     })
   })
 
+  it('mover o líder do squad avisa quem passa a liderar lá (Paper 8b)', () => {
+    const { panel } = renderPanel({ agentId: 'a1' })
+    expect(
+      within(panel).getByText(
+        'Vera lidera o Lançamentos. Lá o líder passa a ser o de maior rank que pode liderar.',
+      ),
+    ).toBeDefined()
+  })
+
+  it('quem não lidera não vê o aviso do líder', () => {
+    const { panel } = renderPanel({ agentId: 'a3' })
+    expect(within(panel).queryByText(/lidera o/)).toBeNull()
+  })
+
   it('agente trabalhando: as tarefas em andamento terminam aqui', () => {
     const { panel } = renderPanel({ agentId: 'a2' })
     expect(

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api/client'
@@ -89,16 +89,34 @@ describe('AgentProfileView', () => {
   it('com conversas em outro projeto, Conversar abre o projeto atual', async () => {
     // a conversa mais recente é do p1; o projeto atual é o p5
     mockApi({ history: [historyItem({ projectId: 'p1' })] })
+    // o histórico só chega quando o teste solta: o link é conferido depois dele, sempre
+    const served = get.getMockImplementation()!
+    let deliver!: () => void
+    const delivered = new Promise<void>((resolve) => (deliver = resolve))
+    get.mockImplementation(async (url: string) => {
+      if (url.endsWith('/history')) await delivered
+      return served(url)
+    })
     renderProfile('owner', ['p5'])
 
     await waitFor(() =>
-      expect(
-        screen
-          .getAllByRole('link', { name: 'Conversar com Iara' })[0]
-          ?.getAttribute('href'),
-      ).toBe('/projects/p5/agents/a1'),
+      expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/history$/)),
     )
-    expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/history$/))
+    await act(async () => {
+      deliver()
+      await delivered
+    })
+
+    await waitFor(
+      () =>
+        expect(
+          screen
+            .getAllByRole('link', { name: 'Conversar com Iara' })[0]
+            ?.getAttribute('href'),
+        ).toBe('/projects/p5/agents/a1'),
+      // sob a carga do turbo inteiro o primeiro render passa de 1 s
+      { timeout: 5_000 },
+    )
   })
 
   it('sem conversa, Conversar usa o projeto atual escolhido no seletor', async () => {

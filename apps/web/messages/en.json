@@ -1482,6 +1482,7 @@
       "destNoLeader": "no leader · {count, plural, one {# agent} other {# agents}}",
       "current": "current squad",
       "rule": "Only squads in the same team. To change sector, hire in the other team.",
+      "leaderLeaves": "{name} leads {squad}. There, the leader becomes the highest-ranked agent who can lead.",
       "working": "{name} has {count, plural, one {# task} other {# tasks}} in progress. Tasks in progress finish here; new ones come from {squad}.",
       "noAgents": "No one to move.",
       "submit": "Move {name}",
