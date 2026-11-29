@@ -17,12 +17,10 @@ import type {
   KeyName,
   KeyVaultPort,
 } from '../application/ports/outbound/key-vault.port.js'
+import type { WorkspaceInput } from '../application/ports/outbound/workspace.port.js'
 import type { RunnerConfig } from '../domain/runner-config.js'
 import { CAPRI_BRIEF } from '../testing/agent-brief.js'
-import {
-  createContainer,
-  TASK_ASSIGN_UNSUPPORTED_MESSAGE,
-} from './container.js'
+import { createContainer } from './container.js'
 
 type Json = { id: string; type: string; payload: Record<string, unknown> }
 
@@ -192,6 +190,7 @@ const setup = (
       }
     },
   }
+  const ensured: WorkspaceInput[] = []
   const stop = new AbortController()
   const logs: string[] = []
   const stdout = new PassThrough()
@@ -217,6 +216,12 @@ const setup = (
     keys: vault,
     claudeAuth: { isLoggedIn: () => Promise.resolve(true) },
     brain,
+    workspace: {
+      ensure: (input) => {
+        ensured.push(input)
+        return Promise.resolve(`/wt/${input.slug}`)
+      },
+    },
     fetch: fetchFake,
     logger: {
       info: (m) => logs.push(m),
@@ -239,6 +244,7 @@ const setup = (
     mcpUrls,
     inspected,
     saved,
+    ensured,
     printed: () => printed,
   }
 }
@@ -375,19 +381,14 @@ describe('createContainer', () => {
     await running
   })
 
-  it('acks task.assign without running anything yet', async () => {
-    const server = await startServer(true)
-    const { container, stop, logs } = setup(server.url, 'refresh-0')
-    const running = container.startRunner()
-    await waitFor(() => server.connections[0]?.inbox.length === 1)
-    const conn = server.connections[0]!
-    conn.socket.send(
+  const sendTask = (socket: WebSocket, id: string, runId: string) =>
+    socket.send(
       JSON.stringify({
-        id: 'cmd-task',
+        id,
         type: 'task.assign',
         payload: {
           type: 'task.assign',
-          runId: 'run-task',
+          runId,
           projectId: 'p1',
           agentId: 'a1',
           planId: 'pl1',
@@ -403,10 +404,41 @@ describe('createContainer', () => {
         },
       }),
     )
+
+  it('runs task.assign in the plan worktree; a resent task.assign for a finished run is acked and ignored', async () => {
+    const server = await startServer(true)
+    const { container, stop, ensured, signals } = setup(server.url, 'refresh-0')
+    const running = container.startRunner()
+    await waitFor(() => server.connections[0]?.inbox.length === 1)
+    const conn = server.connections[0]!
+    sendTask(conn.socket, 'cmd-task', 'run-task')
     await waitFor(() => conn.inbox.some((m) => m.type === 'ack'))
 
-    expect(conn.inbox.filter((m) => m.type.startsWith('run.'))).toEqual([])
-    expect(logs).toContain(TASK_ASSIGN_UNSUPPORTED_MESSAGE)
+    // a nuvem reenvia o passo (outro id de comando, mesmo runId): só o ack volta
+    sendTask(conn.socket, 'cmd-task-2', 'run-task')
+    await waitFor(() => conn.inbox.filter((m) => m.type === 'ack').length === 2)
+
+    expect(ensured).toEqual([
+      {
+        projectPath: '/home/ana/projeto',
+        projectId: 'p1',
+        slug: 'x',
+        branch: 'capricorn/plan-x',
+      },
+    ])
+    expect(signals).toHaveLength(1)
+    expect(
+      conn.inbox.filter((m) => m.type.startsWith('run.')).map((m) => m.payload),
+    ).toEqual([
+      { type: 'run.started', runId: 'run-task', seq: 0 },
+      { type: 'run.delta', runId: 'run-task', seq: 1, text: 'cwd /wt/x' },
+      expect.objectContaining({
+        type: 'run.finished',
+        runId: 'run-task',
+        seq: 2,
+        status: 'completed',
+      }),
+    ])
 
     stop.abort()
     await running

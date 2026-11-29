@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { MAX_CONCURRENT_RUNS, RunnerGone, RunRegistry } from './run-registry.js'
+import {
+  FINISHED_RUNS_LIMIT,
+  MAX_CONCURRENT_RUNS,
+  RunnerGone,
+  RunRegistry,
+} from './run-registry.js'
 
 const free = () => new AbortController().signal
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve))
@@ -102,5 +107,25 @@ describe('RunRegistry', () => {
     runs.release('a3')
     await tick()
     expect(after).toBe(true)
+  })
+
+  it('knows a run while it is registered and after it finished, forgetting the oldest past the limit', () => {
+    expect(FINISHED_RUNS_LIMIT).toBe(1000)
+    const runs = new RunRegistry(3, 2)
+    expect(runs.known('r1')).toBe(false)
+    runs.register('r1')
+    expect(runs.known('r1')).toBe(true)
+    runs.unregister('r1')
+    expect(runs.known('r1')).toBe(true)
+    runs.register('r2')
+    runs.unregister('r2')
+    runs.register('r3')
+    runs.unregister('r3')
+    // limite 2: o mais antigo sai
+    expect(['r1', 'r2', 'r3'].map((runId) => runs.known(runId))).toEqual([
+      false,
+      true,
+      true,
+    ])
   })
 })

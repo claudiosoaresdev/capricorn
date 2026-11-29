@@ -16,6 +16,7 @@ import { KeyringKeyVault } from '../adapters/outbound/keyring/keyring-key-vault.
 import { agentModel } from '../adapters/outbound/mastra/agent-model.js'
 import { MastraAgentBrain } from '../adapters/outbound/mastra/mastra-agent-brain.adapter.js'
 import { PermissionMcpServer } from '../adapters/outbound/permissions/permission-mcp-server.adapter.js'
+import { GitWorkspace } from '../adapters/outbound/workspace/git-workspace.adapter.js'
 import { PendingApprovals } from '../application/pending-approvals.js'
 import type { AgentBrainPort } from '../application/ports/outbound/agent-brain.port.js'
 import type { ClaudeAuthPort } from '../application/ports/outbound/claude-code.port.js'
@@ -23,9 +24,11 @@ import type { ConfigStorePort } from '../application/ports/outbound/config-store
 import type { FolderInspectorPort } from '../application/ports/outbound/folder-inspector.port.js'
 import type { FolderPickerPort } from '../application/ports/outbound/folder-picker.port.js'
 import type { KeyVaultPort } from '../application/ports/outbound/key-vault.port.js'
+import type { WorkspacePort } from '../application/ports/outbound/workspace.port.js'
 import { RunRegistry } from '../application/run-registry.js'
 import { CancelRun } from '../application/use-cases/cancel-run.use-case.js'
 import { HandleChatMessage } from '../application/use-cases/handle-chat-message.use-case.js'
+import { HandleTaskAssign } from '../application/use-cases/handle-task-assign.use-case.js'
 import { InspectFolder } from '../application/use-cases/inspect-folder.use-case.js'
 import { LinkProject } from '../application/use-cases/link-project.use-case.js'
 import { PickFolder } from '../application/use-cases/pick-folder.use-case.js'
@@ -40,6 +43,8 @@ export interface ContainerOptions {
   readonly brain?: AgentBrainPort
   readonly picker?: FolderPickerPort
   readonly inspector?: FolderInspectorPort
+  /** Worktree dos planos (`~/.capricorn/worktrees/<projectId>/<slug>`). */
+  readonly workspace?: WorkspacePort
   readonly fetch?: typeof fetch
   readonly logger?: Logger
   readonly stdin?: NodeJS.ReadableStream & { isTTY?: boolean }
@@ -52,11 +57,10 @@ export interface ContainerOptions {
 
 const SHUTDOWN_TIMEOUT_MS = 5000
 
-/** Este runner ainda não executa passos de plano (`task.assign`). */
-export const TASK_ASSIGN_UNSUPPORTED_MESSAGE =
-  'Este runner ainda não executa tarefas de plano (task.assign).'
 /** Limite das chamadas ao `git` ao ler a pasta. O seletor de pastas não tem limite. */
 const GIT_TIMEOUT_MS = 10_000
+/** Limite de cada `git` da worktree do plano: o checkout de um repositório grande demora. */
+const WORKTREE_TIMEOUT_MS = 120_000
 
 const aborted = (signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -82,6 +86,9 @@ export function createContainer(options: ContainerOptions): CliDeps {
       nodeExecFile({ timeoutMs: GIT_TIMEOUT_MS }),
       nodeFolderFs,
     )
+  const workspace =
+    options.workspace ??
+    new GitWorkspace(nodeExecFile({ timeoutMs: WORKTREE_TIMEOUT_MS }))
   const logger = options.logger ?? consoleLogger
   const stdin = options.stdin ?? process.stdin
   const stdout = options.stdout ?? process.stdout
@@ -117,14 +124,16 @@ export function createContainer(options: ContainerOptions): CliDeps {
     const runs = new RunRegistry()
     const pending = new PendingApprovals()
     const permissionServer = new PermissionMcpServer(pending, logger)
-    const handle = new HandleChatMessage({
+    const runDeps = {
       brain,
       claudeAuth,
       config,
       link,
       runs,
       permissionServer,
-    })
+    }
+    const handle = new HandleChatMessage(runDeps)
+    const handleTask = new HandleTaskAssign({ ...runDeps, workspace })
     const resolveApproval = new ResolveApproval(pending)
     const cancel = new CancelRun(runs)
     const pick = new PickFolder({ picker, link })
@@ -145,9 +154,7 @@ export function createContainer(options: ContainerOptions): CliDeps {
         case 'approval.resolved':
           return resolveApproval.execute(command)
         case 'task.assign':
-          // executar o passo do plano é da Task 11 (marco 5): até lá, confirma sem rodar
-          logger.warn(TASK_ASSIGN_UNSUPPORTED_MESSAGE)
-          return Promise.resolve()
+          return handleTask.execute(command)
       }
     })
     try {
@@ -157,7 +164,7 @@ export function createContainer(options: ContainerOptions): CliDeps {
     } finally {
       // Desligando: as respostas em andamento param (o `claude` e o Mastra recebem o abort),
       // os `run.finished{cancelled}` e os acks dos comandos chegam à nuvem e só então fecha.
-      // Sem isso, a nuvem reenviaria o `chat.message` e o próximo processo rodaria de novo.
+      // Sem isso, a nuvem reenviaria o `chat.message` (ou o `task.assign`) e o próximo processo rodaria de novo.
       // Quem esperava a Sua vez termina `failed` (o pedido continua lá, mas a execução não volta).
       for (const runId of pending.waitingRuns()) {
         pending.failRun(runId, RUNNER_GONE_MESSAGE)
