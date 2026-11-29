@@ -78,7 +78,10 @@ describe('FeedView', () => {
       generalThread({ postCount: 2 }),
       taskThread(),
     ])
-    vi.mocked(listFeedPosts).mockResolvedValue(paperPosts())
+    vi.mocked(listFeedPosts).mockResolvedValue({
+      posts: paperPosts(),
+      responding: [],
+    })
   })
 
   it('cabeçalho "Feed" e "{projeto} · {n} threads · tudo que os agentes conversam"; padrão: a Geral', async () => {
@@ -152,7 +155,7 @@ describe('FeedView', () => {
 
   it('vazio: "Nada no feed ainda", o texto do Paper e "Pedir algo à Capri" para o chat dela', async () => {
     vi.mocked(listFeedThreads).mockResolvedValue([generalThread()])
-    vi.mocked(listFeedPosts).mockResolvedValue([])
+    vi.mocked(listFeedPosts).mockResolvedValue({ posts: [], responding: [] })
     renderFeed()
     expect(
       await screen.findByRole('heading', { name: 'Nada no feed ainda' }),
@@ -179,7 +182,7 @@ describe('FeedView', () => {
   it('vazio sem a Capri: sem o botão', async () => {
     vi.mocked(listTeams).mockResolvedValue({ capri: null, teams: [] })
     vi.mocked(listFeedThreads).mockResolvedValue([generalThread()])
-    vi.mocked(listFeedPosts).mockResolvedValue([])
+    vi.mocked(listFeedPosts).mockResolvedValue({ posts: [], responding: [] })
     renderFeed()
     await screen.findByRole('heading', { name: 'Nada no feed ainda' })
     await waitFor(() => expect(listTeams).toHaveBeenCalled())

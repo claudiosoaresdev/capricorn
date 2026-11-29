@@ -6,6 +6,7 @@ import type {
   PlanAgent,
   PlanStatus,
   PlanTask,
+  PlanTaskActivity,
   PlanTaskStatus,
   PlanView,
 } from '@/lib/api/types'
@@ -56,20 +57,26 @@ export function agentOf(task: PlanTask): PlanAgent | null {
 export const runningCount = (plan: PlanView) =>
   allTasks(plan).filter(isTaskActive).length
 
-/** Agentes trabalhando agora (sem repetir) e quantos passos esperam vaga. */
-export function activity(plan: PlanView) {
-  const active = allTasks(plan).filter(isTaskActive)
-  const agents = new Set(
-    active.flatMap((task) => {
-      const agent = agentOf(task)
-      return agent ? [agent.id] : []
-    }),
+/** O que os agentes fazem agora na tarefa: a dela e a das subtarefas da rodada. */
+export const activitiesOf = (task: PlanTask): PlanTaskActivity[] =>
+  [task, ...task.subtasks].flatMap((step) =>
+    step.activity ? [step.activity] : [],
   )
-  return {
-    agents: agents.size,
-    queued: active.filter((task) => task.queued).length,
-  }
-}
+
+/**
+ * "Começando" (Paper "Plano · Iniciado · Começando"): o plano rodando antes
+ * de qualquer agente pegar a primeira tarefa (ninguém trabalhando nem na
+ * fila, nada pronto).
+ */
+export const isPlanStarting = (plan: PlanView) =>
+  plan.status === 'running' &&
+  plan.working === 0 &&
+  plan.queued === 0 &&
+  !allTasks(plan).some((task) => task.status === 'done')
+
+/** As tarefas que os líderes recebem ao começar: as sem dependência. */
+export const startingTasks = (plan: PlanView) =>
+  plan.tasks.filter((task) => task.dependsOn.length === 0)
 
 /**
  * Camadas do grafo: a tarefa fica uma camada abaixo da dependência mais

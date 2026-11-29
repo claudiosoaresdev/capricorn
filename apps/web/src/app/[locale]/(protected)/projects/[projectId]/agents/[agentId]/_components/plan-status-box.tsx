@@ -92,7 +92,9 @@ function noCreditSquads(plan: PlanView) {
 
 /**
  * O que acontece com o plano, abaixo do cartão no chat: "O plano começou"
- * (a API não diz quem iniciou ou cancelou, então o texto é neutro), as linhas
+ * (a API não diz quem iniciou ou cancelou, então o texto é neutro), quantos
+ * agentes trabalham e quantos esperam (Paper "Rodando · O que cada agente
+ * faz"), as linhas
  * "Tarefa {n} na fila", os cartões de passo (Paper "Pausado · Sem
  * aprovação", "Falhou", "Sem crédito" e, da Task 17, "Sem líder", "Sem
  * revisor" e "Cancelado") e, no fim, "Plano Concluído" com
@@ -128,6 +130,15 @@ export function PlanStatusBox({
       {plan.startedAt ? (
         <SystemLine tone="live">
           {t('timeline.started', { time: fmt.time(plan.startedAt) })}
+        </SystemLine>
+      ) : null}
+
+      {plan.status === 'running' && plan.working + plan.queued > 0 ? (
+        <SystemLine tone="live">
+          {t('timeline.working', {
+            working: plan.working,
+            queued: plan.queued,
+          })}
         </SystemLine>
       ) : null}
 

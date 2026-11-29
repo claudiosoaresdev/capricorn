@@ -9,12 +9,14 @@ import {
 } from '@/testing/plan-fixtures'
 
 import {
-  activity,
+  activitiesOf,
   agentOf,
   isPlanActive,
   isPlanFinished,
+  isPlanStarting,
   layersOf,
   squadCount,
+  startingTasks,
 } from './plan-format'
 
 describe('plan-format', () => {
@@ -39,18 +41,41 @@ describe('plan-format', () => {
     expect(agentOf(subtask())).toBe(juno)
   })
 
-  it('atividade: agentes sem repetir, sem agente não conta, e os na fila', () => {
-    const plan = withTasks(planView(), {
-      1: {
-        status: 'working',
-        subtasks: [
-          subtask({ status: 'working' }),
-          subtask({ id: 'x', status: 'working', queued: true }),
-          subtask({ id: 'y', status: 'working', assignee: null }),
-        ],
-      },
+  it('atividade: a da tarefa e a das subtarefas, sem as nulas', () => {
+    const working = {
+      agentId: 'juno',
+      agentName: 'Juno',
+      state: 'working' as const,
+      summary: 'Rodando npm run build',
+      at: '2026-11-29T21:30:00.000Z',
+    }
+    const queued = { ...working, state: 'queued' as const, summary: null }
+    const task = planTask({
+      activity: working,
+      subtasks: [subtask(), subtask({ id: 'x', activity: queued })],
     })
-    expect(activity(plan)).toEqual({ agents: 2, queued: 1 })
+    expect(activitiesOf(task)).toEqual([working, queued])
+    expect(activitiesOf(planTask())).toEqual([])
+  })
+
+  it('começando: rodando, ninguém trabalhando nem na fila e nada pronto', () => {
+    const plan = planView({ status: 'running' })
+    expect(isPlanStarting(plan)).toBe(true)
+    expect(isPlanStarting({ ...plan, status: 'awaiting_start' })).toBe(false)
+    expect(isPlanStarting({ ...plan, working: 1 })).toBe(false)
+    expect(isPlanStarting({ ...plan, queued: 1 })).toBe(false)
+    expect(isPlanStarting(withTasks(plan, { 1: { status: 'done' } }))).toBe(
+      false,
+    )
+    expect(
+      isPlanStarting(
+        withTasks(plan, { 1: { status: 'working', subtasks: [subtask()] } }),
+      ),
+    ).toBe(false)
+  })
+
+  it('tarefas que começam: as sem dependência', () => {
+    expect(startingTasks(planView()).map((task) => task.n)).toEqual([1, 2])
   })
 
   it('camadas pela dependência mais funda; dependência desconhecida vai para o topo', () => {

@@ -41,6 +41,7 @@ export const planTask = (over: Partial<PlanTask> = {}): PlanTask => ({
   reworks: 0,
   failureReason: null,
   queued: false,
+  activity: null,
   pausedApproval: null,
   threadId: null,
   subtasks: [],
@@ -124,6 +125,8 @@ export const planView = (over: Partial<PlanView> = {}): PlanView => ({
   finishedAt: null,
   fichaPath: 'docs/funcionalidades/central-de-ajuda.md',
   tasks: helpCenterTasks(),
+  working: 0,
+  queued: 0,
   ...over,
 })
 

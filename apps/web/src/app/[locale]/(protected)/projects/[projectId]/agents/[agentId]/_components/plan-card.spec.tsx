@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PlanView } from '@/lib/api/types'
 import { startPlan } from '@/services/plans.service'
 import { apiError } from '@/testing/api-error'
-import { at, planView } from '@/testing/plan-fixtures'
+import { at, planView, subtask, withTasks } from '@/testing/plan-fixtures'
 import { renderWithProviders } from '@/testing/providers'
 
 import { PlanCard } from './plan-card'
@@ -144,5 +144,63 @@ describe('PlanCard', () => {
     cleanup()
     renderCard(planView({ status: 'completed' }))
     expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('começando: "Começando o plano…", quem recebe as tarefas e a estimativa', () => {
+    renderCard(planView({ status: 'running', startedAt: at(18, 22) }))
+    const footer = within(screen.getByRole('status'))
+    expect(footer.getByText('Começando o plano…')).toBeDefined()
+    expect(
+      footer.getByText('Nyx e Vex recebem as tarefas 1 e 2 em instantes'),
+    ).toBeDefined()
+    expect(footer.getByText('estimativa US$ 3,80 · ~40 min')).toBeDefined()
+  })
+
+  it('começando sem líderes: o texto genérico', () => {
+    renderCard(
+      withTasks(planView({ status: 'running' }), {
+        1: { leader: null },
+        2: { leader: null },
+      }),
+    )
+    expect(
+      screen.getByText('Os líderes recebem as tarefas em instantes'),
+    ).toBeDefined()
+  })
+
+  it('rodando: a atividade de cada agente sob a tarefa', () => {
+    const working = {
+      agentId: 'juno',
+      agentName: 'Juno',
+      state: 'working' as const,
+      summary: 'Rodando npm run build',
+      at: at(18, 30),
+    }
+    renderCard(
+      withTasks(planView({ status: 'running', working: 1, queued: 1 }), {
+        1: {
+          status: 'working',
+          subtasks: [
+            subtask({ status: 'working', activity: working }),
+            subtask({
+              id: 'st2',
+              status: 'working',
+              queued: true,
+              activity: { ...working, state: 'queued', summary: null },
+            }),
+          ],
+        },
+      }),
+    )
+    expect(screen.queryByRole('status')).toBeNull()
+    const lines = within(
+      screen.getByRole('list', { name: 'Atividade agora na tarefa 1' }),
+    )
+      .getAllByRole('listitem')
+      .map((row) => row.textContent)
+    expect(lines).toEqual([
+      'Juno · Rodando npm run build',
+      'Juno · na fila · entra quando terminar o que está fazendo',
+    ])
   })
 })

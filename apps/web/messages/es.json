@@ -1507,14 +1507,20 @@
       "replaced": "Sustituido",
       "replacedAt": "sustituido a las {time}",
       "cancelled": "Cancelado",
-      "cancelledAt": "{done} de {total} listas · cancelado a las {time}"
+      "cancelledAt": "{done} de {total} listas · cancelado a las {time}",
+      "starting": {
+        "title": "Comenzando el plan…",
+        "leaders": "{leaders} {count, plural, one {recibe la tarea {list}} other {reciben las tareas {list}}} en instantes",
+        "generic": "Los líderes reciben las tareas en instantes"
+      }
     },
     "timeline": {
       "started": "El plan empezó · {time}",
       "cancelled": "El plan fue cancelado · {time}",
       "completed": "Plan <strong>Concluido</strong> · {time} · Documentar escribió la ficha",
       "source": "Fuente: <code>{file}</code> · {elapsed} · US$ {cost} estimado",
-      "queued": "Tarea {n} en cola · el runner ya ejecuta 3 ejecuciones · {agent} entra cuando una termine"
+      "queued": "Tarea {n} en cola · el runner ya ejecuta 3 ejecuciones · {agent} entra cuando una termine",
+      "working": "{working, plural, one {# agente trabajando} other {# agentes trabajando}}{queued, plural, =0 {} other { · # en cola}} · el runner ejecuta hasta 3 a la vez, 1 por agente"
     },
     "box": {
       "task": "Tarea {n} · {title}",
@@ -1581,18 +1587,21 @@
         "completed": "Concluido",
         "cancelled": "Cancelado",
         "waiting_leader": "Sin líder",
-        "waiting_reviewer": "Sin revisor"
+        "waiting_reviewer": "Sin revisor",
+        "starting": "Comenzando"
       },
       "detail": {
         "awaiting_start": "· {tasks, plural, one {# tarea} other {# tareas}} · {squads, plural, one {# squad} other {# squads}} · nada en marcha",
-        "running": "· {done} de {total} listas · {agents, plural, one {# agente} other {# agentes}}{queued, plural, =0 {} other { · # en cola}} · {elapsed}",
+        "running": "· {working, plural, one {# agente trabajando} other {# agentes trabajando}}{queued, plural, =0 {} other { · # en cola}} · {elapsed}",
         "waiting_leader": "· tarea {n} esperando líder · {done} de {total} listas",
         "waiting_reviewer": "· tarea {n} esperando revisor · {done} de {total} listas",
         "paused": "· {count, plural, one {# paso sin aprobación} other {# pasos sin aprobación}} · {done} de {total} listas",
         "failed": "· la tarea {n} falló · {done} de {total} listas",
         "no_credit": "· {squad} en el límite · {done} de {total} listas",
         "completed": "· {done} de {total} listas · {elapsed} · US$ {cost}",
-        "cancelled": "· {done} de {total} listas · cancelado a las {time}"
+        "cancelled": "· {done} de {total} listas · cancelado a las {time}",
+        "starting": "· entregando {count, plural, one {la tarea {list} al líder} other {las tareas {list} a los líderes}}",
+        "runningIdle": "· {done} de {total} listas · {elapsed}"
       },
       "cancel": "Cancelar plan",
       "confirm": {
@@ -1625,7 +1634,8 @@
         "failed": "Falló",
         "cancelled": "Cancelado",
         "noLeader": "Sin líder",
-        "noReviewer": "Sin revisor"
+        "noReviewer": "Sin revisor",
+        "starting": "Comenzando"
       },
       "detail": {
         "leaderDistributes": "· el líder distribuye",
@@ -1637,11 +1647,19 @@
         "failed": "· {count, plural, one {# intento} other {# intentos}}",
         "stoppedAt": "· paró en {done} de {total}",
         "notStarted": "· no empezó",
-        "openTeams": "· Abrir Equipos →"
+        "openTeams": "· Abrir Equipos →",
+        "goesTo": "· va para {agent}",
+        "agents": "· {count, plural, one {# agente} other {# agentes}}"
       },
-      "subtasks": "Subtareas de la tarea {n}"
+      "subtasks": "Subtareas de la tarea {n}",
+      "activity": "Actividad ahora en la tarea {n}"
     },
-    "capri": "Capri"
+    "capri": "Capri",
+    "activity": {
+      "working": "trabajando",
+      "queued": "en cola",
+      "queuedLong": "en cola · entra cuando termine lo que está haciendo"
+    }
   },
   "feed": {
     "pageTitle": "Feed del proyecto",
@@ -1697,7 +1715,9 @@
       "approval": "Tu turno",
       "openApproval": "Abrir en Tu turno →",
       "mentioned": "Se convirtió en mensaje para <strong>{agent}</strong> · entra en su próximo turno",
-      "you": "Tú"
+      "you": "Tú",
+      "noMention": "Ningún agente fue llamado. Para que un agente responda, menciónalo con @.",
+      "call": "Llamar a @{agent}"
     },
     "composer": {
       "placeholderTask": "Escribe en el hilo · usa @ para hablar con un agente",
@@ -1721,6 +1741,11 @@
     },
     "goneTask": "Tarea eliminada",
     "subtitleNoProject": "{count, plural, one {# hilo} other {# hilos}} · todo lo que conversan los agentes",
-    "refreshError": "No se pudo actualizar el feed."
+    "refreshError": "No se pudo actualizar el feed.",
+    "responding": {
+      "label": "Quién va a responder",
+      "working": "<strong>{agent}</strong> está respondiendo",
+      "waiting": "<strong>{agent}</strong> va a responder cuando termine lo que está haciendo"
+    }
   }
 }

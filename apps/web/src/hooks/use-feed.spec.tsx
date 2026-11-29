@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { FeedPost, FeedResponding } from '@/lib/api/types'
 import {
   listFeedPosts,
   listFeedThreads,
@@ -12,6 +13,7 @@ import {
   feedPost,
   generalThread,
 } from '@/testing/feed-fixtures'
+import { vex } from '@/testing/plan-fixtures'
 import { createHookWrapper } from '@/testing/providers'
 
 import {
@@ -19,7 +21,10 @@ import {
   type FeedPostsData,
   feedPostsQueryKey,
   feedThreadsQueryKey,
+  keepResponding,
+  RESPONDING_GRACE_MS,
   useFeedPosts,
+  useFeedResponding,
   useFeedThreads,
   useMentionables,
   usePostToFeed,
@@ -31,6 +36,57 @@ vi.mock('@/services/feed.service', () => ({
   postToFeed: vi.fn(),
   listMentionables: vi.fn(),
 }))
+
+/** Uma leitura da thread: os posts e quem está respondendo. */
+const page = (posts: FeedPost[], responding: FeedResponding[] = []) => ({
+  posts,
+  responding,
+})
+
+const vexWorking: FeedResponding = {
+  agentId: 'vex',
+  agentName: 'Vex',
+  state: 'working',
+  summary: 'Lendo search/sinonimos.json',
+}
+
+describe('keepResponding', () => {
+  const kept = { ...vexWorking, leftAt: null }
+
+  it('quem está na lista da API vem primeiro, na ordem dela', () => {
+    const pip = { ...vexWorking, agentId: 'pip', agentName: 'Pip' }
+    expect(keepResponding([], [vexWorking, pip], [], 1000)).toEqual([
+      kept,
+      { ...pip, leftAt: null },
+    ])
+  })
+
+  it('quem saiu fica até o post dele chegar ou o prazo passar', () => {
+    const left = keepResponding([kept], [], [], 1000)
+    expect(left).toEqual([{ ...vexWorking, leftAt: 1000 }])
+    // ainda no prazo
+    expect(
+      keepResponding(left, [], [], 1000 + RESPONDING_GRACE_MS - 1),
+    ).toEqual(left)
+    // o prazo passou
+    expect(keepResponding(left, [], [], 1000 + RESPONDING_GRACE_MS)).toEqual([])
+    // o post do agente chegou
+    expect(keepResponding(left, [], [feedPost()], 1001)).toEqual([])
+    expect(
+      keepResponding(
+        [kept],
+        [],
+        [feedPost({ author: { kind: 'agent', agent: null } })],
+        1000,
+      ),
+    ).toEqual([{ ...vexWorking, leftAt: 1000 }])
+  })
+
+  it('quem volta para a lista da API perde o prazo', () => {
+    const left = [{ ...vexWorking, leftAt: 1000 }]
+    expect(keepResponding(left, [vexWorking], [], 2000)).toEqual([kept])
+  })
+})
 
 describe('use-feed', () => {
   beforeEach(() => vi.resetAllMocks())
@@ -56,9 +112,9 @@ describe('use-feed', () => {
     const first = feedPost({ id: 'a' })
     const second = feedPost({ id: 'b', createdAt: '2026-11-29T21:30:00.000Z' })
     vi.mocked(listFeedPosts)
-      .mockResolvedValueOnce([first])
-      .mockResolvedValueOnce([first, second])
-      .mockResolvedValue([])
+      .mockResolvedValueOnce(page([first]))
+      .mockResolvedValueOnce(page([first, second]))
+      .mockResolvedValue(page([]))
     const { wrapper } = createHookWrapper()
     const { result } = renderHook(() => useFeedPosts('c1', 'p1', 'th1'), {
       wrapper,
@@ -122,6 +178,7 @@ describe('use-feed', () => {
     queryClient.setQueryData<FeedPostsData>(key, {
       posts: [feedPost()],
       cursor,
+      responding: [],
     })
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
     const { result } = renderHook(() => usePostToFeed('c1', 'p1', 'th1'), {
@@ -144,9 +201,9 @@ describe('use-feed', () => {
     const other = feedPost({ id: 'b', createdAt: '2026-12-01T10:01:00.000Z' })
     const mine = feedPost({ id: 'c', createdAt: '2026-12-01T10:02:00.000Z' })
     vi.mocked(listFeedPosts)
-      .mockResolvedValueOnce([first])
-      .mockResolvedValueOnce([other, mine])
-      .mockResolvedValue([])
+      .mockResolvedValueOnce(page([first]))
+      .mockResolvedValueOnce(page([other, mine]))
+      .mockResolvedValue(page([]))
     vi.mocked(postToFeed).mockResolvedValue({ post: mine, mentioned: [] })
     const { wrapper } = createHookWrapper()
     const { result } = renderHook(
@@ -185,6 +242,60 @@ describe('use-feed', () => {
     await act(() => result.current.mutateAsync('oi'))
     expect(
       queryClient.getQueryData(feedPostsQueryKey('c1', 'p1', 'th1')),
-    ).toEqual({ posts: [feedPost()], cursor: null })
+    ).toEqual({ posts: [feedPost()], cursor: null, responding: [] })
+  })
+
+  it('useFeedResponding: quem responde segue na tela até o post chegar ou 10 s depois de sair', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const reply = feedPost({
+      id: 'reply',
+      author: { kind: 'agent', agent: vex },
+    })
+    vi.mocked(listFeedPosts)
+      .mockResolvedValueOnce(page([], [vexWorking]))
+      .mockResolvedValueOnce(page([]))
+      .mockResolvedValueOnce(page([]))
+      .mockResolvedValueOnce(page([]))
+      .mockResolvedValueOnce(page([], [vexWorking]))
+      .mockResolvedValue(page([reply]))
+    const { wrapper } = createHookWrapper()
+    const { result } = renderHook(() => useFeedResponding('c1', 'p1', 'th1'), {
+      wrapper,
+    })
+    const names = () => result.current.data?.map((item) => item.agentName)
+    await waitFor(() => expect(names()).toEqual(['Vex']))
+    // saiu da lista: segue na tela por 10 s
+    await vi.advanceTimersByTimeAsync(FEED_REFETCH_MS)
+    await waitFor(() => expect(listFeedPosts).toHaveBeenCalledTimes(2))
+    expect(names()).toEqual(['Vex'])
+    await vi.advanceTimersByTimeAsync(FEED_REFETCH_MS)
+    await waitFor(() => expect(listFeedPosts).toHaveBeenCalledTimes(3))
+    expect(names()).toEqual(['Vex'])
+    await vi.advanceTimersByTimeAsync(FEED_REFETCH_MS)
+    await waitFor(() => expect(names()).toEqual([]))
+    // de volta e, depois, o post dele chega
+    await vi.advanceTimersByTimeAsync(FEED_REFETCH_MS)
+    await waitFor(() => expect(names()).toEqual(['Vex']))
+    await vi.advanceTimersByTimeAsync(FEED_REFETCH_MS)
+    await waitFor(() => expect(names()).toEqual([]))
+  })
+
+  it('usePostToFeed guarda quem está respondendo', async () => {
+    vi.mocked(postToFeed).mockResolvedValue({ post: feedPost(), mentioned: [] })
+    const { wrapper, queryClient } = createHookWrapper()
+    const key = feedPostsQueryKey('c1', 'p1', 'th1')
+    const responding = [{ ...vexWorking, leftAt: null }]
+    queryClient.setQueryData<FeedPostsData>(key, {
+      posts: [],
+      cursor: null,
+      responding,
+    })
+    const { result } = renderHook(() => usePostToFeed('c1', 'p1', 'th1'), {
+      wrapper,
+    })
+    await act(() => result.current.mutateAsync('oi'))
+    expect(queryClient.getQueryData<FeedPostsData>(key)?.responding).toEqual(
+      responding,
+    )
   })
 })

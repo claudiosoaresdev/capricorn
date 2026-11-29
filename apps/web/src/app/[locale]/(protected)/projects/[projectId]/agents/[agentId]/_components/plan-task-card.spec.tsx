@@ -1,8 +1,9 @@
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
-import type { PlanTask } from '@/lib/api/types'
+import type { PlanTask, PlanTaskActivity } from '@/lib/api/types'
 import {
+  at,
   capriAgent,
   helpCenterTasks,
   juno,
@@ -10,6 +11,7 @@ import {
   pip,
   planTask,
   subtask,
+  vex,
 } from '@/testing/plan-fixtures'
 import { renderWithProviders } from '@/testing/providers'
 
@@ -25,8 +27,20 @@ vi.mock('@/i18n/navigation', () => ({
 
 const [guias, , visual, verify, documentar] = helpCenterTasks()
 
-const renderCard = (task: PlanTask) =>
-  renderWithProviders(<PlanTaskCard task={task} />)
+const renderCard = (task: PlanTask, starting = false) =>
+  renderWithProviders(<PlanTaskCard task={task} starting={starting} />)
+
+const doing = (
+  agentName: string,
+  summary: string | null,
+  state: PlanTaskActivity['state'] = 'working',
+): PlanTaskActivity => ({
+  agentId: agentName.toLowerCase(),
+  agentName,
+  state,
+  summary,
+  at: at(18, 30),
+})
 
 /** A linha de status do cartão (rótulo + detalhe). */
 const statusLine = () =>
@@ -215,5 +229,74 @@ describe('PlanTaskCard', () => {
     b.unmount()
     renderCard(guias!)
     expect(screen.queryByText(/^após/)).toBeNull()
+  })
+
+  it('atividade agora: o que cada agente faz, no lugar da lista de subtarefas', () => {
+    renderCard(
+      planTask({
+        status: 'working',
+        subtasks: [
+          subtask({
+            status: 'working',
+            activity: doing('Juno', 'Rodando npm run build'),
+          }),
+          subtask({
+            id: 'st2',
+            assignee: pip,
+            status: 'working',
+            activity: doing('Pip', 'Lendo app/page.tsx'),
+          }),
+          subtask({
+            id: 'st3',
+            status: 'working',
+            queued: true,
+            activity: doing('Juno', null, 'queued'),
+          }),
+        ],
+      }),
+    )
+    expect(statusLine()).toBe('Trabalhando· 0 de 3')
+    expect(
+      screen.queryByRole('list', { name: 'Subtarefas da tarefa 1' }),
+    ).toBeNull()
+    const rows = within(
+      screen.getByRole('list', { name: 'Atividade agora na tarefa 1' }),
+    )
+      .getAllByRole('listitem')
+      .map((row) => row.textContent)
+    expect(rows).toEqual([
+      'Juno · Rodando npm run build',
+      'Pip · Lendo app/page.tsx',
+      'Juno · na fila',
+    ])
+  })
+
+  it('trabalhando sem subtarefas: "{k} agente" e a atividade do líder', () => {
+    renderCard(
+      planTask({
+        n: 2,
+        status: 'working',
+        leader: vex,
+        activity: doing('Vex', 'Escrevendo src/busca.ts'),
+      }),
+    )
+    expect(statusLine()).toBe('Trabalhando· 1 agente')
+    expect(screen.getByText('src/busca.ts')).toBeDefined()
+  })
+
+  it('trabalhando sem ferramenta ainda: "{agente} · trabalhando"', () => {
+    renderCard(planTask({ status: 'working', activity: doing('Nyx', null) }))
+    expect(
+      screen.getByRole('list', { name: 'Atividade agora na tarefa 1' })
+        .textContent,
+    ).toBe('Nyx · trabalhando')
+  })
+
+  it('começando: "Começando · vai para {líder}" (sem líder, só o rótulo)', () => {
+    const a = renderCard(guias!, true)
+    expect(statusLine()).toBe('Começando· vai para Nyx')
+    a.unmount()
+    renderCard(planTask({ leader: null }), true)
+    expect(statusLine()).toBe('Começando')
   })
 })

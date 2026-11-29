@@ -3,6 +3,7 @@ import type {
   FeedMentionable,
   FeedPost,
   FeedPostResult,
+  FeedResponding,
   FeedThread,
 } from '@/lib/api/types'
 
@@ -32,21 +33,25 @@ export async function listFeedThreads(
   return data.threads
 }
 
+/** Uma leitura da thread: os posts e quem uma pessoa chamou e ainda não respondeu. */
+export type FeedPostsPage = { posts: FeedPost[]; responding: FeedResponding[] }
+
 /**
  * Até 50 posts, do mais antigo ao mais novo: sem cursor, os mais novos; com
- * ele, os que vieram depois (mesmo milissegundo desempata pelo id).
+ * ele, os que vieram depois (mesmo milissegundo desempata pelo id). Quem está
+ * respondendo vem inteiro em toda leitura.
  */
 export async function listFeedPosts(
   companyId: string,
   projectId: string,
   threadId: string,
   cursor?: FeedCursor,
-): Promise<FeedPost[]> {
-  const { data } = await api.get<{ posts: FeedPost[] }>(
+): Promise<FeedPostsPage> {
+  const { data } = await api.get<FeedPostsPage>(
     postsPath(companyId, projectId, threadId),
     { params: cursor ? { ...cursor } : {} },
   )
-  return data.posts
+  return { posts: data.posts, responding: data.responding }
 }
 
 /** Posta na thread; cada `@Nome` da lista do @ vira mensagem para o agente. */

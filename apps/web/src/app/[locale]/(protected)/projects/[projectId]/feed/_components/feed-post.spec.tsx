@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { feedPost, paperPosts } from '@/testing/feed-fixtures'
@@ -162,5 +162,40 @@ describe('TaskStatusChip', () => {
     expect(screen.getByText('Sem líder').className).toContain('text-warn-text')
     expect(screen.getByText('Falhou').className).toContain('text-danger-text')
     expect(screen.getByText('Cancelado').className).toContain('text-text-muted')
+  })
+
+  it('pessoa sem menção (enviado agora): o aviso e "Chamar @{agente}"', () => {
+    const onCall = vi.fn()
+    renderWithProviders(
+      <FeedPost
+        post={feedPost({
+          author: { kind: 'person', userId: 'u1', name: 'Ana' },
+          text: 'Prioriza os termos de instalação.',
+        })}
+        projectId="p1"
+        noMention={{ agent: 'Vex', onCall }}
+      />,
+    )
+    expect(
+      screen.getByText(
+        'Nenhum agente foi chamado. Para um agente responder, mencione com @.',
+      ),
+    ).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Chamar @Vex' }))
+    expect(onCall).toHaveBeenCalledWith('Vex')
+  })
+
+  it('sem menção e sem a quem chamar: só o aviso', () => {
+    renderWithProviders(
+      <FeedPost
+        post={feedPost({
+          author: { kind: 'person', userId: 'u1', name: 'Ana' },
+        })}
+        projectId="p1"
+        noMention={{}}
+      />,
+    )
+    expect(screen.getByText(/Nenhum agente foi chamado/)).toBeDefined()
+    expect(screen.queryByRole('button')).toBeNull()
   })
 })

@@ -1,6 +1,6 @@
 'use client'
 
-import { useTranslations } from 'next-intl'
+import { useFormatter, useTranslations } from 'next-intl'
 
 import { cn } from 'cn'
 import { Play } from 'lucide-react'
@@ -9,13 +9,23 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Spinner } from '@/components/ui/spinner'
 import { useStartPlan } from '@/hooks/use-plan-actions'
 import { errorMessageKey } from '@/lib/api/errors'
 import type { PlanTask, PlanView } from '@/lib/api/types'
 
 import { CancelPlanButton } from './plan-cancel'
-import { doneCount, squadCount, usePlanFormat } from './plan-format'
+import {
+  activitiesOf,
+  agentOf,
+  doneCount,
+  isPlanStarting,
+  squadCount,
+  startingTasks,
+  usePlanFormat,
+} from './plan-format'
 import { PlanGlyph } from './plan-icons'
+import { ActivityList } from './plan-task-card'
 
 type PlanCardProps = {
   plan: PlanView
@@ -31,6 +41,9 @@ type PlanCardProps = {
  * Cartão do plano no chat da Capri (Paper "Montado · Aguardando início"):
  * "Plano · {título}", uma linha por tarefa (número, título e aceite, squad,
  * "após {deps}") e, no rascunho, "Iniciar plano", "Ajustar" e a estimativa.
+ * Logo depois de iniciar, até um agente pegar a primeira tarefa, o rodapé é
+ * "Começando o plano…" (Paper "Plano · Iniciado · Começando"); rodando,
+ * cada tarefa mostra o que os agentes fazem nela agora.
  * Abaixo de `lg` (sem o painel), o cartão leva "Cancelar plano" enquanto o
  * plano não terminou. Substituído e Cancelado ficam recolhidos (Task 17): só o cabeçalho, com o
  * selo e a hora.
@@ -141,6 +154,32 @@ export function PlanCard({
             })}
           </span>
         </footer>
+      ) : isPlanStarting(plan) ? (
+        <footer
+          role="status"
+          className="flex items-center gap-2.5 border-t border-divider bg-fill-1 px-3.5 py-3"
+        >
+          <Spinner
+            role="presentation"
+            aria-hidden="true"
+            aria-label={undefined}
+            className="size-4 shrink-0 text-primary"
+          />
+          <div className="flex min-w-0 flex-col">
+            <span className="text-sm leading-sm font-semibold text-text">
+              {t('starting.title')}
+            </span>
+            <StartingLeaders plan={plan} />
+          </div>
+          <span className="flex-1" />
+          {cancelBelowLg}
+          <span className="font-mono text-2xs leading-2xs text-text-muted max-md:hidden">
+            {t('estimate', {
+              usd: fmt.usd(plan.estimateUsd),
+              minutes: plan.estimateMinutes,
+            })}
+          </span>
+        </footer>
       ) : plan.status === 'completed' ? null : (
         <footer className="flex justify-end border-t border-divider px-3.5 py-3 lg:hidden">
           {cancelBelowLg}
@@ -150,11 +189,39 @@ export function PlanCard({
   )
 }
 
+/** "Nyx e Vex recebem as tarefas 1 e 2 em instantes" (sem líder conhecido, o genérico). */
+function StartingLeaders({ plan }: { plan: PlanView }) {
+  const t = useTranslations('plan.card.starting')
+  const format = useFormatter()
+  const tasks = startingTasks(plan)
+  const leaders = tasks.flatMap((task) => {
+    const agent = agentOf(task)
+    return agent ? [agent.name] : []
+  })
+  return (
+    <span className="text-xs leading-xs text-text-muted">
+      {leaders.length === tasks.length && leaders.length > 0
+        ? t('leaders', {
+            leaders: format.list([...new Set(leaders)], {
+              type: 'conjunction',
+            }),
+            count: tasks.length,
+            list: format.list(
+              tasks.map((task) => String(task.n)),
+              { type: 'conjunction' },
+            ),
+          })
+        : t('generic')}
+    </span>
+  )
+}
+
 /** Uma tarefa do cartão: Verificar e Documentar têm textos fixos do Paper. */
 function TaskRow({ task, plan }: { task: PlanTask; plan: PlanView }) {
   const t = useTranslations('plan.card')
   const tPlan = useTranslations('plan')
   const file = plan.fichaPath.slice(plan.fichaPath.lastIndexOf('/') + 1)
+  const activities = activitiesOf(task)
   const acceptance =
     task.kind === 'verify'
       ? t('verifyAcceptance')
@@ -182,6 +249,14 @@ function TaskRow({ task, plan }: { task: PlanTask; plan: PlanView }) {
           {task.title}
         </span>
         <span className="text-xs leading-xs text-text-muted">{acceptance}</span>
+        {activities.length > 0 ? (
+          <ActivityList
+            n={task.n}
+            activities={activities}
+            queuedText="queuedLong"
+            className="mt-1"
+          />
+        ) : null}
       </div>
       <span className="w-28 shrink-0 text-xs leading-sm font-semibold text-text">
         {squad}

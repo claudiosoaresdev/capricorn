@@ -73,6 +73,27 @@ describe('PlanStatusBox', () => {
     expect(screen.getByText('O plano começou · 18h22')).toBeDefined()
   })
 
+  it('rodando: quantos trabalham e quantos esperam, com a regra do runner', () => {
+    const a = renderBox(
+      planView({ status: 'running', ...started, working: 3, queued: 1 }),
+    )
+    expect(
+      screen.getByText(
+        '3 agentes trabalhando · 1 na fila · o runner roda até 3 por vez, 1 por agente',
+      ),
+    ).toBeDefined()
+    a.unmount()
+    const b = renderBox(planView({ status: 'running', ...started, working: 1 }))
+    expect(
+      screen.getByText(
+        '1 agente trabalhando · o runner roda até 3 por vez, 1 por agente',
+      ),
+    ).toBeDefined()
+    b.unmount()
+    renderBox(planView({ status: 'paused', ...started, working: 1 }))
+    expect(screen.queryByText(/o runner roda até/)).toBeNull()
+  })
+
   it('pausado sem aprovação: textos do Paper e Retomar chama resume', async () => {
     vi.mocked(resumeTask).mockResolvedValue(planView())
     renderBox(

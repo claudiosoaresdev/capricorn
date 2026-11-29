@@ -1,6 +1,6 @@
 'use client'
 
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { FormAlert } from '@/components/form-alert'
@@ -13,14 +13,20 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from '@/components/ui/message-scroller'
-import { useFeedPosts, useMentionables, usePostToFeed } from '@/hooks/use-feed'
+import {
+  useFeedPosts,
+  useFeedResponding,
+  useMentionables,
+  usePostToFeed,
+} from '@/hooks/use-feed'
 import { usePlans } from '@/hooks/use-plans'
 import { useSession } from '@/hooks/use-session'
 import { errorMessageKey } from '@/lib/api/errors'
 import type { FeedPost as FeedPostView, FeedThread } from '@/lib/api/types'
 
-import { FeedComposer } from './feed-composer'
+import { FeedComposer, type FeedComposerHandle } from './feed-composer'
 import { FeedPost, TaskStatusChip } from './feed-post'
+import { FeedRespondingList } from './feed-responding'
 
 type ThreadViewProps = {
   thread: FeedThread
@@ -48,7 +54,9 @@ const agentsIn = (posts: FeedPostView[]) =>
  * Capri"): cabeçalho ("TAREFA {n} · PLANO {TÍTULO}", título, status, squad,
  * líder, agentes e posts; ou "THREAD GERAL"), os posts (um `log`) e o
  * compositor. Depois do envio, cada agente mencionado ganha "✓ Virou mensagem
- * para {agente} · entra no próximo turno dele" sob o post.
+ * para {agente} · entra no próximo turno dele" sob o post; sem menção, o
+ * aviso "Nenhum agente foi chamado" com "Chamar @{líder}" (a Capri na Geral).
+ * Sob o último post, quem foi chamado e ainda vai responder.
  */
 export function ThreadView({
   thread,
@@ -61,6 +69,8 @@ export function ThreadView({
   const t = useTranslations('feed')
   const common = useTranslations('common')
   const posts = useFeedPosts(companyId, projectId, thread.id)
+  const responding = useFeedResponding(companyId, projectId, thread.id)
+  const composer = useRef<FeedComposerHandle>(null)
   const mentionables = useMentionables(companyId, projectId)
   const meId = useSession().data?.user.id
   const send = usePostToFeed(companyId, projectId, thread.id)
@@ -76,6 +86,13 @@ export function ThreadView({
   const [mentioned, setMentioned] = useState<Record<string, string[]>>({})
 
   const list = posts.data ?? []
+  // a quem o aviso sem menção sugere chamar: o líder da tarefa; na Geral, a Capri
+  const callAgent =
+    thread.kind === 'general'
+      ? mentionables.data?.find((agent) => agent.squadName === null)?.name
+      : planTask?.leader?.name
+  const onCall = (agent: string) =>
+    (composer.current as FeedComposerHandle).insertMention(agent)
   const showEmpty = Boolean(empty) && posts.isSuccess && list.length === 0
   const title =
     thread.kind === 'general' ? t('general') : (task?.title ?? t('goneTask'))
@@ -163,9 +180,15 @@ export function ThreadView({
                     projectId={projectId}
                     mentioned={mentioned[post.id]}
                     meId={meId}
+                    noMention={
+                      mentioned[post.id]?.length === 0
+                        ? { agent: callAgent, onCall }
+                        : undefined
+                    }
                   />
                 </MessageScrollerItem>
               ))}
+              <FeedRespondingList items={responding.data ?? []} />
             </MessageScrollerContent>
           </MessageScrollerViewport>
           <MessageScrollerButton />
@@ -178,6 +201,7 @@ export function ThreadView({
           </div>
         ) : null}
         <FeedComposer
+          ref={composer}
           placeholder={
             thread.kind === 'general'
               ? t('composer.placeholderGeneral')
