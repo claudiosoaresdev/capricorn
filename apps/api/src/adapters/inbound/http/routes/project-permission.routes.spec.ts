@@ -148,6 +148,7 @@ describe('GET /companies/:companyId/projects/:projectId/permissions', () => {
           agentId: 'agent-1',
           agentName: 'Capri',
           agentRank: 'OPERATOR',
+          grantedAtRank: 'OPERATOR',
           action: 'RUN_COMMAND',
           grantedByName: 'Bruno',
           createdAt: '2026-11-20T10:00:00.000Z',
@@ -177,6 +178,7 @@ describe('GET /companies/:companyId/projects/:projectId/permissions', () => {
       {
         id: 'e2',
         agentRank: 'OPERATOR',
+        grantedAtRank: 'ELITE',
         revokedAt: null,
         reason: 'rank_dropped',
       },
@@ -411,6 +413,7 @@ describe('POST …/permissions/exceptions', () => {
         id,
         agentId: AGENT_2,
         agentRank: 'SPECIALIST',
+        grantedAtRank: 'SPECIALIST',
         action: 'PUSH',
       }),
     )

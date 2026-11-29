@@ -33,7 +33,10 @@ const exceptionItem = z.object({
   id: z.string(),
   agentId: z.string(),
   agentName: z.string(),
-  agentRank: rankName,
+  agentRank: rankName.describe('O rank de hoje do agente.'),
+  grantedAtRank: rankName.describe(
+    'O rank quando a exceção foi dada: vale enquanto o agente for esse ou mais.',
+  ),
   action: actionName,
   grantedByName: z.string(),
   createdAt: z.string(),
