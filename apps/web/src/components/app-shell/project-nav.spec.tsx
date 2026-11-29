@@ -91,7 +91,19 @@ describe('ProjectNav', () => {
     expect(screen.queryByText(/trabalhando/)).toBeNull()
   })
 
-  it('sem projeto ou sem a Capri: nada', async () => {
+  it('"Feed" leva ao feed do projeto e fica marcado nele', async () => {
+    pathname = '/projects/p1/feed'
+    const { onNavigate } = renderNav()
+    const feed = await screen.findByRole('link', { name: 'Feed' })
+    expect(feed.getAttribute('href')).toBe('/projects/p1/feed')
+    expect(feed.getAttribute('aria-current')).toBe('page')
+    const plans = await screen.findByRole('link', { name: 'Planos' })
+    expect(plans.getAttribute('aria-current')).toBeNull()
+    fireEvent.click(feed)
+    expect(onNavigate).toHaveBeenCalled()
+  })
+
+  it('sem a Capri: só o Feed; sem projeto: nada', async () => {
     vi.mocked(listTeams).mockResolvedValue({ capri: null, teams: [] })
     const { unmount } = renderWithProviders(
       <SidebarProvider>
@@ -99,7 +111,11 @@ describe('ProjectNav', () => {
       </SidebarProvider>,
     )
     await waitFor(() => expect(listTeams).toHaveBeenCalled())
+    expect(screen.getByRole('link', { name: 'Feed' })).toBeDefined()
     expect(screen.queryByText('Planos')).toBeNull()
+    expect(
+      screen.getByRole('link', { name: 'Feed' }).getAttribute('aria-current'),
+    ).toBeNull()
     unmount()
     vi.mocked(useCurrentProject).mockReturnValue({
       project: null,
@@ -113,5 +129,6 @@ describe('ProjectNav', () => {
     } as never)
     renderNav()
     expect(screen.queryByText('Planos')).toBeNull()
+    expect(screen.queryByText('Feed')).toBeNull()
   })
 })

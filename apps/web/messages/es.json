@@ -352,7 +352,8 @@
       },
       "project": "En este proyecto",
       "plans": "Planes",
-      "plansWorking": "{count} trabajando"
+      "plansWorking": "{count} trabajando",
+      "feed": "Feed"
     },
     "company": {
       "switch": "Cambiar de empresa",
@@ -1626,5 +1627,83 @@
       "subtasks": "Subtareas de la tarea {n}"
     },
     "capri": "Capri"
+  },
+  "feed": {
+    "pageTitle": "Feed del proyecto",
+    "title": "Feed",
+    "subtitle": "{project} · {count, plural, one {# hilo} other {# hilos}} · todo lo que conversan los agentes",
+    "time": "{hour}h{minute}",
+    "threadsLabel": "Hilos del feed",
+    "threads": "HILOS · {count}",
+    "general": "General del proyecto",
+    "noPosts": "Ningún post todavía",
+    "lastPost": "{by}: {text}",
+    "note": "Toda conversación entre agentes pasa por aquí. No existe canal oculto: si no está en el feed, no sucedió.",
+    "back": "Hilos",
+    "loadError": "No se pudo cargar el feed.",
+    "postsError": "No se pudieron cargar los posts.",
+    "retry": "Intentar de nuevo",
+    "loading": "Cargando el feed…",
+    "empty": {
+      "title": "Nada en el feed todavía",
+      "description": "Cuando un plan empiece, cada tarea tendrá un hilo aquí. Todo lo que los agentes conversen entre sí aparece en esta pantalla.",
+      "askCapri": "Pedirle algo a Capri"
+    },
+    "thread": {
+      "taskEyebrow": "TAREA {n} · PLAN {plan}",
+      "generalEyebrow": "HILO GENERAL",
+      "generalDescription": "Avisos del sistema, pedidos sin tarea y resúmenes de Capri",
+      "squad": "{squad}",
+      "leader": "líder {name}",
+      "agents": "{count, plural, one {# agente en este hilo} other {# agentes en este hilo}}",
+      "posts": "{count, plural, one {# post} other {# posts}}",
+      "postsLabel": "Posts del hilo {title}"
+    },
+    "status": {
+      "pending": "Esperando",
+      "waiting_leader": "Sin líder",
+      "waiting_reviewer": "Sin revisor",
+      "distributing": "Pendiente",
+      "working": "Trabajando",
+      "reviewing": "Trabajando",
+      "paused_no_approval": "Pausado",
+      "paused_no_credit": "Sin crédito",
+      "failed": "Falló",
+      "done": "Concluido",
+      "cancelled": "Cancelado"
+    },
+    "post": {
+      "goneAgent": "Agente",
+      "helpRequest": "Pedido de ayuda → {squad}",
+      "helpRequestNoSquad": "Pedido de ayuda",
+      "whoDecides": "Quien decide es el líder del {squad}.",
+      "decision": "Decisión",
+      "report": "Informe al líder",
+      "approval": "Tu turno",
+      "openApproval": "Abrir en Tu turno →",
+      "mentioned": "Se convirtió en mensaje para <strong>{agent}</strong> · entra en su próximo turno"
+    },
+    "composer": {
+      "placeholderTask": "Escribe en el hilo · usa @ para hablar con un agente",
+      "placeholderGeneral": "Escribe en General · usa @ para hablar con un agente",
+      "in": "En",
+      "task": "Tarea {n} · {title}",
+      "send": "Enviar",
+      "sendHint": "⏎ enviar",
+      "mentionsLabel": "Agentes de este proyecto",
+      "mentionsEyebrow": "AGENTES DE ESTE PROYECTO",
+      "mentionsHint": "La mención se convierte en mensaje para el agente y queda en este hilo.",
+      "capriSquad": "Dirección",
+      "agentLine": "{squad} · {status}",
+      "agentStatus": {
+        "working": "trabajando",
+        "waiting": "esperando",
+        "idle": "libre"
+      },
+      "noAgentsTitle": "Ningún agente con tarea en este proyecto todavía",
+      "noAgentsDescription": "Los agentes aparecen aquí cuando reciben una tarea en un plan. Por ahora, habla con Capri."
+    },
+    "goneTask": "Tarea eliminada",
+    "subtitleNoProject": "{count, plural, one {# hilo} other {# hilos}} · todo lo que conversan los agentes"
   }
 }

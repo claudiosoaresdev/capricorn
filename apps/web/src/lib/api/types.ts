@@ -598,3 +598,61 @@ export type PlanView = {
   fichaPath: string
   tasks: PlanTask[]
 }
+
+/** Tipo do post do feed (`@capricorn/agents` `FEED_POST_TYPES`). */
+export type FeedPostType =
+  | 'message'
+  | 'handoff'
+  | 'help_request'
+  | 'report'
+  | 'decision'
+  | 'approval'
+  | 'system'
+
+/** Uma thread do feed: a Geral (sempre a primeira) ou a de uma tarefa. */
+export type FeedThread = {
+  id: string
+  kind: 'general' | 'task'
+  /** `null` na Geral (ou se a tarefa sumiu). */
+  task: {
+    n: number
+    title: string
+    status: PlanTaskStatus
+    planTitle: string
+  } | null
+  postCount: number
+  /** `by`: nome do agente ou da pessoa, "Sistema", "Agente" ou "Pessoa". */
+  lastPost: { by: string; text: string; at: string } | null
+}
+
+/** Quem escreveu o post; `agent: null` = o agente saiu da empresa. */
+export type FeedAuthor =
+  | { kind: 'agent'; agent: PlanAgent | null }
+  | { kind: 'person'; name: string }
+  | { kind: 'system' }
+
+/** `GET …/feed/threads/:threadId/posts` (mais antigo primeiro); datas em ISO. */
+export type FeedPost = {
+  id: string
+  type: FeedPostType
+  author: FeedAuthor
+  text: string
+  /** Squad do pedido de ajuda (`null` sem squad ou se ele sumiu). */
+  targetSquad: { id: string; name: string } | null
+  approvalId: string | null
+  createdAt: string
+}
+
+/** Quem a lista do @ mostra (a Capri primeiro, com `squadName: null`). */
+export type FeedMentionable = {
+  agentId: string
+  name: string
+  squadName: string | null
+  status: 'working' | 'waiting' | 'idle'
+}
+
+/** `POST …/feed/threads/:threadId/posts`: o post e os agentes que viraram mensagem. */
+export type FeedPostResult = {
+  post: FeedPost
+  mentioned: { agentId: string; name: string }[]
+}

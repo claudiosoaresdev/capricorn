@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl'
 
-import { WorkflowIcon } from 'lucide-react'
+import { TextAlignStart, WorkflowIcon } from 'lucide-react'
 
 import {
   SidebarGroup,
@@ -21,9 +21,10 @@ import { Link, usePathname } from '@/i18n/navigation'
 
 /**
  * Grupo "Neste projeto" da barra lateral (Paper "Grupo · Neste projeto"):
- * "Planos" leva ao chat da Capri com a aba Plano (`?tab=plan`) e leva
- * "{n} trabalhando" (ponto live) com os planos que começaram e não acabaram.
- * Sem projeto ou sem a Capri, o grupo não aparece.
+ * "Feed" leva ao feed do projeto; "Planos" leva ao chat da Capri com a aba
+ * Plano (`?tab=plan`) e leva "{n} trabalhando" (ponto live) com os planos que
+ * começaram e não acabaram (sem a Capri, não aparece). Sem projeto, o grupo
+ * não aparece.
  */
 export function ProjectNav({ onNavigate }: { onNavigate?: () => void }) {
   const t = useTranslations('shell.nav')
@@ -34,7 +35,7 @@ export function ProjectNav({ onNavigate }: { onNavigate?: () => void }) {
   const capri = useTeams(companyId).data?.capri
   const plans = usePlans(companyId, project?.id).data ?? []
 
-  if (!project || !capri) return null
+  if (!project) return null
 
   const working = plans.filter(
     (plan) =>
@@ -42,8 +43,10 @@ export function ProjectNav({ onNavigate }: { onNavigate?: () => void }) {
       plan.status === 'paused' ||
       plan.status === 'no_credit',
   ).length
-  const chatPath = `/projects/${project.id}/agents/${capri.id}`
-  const active = pathname.startsWith(chatPath)
+  const feedPath = `/projects/${project.id}/feed`
+  const feedActive = pathname.startsWith(feedPath)
+  const chatPath = capri ? `/projects/${project.id}/agents/${capri.id}` : null
+  const active = chatPath !== null && pathname.startsWith(chatPath)
 
   return (
     <SidebarGroup className="px-0 pt-3 pb-0">
@@ -57,33 +60,52 @@ export function ProjectNav({ onNavigate }: { onNavigate?: () => void }) {
               <SidebarMenuButton
                 asChild
                 variant="nav"
-                isActive={active}
+                isActive={feedActive}
                 className="font-medium"
               >
                 <Link
-                  href={`${chatPath}?tab=plan`}
+                  href={feedPath}
                   onClick={onNavigate}
-                  aria-current={active ? 'page' : undefined}
+                  aria-current={feedActive ? 'page' : undefined}
                 >
-                  <WorkflowIcon aria-hidden="true" />
-                  <span>{t('plans')}</span>
-                  {working > 0 ? (
-                    <span className="sr-only">
-                      {` · ${t('plansWorking', { count: working })}`}
-                    </span>
-                  ) : null}
+                  <TextAlignStart aria-hidden="true" />
+                  <span>{t('feed')}</span>
                 </Link>
               </SidebarMenuButton>
-              {working > 0 ? (
-                <SidebarMenuBadge
-                  aria-hidden="true"
-                  className="gap-1 font-semibold text-live-text peer-hover/menu-button:text-live-text peer-data-active/menu-button:text-live-text"
-                >
-                  <span className="size-1.5 shrink-0 rounded-full bg-live" />
-                  <span>{t('plansWorking', { count: working })}</span>
-                </SidebarMenuBadge>
-              ) : null}
             </SidebarMenuItem>
+            {chatPath ? (
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  variant="nav"
+                  isActive={active}
+                  className="font-medium"
+                >
+                  <Link
+                    href={`${chatPath}?tab=plan`}
+                    onClick={onNavigate}
+                    aria-current={active ? 'page' : undefined}
+                  >
+                    <WorkflowIcon aria-hidden="true" />
+                    <span>{t('plans')}</span>
+                    {working > 0 ? (
+                      <span className="sr-only">
+                        {` · ${t('plansWorking', { count: working })}`}
+                      </span>
+                    ) : null}
+                  </Link>
+                </SidebarMenuButton>
+                {working > 0 ? (
+                  <SidebarMenuBadge
+                    aria-hidden="true"
+                    className="gap-1 font-semibold text-live-text peer-hover/menu-button:text-live-text peer-data-active/menu-button:text-live-text"
+                  >
+                    <span className="size-1.5 shrink-0 rounded-full bg-live" />
+                    <span>{t('plansWorking', { count: working })}</span>
+                  </SidebarMenuBadge>
+                ) : null}
+              </SidebarMenuItem>
+            ) : null}
           </SidebarMenu>
         </SidebarGroupContent>
       </nav>

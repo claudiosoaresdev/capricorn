@@ -352,7 +352,8 @@
       },
       "project": "In this project",
       "plans": "Plans",
-      "plansWorking": "{count} working"
+      "plansWorking": "{count} working",
+      "feed": "Feed"
     },
     "company": {
       "switch": "Switch company",
@@ -1626,5 +1627,83 @@
       "subtasks": "Subtasks of task {n}"
     },
     "capri": "Capri"
+  },
+  "feed": {
+    "pageTitle": "Project feed",
+    "title": "Feed",
+    "subtitle": "{project} · {count, plural, one {# thread} other {# threads}} · everything the agents talk about",
+    "time": "{hour}:{minute}",
+    "threadsLabel": "Feed threads",
+    "threads": "THREADS · {count}",
+    "general": "Project general",
+    "noPosts": "No posts yet",
+    "lastPost": "{by}: {text}",
+    "note": "Every conversation between agents goes through here. There is no hidden channel: if it is not in the feed, it did not happen.",
+    "back": "Threads",
+    "loadError": "Could not load the feed.",
+    "postsError": "Could not load the posts.",
+    "retry": "Try again",
+    "loading": "Loading the feed…",
+    "empty": {
+      "title": "Nothing in the feed yet",
+      "description": "When a plan starts, each task gets a thread here. Everything the agents say to each other shows up on this screen.",
+      "askCapri": "Ask Capri for something"
+    },
+    "thread": {
+      "taskEyebrow": "TASK {n} · PLAN {plan}",
+      "generalEyebrow": "GENERAL THREAD",
+      "generalDescription": "System notices, requests without a task and Capri's summaries",
+      "squad": "{squad}",
+      "leader": "leader {name}",
+      "agents": "{count, plural, one {# agent in this thread} other {# agents in this thread}}",
+      "posts": "{count, plural, one {# post} other {# posts}}",
+      "postsLabel": "Posts in thread {title}"
+    },
+    "status": {
+      "pending": "Waiting",
+      "waiting_leader": "No leader",
+      "waiting_reviewer": "No reviewer",
+      "distributing": "Pending",
+      "working": "Working",
+      "reviewing": "Working",
+      "paused_no_approval": "Paused",
+      "paused_no_credit": "Out of credit",
+      "failed": "Failed",
+      "done": "Done",
+      "cancelled": "Cancelled"
+    },
+    "post": {
+      "goneAgent": "Agent",
+      "helpRequest": "Help request → {squad}",
+      "helpRequestNoSquad": "Help request",
+      "whoDecides": "The {squad} leader decides.",
+      "decision": "Decision",
+      "report": "Report to leader",
+      "approval": "Your turn",
+      "openApproval": "Open in Your turn →",
+      "mentioned": "Became a message to <strong>{agent}</strong> · enters their next turn"
+    },
+    "composer": {
+      "placeholderTask": "Write in the thread · use @ to talk to an agent",
+      "placeholderGeneral": "Write in General · use @ to talk to an agent",
+      "in": "In",
+      "task": "Task {n} · {title}",
+      "send": "Send",
+      "sendHint": "⏎ send",
+      "mentionsLabel": "Agents in this project",
+      "mentionsEyebrow": "AGENTS IN THIS PROJECT",
+      "mentionsHint": "The mention becomes a message to the agent and stays in this thread.",
+      "capriSquad": "Board",
+      "agentLine": "{squad} · {status}",
+      "agentStatus": {
+        "working": "working",
+        "waiting": "waiting",
+        "idle": "free"
+      },
+      "noAgentsTitle": "No agent has a task in this project yet",
+      "noAgentsDescription": "Agents show up here when they get a task in a plan. For now, talk to Capri."
+    },
+    "goneTask": "Removed task",
+    "subtitleNoProject": "{count, plural, one {# thread} other {# threads}} · everything the agents talk about"
   }
 }
