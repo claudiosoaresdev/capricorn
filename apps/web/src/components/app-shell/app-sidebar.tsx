@@ -71,12 +71,13 @@ const items = [
 /**
  * Barra lateral (Paper "Menu lateral"): Sidebar do shadcn com fundo fill-1,
  * marca e empresa no topo, navegação (item 32, ícone 16 text-muted; mouse
- * tint-hover, atual tint-selected; "Equipes e squads" leva ao organograma), a árvore da empresa (equipe → squad →
- * agente) e a conta no rodapé. Logo abaixo da empresa, o seletor de projeto;
- * "Abrir pasta" chama `onOpenFolder` (a janela "Abrir projeto"). "Sua vez" leva o número de pedidos pendentes
- * (ponto e número primary, como "1 sua vez" do Paper; some com 0). "Limites"
- * leva o aviso dos limites do mês: "Atenção" (algum em 80%) ou "Sem crédito"
- * (algum em 100%, ganha do 80%), como as etiquetas da tela. No celular o próprio
+ * tint-hover, atual tint-selected; "Equipes e squads" leva ao organograma), a
+ * árvore da empresa (equipe → squad → agente) e a conta no rodapé. Logo abaixo
+ * da empresa, o seletor de projeto; "Abrir pasta" chama `onOpenFolder` (a
+ * janela "Abrir projeto"). "Sua vez" leva o número de pedidos pendentes (ponto
+ * e número primary, como "1 sua vez" do Paper; some com 0). "Limites" leva o
+ * aviso dos limites do mês: "Atenção" (algum em 80%) ou "Sem crédito" (algum
+ * em 100%, ganha do 80%), como as etiquetas da tela. No celular o próprio
  * Sidebar vira gaveta; navegar fecha a gaveta.
  */
 export function AppSidebar({

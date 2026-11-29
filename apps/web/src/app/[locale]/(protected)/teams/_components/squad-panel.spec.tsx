@@ -266,6 +266,13 @@ describe('SquadPanel', () => {
     ).toBeNull()
   })
 
+  it('squad vazio com líder: "0 agentes"', () => {
+    renderPanel({ squad: teamSquad({ agents: [] }) })
+    expect(
+      screen.getByText('0 agentes · 0 trabalhando · criado por Capri em 12/10'),
+    ).toBeDefined()
+  })
+
   it('squad vazio sem líder', () => {
     renderPanel({ squad: teamSquad({ leader: null, agents: [] }) })
     expect(

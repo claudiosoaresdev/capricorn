@@ -8,8 +8,12 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import type { SpendingView } from '@/lib/api/types'
-
-import { percentOf, toneOf, useMoney, useMonthName } from './limits-format'
+import {
+  percentOf,
+  toneOf,
+  useMoney,
+  useMonthName,
+} from '@/lib/spending/limits-format'
 
 /**
  * Cartão da empresa (Paper "Empresa"): "{empresa} · EMPRESA" e o uso, "US$

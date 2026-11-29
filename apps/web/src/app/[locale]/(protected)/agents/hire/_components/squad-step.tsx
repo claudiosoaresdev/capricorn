@@ -39,9 +39,9 @@ const SQUAD_NAME_ID = 'squad-name'
 /**
  * Passo 3 · Squad (Paper "Escolher squad" e "Sem squad"): cartões dos squads
  * do setor, com líder e rostos, e "Novo squad em {setor}". Setor sem squad
- * pede o nome e contrata criando o squad. `?squad=<id>` (de "Contratar para o
- * squad") já deixa esse squad escolhido, se for do setor. `409 name_taken` volta para
- * Conhecer; `409 squad_name_taken` fica no campo do nome do squad.
+ * pede o nome e contrata criando o squad. `?squad=<id>` (de "Contratar para
+ * o squad") já deixa esse squad escolhido, se for do setor. `409 name_taken`
+ * volta para Conhecer; `409 squad_name_taken` fica no campo do nome do squad.
  */
 export function SquadStep({
   companyId,

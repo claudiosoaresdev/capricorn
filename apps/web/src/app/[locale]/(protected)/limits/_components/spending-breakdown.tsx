@@ -18,8 +18,7 @@ import {
   ItemTitle,
 } from '@/components/ui/item'
 import type { SpendingView } from '@/lib/api/types'
-
-import { useMoney } from './limits-format'
+import { useMoney } from '@/lib/spending/limits-format'
 
 const KINDS = [
   { key: 'models', swatch: 'bg-text' },

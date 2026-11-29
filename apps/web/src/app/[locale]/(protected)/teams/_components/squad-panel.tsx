@@ -28,12 +28,7 @@ import { Progress } from '@/components/ui/progress'
 import { Link } from '@/i18n/navigation'
 import type { AgentCard, SpendingView, Team, TeamSquad } from '@/lib/api/types'
 import { hireForSquadHref } from '@/lib/company/paths'
-
-import {
-  percentOf,
-  toneOf,
-  useMoney,
-} from '../../limits/_components/limits-format'
+import { percentOf, toneOf, useMoney } from '@/lib/spending/limits-format'
 
 const eyebrow =
   'font-mono text-2xs font-medium tracking-[0.14em] text-text-muted uppercase'
