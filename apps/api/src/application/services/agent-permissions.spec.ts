@@ -6,6 +6,7 @@ import { permissionsFor } from './agent-permissions.js'
 
 const OPERATOR_POLICY: RankPolicy = {
   rank: 'OPERATOR',
+  allowedActions: ['READ', 'EDIT'],
   deniedActions: ['PUSH'],
   approvalActions: ['RUN_COMMAND'],
 }
@@ -32,7 +33,12 @@ describe('permissionsFor', () => {
   it('Operador com Rodar em ! e Push em —: ler e editar sozinho, rodar e merge pedem, push não pode', async () => {
     const permissions = await permissionsFor(
       deps([
-        { rank: 'RECRUIT', deniedActions: ['EDIT'], approvalActions: [] },
+        {
+          rank: 'RECRUIT',
+          allowedActions: ['READ'],
+          deniedActions: ['EDIT'],
+          approvalActions: [],
+        },
         OPERATOR_POLICY,
       ]),
       { agentId: 'agent-1', rank: 'operator', projectId: 'p1' },

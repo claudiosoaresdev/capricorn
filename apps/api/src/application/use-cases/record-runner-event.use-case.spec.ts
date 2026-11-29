@@ -868,6 +868,7 @@ describe('RecordRunnerEvent', () => {
         repos.data.rankRestrictions.set('p1', [
           {
             rank: 'SPECIALIST',
+            allowedActions: ['READ', 'EDIT', 'RUN_COMMAND'],
             deniedActions: ['PUSH'],
             approvalActions: [],
           },

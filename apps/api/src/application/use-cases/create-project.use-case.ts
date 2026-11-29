@@ -1,6 +1,7 @@
 import {
   PERMISSION_ACTIONS,
   type PermissionAction,
+  type PermissionLevel,
   type ProjectPermissions,
 } from '@capricorn/agents'
 import { type AuditLog, AuthError } from '@capricorn/auth'
@@ -57,17 +58,18 @@ export type CreatedProject = {
   linkRequestId: string | null
 }
 
-/** `deny` → ação negada; `ask` → ação que pede o Sua vez. Uma linha por rank. */
+/** Cada ação cai numa lista só: `allow` liberada, `ask` pede o Sua vez, `deny` negada. Uma linha por rank. */
 function restrictionsOf(
   permissions: ProjectPermissions,
 ): RankRestrictionInput[] {
   const withLevel = (
     actions: ProjectPermissions[keyof ProjectPermissions],
-    level: 'deny' | 'ask',
+    level: PermissionLevel,
   ): PermissionAction[] =>
     PERMISSION_ACTIONS.filter((action) => actions[action] === level)
   return Object.entries(permissions).map(([rank, actions]) => ({
     rank: rank as keyof ProjectPermissions,
+    allowedActions: withLevel(actions, 'allow'),
     deniedActions: withLevel(actions, 'deny'),
     approvalActions: withLevel(actions, 'ask'),
   }))

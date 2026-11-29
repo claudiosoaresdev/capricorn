@@ -335,6 +335,8 @@ model AgentRole {
 model ProjectRankRestriction {
   projectId       String
   rank            Rank
+  // ações liberadas ao rank (nível "allow" da matriz)
+  allowedActions  AgentAction[] @default([])
   deniedActions   AgentAction[]
   // ações que pedem "Sua vez" (aprovação) mesmo sem estar negadas
   approvalActions AgentAction[] @default([])

@@ -127,17 +127,34 @@ describe('CreateProject (abrir pasta)', () => {
     expect(repos.data.rankRestrictions.get('id-1')).toEqual([
       {
         rank: 'RECRUIT',
+        allowedActions: ['READ'],
         deniedActions: ['EDIT', 'RUN_COMMAND', 'PUSH'],
         approvalActions: [],
       },
       {
         rank: 'OPERATOR',
+        allowedActions: ['READ', 'EDIT'],
         deniedActions: ['PUSH'],
         approvalActions: ['RUN_COMMAND'],
       },
-      { rank: 'SPECIALIST', deniedActions: [], approvalActions: ['PUSH'] },
-      { rank: 'ELITE', deniedActions: [], approvalActions: [] },
-      { rank: 'LEGEND', deniedActions: [], approvalActions: [] },
+      {
+        rank: 'SPECIALIST',
+        allowedActions: ['READ', 'EDIT', 'RUN_COMMAND'],
+        deniedActions: [],
+        approvalActions: ['PUSH'],
+      },
+      {
+        rank: 'ELITE',
+        allowedActions: ['READ', 'EDIT', 'RUN_COMMAND', 'PUSH'],
+        deniedActions: [],
+        approvalActions: [],
+      },
+      {
+        rank: 'LEGEND',
+        allowedActions: ['READ', 'EDIT', 'RUN_COMMAND', 'PUSH'],
+        deniedActions: [],
+        approvalActions: [],
+      },
     ])
     expect(repos.data.runnerRequests.get('id-2')).toMatchObject({
       runnerId: 'runner-1',
@@ -205,6 +222,7 @@ describe('CreateProject (abrir pasta)', () => {
 
     expect(repos.data.rankRestrictions.get('id-1')).toContainEqual({
       rank: 'LEGEND',
+      allowedActions: ['READ'],
       deniedActions: ['RUN_COMMAND'],
       approvalActions: ['EDIT', 'PUSH'],
     })

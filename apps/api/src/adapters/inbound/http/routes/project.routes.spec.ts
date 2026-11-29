@@ -103,6 +103,7 @@ describe('POST /companies/:companyId/projects', () => {
     })
     expect(t.agents.data.rankRestrictions.get(body.id)).toContainEqual({
       rank: 'OPERATOR',
+      allowedActions: ['READ', 'EDIT'],
       deniedActions: ['PUSH'],
       approvalActions: ['RUN_COMMAND'],
     })
@@ -134,6 +135,7 @@ describe('POST /companies/:companyId/projects', () => {
     const { id } = response.json<{ id: string }>()
     expect(t.agents.data.rankRestrictions.get(id)).toContainEqual({
       rank: 'RECRUIT',
+      allowedActions: [],
       deniedActions: ['EDIT', 'RUN_COMMAND', 'PUSH'],
       approvalActions: ['READ'],
     })

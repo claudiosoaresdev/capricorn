@@ -1,6 +1,7 @@
 import {
   type MemoryProfile,
   nameKey,
+  PERMISSION_LEVELS,
   type Personality,
   type Sector,
 } from '@capricorn/agents'
@@ -207,6 +208,36 @@ export function createInMemoryAgentRepositories(
       },
       async findRankPolicies(projectId) {
         return structuredClone(data.rankRestrictions.get(projectId) ?? [])
+      },
+      async setRankCell({ projectId, rank, action, level }) {
+        const rows = data.rankRestrictions.get(projectId) ?? []
+        let row = rows.find((r) => r.rank === rank)
+        if (!row) {
+          row = {
+            rank,
+            allowedActions: [],
+            deniedActions: [],
+            approvalActions: [],
+          }
+          rows.push(row)
+          data.rankRestrictions.set(projectId, rows)
+        }
+        const lists = {
+          allow: row.allowedActions,
+          ask: row.approvalActions,
+          deny: row.deniedActions,
+        }
+        const previous =
+          PERMISSION_LEVELS.find((l) => lists[l].includes(action)) ?? null
+        for (const l of PERMISSION_LEVELS) {
+          lists[l].splice(
+            0,
+            lists[l].length,
+            ...lists[l].filter((a) => a !== action),
+          )
+        }
+        lists[level].push(action)
+        return { previous }
       },
       async listForCompany(companyId, projectIds) {
         return [...data.projects.values()]

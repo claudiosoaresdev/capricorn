@@ -20,6 +20,7 @@ async function ana(role: Role, projectIds: string[] = []) {
   t.agents.data.rankRestrictions.set('p1', [
     {
       rank: 'OPERATOR',
+      allowedActions: ['READ', 'EDIT'],
       deniedActions: ['PUSH'],
       approvalActions: ['RUN_COMMAND'],
     },

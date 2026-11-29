@@ -124,7 +124,12 @@ describe('SendChatMessage', () => {
   it('chat.message leva o nível de cada ação: rank, matriz do projeto e exceções', async () => {
     seedAgent(repos, { id: 'agent-1', name: 'Iara', rank: 'operator' })
     repos.data.rankRestrictions.set('p1', [
-      { rank: 'OPERATOR', deniedActions: ['PUSH'], approvalActions: ['EDIT'] },
+      {
+        rank: 'OPERATOR',
+        allowedActions: ['READ', 'RUN_COMMAND'],
+        deniedActions: ['PUSH'],
+        approvalActions: ['EDIT'],
+      },
     ])
     await repos.permissionExceptions.create({
       agentId: 'agent-1',
