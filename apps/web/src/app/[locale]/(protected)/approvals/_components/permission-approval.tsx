@@ -18,13 +18,16 @@ type Permission = NonNullable<ApprovalItem['permission']>
  * - `thing`: o comando curto ("git push") ou o nome da ação ("edição"), em
  *   "{agente} quer liberar {coisa}";
  * - `title`: o mesmo com a ação em maiúscula ("Edição"), em "{coisa} · {agente}";
- * - `target`: o comando curto ou o caminho (nenhum → `null`), na linha mono.
+ * - `target`: o comando curto ou o caminho (nenhum → `null`), na linha mono;
+ * - `noun`: só o nome da ação, para "O push do Rook".
  */
 export function usePermissionThing(permission: Permission) {
   const t = useTranslations('approvals.permission.things')
   const command = permission.command ? shortCommand(permission.command) : null
   const noun = t(permission.action)
   return {
+    /** O nome da ação ("push", "comando"), sem o comando. */
+    noun,
     thing: command ?? noun,
     title: command ?? noun.charAt(0).toLocaleUpperCase() + noun.slice(1),
     target: command ?? permission.path,
@@ -163,7 +166,7 @@ export function PermissionDetailHeader({
   return (
     <div className="flex flex-col gap-1.5">
       <p className="text-xs font-semibold tracking-caps text-text-muted uppercase">
-        {t('eyebrow')}
+        {item.state === 'expired_blocking' ? t('eyebrowExpired') : t('eyebrow')}
       </p>
       <p className="font-display text-xl font-semibold text-text">
         {t('title', { thing: title, agent: item.requestedBy.name })}
@@ -191,6 +194,24 @@ export function AlwaysNote({ item }: { item: ApprovalItem }) {
       </p>
       <p className="text-xs leading-[18px] text-text-muted">
         {t('alwaysHint', { project: item.project.name, agent })}
+      </p>
+    </div>
+  )
+}
+
+/** Caixa fill-1 do painel do pedido expirado que pausou o passo: por que ele não saiu da fila. */
+export function ExpiredBlockingNote({
+  permission,
+}: {
+  permission: Permission
+}) {
+  const t = useTranslations('approvals.detail')
+  const { noun: thing } = usePermissionThing(permission)
+  return (
+    <div className="flex flex-col gap-1.5 rounded-md bg-fill-1 p-3">
+      <p className="text-sm font-semibold text-text">{t('ifOptional')}</p>
+      <p className="text-xs leading-[18px] text-text-muted">
+        {t('ifOptionalBody', { thing })}
       </p>
     </div>
   )

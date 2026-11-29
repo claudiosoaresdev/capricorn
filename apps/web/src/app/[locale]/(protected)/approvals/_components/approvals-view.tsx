@@ -33,9 +33,11 @@ export function ApprovalsView() {
   const { company } = useCurrentCompany()
   const session = useSession()
   const [projectId] = useQueryState('projectId', parseAsString)
+  // link do feed: abre este pedido (ou o primeiro pendente se ele não estiver na fila)
+  const [approvalParam] = useQueryState('approval', parseAsString)
   const approvals = useApprovals(company?.companyId, projectId ?? undefined)
   const isMobile = useIsMobile()
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(approvalParam)
 
   if (approvals.isError) {
     return (

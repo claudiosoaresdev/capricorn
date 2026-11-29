@@ -83,6 +83,15 @@ describe('FeedPost', () => {
       screen
         .getByRole('link', { name: 'Abrir em Sua vez →' })
         .getAttribute('href'),
+    ).toBe('/approvals?projectId=p%201&approval=ap1')
+  })
+
+  it('approval sem o id do pedido: abre a Sua vez do projeto', () => {
+    renderPost({ ...byId('p-approval'), approvalId: null })
+    expect(
+      screen
+        .getByRole('link', { name: 'Abrir em Sua vez →' })
+        .getAttribute('href'),
     ).toBe('/approvals?projectId=p%201')
   })
 

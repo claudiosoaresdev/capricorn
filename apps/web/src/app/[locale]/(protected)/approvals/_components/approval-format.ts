@@ -81,3 +81,14 @@ export function shortCommand(command: string) {
   const [program = '', sub] = first.trim().split(/\s+/)
   return sub && SUBCOMMAND.test(sub) ? `${program} ${sub}` : program
 }
+
+/**
+ * O pedido de permissão que expirou e pausou o passo do plano (a API manda
+ * `state: 'expired_blocking'` com a tarefa de cima); `null` em qualquer outro.
+ */
+export function blockingOf(item: ApprovalItem) {
+  const { state, task, permission } = item
+  return state === 'expired_blocking' && task && permission
+    ? { task, permission }
+    : null
+}

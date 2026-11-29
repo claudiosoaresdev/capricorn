@@ -178,7 +178,11 @@ export function FeedPost({
             {post.text}
           </p>
           <Link
-            href={`/approvals?projectId=${encodeURIComponent(projectId)}`}
+            href={`/approvals?projectId=${encodeURIComponent(projectId)}${
+              post.approvalId
+                ? `&approval=${encodeURIComponent(post.approvalId)}`
+                : ''
+            }`}
             className="shrink-0 text-xs leading-xs font-semibold text-primary-text hover:underline"
           >
             {t('openApproval')}

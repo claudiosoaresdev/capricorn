@@ -1197,6 +1197,14 @@
       "cancel": "Cancelar",
       "asks": "{agent} pide: {type}"
     },
+    "blocked": {
+      "badge": "Expiró · En pausa · Sin aprobación",
+      "when": "expiró {time}",
+      "title": "El {thing} de {agent} quedó sin respuesta",
+      "body": "La tarea depende de eso, así que el paso quedó En pausa · Sin aprobación. Nada corre hasta que alguien lo retome.",
+      "resume": "Retomar y pedir de nuevo",
+      "seeTask": "Ver la tarea"
+    },
     "summary": {
       "hire": "Contratar a {name}, {role}, para {squad}",
       "hireMeta": "empieza como Recluta · {model} · {expiry}",
@@ -1239,7 +1247,12 @@
       "requested": "Solicitud",
       "warnAt": "Aviso a las 20 h",
       "expires": "Expira",
-      "undoNote": "Después de aprobar, puedes Deshacer durante 30 s."
+      "undoNote": "Después de aprobar, puedes Deshacer durante 30 s.",
+      "expired": "Expiró",
+      "nobodyDecided": "{time} · nadie decidió",
+      "ifOptional": "Si la acción fuera opcional",
+      "ifOptionalBody": "El agente seguiría sin ella y la solicitud saldría de la cola. Aquí el plan depende del {thing}, así que el paso se pausó.",
+      "resumeNote": "Retomar crea una solicitud nueva con 24 h más."
     },
     "permission": {
       "eyebrow": "Pedido de permiso",
@@ -1267,7 +1280,8 @@
       "alwaysHint": "Solo Dueño o Admin lo marcan. Vale solo en {project}, queda en Permisos del proyecto y cae sola si {agent} pierde rango.",
       "startsIn": "{action, select, READ {La lectura} EDIT {La edición} RUN_COMMAND {El comando} PUSH {El push} MERGE {El merge} other {La acción}} empieza en {seconds} s",
       "undoHint": "Deshacer vale hasta entonces o hasta que {action, select, READ {la lectura} EDIT {la edición} RUN_COMMAND {el comando} PUSH {el push} MERGE {el merge} other {la acción}} empiece, lo que ocurra primero.",
-      "undoNote": "Después de aprobar, se puede deshacer por 30 s o hasta que {action, select, READ {la lectura} EDIT {la edición} RUN_COMMAND {el comando} PUSH {el push} MERGE {el merge} other {la acción}} empiece, lo que ocurra primero."
+      "undoNote": "Después de aprobar, se puede deshacer por 30 s o hasta que {action, select, READ {la lectura} EDIT {la edición} RUN_COMMAND {el comando} PUSH {el push} MERGE {el merge} other {la acción}} empiece, lo que ocurra primero.",
+      "eyebrowExpired": "Solicitud de permiso · expirada"
     }
   },
   "limits": {

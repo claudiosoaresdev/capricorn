@@ -1197,6 +1197,14 @@
       "cancel": "Cancelar",
       "asks": "{agent} pede: {type}"
     },
+    "blocked": {
+      "badge": "Expirou · Pausado · Sem aprovação",
+      "when": "expirou {time}",
+      "title": "O {thing} do {agent} ficou sem resposta",
+      "body": "A tarefa depende dele, então o passo ficou Pausado · Sem aprovação. Nada roda até alguém retomar.",
+      "resume": "Retomar e pedir de novo",
+      "seeTask": "Ver a tarefa"
+    },
     "summary": {
       "hire": "Contratar {name}, {role}, para o {squad}",
       "hireMeta": "nasce Recruta · {model} · {expiry}",
@@ -1239,7 +1247,12 @@
       "requested": "Pedido",
       "warnAt": "Aviso em 20 h",
       "expires": "Expira",
-      "undoNote": "Depois de aprovar, dá para Desfazer por 30 s."
+      "undoNote": "Depois de aprovar, dá para Desfazer por 30 s.",
+      "expired": "Expirou",
+      "nobodyDecided": "{time} · ninguém decidiu",
+      "ifOptional": "Se a ação fosse opcional",
+      "ifOptionalBody": "O agente seguiria sem ela e o pedido sairia da fila. Aqui o plano depende do {thing}, então o passo pausou.",
+      "resumeNote": "Retomar cria um pedido novo com mais 24 h."
     },
     "permission": {
       "eyebrow": "Pedido de permissão",
@@ -1267,7 +1280,8 @@
       "alwaysHint": "Só Dono ou Admin marcam. Vale só no {project}, fica em Permissões do projeto e cai sozinha se {agent} perder rank.",
       "startsIn": "{action, select, READ {A leitura} EDIT {A edição} RUN_COMMAND {O comando} PUSH {O push} MERGE {O merge} other {A ação}} começa em {seconds} s",
       "undoHint": "Desfazer vale até lá ou até {action, select, READ {a leitura} EDIT {a edição} RUN_COMMAND {o comando} PUSH {o push} MERGE {o merge} other {a ação}} começar, o que vier primeiro.",
-      "undoNote": "Depois de aprovar, dá para desfazer por 30 s ou até {action, select, READ {a leitura} EDIT {a edição} RUN_COMMAND {o comando} PUSH {o push} MERGE {o merge} other {a ação}} começar, o que vier primeiro."
+      "undoNote": "Depois de aprovar, dá para desfazer por 30 s ou até {action, select, READ {a leitura} EDIT {a edição} RUN_COMMAND {o comando} PUSH {o push} MERGE {o merge} other {a ação}} começar, o que vier primeiro.",
+      "eyebrowExpired": "Pedido de permissão · expirado"
     }
   },
   "limits": {

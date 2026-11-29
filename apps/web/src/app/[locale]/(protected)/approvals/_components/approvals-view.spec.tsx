@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api/client'
@@ -6,8 +6,13 @@ import type { ApprovalItem, CompanyRole } from '@/lib/api/types'
 import { getCurrentUser } from '@/services/session.service'
 import { useCompanyStore } from '@/stores/company-store'
 import { apiError } from '@/testing/api-error'
-import { hireApproval } from '@/testing/approval-fixtures'
+import {
+  blockingApproval,
+  hireApproval,
+  permissionApproval,
+} from '@/testing/approval-fixtures'
 import { sessionAs } from '@/testing/hire-fixtures'
+import { planTask, planView } from '@/testing/plan-fixtures'
 import { renderWithProviders } from '@/testing/providers'
 
 import { ApprovalsView } from './approvals-view'
@@ -26,6 +31,8 @@ vi.mock('@/i18n/navigation', () => ({
     </a>
   ),
 }))
+const toast = vi.hoisted(() => ({ error: vi.fn() }))
+vi.mock('sonner', () => ({ toast }))
 vi.mock('@/lib/api/client', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
 const get = vi.mocked(api.get)
 const post = vi.mocked(api.post)
@@ -498,5 +505,179 @@ describe('ApprovalsView', () => {
       await screen.findByRole('button', { name: 'Tentar de novo' }),
     )
     expect(await contratar()).toBeDefined()
+  })
+  describe('expirou · pausado · sem aprovação', () => {
+    const RESUME = '/companies/c1/projects/p1/plans/pl1/tasks/t2/resume'
+    /** O plano em que o Rook está pausado (a thread da tarefa 2 é `th2`). */
+    const plans = (threadId: string | null = 'th2') => [
+      planView({
+        id: 'pl1',
+        tasks: [planTask({ id: 't2', n: 2, threadId })],
+      }),
+    ]
+    const serve = (planList = plans()) =>
+      get.mockImplementation(async (url: string) =>
+        url.endsWith('/plans')
+          ? { data: planList }
+          : {
+              data: {
+                items: list,
+                pendingCount: list.filter(
+                  (i) =>
+                    i.status === 'pending' || i.state === 'expired_blocking',
+                ).length,
+              },
+            },
+      )
+
+    beforeEach(() => {
+      toast.error.mockReset()
+      listReturns(blockingApproval())
+      serve()
+    })
+
+    it('o cartão e o painel do pedido expirado que pausou o passo', async () => {
+      renderView()
+      const card = await screen.findByRole('article', { name: 'Rook' })
+
+      expect(
+        within(card).getByText('Expirou · Pausado · Sem aprovação'),
+      ).toBeDefined()
+      expect(within(card).getByText('expirou hoje 18h32')).toBeDefined()
+      expect(
+        within(card).getByText('O push do Rook ficou sem resposta'),
+      ).toBeDefined()
+      expect(
+        within(card).getByText(
+          'A tarefa depende dele, então o passo ficou Pausado · Sem aprovação. Nada roda até alguém retomar.',
+        ),
+      ).toBeDefined()
+      expect(
+        within(card).getByRole('button', { name: 'Retomar e pedir de novo' }),
+      ).toBeDefined()
+      expect(
+        within(card).getByRole('link', { name: 'Ver a tarefa' }),
+      ).toBeDefined()
+      for (const name of ['Aprovar push', 'Recusar']) {
+        expect(within(card).queryByRole('button', { name })).toBeNull()
+      }
+      expect(screen.queryByText('Sempre para Rook neste projeto')).toBeNull()
+
+      const panel = screen.getByRole('complementary', {
+        name: 'Pedido · Permissão',
+      })
+      expect(
+        within(panel).getByText('Pedido de permissão · expirado'),
+      ).toBeDefined()
+      expect(within(panel).getByText('git push · Rook')).toBeDefined()
+      expect(within(panel).getByText('ontem 18h32')).toBeDefined()
+      expect(within(panel).getByText('Expirou')).toBeDefined()
+      expect(
+        within(panel).getByText('hoje 18h32 · ninguém decidiu'),
+      ).toBeDefined()
+      expect(within(panel).getByText('Se a ação fosse opcional')).toBeDefined()
+      expect(
+        within(panel).getByText(
+          'O agente seguiria sem ela e o pedido sairia da fila. Aqui o plano depende do push, então o passo pausou.',
+        ),
+      ).toBeDefined()
+      expect(
+        within(panel).getByText('Retomar cria um pedido novo com mais 24 h.'),
+      ).toBeDefined()
+      expect(within(panel).queryByText(/Depois de aprovar/)).toBeNull()
+    })
+
+    it('Retomar e pedir de novo manda a tarefa de cima e o item sai da fila', async () => {
+      post.mockImplementation(async () => {
+        listReturns()
+        return { data: planView() }
+      })
+      renderView()
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Retomar e pedir de novo' }),
+      )
+
+      await waitFor(() => expect(post).toHaveBeenCalledWith(RESUME))
+      expect(
+        await screen.findByText('Nada esperando você agora.'),
+      ).toBeDefined()
+    })
+
+    it('erro ao retomar vira aviso', async () => {
+      post.mockRejectedValue(apiError(409, 'task_not_paused'))
+      renderView()
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Retomar e pedir de novo' }),
+      )
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          'Esta tarefa não está pausada.',
+        ),
+      )
+    })
+
+    it('Ver a tarefa abre a thread da tarefa no feed do projeto', async () => {
+      renderView()
+      const link = await screen.findByRole('link', { name: 'Ver a tarefa' })
+      await waitFor(() =>
+        expect(link.getAttribute('href')).toBe('/projects/p1/feed?thread=th2'),
+      )
+    })
+
+    it('sem thread da tarefa (ou plano não carregado), vai ao feed do projeto', async () => {
+      serve(plans(null))
+      renderView()
+      const link = await screen.findByRole('link', { name: 'Ver a tarefa' })
+      await waitFor(() =>
+        expect(get).toHaveBeenCalledWith(expect.stringMatching(/plans$/)),
+      )
+      expect(link.getAttribute('href')).toBe('/projects/p1/feed')
+    })
+
+    it('com pendente na frente, o pausado fica resumido e Abrir mostra o cartão', async () => {
+      listReturns(permissionApproval({ id: 'ap9' }), blockingApproval())
+      renderView()
+      await screen.findByRole('button', { name: 'Aprovar push' })
+      expect(screen.getByText('Expirou · ontem 18h32')).toBeDefined()
+      fireEvent.click(screen.getByRole('button', { name: 'Abrir' }))
+      expect(
+        await screen.findByText('O push do Rook ficou sem resposta'),
+      ).toBeDefined()
+    })
+
+    it('expirado sem tarefa do plano segue como um pedido expirado comum', async () => {
+      listReturns(blockingApproval({ task: undefined }))
+      renderView()
+      const card = await screen.findByRole('article', { name: 'Rook' })
+      expect(within(card).getByText('Expirou')).toBeDefined()
+      expect(within(card).queryByText(/Pausado/)).toBeNull()
+      expect(
+        screen.queryByText('Retomar cria um pedido novo com mais 24 h.'),
+      ).toBeNull()
+    })
+
+    it('expirado sem pedido de permissão segue como um pedido expirado comum', async () => {
+      listReturns(blockingApproval({ permission: undefined }))
+      renderView()
+      const card = await screen.findByRole('article', { name: 'Rook' })
+      expect(within(card).queryByText(/Pausado/)).toBeNull()
+    })
+  })
+
+  describe('?approval=', () => {
+    it('abre o pedido indicado na URL', async () => {
+      listReturns(hireApproval(), permissionApproval({ id: 'ap9' }))
+      renderView('owner', '?approval=ap9')
+      expect(
+        await screen.findByRole('button', { name: 'Aprovar push' }),
+      ).toBeDefined()
+      expect(screen.queryByRole('button', { name: 'Contratar' })).toBeNull()
+    })
+
+    it('id que não está na lista: abre o primeiro pendente', async () => {
+      listReturns(hireApproval(), permissionApproval({ id: 'ap9' }))
+      renderView('owner', '?approval=sumiu')
+      expect(await contratar()).toBeDefined()
+    })
   })
 })

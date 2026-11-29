@@ -434,6 +434,13 @@ export type ApprovalItem = {
   /** Contratação executada: o agente que entrou (link para a ficha). */
   hiredAgentId?: string
   approvers: ApprovalApprover[]
+  /**
+   * `expired_blocking`: o pedido expirou e a tarefa do plano depende dele
+   * (passo Pausado · Sem aprovação); continua na fila até alguém retomar.
+   */
+  state?: 'expired_blocking'
+  /** A tarefa de cima do plano que espera o pedido (`state: 'expired_blocking'`). */
+  task?: { planId: string; taskId: string; n: number; title: string }
 }
 
 /** Pendentes e os decididos nas últimas 24 h, pendentes primeiro. */

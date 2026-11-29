@@ -1197,6 +1197,14 @@
       "cancel": "Cancel",
       "asks": "{agent} asks: {type}"
     },
+    "blocked": {
+      "badge": "Expired · Paused · No approval",
+      "when": "expired {time}",
+      "title": "{agent}'s {thing} went unanswered",
+      "body": "The task depends on it, so the step is Paused · No approval. Nothing runs until someone resumes it.",
+      "resume": "Resume and ask again",
+      "seeTask": "See the task"
+    },
     "summary": {
       "hire": "Hire {name}, {role}, for {squad}",
       "hireMeta": "starts as Recruit · {model} · {expiry}",
@@ -1239,7 +1247,12 @@
       "requested": "Requested",
       "warnAt": "Reminder at 20 h",
       "expires": "Expires",
-      "undoNote": "After approving, you can Undo for 30 s."
+      "undoNote": "After approving, you can Undo for 30 s.",
+      "expired": "Expired",
+      "nobodyDecided": "{time} · nobody decided",
+      "ifOptional": "If the action were optional",
+      "ifOptionalBody": "The agent would carry on without it and the request would leave the queue. Here the plan depends on the {thing}, so the step paused.",
+      "resumeNote": "Resuming creates a new request with another 24 h."
     },
     "permission": {
       "eyebrow": "Permission request",
@@ -1267,7 +1280,8 @@
       "alwaysHint": "Only Owner or Admin can check this. It applies only to {project}, lives in the project's Permissions and drops by itself if {agent} loses rank.",
       "startsIn": "{action, select, READ {The read} EDIT {The edit} RUN_COMMAND {The command} PUSH {The push} MERGE {The merge} other {The action}} starts in {seconds} s",
       "undoHint": "Undo works until then or until {action, select, READ {the read} EDIT {the edit} RUN_COMMAND {the command} PUSH {the push} MERGE {the merge} other {the action}} starts, whichever comes first.",
-      "undoNote": "After approving, you can undo for 30 s or until {action, select, READ {the read} EDIT {the edit} RUN_COMMAND {the command} PUSH {the push} MERGE {the merge} other {the action}} starts, whichever comes first."
+      "undoNote": "After approving, you can undo for 30 s or until {action, select, READ {the read} EDIT {the edit} RUN_COMMAND {the command} PUSH {the push} MERGE {the merge} other {the action}} starts, whichever comes first.",
+      "eyebrowExpired": "Permission request · expired"
     }
   },
   "limits": {

@@ -72,3 +72,19 @@ export const permissionApproval = (
   canAlways: true,
   ...over,
 })
+
+/**
+ * Pedido de permissão que expirou e pausou o passo do plano (Paper "Expirado ·
+ * Pausado Sem aprovação"): Rook pediu `git push` ontem 18h32 e ninguém decidiu até hoje 18h32.
+ */
+export const blockingApproval = (
+  over: Partial<ApprovalItem> = {},
+): ApprovalItem =>
+  permissionApproval({
+    status: 'expired',
+    state: 'expired_blocking',
+    createdAt: '2026-11-26T21:32:00.000Z',
+    expiresAt: '2026-11-27T21:32:00.000Z',
+    task: { planId: 'pl1', taskId: 't2', n: 2, title: 'Busca em português' },
+    ...over,
+  })

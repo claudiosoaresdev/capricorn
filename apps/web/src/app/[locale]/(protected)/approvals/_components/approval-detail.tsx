@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 
+import { cn } from 'cn'
 import { ClockIcon } from 'lucide-react'
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -12,8 +13,16 @@ import { Progress } from '@/components/ui/progress'
 import type { ApprovalItem } from '@/lib/api/types'
 import { initialsOf } from '@/lib/initials'
 
-import { APPROVAL_WARN_MS, useApprovalClock } from './approval-format'
-import { AlwaysNote, PermissionDetailHeader } from './permission-approval'
+import {
+  APPROVAL_WARN_MS,
+  blockingOf,
+  useApprovalClock,
+} from './approval-format'
+import {
+  AlwaysNote,
+  ExpiredBlockingNote,
+  PermissionDetailHeader,
+} from './permission-approval'
 
 /** Rótulo de seção do painel (Paper: 12/600, caixa alta, tracking-caps). */
 function SectionTitle({ children }: { children: ReactNode }) {
@@ -65,6 +74,7 @@ export function ApprovalDetail({
   ).toISOString()
 
   const { permission } = item
+  const blocking = blockingOf(item)
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -117,16 +127,36 @@ export function ApprovalDetail({
             value={clock.day(item.createdAt)}
           />
           <DeadlineRow label={t('warnAt')} value={clock.day(warnAt)} />
-          <DeadlineRow label={t('expires')} value={clock.day(item.expiresAt)} />
+          {blocking ? (
+            <DeadlineRow
+              label={t('expired')}
+              value={t('nobodyDecided', { time: clock.day(item.expiresAt) })}
+            />
+          ) : (
+            <DeadlineRow
+              label={t('expires')}
+              value={clock.day(item.expiresAt)}
+            />
+          )}
         </dl>
         <Progress
-          value={clock.expiry(item).elapsed}
+          value={blocking ? 100 : clock.expiry(item).elapsed}
           aria-label={t('deadline')}
-          className="bg-fill-2"
+          className={cn(
+            'bg-fill-2',
+            blocking && '[&_[data-slot=progress-indicator]]:bg-warn',
+          )}
         />
       </section>
 
-      {permission ? (
+      {blocking ? (
+        <>
+          <ExpiredBlockingNote permission={blocking.permission} />
+          <p className="text-xs leading-[18px] text-text-muted">
+            {t('resumeNote')}
+          </p>
+        </>
+      ) : permission ? (
         <>
           {item.canAlways ? <AlwaysNote item={item} /> : null}
           <p className="text-xs leading-[18px] text-text-muted">
