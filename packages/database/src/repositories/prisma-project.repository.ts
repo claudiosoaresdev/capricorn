@@ -166,12 +166,11 @@ export function createPrismaProjectRepositories(
           }
           const previous =
             PERMISSION_LEVELS.find((l) => lists[l].includes(current)) ?? null
-          const next = Object.fromEntries(
-            PERMISSION_LEVELS.map((l) => [
-              l,
-              lists[l].filter((a) => a !== current),
-            ]),
-          ) as typeof lists
+          const next: Record<PermissionLevel, AgentAction[]> = {
+            allow: lists.allow.filter((a) => a !== current),
+            ask: lists.ask.filter((a) => a !== current),
+            deny: lists.deny.filter((a) => a !== current),
+          }
           next[level].push(current)
           await tx.projectRankRestriction.update({
             where,
