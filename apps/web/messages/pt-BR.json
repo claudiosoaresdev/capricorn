@@ -1494,10 +1494,11 @@
       "cancelledAt": "{done} de {total} prontos · cancelado às {time}"
     },
     "timeline": {
-      "started": "Você iniciou o plano · {time}",
-      "cancelled": "Você cancelou o plano · {time}",
+      "started": "O plano começou · {time}",
+      "cancelled": "O plano foi cancelado · {time}",
       "completed": "Plano <strong>Concluído</strong> · {time} · Documentar escreveu a ficha",
-      "source": "Fonte: <code>{file}</code> · {elapsed} · US$ {cost} estimado"
+      "source": "Fonte: <code>{file}</code> · {elapsed} · US$ {cost} estimado",
+      "queued": "Tarefa {n} na fila · o runner já roda 3 execuções · {agent} entra quando uma terminar"
     },
     "box": {
       "task": "Tarefa {n} · {title}",
@@ -1532,7 +1533,22 @@
         "body": "O que já foi feito fica na branch {branch} e no feed.",
         "feed": "Ver no feed"
       },
-      "agent": "agente"
+      "agent": "agente",
+      "noLeader": {
+        "badge": "Sem líder",
+        "title": "Ninguém no {squad} pode liderar",
+        "body": "A tarefa {n} espera até o squad ter líder.",
+        "teams": "Abrir Equipes",
+        "feed": "Ver no feed"
+      },
+      "noReviewer": {
+        "badge": "Sem revisor",
+        "title": "Ninguém pode verificar sem ter feito parte",
+        "body": "O revisor precisa ser Especialista+ e não ter entregue nada neste plano. Hoje todo Especialista+ trabalhou numa tarefa. A verificação espera até ter alguém; Documentar espera a verificação.",
+        "teams": "Abrir Equipes",
+        "feed": "Ver no feed"
+      },
+      "squad": "o squad"
     },
     "panel": {
       "label": "Painel do plano",
@@ -1572,7 +1588,9 @@
         "back": "Voltar",
         "confirm": "Cancelar plano",
         "pending": "Cancelando…"
-      }
+      },
+      "graph": "Tarefas do plano",
+      "layer": "Etapa {n}"
     },
     "task": {
       "title": "{n} · {title}",
@@ -1606,6 +1624,7 @@
         "openTeams": "· Abrir Equipes →"
       },
       "subtasks": "Subtarefas da tarefa {n}"
-    }
+    },
+    "capri": "Capri"
   }
 }

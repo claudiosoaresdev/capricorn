@@ -1494,10 +1494,11 @@
       "cancelledAt": "{done} of {total} done · cancelled at {time}"
     },
     "timeline": {
-      "started": "You started the plan · {time}",
-      "cancelled": "You cancelled the plan · {time}",
+      "started": "The plan started · {time}",
+      "cancelled": "The plan was cancelled · {time}",
       "completed": "Plan <strong>Completed</strong> · {time} · Document wrote the spec",
-      "source": "Source: <code>{file}</code> · {elapsed} · US$ {cost} estimated"
+      "source": "Source: <code>{file}</code> · {elapsed} · US$ {cost} estimated",
+      "queued": "Task {n} queued · the runner already runs 3 executions · {agent} starts when one ends"
     },
     "box": {
       "task": "Task {n} · {title}",
@@ -1532,7 +1533,22 @@
         "body": "What was already done stays on branch {branch} and in the feed.",
         "feed": "See in feed"
       },
-      "agent": "the agent"
+      "agent": "the agent",
+      "noLeader": {
+        "badge": "No leader",
+        "title": "Nobody in {squad} can lead",
+        "body": "Task {n} waits until the squad has a leader.",
+        "teams": "Open Teams",
+        "feed": "See in feed"
+      },
+      "noReviewer": {
+        "badge": "No reviewer",
+        "title": "Nobody can verify without having taken part",
+        "body": "The reviewer must be Specialist+ and have delivered nothing in this plan. Today every Specialist+ worked on a task. Verification waits until someone is available; Document waits for verification.",
+        "teams": "Open Teams",
+        "feed": "See in feed"
+      },
+      "squad": "the squad"
     },
     "panel": {
       "label": "Plan panel",
@@ -1572,7 +1588,9 @@
         "back": "Back",
         "confirm": "Cancel plan",
         "pending": "Cancelling…"
-      }
+      },
+      "graph": "Plan tasks",
+      "layer": "Stage {n}"
     },
     "task": {
       "title": "{n} · {title}",
@@ -1606,6 +1624,7 @@
         "openTeams": "· Open Teams →"
       },
       "subtasks": "Subtasks of task {n}"
-    }
+    },
+    "capri": "Capri"
   }
 }

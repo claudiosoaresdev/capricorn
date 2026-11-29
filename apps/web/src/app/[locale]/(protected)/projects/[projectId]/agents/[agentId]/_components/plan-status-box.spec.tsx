@@ -68,9 +68,9 @@ describe('PlanStatusBox', () => {
     expect(container.textContent).toBe('')
   })
 
-  it('rodando: "Você iniciou o plano · {hora}"', () => {
+  it('rodando: "O plano começou · {hora}"', () => {
     renderBox(planView({ status: 'running', ...started }))
-    expect(screen.getByText('Você iniciou o plano · 18h22')).toBeDefined()
+    expect(screen.getByText('O plano começou · 18h22')).toBeDefined()
   })
 
   it('pausado sem aprovação: textos do Paper e Retomar chama resume', async () => {
@@ -267,8 +267,8 @@ describe('PlanStatusBox', () => {
       },
     )
     renderBox(plan)
-    expect(screen.getByText('Você iniciou o plano · 18h22')).toBeDefined()
-    expect(screen.getByText('Você cancelou o plano · 18h40')).toBeDefined()
+    expect(screen.getByText('O plano começou · 18h22')).toBeDefined()
+    expect(screen.getByText('O plano foi cancelado · 18h40')).toBeDefined()
     const box = within(
       screen.getByRole('region', { name: 'O plano foi cancelado' }),
     )
@@ -339,5 +339,106 @@ describe('PlanStatusBox', () => {
       }),
     )
     expect(screen.getByText('Tarefa 3 · Visual das páginas')).toBeDefined()
+  })
+
+  it('sem líder (Task 17): textos, Abrir Equipes no squad e Ver no feed da thread', () => {
+    renderBox(
+      withTasks(planView({ status: 'running', ...started }), {
+        1: { status: 'done' },
+        2: { status: 'done' },
+        3: { status: 'waiting_leader', leader: null, threadId: 'th 3' },
+      }),
+    )
+    const box = within(
+      screen.getByRole('region', {
+        name: 'Ninguém no Squad Interface pode liderar',
+      }),
+    )
+    expect(box.getByText('Sem líder')).toBeDefined()
+    expect(box.getByText('Tarefa 3 · Visual das páginas')).toBeDefined()
+    expect(
+      box.getByText('A tarefa 3 espera até o squad ter líder.'),
+    ).toBeDefined()
+    expect(
+      box.getByRole('link', { name: 'Abrir Equipes' }).getAttribute('href'),
+    ).toBe('/teams?squad=s-ui')
+    expect(
+      box.getByRole('link', { name: 'Ver no feed' }).getAttribute('href'),
+    ).toBe('/projects/p1/feed?thread=th%203')
+  })
+
+  it('sem revisor (Task 17): textos; sem squad nem thread, links gerais', () => {
+    renderBox(
+      withTasks(planView({ status: 'running', ...started }), {
+        4: { status: 'waiting_reviewer', verifier: null },
+      }),
+    )
+    const box = within(
+      screen.getByRole('region', {
+        name: 'Ninguém pode verificar sem ter feito parte',
+      }),
+    )
+    expect(box.getByText('Sem revisor')).toBeDefined()
+    expect(box.getByText('Tarefa 4 · Verificar os critérios')).toBeDefined()
+    expect(
+      box.getByText(
+        'O revisor precisa ser Especialista+ e não ter entregue nada neste plano. Hoje todo Especialista+ trabalhou numa tarefa. A verificação espera até ter alguém; Documentar espera a verificação.',
+      ),
+    ).toBeDefined()
+    expect(
+      box.getByRole('link', { name: 'Abrir Equipes' }).getAttribute('href'),
+    ).toBe('/teams')
+    expect(
+      box.getByRole('link', { name: 'Ver no feed' }).getAttribute('href'),
+    ).toBe('/projects/p1/feed')
+  })
+
+  it('sem líder num squad que sumiu: "o squad"', () => {
+    renderBox(
+      withTasks(planView({ status: 'running', ...started }), {
+        1: { status: 'waiting_leader', leader: null, squad: null },
+      }),
+    )
+    expect(
+      screen.getByRole('region', { name: 'Ninguém no o squad pode liderar' }),
+    ).toBeDefined()
+  })
+
+  it('na fila (Task 17): uma linha por passo esperando vaga', () => {
+    renderBox(
+      withTasks(planView({ status: 'running', ...started }), {
+        1: {
+          status: 'working',
+          subtasks: [
+            subtask({ status: 'working', queued: true, assignee: null }),
+          ],
+        },
+        2: { status: 'working', queued: true },
+      }),
+    )
+    expect(
+      screen.getByText(
+        'Tarefa 2 na fila · o runner já roda 3 execuções · Vex entra quando uma terminar',
+      ),
+    ).toBeDefined()
+    expect(
+      screen.getByText(
+        'Tarefa 1 na fila · o runner já roda 3 execuções · agente entra quando uma terminar',
+      ),
+    ).toBeDefined()
+  })
+
+  it('plano terminado não mostra fila nem sem líder', () => {
+    renderBox(
+      withTasks(
+        planView({ status: 'cancelled', ...started, finishedAt: at(18, 40) }),
+        {
+          1: { status: 'working', queued: true },
+          3: { status: 'waiting_leader' },
+        },
+      ),
+    )
+    expect(screen.queryByText(/na fila/)).toBeNull()
+    expect(screen.queryByText('Sem líder')).toBeNull()
   })
 })

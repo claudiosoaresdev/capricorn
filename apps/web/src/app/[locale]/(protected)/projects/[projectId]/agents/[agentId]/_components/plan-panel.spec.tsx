@@ -374,4 +374,20 @@ describe('PlanPanel', () => {
     finish(planView({ status: 'cancelled' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   })
+
+  it('o grafo é uma lista de etapas, com as tarefas de cada uma', () => {
+    renderPanel(planView())
+    const graph = screen.getByRole('list', { name: 'Tarefas do plano' })
+    const stages = within(graph)
+      .getAllByRole('listitem')
+      .filter((item) => item.getAttribute('aria-label')?.startsWith('Etapa'))
+    expect(stages.map((stage) => stage.getAttribute('aria-label'))).toEqual([
+      'Etapa 1',
+      'Etapa 2',
+      'Etapa 3',
+      'Etapa 4',
+    ])
+    expect(within(stages[0]!).getByText('1 · Guias de primeiros passos'))
+    expect(within(stages[1]!).getByText('após 1, 2')).toBeDefined()
+  })
 })

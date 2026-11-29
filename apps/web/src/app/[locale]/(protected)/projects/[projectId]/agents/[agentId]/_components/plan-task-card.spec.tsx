@@ -30,11 +30,7 @@ const renderCard = (task: PlanTask) =>
 
 /** A linha de status do cartão (rótulo + detalhe). */
 const statusLine = () =>
-  screen
-    .getAllByText(
-      (_, el) => el?.tagName === 'P' && el.className.includes('border-t'),
-    )[0]!
-    .textContent?.replace(/\s+/g, ' ')
+  document.body.querySelector('p')?.textContent?.replace(/\s+/g, ' ')
 
 describe('PlanTaskCard', () => {
   it('aguardando: líder com rosto e rank, squad e "líder distribui"', () => {
@@ -197,5 +193,27 @@ describe('PlanTaskCard', () => {
     renderCard(planTask({ status: 'cancelled', squad: null, leader: null }))
     expect(statusLine()).toBe('Cancelado· não começou')
     expect(screen.queryByText('Squad Docs')).toBeNull()
+  })
+
+  it('Documentar mostra o status em texto (não só o ícone)', () => {
+    const a = renderCard(documentar!)
+    expect(statusLine()).toBe('Esperando· tarefa 4')
+    a.unmount()
+    const b = renderCard({ ...documentar!, status: 'working' })
+    expect(statusLine()).toBe('Trabalhando')
+    b.unmount()
+    renderCard({ ...documentar!, status: 'done' })
+    expect(statusLine()).toBe('Concluído')
+  })
+
+  it('as dependências ficam em texto em qualquer estado', () => {
+    const a = renderCard({ ...verify!, status: 'done' })
+    expect(screen.getByText('após 3')).toBeDefined()
+    a.unmount()
+    const b = renderCard({ ...documentar!, status: 'cancelled' })
+    expect(screen.getByText('após 4')).toBeDefined()
+    b.unmount()
+    renderCard(guias!)
+    expect(screen.queryByText(/^após/)).toBeNull()
   })
 })

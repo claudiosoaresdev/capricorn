@@ -159,31 +159,53 @@ function useLook(task: PlanTask): Look {
  */
 export function PlanTaskCard({ task }: { task: PlanTask }) {
   const t = useTranslations('plan.task')
+  const tCard = useTranslations('plan.card')
+  const tPlan = useTranslations('plan')
   const look = useLook(task)
+
+  // as dependências, em texto, em qualquer estado (o traço do grafo não diz de quem)
+  const deps =
+    task.dependsOn.length > 0 ? (
+      <span className="sr-only">
+        {tCard('after', { list: task.dependsOn.join(', ') })}
+      </span>
+    ) : null
+  const statusLine = (
+    <p className="flex flex-wrap items-center gap-1 text-xs leading-xs whitespace-nowrap">
+      <span className={cn('font-semibold', TEXT[look.tone])}>{look.label}</span>
+      {look.detail ? (
+        <span className="font-medium text-text-muted">{look.detail}</span>
+      ) : null}
+    </p>
+  )
 
   if (task.kind === 'document') {
     const cancelled = task.status === 'cancelled'
     return (
       <Card
         className={cn(
-          'w-[194px] flex-row items-center gap-2 rounded-md border border-dashed border-border-hover bg-fill-1 px-3 py-2.5 ring-0',
+          'w-[194px] gap-1.5 rounded-md border border-dashed border-border-hover bg-fill-1 px-3 py-2.5 ring-0',
           cancelled && 'opacity-70',
         )}
       >
-        {task.status === 'done' ? (
-          <Check
-            aria-hidden="true"
-            className="size-4 shrink-0 text-live-text"
-          />
-        ) : (
-          <DocGlyph className="size-4 shrink-0 text-text" />
-        )}
-        <span className="flex-1 text-sm leading-sm font-semibold text-text">
-          {t('title', { n: task.n, title: task.title })}
-        </span>
-        <span className="font-mono text-2xs leading-2xs text-text-muted">
-          {cancelled ? t('notRun') : (task.assignee?.name ?? 'Capri')}
-        </span>
+        <div className="flex items-center gap-2">
+          {task.status === 'done' ? (
+            <Check
+              aria-hidden="true"
+              className="size-4 shrink-0 text-live-text"
+            />
+          ) : (
+            <DocGlyph className="size-4 shrink-0 text-text" />
+          )}
+          <h4 className="flex-1 text-sm leading-sm font-semibold text-text">
+            {t('title', { n: task.n, title: task.title })}
+          </h4>
+          <span className="font-mono text-2xs leading-2xs text-text-muted">
+            {cancelled ? t('notRun') : (task.assignee?.name ?? tPlan('capri'))}
+          </span>
+        </div>
+        {deps}
+        {statusLine}
       </Card>
     )
   }
@@ -237,14 +259,8 @@ export function PlanTaskCard({ task }: { task: PlanTask }) {
           </span>
         ) : null}
       </div>
-      <p className="flex flex-wrap items-center gap-1 border-t border-divider pt-2 text-xs leading-xs whitespace-nowrap">
-        <span className={cn('font-semibold', TEXT[look.tone])}>
-          {look.label}
-        </span>
-        {look.detail ? (
-          <span className="font-medium text-text-muted">{look.detail}</span>
-        ) : null}
-      </p>
+      {deps}
+      <div className="border-t border-divider pt-2">{statusLine}</div>
       {look.bar !== undefined ? (
         <Progress
           value={look.bar}

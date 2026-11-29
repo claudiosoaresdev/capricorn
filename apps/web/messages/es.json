@@ -1494,10 +1494,11 @@
       "cancelledAt": "{done} de {total} listas · cancelado a las {time}"
     },
     "timeline": {
-      "started": "Iniciaste el plan · {time}",
-      "cancelled": "Cancelaste el plan · {time}",
+      "started": "El plan empezó · {time}",
+      "cancelled": "El plan fue cancelado · {time}",
       "completed": "Plan <strong>Concluido</strong> · {time} · Documentar escribió la ficha",
-      "source": "Fuente: <code>{file}</code> · {elapsed} · US$ {cost} estimado"
+      "source": "Fuente: <code>{file}</code> · {elapsed} · US$ {cost} estimado",
+      "queued": "Tarea {n} en cola · el runner ya ejecuta 3 ejecuciones · {agent} entra cuando una termine"
     },
     "box": {
       "task": "Tarea {n} · {title}",
@@ -1532,7 +1533,22 @@
         "body": "Lo que ya se hizo queda en la branch {branch} y en el feed.",
         "feed": "Ver en el feed"
       },
-      "agent": "agente"
+      "agent": "agente",
+      "noLeader": {
+        "badge": "Sin líder",
+        "title": "Nadie en {squad} puede liderar",
+        "body": "La tarea {n} espera hasta que el squad tenga líder.",
+        "teams": "Abrir Equipos",
+        "feed": "Ver en el feed"
+      },
+      "noReviewer": {
+        "badge": "Sin revisor",
+        "title": "Nadie puede verificar sin haber participado",
+        "body": "El revisor debe ser Especialista+ y no haber entregado nada en este plan. Hoy todo Especialista+ trabajó en una tarea. La verificación espera hasta que haya alguien; Documentar espera la verificación.",
+        "teams": "Abrir Equipos",
+        "feed": "Ver en el feed"
+      },
+      "squad": "el squad"
     },
     "panel": {
       "label": "Panel del plan",
@@ -1572,7 +1588,9 @@
         "back": "Volver",
         "confirm": "Cancelar plan",
         "pending": "Cancelando…"
-      }
+      },
+      "graph": "Tareas del plan",
+      "layer": "Etapa {n}"
     },
     "task": {
       "title": "{n} · {title}",
@@ -1606,6 +1624,7 @@
         "openTeams": "· Abrir Equipos →"
       },
       "subtasks": "Subtareas de la tarea {n}"
-    }
+    },
+    "capri": "Capri"
   }
 }

@@ -1,22 +1,10 @@
 'use client'
 
-import { Fragment, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { cn } from 'cn'
-import { ChevronDown, X } from 'lucide-react'
-import { toast } from 'sonner'
+import { ChevronDown } from 'lucide-react'
 
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
-import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,16 +14,14 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Progress } from '@/components/ui/progress'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { useCancelPlan } from '@/hooks/use-plan-actions'
-import { errorMessageKey } from '@/lib/api/errors'
 import type { PlanView } from '@/lib/api/types'
 
+import { CancelPlanButton } from './plan-cancel'
 import {
   activity,
   doneCount,
   isPlanFinished,
   layersOf,
-  runningCount,
   squadCount,
   usePlanFormat,
 } from './plan-format'
@@ -205,22 +191,10 @@ export function PlanPanel({
   projectId,
 }: PlanPanelProps) {
   const t = useTranslations('plan.panel')
-  const common = useTranslations('common')
   const header = useHeader(plan)
-  const [confirming, setConfirming] = useState(false)
-  const cancel = useCancelPlan(companyId, projectId)
   const done = doneCount(plan)
   const total = plan.tasks.length
   const index = plans.findIndex((item) => item.id === plan.id) + 1
-
-  const onCancel = () =>
-    cancel.mutate(plan.id, {
-      onSuccess: () => setConfirming(false),
-      onError: (error) => {
-        setConfirming(false)
-        toast.error(common(errorMessageKey(error)))
-      },
-    })
 
   return (
     <aside
@@ -298,80 +272,44 @@ export function PlanPanel({
                 <p className="text-md leading-md text-text">{plan.summary}</p>
               ) : null}
             </div>
-            <div className="flex flex-col border-t border-divider pt-4">
+            <ol
+              aria-label={t('graph')}
+              className="flex flex-col border-t border-divider pt-4"
+            >
               {layersOf(plan.tasks).map((layer, depth) => (
-                <Fragment key={layer[0]!.id}>
+                <li
+                  key={layer[0]!.id}
+                  aria-label={t('layer', { n: depth + 1 })}
+                  className="flex flex-col"
+                >
                   {depth > 0 ? (
                     <span
                       aria-hidden="true"
                       className="mx-auto h-6 border-l-[1.5px] border-dashed border-border-hover"
                     />
                   ) : null}
-                  <div className="flex flex-wrap justify-center gap-2.5">
+                  <ol className="flex flex-wrap justify-center gap-2.5">
                     {layer.map((task) => (
-                      <PlanTaskCard key={task.id} task={task} />
+                      <li key={task.id}>
+                        <PlanTaskCard task={task} />
+                      </li>
                     ))}
-                  </div>
-                </Fragment>
+                  </ol>
+                </li>
               ))}
-            </div>
+            </ol>
           </div>
         </TabsContent>
       </Tabs>
       {isPlanFinished(plan.status) ? null : (
         <footer className="flex shrink-0 justify-end border-t border-border px-5 py-3">
-          <Button
-            variant="destructive-outline"
-            className="h-8 gap-1.5 px-3"
-            onClick={() => setConfirming(true)}
-          >
-            <X aria-hidden="true" className="size-3.5" />
-            {t('cancel')}
-          </Button>
+          <CancelPlanButton
+            plan={plan}
+            companyId={companyId}
+            projectId={projectId}
+          />
         </footer>
       )}
-      <AlertDialog
-        open={confirming}
-        onOpenChange={(open) => !cancel.isPending && setConfirming(open)}
-      >
-        <AlertDialogContent className="gap-4 rounded-lg p-6 sm:max-w-[440px]">
-          <AlertDialogHeader className="gap-2 text-left">
-            <AlertDialogTitle className="font-display text-xl leading-xl font-semibold">
-              {t('confirm.title', { title: plan.title })}
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-base leading-base text-text-muted">
-              {t('confirm.description', { runs: runningCount(plan) })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="flex flex-col gap-1 rounded-sm bg-fill-1 px-3 py-2.5">
-            <span className="text-xs leading-xs font-semibold tracking-caps text-text-muted">
-              {t('confirm.keepsEyebrow')}
-            </span>
-            <span className="text-sm leading-sm font-medium text-text">
-              {t('confirm.keeps')}
-            </span>
-            <span className="font-mono text-2xs leading-2xs text-text-muted">
-              {t('confirm.branch', { branch: plan.branch, done, total })}
-            </span>
-          </div>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              className="h-9 font-semibold"
-              disabled={cancel.isPending}
-            >
-              {t('confirm.back')}
-            </AlertDialogCancel>
-            <Button
-              variant="destructive"
-              className="h-9 font-semibold"
-              disabled={cancel.isPending}
-              onClick={onCancel}
-            >
-              {cancel.isPending ? t('confirm.pending') : t('confirm.confirm')}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </aside>
   )
 }

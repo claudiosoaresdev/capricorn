@@ -3,6 +3,7 @@
 import { Fragment, type ReactNode, useRef, useState } from 'react'
 import { useFormatter, useTranslations } from 'next-intl'
 
+import { useQueryClient } from '@tanstack/react-query'
 import { isToday, isYesterday } from 'date-fns'
 import { CirclePause, Clock3, Monitor, MonitorOff } from 'lucide-react'
 import { parseAsString, useQueryState } from 'nuqs'
@@ -32,7 +33,7 @@ import {
 import { useChat } from '@/hooks/use-chat'
 import { useCompanyPermissions } from '@/hooks/use-company-permissions'
 import { useCurrentCompany } from '@/hooks/use-current-company'
-import { usePlans } from '@/hooks/use-plans'
+import { plansQueryKey, usePlans } from '@/hooks/use-plans'
 import { type RunStream, useRunStream } from '@/hooks/use-run-stream'
 import { Link } from '@/i18n/navigation'
 import { apiErrorMessage, errorCodeOf, errorMessageKey } from '@/lib/api/errors'
@@ -144,6 +145,16 @@ export function AgentChat({
   const [planParam, setPlanParam] = useQueryState('plan', parseAsString)
   const [, setTab] = useQueryState('tab', parseAsString)
   const composerRef = useRef<HTMLTextAreaElement>(null)
+  const queryClient = useQueryClient()
+  // a lista para de ser consultada sem plano aberto: ao enviar e quando a
+  // resposta acaba, a Capri pode ter proposto um
+  const reloadPlans = () => {
+    if (capri && companyId) {
+      void queryClient.invalidateQueries({
+        queryKey: plansQueryKey(companyId, projectId),
+      })
+    }
+  }
   // os planos nascidos neste chat, pela execução da Capri que os propôs
   const chatRuns = new Set(list.flatMap((m) => (m.runId ? [m.runId] : [])))
   const chatPlans = plans
@@ -156,6 +167,7 @@ export function AgentChat({
   const latestPlan = chatPlans.filter((p) => p.status !== 'replaced').at(-1)
   const chat = companyId ? { companyId, projectId, agentId } : undefined
   const run = useRunStream(chat, runId, (id, final: RunStream) => {
+    reloadPlans()
     setFinishedRuns((current) => ({
       ...current,
       [id]: {
@@ -189,6 +201,7 @@ export function AgentChat({
     try {
       await send.mutateAsync(text)
       setNoCredit(null)
+      reloadPlans()
       return true
     } catch (error) {
       const code = errorCodeOf(error)
@@ -269,6 +282,8 @@ export function AgentChat({
                 <MessageScrollerItem
                   key={plan.id}
                   messageId={`plan-${plan.id}`}
+                  // o plano muda a cada consulta: o log não lê o cartão de novo
+                  aria-live="off"
                   className="flex flex-col gap-4 pl-10 max-md:pl-0"
                 >
                   <PlanCard

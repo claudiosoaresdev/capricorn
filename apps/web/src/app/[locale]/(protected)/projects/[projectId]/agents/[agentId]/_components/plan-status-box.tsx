@@ -19,6 +19,7 @@ import type {
   PlanTask,
   PlanView,
 } from '@/lib/api/types'
+import { squadHref } from '@/lib/company/paths'
 
 import { agentOf, doneCount, usePlanFormat } from './plan-format'
 
@@ -54,6 +55,14 @@ const pausedSteps = (plan: PlanView): Stuck[] =>
       .map((step) => ({ top, step })),
   )
 
+/** Passos despachados que esperam vaga no runner ("Na fila", Task 17). */
+const queuedSteps = (plan: PlanView): Stuck[] =>
+  plan.tasks.flatMap((top) =>
+    [top, ...top.subtasks]
+      .filter((step) => step.queued)
+      .map((step) => ({ top, step })),
+  )
+
 /** Passos que falharam: a tarefa, ou a subtarefa cuja mãe ainda não falhou. */
 const failedSteps = (plan: PlanView): Stuck[] =>
   plan.tasks.flatMap((top) =>
@@ -82,9 +91,11 @@ function noCreditSquads(plan: PlanView) {
 }
 
 /**
- * O que acontece com o plano, abaixo do cartão no chat: "Você iniciou o
- * plano", os cartões de passo (Paper "Pausado · Sem aprovação", "Falhou",
- * "Sem crédito" e o "Cancelado" da Task 17) e, no fim, "Plano Concluído" com
+ * O que acontece com o plano, abaixo do cartão no chat: "O plano começou"
+ * (a API não diz quem iniciou ou cancelou, então o texto é neutro), as linhas
+ * "Tarefa {n} na fila", os cartões de passo (Paper "Pausado · Sem
+ * aprovação", "Falhou", "Sem crédito" e, da Task 17, "Sem líder", "Sem
+ * revisor" e "Cancelado") e, no fim, "Plano Concluído" com
  * a fonte (a ficha), a duração e o custo estimado.
  */
 export function PlanStatusBox({
@@ -103,6 +114,10 @@ export function PlanStatusBox({
     toast.error(common(errorMessageKey(error)))
   }
   const feedHref = `/projects/${projectId}/feed`
+  const feedOf = (task: PlanTask) =>
+    task.threadId
+      ? `${feedHref}?thread=${encodeURIComponent(task.threadId)}`
+      : feedHref
   const chatOf = (agent: PlanAgent) =>
     `/projects/${projectId}/agents/${agent.id}`
   const progress = { done: doneCount(plan), total: plan.tasks.length }
@@ -115,6 +130,72 @@ export function PlanStatusBox({
           {t('timeline.started', { time: fmt.time(plan.startedAt) })}
         </SystemLine>
       ) : null}
+
+      {finished
+        ? null
+        : queuedSteps(plan).map(({ top, step }) => (
+            <SystemLine key={`queued-${step.id}`} tone="info">
+              {t('timeline.queued', {
+                n: top.n,
+                agent: agentOf(step)?.name ?? t('box.agent'),
+              })}
+            </SystemLine>
+          ))}
+
+      {finished
+        ? null
+        : plan.tasks
+            .filter(
+              (task) =>
+                task.status === 'waiting_leader' ||
+                task.status === 'waiting_reviewer',
+            )
+            .map((task) => {
+              const key =
+                task.status === 'waiting_leader' ? 'noLeader' : 'noReviewer'
+              const title =
+                key === 'noLeader'
+                  ? t('box.noLeader.title', {
+                      squad: task.squad?.name ?? t('box.squad'),
+                    })
+                  : t('box.noReviewer.title')
+              return (
+                <StepCard
+                  key={task.id}
+                  tone="warn"
+                  badge={
+                    <>
+                      <span aria-hidden="true" className="font-bold">
+                        !
+                      </span>
+                      {t(`box.${key}.badge`)}
+                    </>
+                  }
+                  subject={t('box.task', { n: task.n, title: task.title })}
+                  title={title}
+                  body={
+                    key === 'noLeader'
+                      ? t('box.noLeader.body', { n: task.n })
+                      : t('box.noReviewer.body')
+                  }
+                >
+                  <Button asChild className="h-8 px-3.5 font-semibold">
+                    <Link
+                      href={task.squad ? squadHref(task.squad.id) : '/teams'}
+                    >
+                      {t(`box.${key}.teams`)}
+                    </Link>
+                  </Button>
+                  <Button
+                    asChild
+                    variant="ghost"
+                    className="h-8 px-3 font-semibold text-text-muted"
+                  >
+                    <Link href={feedOf(task)}>{t(`box.${key}.feed`)}</Link>
+                  </Button>
+                </StepCard>
+              )
+            })}
 
       {finished
         ? null
@@ -317,22 +398,25 @@ export function PlanStatusBox({
   )
 }
 
+const LINE_DOT = {
+  live: 'bg-live',
+  info: 'bg-info',
+  muted: 'bg-text-muted',
+}
+
 /** Linha de sistema do chat (ponto colorido, texto sm muted, centrada). */
 function SystemLine({
   tone,
   children,
 }: {
-  tone: 'live' | 'muted'
+  tone: 'live' | 'info' | 'muted'
   children: ReactNode
 }) {
   return (
     <p className="flex items-center justify-center gap-2 text-sm leading-sm font-medium text-text-muted">
       <span
         aria-hidden="true"
-        className={cn(
-          'size-1.5 rounded-full',
-          tone === 'live' ? 'bg-live' : 'bg-text-muted',
-        )}
+        className={cn('size-1.5 rounded-full', LINE_DOT[tone])}
       />
       {children}
     </p>

@@ -888,7 +888,7 @@ describe('AgentChat', () => {
           'Mandar recado para Capri sem parar o plano',
         ),
       ).toBeDefined()
-      expect(screen.getByText('Você iniciou o plano · 18h30')).toBeDefined()
+      expect(screen.getByText('O plano começou · 18h30')).toBeDefined()
       // o painel mostra os do projeto sem os substituídos, o mais novo primeiro
       expect(
         screen.getByRole('button', { name: 'Escolher plano' }).textContent,
@@ -941,6 +941,63 @@ describe('AgentChat', () => {
       capriWith([done], conversation)
       expect(await screen.findByText('Plano · Central de ajuda')).toBeDefined()
       expect(screen.getByPlaceholderText('Mensagem para Capri')).toBeDefined()
+    })
+
+    it('cartão do plano fora do aviso do log; enviar pede os planos de novo', async () => {
+      capriWith([], conversation)
+      await screen.findByText('Quebrei em 5 tarefas.')
+      await waitFor(() => expect(get).toHaveBeenCalledWith(plansUrl))
+      const before = get.mock.calls.filter(([url]) => url === plansUrl).length
+      post.mockResolvedValue({ data: { id: 'm9', runId: 'r9' } })
+      fireEvent.change(screen.getByPlaceholderText('Mensagem para Capri'), {
+        target: { value: 'Faz um plano' },
+      })
+      fireEvent.keyDown(screen.getByPlaceholderText('Mensagem para Capri'), {
+        key: 'Enter',
+      })
+      await waitFor(() =>
+        expect(
+          get.mock.calls.filter(([url]) => url === plansUrl).length,
+        ).toBeGreaterThan(before),
+      )
+    })
+
+    it('o item do plano no log não é lido de novo a cada consulta', async () => {
+      capriWith([planView()], conversation)
+      const card = await screen.findByText('Plano · Central de ajuda')
+      expect(
+        card
+          .closest('[data-slot="message-scroller-item"]')
+          ?.getAttribute('aria-live'),
+      ).toBe('off')
+    })
+
+    it('a resposta que termina pede os planos de novo', async () => {
+      get.mockImplementation((url: string) =>
+        Promise.resolve(
+          url === plansUrl
+            ? { data: [] }
+            : history([person({ status: 'delivered', runId: 'r2' })]),
+        ),
+      )
+      fetchMock.mockResolvedValue(
+        sse([
+          { type: 'run.started', seq: 1 },
+          {
+            type: 'run.finished',
+            seq: 2,
+            payload: { status: 'completed', text: 'Pronto.' },
+          },
+        ]).response,
+      )
+      renderWithProviders(
+        <AgentChat projectId="p1" agentId="a1" agentName="Capri" capri />,
+      )
+      await waitFor(() =>
+        expect(
+          get.mock.calls.filter(([url]) => url === plansUrl).length,
+        ).toBeGreaterThan(1),
+      )
     })
 
     it('sem planos não há painel; fora da Capri nem pede os planos', async () => {

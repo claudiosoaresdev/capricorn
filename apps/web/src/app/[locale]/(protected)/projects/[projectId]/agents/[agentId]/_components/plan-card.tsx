@@ -13,6 +13,7 @@ import { useStartPlan } from '@/hooks/use-plan-actions'
 import { errorMessageKey } from '@/lib/api/errors'
 import type { PlanTask, PlanView } from '@/lib/api/types'
 
+import { CancelPlanButton } from './plan-cancel'
 import { doneCount, squadCount, usePlanFormat } from './plan-format'
 import { PlanGlyph } from './plan-icons'
 
@@ -30,7 +31,8 @@ type PlanCardProps = {
  * Cartão do plano no chat da Capri (Paper "Montado · Aguardando início"):
  * "Plano · {título}", uma linha por tarefa (número, título e aceite, squad,
  * "após {deps}") e, no rascunho, "Iniciar plano", "Ajustar" e a estimativa.
- * Substituído e Cancelado ficam recolhidos (Task 17): só o cabeçalho, com o
+ * Abaixo de `lg` (sem o painel), o cartão leva "Cancelar plano" enquanto o
+ * plano não terminou. Substituído e Cancelado ficam recolhidos (Task 17): só o cabeçalho, com o
  * selo e a hora.
  */
 export function PlanCard({
@@ -86,6 +88,16 @@ export function PlanCard({
       },
     })
 
+  // sem o painel (abaixo de lg), "Cancelar plano" mora no cartão
+  const cancelBelowLg = (
+    <CancelPlanButton
+      plan={plan}
+      companyId={companyId}
+      projectId={projectId}
+      className="h-8 gap-1.5 px-3 lg:hidden"
+    />
+  )
+
   return (
     <Card className="gap-0 rounded-md bg-surface py-0 ring-border">
       <header className="flex items-center gap-2 border-b border-divider px-3.5 py-3">
@@ -120,6 +132,7 @@ export function PlanCard({
           >
             {t('adjust')}
           </Button>
+          {cancelBelowLg}
           <span className="flex-1" />
           <span className="font-mono text-2xs leading-2xs text-text-muted">
             {t('estimate', {
@@ -128,7 +141,11 @@ export function PlanCard({
             })}
           </span>
         </footer>
-      ) : null}
+      ) : plan.status === 'completed' ? null : (
+        <footer className="flex justify-end border-t border-divider px-3.5 py-3 lg:hidden">
+          {cancelBelowLg}
+        </footer>
+      )}
     </Card>
   )
 }
@@ -136,6 +153,7 @@ export function PlanCard({
 /** Uma tarefa do cartão: Verificar e Documentar têm textos fixos do Paper. */
 function TaskRow({ task, plan }: { task: PlanTask; plan: PlanView }) {
   const t = useTranslations('plan.card')
+  const tPlan = useTranslations('plan')
   const file = plan.fichaPath.slice(plan.fichaPath.lastIndexOf('/') + 1)
   const acceptance =
     task.kind === 'verify'
@@ -147,7 +165,7 @@ function TaskRow({ task, plan }: { task: PlanTask; plan: PlanView }) {
     task.kind === 'verify'
       ? t('verifySquad')
       : task.kind === 'document'
-        ? (task.assignee?.name ?? 'Capri')
+        ? (task.assignee?.name ?? tPlan('capri'))
         : (task.squad?.name ?? t('noSquad'))
   return (
     <li

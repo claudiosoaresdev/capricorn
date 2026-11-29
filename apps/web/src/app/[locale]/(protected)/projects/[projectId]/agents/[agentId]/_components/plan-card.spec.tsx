@@ -1,4 +1,10 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { PlanView } from '@/lib/api/types'
@@ -95,7 +101,10 @@ describe('PlanCard', () => {
     plan.tasks[1] = { ...plan.tasks[1]!, squad: null }
     plan.tasks[4] = { ...plan.tasks[4]!, assignee: null }
     renderCard(plan)
-    expect(screen.queryByRole('button')).toBeNull()
+    // só "Cancelar plano" (abaixo de lg, sem o painel)
+    expect(
+      screen.getAllByRole('button').map((button) => button.textContent),
+    ).toEqual(['Cancelar plano'])
     const rows = screen.getAllByRole('listitem')
     expect(within(rows[1]!).getAllByText('—')).toHaveLength(2)
     expect(within(rows[4]!).getByText('Capri')).toBeDefined()
@@ -126,5 +135,14 @@ describe('PlanCard', () => {
     expect(
       screen.getByText('1 de 5 prontos · cancelado às 18h40'),
     ).toBeDefined()
+  })
+
+  it('rascunho e rodando levam "Cancelar plano" (abaixo de lg); concluído não', () => {
+    const { onAdjust } = renderCard(planView())
+    expect(screen.getByRole('button', { name: 'Cancelar plano' })).toBeDefined()
+    expect(onAdjust).not.toHaveBeenCalled()
+    cleanup()
+    renderCard(planView({ status: 'completed' }))
+    expect(screen.queryByRole('button')).toBeNull()
   })
 })
