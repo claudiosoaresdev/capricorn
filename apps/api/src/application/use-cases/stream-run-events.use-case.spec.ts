@@ -301,4 +301,25 @@ describe('StreamRunEvents', () => {
     )
     expect(listenerCount()).toBe(0)
   })
+
+  it('a task run of the agent (no chat) gets 404 without subscribing', async () => {
+    await repos.runs.create({
+      id: 'run-task',
+      companyId: 'acme',
+      projectId: 'p1',
+      agentId: 'agent-1',
+      chatId: null,
+      taskId: 't1',
+      taskRole: 'work',
+    })
+
+    await expect(
+      useCase.execute(input({ runId: 'run-task' }), sink),
+    ).rejects.toMatchObject({ code: 'not_found' })
+    expect(
+      (
+        hub as unknown as { listeners: Map<string, Set<unknown>> }
+      ).listeners.get('run-task')?.size ?? 0,
+    ).toBe(0)
+  })
 })

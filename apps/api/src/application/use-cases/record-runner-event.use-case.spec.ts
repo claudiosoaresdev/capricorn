@@ -5,8 +5,10 @@ import {
   PERMISSION_DENIED_MESSAGE,
   type PermissionRequest,
   type RunnerEvent,
+  type TaskRunRole,
 } from '@capricorn/agents'
 import { RecordingAuditLog } from '@capricorn/auth/testing'
+import { PlanDraftConflictError } from '@capricorn/database'
 
 import { seedAgent, seedSquad } from '../../testing/hiring-world.js'
 import { createInMemoryAgentRepositories } from '../../testing/in-memory-agent-repositories.js'
@@ -192,6 +194,7 @@ describe('RecordRunnerEvent', () => {
     expect(await repos.runs.findById('run-1')).toMatchObject({
       status: 'completed',
       error: null,
+      resultText: 'Pronto: o site usa Next.',
       sessionId: 'claude-1',
       costUsd: 0.25,
       inputTokens: 100,
@@ -282,7 +285,7 @@ describe('RecordRunnerEvent', () => {
     expect(agentMessages()[0]).toMatchObject({ text: '', status: 'failed' })
   })
 
-  it('run.finished of a run without chat only finishes the run (no chat message)', async () => {
+  it('run.finished without chat updates the run only', async () => {
     await repos.runs.create({
       id: 'run-task',
       companyId: 'acme',
@@ -303,75 +306,12 @@ describe('RecordRunnerEvent', () => {
       status: 'completed',
       sessionId: 'claude-1',
       costUsd: 0.25,
+      resultText: 'Pronto: o site usa Next.',
+      finishedAt: NOW,
     })
     expect(agentMessages()).toEqual([])
-  })
-
-  it('plan and feed events are acked and ignored until plans are recorded', async () => {
-    const events: RecordableRunnerEvent[] = [
-      {
-        id: 'ev-post',
-        type: 'feed.post',
-        payload: {
-          type: 'feed.post',
-          runId: 'run-1',
-          agentId: 'agent-1',
-          kind: 'message',
-          text: 'Oi',
-          targetSquadId: null,
-        },
-      },
-      {
-        id: 'ev-subtasks',
-        type: 'task.subtasks',
-        payload: {
-          type: 'task.subtasks',
-          runId: 'run-1',
-          taskId: 't1',
-          subtasks: [{ title: 'Tela', detail: '', assigneeId: 'agent-1' }],
-        },
-      },
-      {
-        id: 'ev-complete',
-        type: 'task.complete',
-        payload: {
-          type: 'task.complete',
-          runId: 'run-1',
-          taskId: 't1',
-          outcome: 'done',
-          note: '',
-        },
-      },
-      {
-        id: 'ev-plan',
-        type: 'plan.proposed',
-        payload: {
-          type: 'plan.proposed',
-          runId: 'run-1',
-          agentId: 'agent-1',
-          plan: {
-            title: 'Plano',
-            summary: '',
-            estimateUsd: 1,
-            estimateMinutes: 10,
-            tasks: [
-              {
-                n: 1,
-                title: 'Tela',
-                acceptance: 'Abre',
-                squadId: 's1',
-                dependsOn: [],
-              },
-            ],
-          },
-        },
-      },
-    ]
-    for (const event of events) {
-      expect(await useCase.execute('runner-1', event)).toBe('ignored')
-    }
-    expect(repos.data.runEvents.size).toBe(0)
-    expect(published).toHaveLength(0)
+    expect(personMessage()?.status).toBe('queued')
+    expect(repos.data.feedPosts).toEqual([])
   })
 
   it('eventos de execução já terminada são ignorados (sem segunda mensagem)', async () => {
@@ -521,14 +461,19 @@ describe('RecordRunnerEvent', () => {
       expect(agent().memoryProfile).toEqual(PROFILE)
     })
 
-    it('applies to a run that already ended (failed or cancelled)', async () => {
-      await repos.runs.transition('run-1', ['queued'], { status: 'failed' })
+    it.each(['completed', 'failed', 'cancelled'] as const)(
+      'is ignored for a run that already ended (%s)',
+      async (status) => {
+        await repos.runs.transition('run-1', ['queued'], { status })
 
-      expect(await useCase.execute('runner-1', profileEvent())).toBe('applied')
+        expect(await useCase.execute('runner-1', profileEvent())).toBe(
+          'ignored',
+        )
 
-      expect(agent().memoryProfile).toEqual(PROFILE)
-      expect((await repos.runs.findById('run-1'))?.status).toBe('failed')
-    })
+        expect(agent().memoryProfile).toEqual(OLD)
+        expect(repos.data.runEvents.size).toBe(0)
+      },
+    )
 
     it('agent.profile from another runner is ignored and acked', async () => {
       expect(await useCase.execute('runner-2', profileEvent())).toBe('ignored')
@@ -1315,5 +1260,1160 @@ describe('runner.reply', () => {
 
     expect(outcomes).toEqual(['applied', 'duplicate'])
     expect(request('req-1')?.result).toEqual({ path: '/a' })
+  })
+})
+
+describe('plans and feed', () => {
+  const CHAT = 'chat-capri'
+
+  type Proposal = Extract<
+    RecordableRunnerEvent,
+    { type: 'plan.proposed' }
+  >['payload']['plan']
+
+  const proposal = (overrides: Partial<Proposal> = {}): Proposal => ({
+    title: 'Central de ajuda',
+    summary: 'Guias e busca.',
+    estimateUsd: 2.6,
+    estimateMinutes: 30,
+    tasks: [
+      {
+        n: 1,
+        title: 'Guias',
+        acceptance: 'Guias publicados',
+        squadId: 'squad-front',
+        dependsOn: [],
+      },
+      {
+        n: 2,
+        title: 'Busca',
+        acceptance: 'Busca acha guias',
+        squadId: 'squad-front',
+        dependsOn: [1],
+      },
+      {
+        n: 3,
+        title: 'Testes',
+        acceptance: 'Suite verde',
+        squadId: 'squad-qa',
+        dependsOn: [],
+      },
+    ],
+    ...overrides,
+  })
+
+  const planProposed = (
+    id = 'ev-plan',
+    plan: Proposal = proposal(),
+    payload: { runId?: string; agentId?: string } = {},
+  ): RecordableRunnerEvent => ({
+    id,
+    type: 'plan.proposed',
+    payload: {
+      type: 'plan.proposed',
+      runId: 'run-capri',
+      agentId: 'capri',
+      plan,
+      ...payload,
+    },
+  })
+
+  const feedPost = (
+    payload: Partial<
+      Extract<RecordableRunnerEvent, { type: 'feed.post' }>['payload']
+    > = {},
+    id = 'ev-post',
+  ): RecordableRunnerEvent =>
+    ({
+      id,
+      type: 'feed.post',
+      payload: {
+        type: 'feed.post',
+        runId: 'run-lead',
+        agentId: 'sage',
+        kind: 'message',
+        text: 'Começando pela tela.',
+        targetSquadId: null,
+        ...payload,
+      },
+    }) as RecordableRunnerEvent
+
+  type Assignment = { title: string; detail: string; assigneeId: string }
+  const subtasksEvent = (
+    subtasks: Assignment[] = [
+      { title: 'Tela', detail: 'A lista de guias', assigneeId: 'vex' },
+      { title: 'API', detail: '', assigneeId: 'sage' },
+    ],
+    id = 'ev-subtasks',
+    payload: { runId?: string; taskId?: string } = {},
+  ): RecordableRunnerEvent => ({
+    id,
+    type: 'task.subtasks',
+    payload: {
+      type: 'task.subtasks',
+      runId: 'run-lead',
+      taskId: 't1',
+      subtasks,
+      ...payload,
+    },
+  })
+
+  const completeEvent = (
+    payload: { runId?: string; taskId?: string } = {},
+    id = 'ev-complete',
+  ): RecordableRunnerEvent => ({
+    id,
+    type: 'task.complete',
+    payload: {
+      type: 'task.complete',
+      runId: 'run-review',
+      taskId: 't1',
+      outcome: 'rework',
+      note: 'Falta o teste da busca',
+      ...payload,
+    },
+  })
+
+  /** Execução de tarefa (sem chat) já em andamento. */
+  const taskRun = async (
+    id: string,
+    agentId: string,
+    taskRole: TaskRunRole,
+    taskId: string | null,
+    threadId: string | null = null,
+  ) => {
+    await repos.runs.create({
+      id,
+      companyId: 'acme',
+      projectId: 'p1',
+      agentId,
+      chatId: null,
+      taskId,
+      threadId,
+      taskRole,
+    })
+    await repos.runs.transition(id, ['queued'], { status: 'running' })
+  }
+
+  const plans = () => [...repos.data.plans.values()]
+  const topTasks = (planId: string) =>
+    [...repos.data.tasks.values()]
+      .filter((t) => t.planId === planId && t.parentId === null)
+      .sort((a, b) => a.n - b.n)
+  const childrenOf = (parentId: string) =>
+    [...repos.data.tasks.values()]
+      .filter((t) => t.parentId === parentId)
+      .sort((a, b) => a.n - b.n)
+  const threadOf = (taskId: string) =>
+    repos.feed.createTaskThread('acme', 'p1', taskId)
+
+  beforeEach(async () => {
+    await repos.projects.create({ id: 'p1', companyId: 'acme', name: 'Site' })
+    seedSquad(repos, { id: 'squad-front', name: 'Front', sector: 'technology' })
+    seedSquad(repos, {
+      id: 'squad-qa',
+      name: 'Qualidade',
+      sector: 'technology',
+    })
+    seedSquad(repos, { id: 'squad-empty', name: 'Vazio', sector: 'marketing' })
+    seedSquad(repos, {
+      id: 'squad-beta',
+      name: 'Da Beta',
+      sector: 'technology',
+      companyId: 'beta',
+    })
+    seedAgent(repos, {
+      id: 'capri',
+      name: 'Capri',
+      rank: 'legend',
+      roleId: 'board.director',
+      sector: 'board',
+    })
+    seedAgent(repos, {
+      id: 'sage',
+      name: 'Sage',
+      rank: 'specialist',
+      roleId: 'technology.software-architect',
+      sector: 'technology',
+      squadId: 'squad-front',
+    })
+    seedAgent(repos, {
+      id: 'vex',
+      name: 'Vex',
+      rank: 'specialist',
+      roleId: 'technology.frontend-dev',
+      sector: 'technology',
+      squadId: 'squad-front',
+    })
+    seedAgent(repos, {
+      id: 'lia',
+      name: 'Lia',
+      rank: 'specialist',
+      roleId: 'technology.software-architect',
+      sector: 'technology',
+      squadId: 'squad-qa',
+    })
+    seedAgent(repos, {
+      id: 'quito',
+      name: 'Quito',
+      roleId: 'technology.qa',
+      sector: 'technology',
+      squadId: 'squad-qa',
+    })
+    repos.data.chats.set(CHAT, {
+      id: CHAT,
+      companyId: 'acme',
+      projectId: 'p1',
+      agentId: 'capri',
+      userId: 'user-ana',
+      createdAt: NOW,
+    })
+    await repos.runs.create({
+      id: 'run-capri',
+      companyId: 'acme',
+      projectId: 'p1',
+      agentId: 'capri',
+      chatId: CHAT,
+    })
+    await repos.runs.transition('run-capri', ['queued'], { status: 'running' })
+  })
+
+  describe('plan.proposed', () => {
+    it('plan.proposed from Capri creates draft with verify and document', async () => {
+      expect(await useCase.execute('runner-1', planProposed())).toBe('applied')
+
+      const [plan] = plans()
+      expect(plans()).toHaveLength(1)
+      expect(plan).toMatchObject({
+        companyId: 'acme',
+        projectId: 'p1',
+        chatId: CHAT,
+        proposedByRunId: 'run-capri',
+        slug: 'central-de-ajuda',
+        title: 'Central de ajuda',
+        summary: 'Guias e busca.',
+        status: 'awaiting_start',
+        estimateUsd: 2.6,
+        estimateMinutes: 30,
+        createdByUserId: 'user-ana',
+      })
+      expect(
+        topTasks(plan!.id).map(
+          ({ n, kind, title, acceptance, squadId, dependsOn, status }) => ({
+            n,
+            kind,
+            title,
+            acceptance,
+            squadId,
+            dependsOn,
+            status,
+          }),
+        ),
+      ).toEqual([
+        {
+          n: 1,
+          kind: 'work',
+          title: 'Guias',
+          acceptance: 'Guias publicados',
+          squadId: 'squad-front',
+          dependsOn: [],
+          status: 'pending',
+        },
+        {
+          n: 2,
+          kind: 'work',
+          title: 'Busca',
+          acceptance: 'Busca acha guias',
+          squadId: 'squad-front',
+          dependsOn: [1],
+          status: 'pending',
+        },
+        {
+          n: 3,
+          kind: 'work',
+          title: 'Testes',
+          acceptance: 'Suite verde',
+          squadId: 'squad-qa',
+          dependsOn: [],
+          status: 'pending',
+        },
+        {
+          n: 4,
+          kind: 'verify',
+          title: 'Verificar os critérios',
+          acceptance:
+            '1. Guias: Guias publicados\n2. Busca: Busca acha guias\n3. Testes: Suite verde',
+          squadId: null,
+          // a 1 já é dependência da 2: só as pontas
+          dependsOn: [2, 3],
+          status: 'pending',
+        },
+        {
+          n: 5,
+          kind: 'document',
+          title: 'Documentar',
+          acceptance: 'Ficha docs/funcionalidades/central-de-ajuda.md escrita',
+          squadId: null,
+          dependsOn: [4],
+          status: 'pending',
+        },
+      ])
+      expect(audit.events).toEqual([
+        {
+          companyId: 'acme',
+          actorType: 'agent',
+          actorId: 'capri',
+          action: 'plan.proposed',
+          subjectType: 'Plan',
+          subjectId: plan!.id,
+          outcome: 'success',
+          metadata: { runId: 'run-capri', slug: 'central-de-ajuda', tasks: 5 },
+        },
+      ])
+      // fora do acompanhamento do chat
+      expect(published).toEqual([])
+    })
+
+    it('repeated plan.proposed envelope creates one draft', async () => {
+      await useCase.execute('runner-1', planProposed())
+
+      expect(await useCase.execute('runner-1', planProposed())).toBe(
+        'duplicate',
+      )
+
+      expect(plans()).toHaveLength(1)
+      expect(audit.events).toHaveLength(1)
+    })
+
+    it('second plan.proposed of the same chat replaces the draft', async () => {
+      await useCase.execute('runner-1', planProposed())
+
+      expect(
+        await useCase.execute(
+          'runner-1',
+          planProposed('ev-plan-2', proposal({ title: 'Central de ajuda v2' })),
+        ),
+      ).toBe('applied')
+
+      expect(plans().map(({ slug, status }) => ({ slug, status }))).toEqual([
+        { slug: 'central-de-ajuda', status: 'replaced' },
+        { slug: 'central-de-ajuda-v2', status: 'awaiting_start' },
+      ])
+    })
+
+    it('a slug taken in the project gets a free one', async () => {
+      await useCase.execute('runner-1', planProposed())
+
+      await useCase.execute('runner-1', planProposed('ev-plan-2'))
+
+      expect(plans().map((p) => p.slug)).toEqual([
+        'central-de-ajuda',
+        'central-de-ajuda-2',
+      ])
+      expect(topTasks(plans()[1]!.id).at(-1)?.acceptance).toBe(
+        'Ficha docs/funcionalidades/central-de-ajuda-2.md escrita',
+      )
+    })
+
+    it('slug taken between the read and the write: retries with a new slug', async () => {
+      // outro chat já gravou o slug, mas a leitura dos slugs veio antes disso
+      await repos.plans.createDraft({
+        companyId: 'acme',
+        projectId: 'p1',
+        chatId: 'chat-outro',
+        proposedByRunId: 'run-outro',
+        slug: 'central-de-ajuda',
+        title: 'Outro',
+        summary: '',
+        estimateUsd: 1,
+        estimateMinutes: 1,
+        createdByUserId: 'user-bia',
+        tasks: [],
+      })
+      vi.spyOn(repos.plans, 'listSlugs').mockResolvedValueOnce([])
+
+      expect(await useCase.execute('runner-1', planProposed())).toBe('applied')
+
+      const mine = plans().find((p) => p.chatId === CHAT)!
+      expect(mine.slug).toBe('central-de-ajuda-2')
+      expect(topTasks(mine.id).at(-1)?.acceptance).toBe(
+        'Ficha docs/funcionalidades/central-de-ajuda-2.md escrita',
+      )
+    })
+
+    it('a draft of the same chat committed concurrently: retries and replaces it', async () => {
+      vi.spyOn(repos.plans, 'createDraft').mockRejectedValueOnce(
+        new PlanDraftConflictError(),
+      )
+
+      expect(await useCase.execute('runner-1', planProposed())).toBe('applied')
+
+      expect(plans()).toHaveLength(1)
+    })
+
+    it('keeps losing the draft race: acked and ignored, nothing written', async () => {
+      vi.spyOn(repos.plans, 'createDraft').mockRejectedValue(
+        new PlanDraftConflictError(),
+      )
+
+      expect(await useCase.execute('runner-1', planProposed())).toBe('ignored')
+
+      expect(plans()).toEqual([])
+      expect(repos.data.runEvents.size).toBe(0)
+      expect(audit.events).toEqual([])
+    })
+
+    it('any other failure undoes everything and the resend applies', async () => {
+      vi.spyOn(repos.plans, 'createDraft').mockRejectedValueOnce(
+        new Error('banco caiu'),
+      )
+
+      await expect(useCase.execute('runner-1', planProposed())).rejects.toThrow(
+        'banco caiu',
+      )
+      expect(repos.data.runEvents.size).toBe(0)
+
+      expect(await useCase.execute('runner-1', planProposed())).toBe('applied')
+      expect(plans()).toHaveLength(1)
+    })
+
+    it('plan.proposed from another agent is ignored', async () => {
+      await repos.runs.create({
+        id: 'run-sage',
+        companyId: 'acme',
+        projectId: 'p1',
+        agentId: 'sage',
+        chatId: 'chat-sage',
+      })
+
+      expect(
+        await useCase.execute(
+          'runner-1',
+          planProposed('ev-plan', proposal(), {
+            runId: 'run-sage',
+            agentId: 'sage',
+          }),
+        ),
+      ).toBe('ignored')
+      // agentId que não bate com a execução
+      expect(
+        await useCase.execute(
+          'runner-1',
+          planProposed('ev-plan-2', proposal(), { agentId: 'sage' }),
+        ),
+      ).toBe('ignored')
+
+      expect(plans()).toEqual([])
+      expect(audit.events).toEqual([])
+    })
+
+    it.each([
+      [
+        'run without chat (task run)',
+        async () => {
+          await taskRun('run-task', 'capri', 'document', null)
+          return { runId: 'run-task' }
+        },
+        'runner-1',
+      ],
+      [
+        'run already finished',
+        async () => {
+          await repos.runs.transition('run-capri', ['running'], {
+            status: 'completed',
+          })
+          return {}
+        },
+        'runner-1',
+      ],
+      ['run of another runner', async () => ({}), 'runner-2'],
+      ['unknown run', async () => ({ runId: 'run-sumiu' }), 'runner-1'],
+      [
+        'chat gone',
+        async () => {
+          repos.data.chats.delete(CHAT)
+          return {}
+        },
+        'runner-1',
+      ],
+      [
+        'Capri gone',
+        async () => {
+          repos.data.agents.delete('capri')
+          return {}
+        },
+        'runner-1',
+      ],
+    ])('plan.proposed of a %s is ignored', async (_case, arrange, runner) => {
+      const payload = await arrange()
+
+      expect(
+        await useCase.execute(
+          runner,
+          planProposed('ev-plan', proposal(), payload),
+        ),
+      ).toBe('ignored')
+
+      expect(plans()).toEqual([])
+    })
+
+    it('plan.proposed with a squad of another company is ignored and audited', async () => {
+      const plan = proposal()
+      plan.tasks[2]!.squadId = 'squad-beta'
+      plan.tasks[1]!.squadId = 'squad-sumiu'
+
+      expect(
+        await useCase.execute('runner-1', planProposed('ev-plan', plan)),
+      ).toBe('ignored')
+
+      expect(plans()).toEqual([])
+      expect(repos.data.runEvents.size).toBe(0)
+      expect(audit.events).toEqual([
+        {
+          companyId: 'acme',
+          actorType: 'agent',
+          actorId: 'capri',
+          action: 'plan.rejected',
+          subjectType: 'Run',
+          subjectId: 'run-capri',
+          outcome: 'denied',
+          metadata: {
+            runId: 'run-capri',
+            reason: 'squad_outside_company',
+            squadIds: ['squad-sumiu', 'squad-beta'],
+          },
+        },
+      ])
+    })
+  })
+
+  describe('task events', () => {
+    let planId: string
+
+    beforeEach(async () => {
+      const plan = await repos.plans.createDraft({
+        companyId: 'acme',
+        projectId: 'p1',
+        chatId: CHAT,
+        proposedByRunId: 'run-capri',
+        slug: 'central-de-ajuda',
+        title: 'Central de ajuda',
+        summary: '',
+        estimateUsd: 1,
+        estimateMinutes: 10,
+        createdByUserId: 'user-ana',
+        tasks: [
+          {
+            id: 't1',
+            n: 1,
+            kind: 'work',
+            title: 'Guias',
+            acceptance: 'Guias publicados',
+            squadId: 'squad-front',
+          },
+          {
+            id: 't2',
+            n: 2,
+            kind: 'verify',
+            title: 'Verificar os critérios',
+            acceptance: '1. Guias: Guias publicados',
+            dependsOn: [1],
+          },
+        ],
+      })
+      planId = plan.id
+      await taskRun('run-lead', 'sage', 'distribute', 't1')
+      await repos.plans.updateTask('t1', {
+        status: 'distributing',
+        leaderId: 'sage',
+        currentRunId: 'run-lead',
+      })
+    })
+
+    describe('feed.post', () => {
+      it('posts the agent message in the task thread', async () => {
+        expect(await useCase.execute('runner-1', feedPost())).toBe('applied')
+
+        const thread = await threadOf('t1')
+        expect(repos.data.feedPosts).toEqual([
+          expect.objectContaining({
+            threadId: thread.id,
+            type: 'message',
+            authorKind: 'agent',
+            authorAgentId: 'sage',
+            authorUserId: null,
+            text: 'Começando pela tela.',
+            targetSquadId: null,
+            runId: 'run-lead',
+            eventId: 'ev-post',
+          }),
+        ])
+        expect(repos.data.feedMentions).toEqual([])
+        expect(published).toEqual([])
+      })
+
+      it('repeated feed.post envelope creates one post', async () => {
+        await useCase.execute('runner-1', feedPost())
+
+        expect(await useCase.execute('runner-1', feedPost())).toBe('duplicate')
+
+        expect(repos.data.feedPosts).toHaveLength(1)
+      })
+
+      it('a failure while saving the mention undoes the post and the resend applies', async () => {
+        vi.spyOn(repos.feed, 'createMentions').mockRejectedValueOnce(
+          new Error('banco caiu'),
+        )
+        const help = feedPost({
+          kind: 'help_request',
+          targetSquadId: 'squad-qa',
+        })
+
+        await expect(useCase.execute('runner-1', help)).rejects.toThrow(
+          'banco caiu',
+        )
+        expect(repos.data.feedPosts).toEqual([])
+
+        expect(await useCase.execute('runner-1', help)).toBe('applied')
+        expect(repos.data.feedPosts).toHaveLength(1)
+        expect(repos.data.feedMentions).toHaveLength(1)
+      })
+
+      it('decision posts keep their kind', async () => {
+        await useCase.execute('runner-1', feedPost({ kind: 'decision' }))
+
+        expect(repos.data.feedPosts[0]?.type).toBe('decision')
+      })
+
+      it('help_request creates a mention for the target leader', async () => {
+        expect(
+          await useCase.execute(
+            'runner-1',
+            feedPost({
+              kind: 'help_request',
+              text: 'Alguém do QA revisa a busca?',
+              targetSquadId: 'squad-qa',
+            }),
+          ),
+        ).toBe('applied')
+
+        const [post] = repos.data.feedPosts
+        expect(post).toMatchObject({
+          type: 'help_request',
+          targetSquadId: 'squad-qa',
+        })
+        expect(repos.data.feedMentions).toEqual([
+          expect.objectContaining({
+            postId: post!.id,
+            threadId: post!.threadId,
+            projectId: 'p1',
+            // Lia lidera a Qualidade (o Quito é QA, não lidera)
+            agentId: 'lia',
+            deliveredRunId: null,
+          }),
+        ])
+      })
+
+      it.each([
+        ['without leader', 'squad-empty'],
+        // o próprio autor lidera o squad pedido: não vira orientação para ele mesmo
+        ['led by the author', 'squad-front'],
+      ])(
+        'help_request to a squad %s is only the post',
+        async (_case, targetSquadId) => {
+          await useCase.execute(
+            'runner-1',
+            feedPost({ kind: 'help_request', targetSquadId }),
+          )
+
+          expect(repos.data.feedPosts[0]).toMatchObject({
+            type: 'help_request',
+            targetSquadId,
+          })
+          expect(repos.data.feedMentions).toEqual([])
+        },
+      )
+
+      it.each(['squad-beta', 'squad-sumiu'])(
+        'help_request to a squad outside the company (%s) is stored as a plain message',
+        async (targetSquadId) => {
+          await useCase.execute(
+            'runner-1',
+            feedPost({ kind: 'help_request', targetSquadId }),
+          )
+
+          expect(repos.data.feedPosts[0]).toMatchObject({
+            type: 'message',
+            targetSquadId: null,
+          })
+          expect(repos.data.feedMentions).toEqual([])
+        },
+      )
+
+      it('a run with a thread (reply) posts in that thread', async () => {
+        const general = await repos.feed.findOrCreateGeneral('acme', 'p1')
+        await taskRun('run-reply', 'vex', 'reply', null, general.id)
+
+        expect(
+          await useCase.execute(
+            'runner-1',
+            feedPost({ runId: 'run-reply', agentId: 'vex' }),
+          ),
+        ).toBe('applied')
+
+        expect(repos.data.feedPosts[0]).toMatchObject({
+          threadId: general.id,
+          authorAgentId: 'vex',
+        })
+      })
+
+      it('a subtask run posts in the thread of the top task', async () => {
+        const [sub] = await repos.plans.createSubtasks('t1', [
+          { title: 'Tela', detail: '', assigneeId: 'vex' },
+        ])
+        await taskRun('run-vex', 'vex', 'work', sub!.id)
+
+        await useCase.execute(
+          'runner-1',
+          feedPost({ runId: 'run-vex', agentId: 'vex' }),
+        )
+
+        expect(repos.data.feedPosts[0]?.threadId).toBe(
+          (await threadOf('t1')).id,
+        )
+      })
+
+      it.each([
+        [
+          'a chat run (no task nor thread)',
+          { runId: 'run-capri', agentId: 'capri' },
+          'runner-1',
+        ],
+        ['an agent that is not the run one', { agentId: 'vex' }, 'runner-1'],
+        ['a run of another runner', {}, 'runner-2'],
+        ['an unknown run', { runId: 'run-sumiu' }, 'runner-1'],
+      ])('feed.post of %s is ignored', async (_case, payload, runner) => {
+        expect(await useCase.execute(runner, feedPost(payload))).toBe('ignored')
+
+        expect(repos.data.feedPosts).toEqual([])
+      })
+
+      it('feed.post of a run already finished is ignored', async () => {
+        await repos.runs.transition('run-lead', ['running'], {
+          status: 'failed',
+        })
+
+        expect(await useCase.execute('runner-1', feedPost())).toBe('ignored')
+        expect(repos.data.feedPosts).toEqual([])
+      })
+
+      it('feed.post of a run whose task is gone is ignored', async () => {
+        repos.data.plans.delete(planId)
+
+        expect(await useCase.execute('runner-1', feedPost())).toBe('ignored')
+        expect(repos.data.feedPosts).toEqual([])
+      })
+    })
+
+    describe('task.subtasks', () => {
+      it('creates the subtasks and one handoff post each', async () => {
+        expect(await useCase.execute('runner-1', subtasksEvent())).toBe(
+          'applied',
+        )
+
+        expect(
+          childrenOf('t1').map(
+            ({
+              n,
+              kind,
+              status,
+              title,
+              detail,
+              assigneeId,
+              squadId,
+              round,
+            }) => ({
+              n,
+              kind,
+              status,
+              title,
+              detail,
+              assigneeId,
+              squadId,
+              round,
+            }),
+          ),
+        ).toEqual([
+          {
+            n: 1,
+            kind: 'subtask',
+            status: 'pending',
+            title: 'Tela',
+            detail: 'A lista de guias',
+            assigneeId: 'vex',
+            squadId: 'squad-front',
+            round: 0,
+          },
+          {
+            n: 2,
+            kind: 'subtask',
+            status: 'pending',
+            title: 'API',
+            detail: '',
+            assigneeId: 'sage',
+            squadId: 'squad-front',
+            round: 0,
+          },
+        ])
+        const thread = await threadOf('t1')
+        expect(
+          repos.data.feedPosts.map(
+            ({ threadId, type, authorKind, text, runId }) => ({
+              threadId,
+              type,
+              authorKind,
+              text,
+              runId,
+            }),
+          ),
+        ).toEqual([
+          {
+            threadId: thread.id,
+            type: 'handoff',
+            authorKind: 'system',
+            text: 'Sage passou "Tela" para Vex',
+            runId: 'run-lead',
+          },
+          {
+            threadId: thread.id,
+            type: 'handoff',
+            authorKind: 'system',
+            text: 'Sage passou "API" para Sage',
+            runId: 'run-lead',
+          },
+        ])
+        // a mãe continua distribuindo: quem avança é a máquina do plano
+        expect(repos.data.tasks.get('t1')?.status).toBe('distributing')
+      })
+
+      it('repeated envelope is a duplicate; a second call in the same round is ignored', async () => {
+        await useCase.execute('runner-1', subtasksEvent())
+
+        expect(await useCase.execute('runner-1', subtasksEvent())).toBe(
+          'duplicate',
+        )
+        expect(
+          await useCase.execute(
+            'runner-1',
+            subtasksEvent(
+              [{ title: 'Outra', detail: '', assigneeId: 'vex' }],
+              'ev-subtasks-2',
+            ),
+          ),
+        ).toBe('ignored')
+
+        expect(childrenOf('t1')).toHaveLength(2)
+        expect(repos.data.feedPosts).toHaveLength(2)
+      })
+
+      it('a new rework round accepts new subtasks', async () => {
+        await useCase.execute('runner-1', subtasksEvent())
+        await repos.plans.updateTask('t1', { reworks: 1 })
+
+        expect(
+          await useCase.execute(
+            'runner-1',
+            subtasksEvent(
+              [{ title: 'Teste da busca', detail: '', assigneeId: 'vex' }],
+              'ev-subtasks-2',
+            ),
+          ),
+        ).toBe('applied')
+
+        expect(childrenOf('t1').map((t) => [t.n, t.round])).toEqual([
+          [1, 0],
+          [2, 0],
+          [3, 1],
+        ])
+      })
+
+      it('task.subtasks outside distributing is ignored', async () => {
+        await repos.plans.updateTask('t1', { status: 'working' })
+
+        expect(await useCase.execute('runner-1', subtasksEvent())).toBe(
+          'ignored',
+        )
+        expect(childrenOf('t1')).toEqual([])
+      })
+
+      it('task.subtasks with an assignee moved out of the squad is ignored', async () => {
+        await repos.teams.moveAgent({ agentId: 'vex', squadId: 'squad-qa' })
+
+        expect(await useCase.execute('runner-1', subtasksEvent())).toBe(
+          'ignored',
+        )
+        expect(childrenOf('t1')).toEqual([])
+        expect(repos.data.feedPosts).toEqual([])
+      })
+
+      it.each([
+        [
+          'the run is no longer the current one',
+          async () => {
+            await repos.plans.updateTask('t1', { currentRunId: 'run-outra' })
+            return {}
+          },
+        ],
+        ['the taskId is not the run task', async () => ({ taskId: 't2' })],
+        [
+          'the run already finished',
+          async () => {
+            await repos.runs.transition('run-lead', ['running'], {
+              status: 'cancelled',
+            })
+            return {}
+          },
+        ],
+        ['the run is unknown', async () => ({ runId: 'run-sumiu' })],
+        [
+          'the task is gone',
+          async () => {
+            repos.data.tasks.delete('t1')
+            return {}
+          },
+        ],
+        [
+          'the run is a chat run',
+          async () => ({ runId: 'run-capri', taskId: 't1' }),
+        ],
+        [
+          'the plan is gone',
+          async () => {
+            repos.data.plans.delete(planId)
+            return {}
+          },
+        ],
+        [
+          'the leader left every squad',
+          async () => {
+            repos.data.agents.get('sage')!.squadId = null
+            return {}
+          },
+        ],
+      ])('task.subtasks when %s is ignored', async (_case, arrange) => {
+        const payload = await arrange()
+
+        expect(
+          await useCase.execute(
+            'runner-1',
+            subtasksEvent(undefined, 'ev-subtasks', payload),
+          ),
+        ).toBe('ignored')
+        expect(repos.data.feedPosts).toEqual([])
+      })
+
+      it('task.subtasks of another runner is ignored', async () => {
+        expect(await useCase.execute('runner-2', subtasksEvent())).toBe(
+          'ignored',
+        )
+      })
+
+      it('task.subtasks of a squad that is gone is ignored', async () => {
+        repos.data.squads.delete('squad-front')
+
+        expect(await useCase.execute('runner-1', subtasksEvent())).toBe(
+          'ignored',
+        )
+      })
+    })
+
+    describe('task.complete', () => {
+      beforeEach(async () => {
+        await taskRun('run-review', 'sage', 'review', 't1')
+        await repos.plans.updateTask('t1', {
+          status: 'reviewing',
+          currentRunId: 'run-review',
+        })
+      })
+
+      it('records the outcome and the note of the current review run', async () => {
+        expect(await useCase.execute('runner-1', completeEvent())).toBe(
+          'applied',
+        )
+
+        expect(repos.data.tasks.get('t1')).toMatchObject({
+          status: 'reviewing',
+          outcome: 'rework',
+          outcomeNote: 'Falta o teste da busca',
+        })
+        expect(await useCase.execute('runner-1', completeEvent())).toBe(
+          'duplicate',
+        )
+      })
+
+      it.each(['verify', 'document'] as const)(
+        'a %s run also completes its task',
+        async (role) => {
+          await taskRun('run-check', 'capri', role, 't2')
+          await repos.plans.updateTask('t2', {
+            status: 'working',
+            currentRunId: 'run-check',
+          })
+
+          expect(
+            await useCase.execute(
+              'runner-1',
+              completeEvent({ runId: 'run-check', taskId: 't2' }),
+            ),
+          ).toBe('applied')
+          expect(repos.data.tasks.get('t2')?.outcome).toBe('rework')
+        },
+      )
+
+      it.each([
+        ['a distribute run', async () => ({ runId: 'run-lead' })],
+        [
+          'a run that is no longer current',
+          async () => {
+            await repos.plans.updateTask('t1', { currentRunId: null })
+            return {}
+          },
+        ],
+        ['another task', async () => ({ taskId: 't2' })],
+        [
+          'a run already finished',
+          async () => {
+            await repos.runs.transition('run-review', ['running'], {
+              status: 'completed',
+            })
+            return {}
+          },
+        ],
+        [
+          'a task that is gone',
+          async () => {
+            repos.data.tasks.delete('t1')
+            return {}
+          },
+        ],
+      ])('task.complete from %s is ignored', async (_case, arrange) => {
+        const payload = await arrange()
+
+        expect(await useCase.execute('runner-1', completeEvent(payload))).toBe(
+          'ignored',
+        )
+        expect(repos.data.tasks.get('t1')?.outcome ?? null).toBeNull()
+      })
+    })
+
+    describe('approval.requested permission', () => {
+      const permission = (
+        runId: string,
+        agentId: string,
+      ): RecordableRunnerEvent => ({
+        id: 'ev-perm',
+        type: 'approval.requested',
+        payload: {
+          type: 'approval.requested',
+          runId,
+          agentId,
+          kind: 'permission',
+          request: {
+            requestKey: '6f1c2a4e-8d3b-4c5a-9e7f-1a2b3c4d5e6f',
+            action: 'PUSH',
+            toolName: 'Bash',
+            command: 'git push origin main',
+            path: null,
+          },
+        },
+      })
+
+      it('permission request of a task run posts approval in the task thread', async () => {
+        const [sub] = await repos.plans.createSubtasks('t1', [
+          { title: 'Tela', detail: '', assigneeId: 'vex' },
+        ])
+        await taskRun('run-vex', 'vex', 'work', sub!.id)
+
+        expect(
+          await useCase.execute('runner-1', permission('run-vex', 'vex')),
+        ).toBe('applied')
+        expect(
+          await useCase.execute('runner-1', permission('run-vex', 'vex')),
+        ).toBe('duplicate')
+
+        const [approval] = [...repos.data.approvals.values()]
+        expect(repos.data.feedPosts).toEqual([
+          expect.objectContaining({
+            threadId: (await threadOf('t1')).id,
+            type: 'approval',
+            authorKind: 'agent',
+            authorAgentId: 'vex',
+            text: 'Esperando a Sua vez · git push origin main',
+            approvalId: approval!.id,
+            runId: 'run-vex',
+          }),
+        ])
+      })
+
+      it('permission request of a chat run posts nothing in the feed', async () => {
+        await repos.runs.create({
+          id: 'run-chat-vex',
+          companyId: 'acme',
+          projectId: 'p1',
+          agentId: 'vex',
+          chatId: 'chat-vex',
+        })
+        await repos.runs.transition('run-chat-vex', ['queued'], {
+          status: 'running',
+        })
+
+        expect(
+          await useCase.execute('runner-1', permission('run-chat-vex', 'vex')),
+        ).toBe('applied')
+
+        expect(repos.data.approvals.size).toBe(1)
+        expect(repos.data.feedPosts).toEqual([])
+      })
+
+      it('permission request of a task run whose task is gone opens the request only', async () => {
+        await taskRun('run-vex', 'vex', 'work', 't-sumiu')
+
+        expect(
+          await useCase.execute('runner-1', permission('run-vex', 'vex')),
+        ).toBe('applied')
+
+        expect(repos.data.approvals.size).toBe(1)
+        expect(repos.data.feedPosts).toEqual([])
+      })
+    })
+
+    it('run.finished without chat leaves the task to the plan machine', async () => {
+      const outcome = await useCase.execute('runner-1', {
+        id: 'ev-lead-end',
+        type: 'run.finished',
+        payload: {
+          type: 'run.finished',
+          runId: 'run-lead',
+          seq: 3,
+          status: 'completed',
+          text: 'Distribuí em 2 subtarefas.',
+          costUsd: 0.1,
+          inputTokens: 10,
+          outputTokens: 5,
+        },
+      })
+
+      expect(outcome).toBe('applied')
+      expect(repos.data.runs.get('run-lead')).toMatchObject({
+        status: 'completed',
+        resultText: 'Distribuí em 2 subtarefas.',
+        sessionId: null,
+      })
+      expect(repos.data.tasks.get('t1')).toMatchObject({
+        status: 'distributing',
+        currentRunId: 'run-lead',
+      })
+      expect(agentMessages()).toEqual([])
+    })
   })
 })

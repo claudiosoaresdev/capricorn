@@ -139,4 +139,21 @@ describe('CancelRun', () => {
       message: 'Execução não encontrada.',
     })
   })
+
+  it('a task run of the agent (no chat) gets 404 and is never cancelled from the chat', async () => {
+    await repos.runs.create({
+      id: 'run-task',
+      companyId: 'acme',
+      projectId: 'p1',
+      agentId: 'agent-1',
+      chatId: null,
+      taskId: 't1',
+      taskRole: 'work',
+    })
+
+    await expect(
+      useCase.execute(input({ runId: 'run-task' })),
+    ).rejects.toMatchObject({ code: 'not_found' })
+    expect(repos.data.commands.size).toBe(0)
+  })
 })

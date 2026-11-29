@@ -50,6 +50,14 @@ describe('chats', () => {
     expect(await chats.findByKey(unique)).toStrictEqual(created)
     expect(await chats.findByKey({ ...unique, userId: 'outra' })).toBeNull()
   })
+
+  it('findById returns the chat or null', async () => {
+    expect(await chats.findById('nope')).toBeNull()
+
+    const created = await chats.findOrCreate(key())
+
+    expect(await chats.findById(created.id)).toStrictEqual(created)
+  })
 })
 
 describe('chatMessages', () => {

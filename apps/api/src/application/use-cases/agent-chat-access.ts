@@ -60,6 +60,8 @@ export interface OwnRunDeps extends AgentChatAccessDeps {
 /**
  * A execução `runId`, se é deste projeto e agente e do chat da própria pessoa (o chat é por
  * pessoa e agente: ninguém acompanha nem cancela a execução de outra pessoa). Senão, 404.
+ * Execução sem chat (tarefa de plano ou resposta no feed) nunca é do chat: 404 — ela é
+ * acompanhada pelo painel do plano e cancelada por "Cancelar plano".
  */
 export async function findOwnRun(
   deps: OwnRunDeps,
@@ -68,7 +70,9 @@ export async function findOwnRun(
   await openAgentChat(deps, input)
   const run = await deps.runs.findById(input.runId)
   const chat =
-    run?.projectId === input.projectId && run.agentId === input.agentId
+    run?.projectId === input.projectId &&
+    run.agentId === input.agentId &&
+    run.chatId !== null
       ? await deps.chats.findByKey({
           projectId: input.projectId,
           agentId: input.agentId,

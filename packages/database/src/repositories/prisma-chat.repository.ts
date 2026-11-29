@@ -57,6 +57,7 @@ export interface ChatRepository {
   findOrCreate(key: ChatKey & { companyId: string }): Promise<ChatRecord>
   /** O chat de (projeto, agente, pessoa), sem criar; `null` se a pessoa nunca escreveu. */
   findByKey(key: ChatKey): Promise<ChatRecord | null>
+  findById(id: string): Promise<ChatRecord | null>
   /**
    * Os chats do agente que têm mensagem, da última mensagem mais nova para a mais antiga, até
    * `limit`. Com `projectIds`, só os desses projetos.
@@ -119,6 +120,9 @@ export function createPrismaChatRepositories(
         return prisma.chat.findUnique({
           where: { projectId_agentId_userId: key },
         })
+      },
+      async findById(id) {
+        return prisma.chat.findUnique({ where: { id } })
       },
       async listByAgent(agentId, { projectIds, limit }) {
         // um chat por (projeto, pessoa): poucos por agente, a ordem pela última mensagem é aqui

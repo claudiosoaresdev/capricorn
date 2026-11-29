@@ -796,6 +796,10 @@ export function createInMemoryAgentRepositories(
         )
         return found ? { ...found } : null
       },
+      async findById(id) {
+        const chat = data.chats.get(id)
+        return chat ? { ...chat } : null
+      },
       async listByAgent(agentId, { projectIds, limit }) {
         return [...data.chats.values()]
           .filter(

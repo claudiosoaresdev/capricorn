@@ -204,9 +204,91 @@ describe('SendChatMessage', () => {
       modelId: 'sonnet-5.5',
       workModelId: 'haiku-5.5',
       squadName: 'Lançamentos',
-      squadLeaderName: null,
+      // único do squad e a função lidera: o líder efetivo é ela mesma
+      squadLeaderName: 'Iara',
       profile,
     })
+  })
+
+  it('Capri brief carries planning with every squad', async () => {
+    seedSquad(repos, { id: 'squad-core', name: 'Core', sector: 'technology' })
+    seedSquad(repos, {
+      id: 'squad-mkt',
+      name: 'Lançamentos',
+      sector: 'marketing',
+    })
+    seedSquad(repos, {
+      id: 'squad-beta',
+      name: 'Da Beta',
+      sector: 'technology',
+      companyId: 'beta',
+    })
+    seedAgent(repos, {
+      id: 'agent-1',
+      name: 'Capri',
+      rank: 'legend',
+      roleId: 'board.director',
+      sector: 'board',
+    })
+    seedAgent(repos, {
+      id: 'agent-2',
+      name: 'Iara',
+      rank: 'recruit',
+      roleId: 'technology.qa',
+      sector: 'technology',
+      squadId: 'squad-core',
+    })
+    seedAgent(repos, {
+      id: 'agent-3',
+      name: 'Sage',
+      rank: 'specialist',
+      roleId: 'marketing.campaign-strategist',
+      sector: 'marketing',
+      squadId: 'squad-mkt',
+    })
+    seedAgent(repos, {
+      id: 'agent-4',
+      name: 'Bia',
+      rank: 'recruit',
+      roleId: 'marketing.copywriter',
+      sector: 'marketing',
+      squadId: 'squad-mkt',
+    })
+
+    await useCase.execute(input())
+    await useCase.execute(input({ agentId: 'agent-4' }))
+
+    const [capri, bia] = (
+      await repos.cloudCommands.listPending('runner-1')
+    ).map(
+      (c) =>
+        (
+          c.payload as Extract<
+            CloudCommand,
+            { type: 'chat.message' }
+          >['payload']
+        ).agent,
+    )
+    expect(capri!.squadLeaderName).toBeNull()
+    expect(capri!.planning).toEqual({
+      squads: [
+        // QA não lidera: o Core fica sem líder
+        {
+          id: 'squad-core',
+          name: 'Core',
+          sector: 'technology',
+          leaderName: null,
+        },
+        {
+          id: 'squad-mkt',
+          name: 'Lançamentos',
+          sector: 'marketing',
+          leaderName: 'Sage',
+        },
+      ],
+    })
+    expect(bia).not.toHaveProperty('planning')
+    expect(bia!.squadLeaderName).toBe('Sage')
   })
 
   it('brief uses a company role of the same company, not of another one', async () => {

@@ -10,7 +10,11 @@ import { ConflictError } from '../errors.js'
 import type { AgentRepositories } from '../ports/outbound/agent-repositories.port.js'
 import type { ClockPort } from '../ports/outbound/clock.port.js'
 import type { IdGeneratorPort } from '../ports/outbound/id-generator.port.js'
-import { buildBrief } from '../services/agent-brief.js'
+import {
+  buildBrief,
+  planningOf,
+  squadLeaderNameOf,
+} from '../services/agent-brief.js'
 import {
   type AgentPermissionsDeps,
   permissionsFor,
@@ -29,10 +33,12 @@ import {
 } from './agent-chat-access.js'
 import {
   type AgentDetailDeps,
+  CAPRI_ROLE_ID,
   findCompanyAgent,
   roleOf,
 } from './agent-detail.js'
 import { listHireableRoles } from './agent-roles.js'
+import { loadTeamViews, type TeamView } from './team-view.js'
 
 /** Quantas mensagens anteriores vão no `history` do `chat.message`. */
 export const CHAT_HISTORY_SIZE = 20
@@ -102,10 +108,16 @@ export class SendChatMessage {
       squadName: detail.squadName,
       now,
     })
+    // líder efetivo de agora; a Capri recebe todos os squads para planejar (marco 5)
+    const teams = await loadTeamViews(this.deps, project.companyId)
     const brief = buildBrief(
       detail,
       await roleOf(this.deps.agentRoles, detail),
-      await this.hiringFor(detail),
+      {
+        squadLeaderName: squadLeaderNameOf(teams, detail.squadId),
+        hiring: await this.hiringFor(detail, teams),
+        ...(detail.roleId === CAPRI_ROLE_ID && { planning: planningOf(teams) }),
+      },
     )
     // o nível de cada ação vale como está agora (rank, matriz do projeto e exceções)
     const permissions = await permissionsFor(this.deps, {
@@ -181,12 +193,13 @@ export class SendChatMessage {
   /** Funções contratáveis e squads da empresa, só para quem tem a ação `hire` no rank. */
   private async hiringFor(
     detail: AgentDetailRecord,
+    teams: readonly TeamView[],
   ): Promise<AgentHiring | undefined> {
     if (!RANK_DEFAULT_ACTIONS[detail.rank].includes('hire')) return undefined
-    const [roles, teams] = await Promise.all([
-      listHireableRoles(this.deps.agentRoles, detail.companyId),
-      this.deps.teams.listTree(detail.companyId),
-    ])
+    const roles = await listHireableRoles(
+      this.deps.agentRoles,
+      detail.companyId,
+    )
     return {
       roles: roles.map(({ id, title, sector }) => ({ id, title, sector })),
       squads: teams.flatMap((team) =>
