@@ -49,7 +49,11 @@
       "project_exists": "Esta carpeta ya es un proyecto de la empresa.",
       "folder_not_found": "Carpeta no encontrada",
       "exception_already_revoked": "Esta excepción ya fue revocada.",
-      "exception_exists": "Este agente ya tiene esta excepción en este proyecto."
+      "exception_exists": "Este agente ya tiene esta excepción en este proyecto.",
+      "team_exists": "Ya existe un equipo de ese sector.",
+      "role_cannot_lead": "La función de este agente no lidera.",
+      "squad_other_team": "Solo squads del mismo equipo. Para cambiar de sector, contrata en el otro equipo.",
+      "not_squad_member": "Este agente no está en este squad."
     },
     "rateLimited": {
       "title": "Demasiados intentos",
@@ -1394,6 +1398,68 @@
       "noLeaderTitle": "Nadie en este squad puede liderar.",
       "noLeaderText": "{count, plural, =0 {El squad está vacío.} one {La función de {names} no lidera.} other {Las funciones de {names} no lideran.}} Las tareas nuevas del squad esperan hasta tener líder.",
       "moveHere": "Mover a alguien aquí"
+    },
+    "actions": {
+      "close": "Cerrar",
+      "cancel": "Cancelar",
+      "saving": "Guardando…"
+    },
+    "newTeamPanel": {
+      "eyebrow": "Nuevo equipo",
+      "title": "¿Qué sector?",
+      "description": "Cada equipo es un sector. Los sectores que ya tienen equipo quedan desactivados.",
+      "exists": "ya existe",
+      "existsFull": "Ya existe un equipo de {sector}.",
+      "roles": "Funciones: {roles}",
+      "info": "El equipo nace vacío. Después crea un squad y contrata.",
+      "submit": "Crear equipo de {sector}",
+      "submitEmpty": "Crear equipo",
+      "noneLeft": "Todos los sectores ya tienen equipo."
+    },
+    "newSquadPanel": {
+      "eyebrow": "Nuevo squad",
+      "team": "Equipo",
+      "name": "Nombre del squad",
+      "namePlaceholder": "Squad Medios pagos",
+      "nameRequired": "Escribe el nombre del squad.",
+      "members": "Quién entra",
+      "memberFrom": "· viene de {squad}",
+      "membersHint": "Puedes crearlo vacío y contratar después.",
+      "noAgents": "Nadie en este equipo todavía.",
+      "leaderPreview": "Líder automático: {name}, el mayor rango que puede liderar.",
+      "limit": "Límite del mes",
+      "optional": "· opcional",
+      "limitHint": "Sin límite propio, el squad usa el límite de la empresa.",
+      "submit": "Crear squad"
+    },
+    "leaderPanel": {
+      "eyebrow": "Líder · {squad}",
+      "title": "¿Quién lidera?",
+      "description": "El líder recibe las tareas del squad y las reparte entre los agentes.",
+      "auto": "Automático",
+      "autoHint": "El mayor rango que puede liderar. Hoy: {name}.",
+      "autoHintNone": "El mayor rango que puede liderar. Hoy: nadie.",
+      "choose": "O elegir",
+      "current": "· actual",
+      "cannotLead": "{role} · la función no lidera",
+      "cannotLeadNoRole": "la función no lidera",
+      "recruit": "{name} es Recluta. Va a liderar, pero solo lee el proyecto hasta subir de rango.",
+      "submit": "Definir líder"
+    },
+    "movePanel": {
+      "eyebrow": "Mover agente",
+      "who": "A quién mover",
+      "agentLine": "{role} · hoy en {squad}",
+      "agentLineNoRole": "hoy en {squad}",
+      "destination": "Mover a · squads de {team}",
+      "destLeader": "líder {leader} · {count, plural, one {# agente} other {# agentes}}",
+      "destNoLeader": "sin líder · {count, plural, one {# agente} other {# agentes}}",
+      "current": "squad actual",
+      "rule": "Solo squads del mismo equipo. Para cambiar de sector, contrata en el otro equipo.",
+      "working": "{name} tiene {count, plural, one {# tarea} other {# tareas}} en curso. Las tareas en curso terminan aquí; las nuevas vienen de {squad}.",
+      "noAgents": "Nadie para mover.",
+      "submit": "Mover a {name}",
+      "submitEmpty": "Mover"
     }
   }
 }

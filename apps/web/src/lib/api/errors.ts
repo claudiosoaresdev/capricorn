@@ -34,6 +34,10 @@ export const apiErrorCodes = [
   'folder_not_found',
   'exception_already_revoked',
   'exception_exists',
+  'team_exists',
+  'role_cannot_lead',
+  'squad_other_team',
+  'not_squad_member',
 ] as const
 
 export type ApiErrorCode = (typeof apiErrorCodes)[number]

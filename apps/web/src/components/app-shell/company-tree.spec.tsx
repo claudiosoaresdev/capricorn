@@ -47,6 +47,8 @@ const teams: Team[] = [
             iconFace: 1,
             iconScheme: 'b',
             roleTitle: 'Estrategista de campanha',
+            canLeadSquad: false,
+            hiredAt: '2026-10-01T15:00:00.000Z',
             status: 'idle',
           },
           {
@@ -56,6 +58,8 @@ const teams: Team[] = [
             iconFace: 3,
             iconScheme: 'a',
             roleTitle: null,
+            canLeadSquad: false,
+            hiredAt: '2026-10-01T15:00:00.000Z',
             status: 'idle',
           },
         ],

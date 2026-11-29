@@ -49,7 +49,11 @@
       "project_exists": "Esta pasta já é um projeto da empresa.",
       "folder_not_found": "Pasta não encontrada",
       "exception_already_revoked": "Esta exceção já foi revogada.",
-      "exception_exists": "Este agente já tem essa exceção neste projeto."
+      "exception_exists": "Este agente já tem essa exceção neste projeto.",
+      "team_exists": "Já existe uma equipe desse setor.",
+      "role_cannot_lead": "A função deste agente não lidera.",
+      "squad_other_team": "Só squads da mesma equipe. Para mudar de setor, contrate na outra equipe.",
+      "not_squad_member": "Este agente não está neste squad."
     },
     "rateLimited": {
       "title": "Muitas tentativas",
@@ -1394,6 +1398,68 @@
       "noLeaderTitle": "Ninguém neste squad pode liderar.",
       "noLeaderText": "{count, plural, =0 {O squad está vazio.} one {A função de {names} não lidera.} other {As funções de {names} não lideram.}} Tarefas novas do squad ficam esperando até ter líder.",
       "moveHere": "Mover alguém para cá"
+    },
+    "actions": {
+      "close": "Fechar",
+      "cancel": "Cancelar",
+      "saving": "Salvando…"
+    },
+    "newTeamPanel": {
+      "eyebrow": "Nova equipe",
+      "title": "Qual setor?",
+      "description": "Cada equipe é um setor. Setor que já tem equipe fica desligado.",
+      "exists": "já existe",
+      "existsFull": "Já existe uma equipe de {sector}.",
+      "roles": "Funções: {roles}",
+      "info": "A equipe nasce vazia. Depois crie um squad e contrate.",
+      "submit": "Criar equipe de {sector}",
+      "submitEmpty": "Criar equipe",
+      "noneLeft": "Todos os setores já têm equipe."
+    },
+    "newSquadPanel": {
+      "eyebrow": "Novo squad",
+      "team": "Equipe",
+      "name": "Nome do squad",
+      "namePlaceholder": "Squad Mídia paga",
+      "nameRequired": "Informe o nome do squad.",
+      "members": "Quem entra",
+      "memberFrom": "· vem de {squad}",
+      "membersHint": "Pode criar vazio e contratar depois.",
+      "noAgents": "Ninguém nesta equipe ainda.",
+      "leaderPreview": "Líder automático: {name}, maior rank que pode liderar.",
+      "limit": "Limite do mês",
+      "optional": "· opcional",
+      "limitHint": "Sem limite próprio, o squad usa o limite da empresa.",
+      "submit": "Criar squad"
+    },
+    "leaderPanel": {
+      "eyebrow": "Líder · {squad}",
+      "title": "Quem lidera?",
+      "description": "O líder recebe as tarefas do squad e distribui entre os agentes.",
+      "auto": "Automático",
+      "autoHint": "Maior rank que pode liderar. Hoje: {name}.",
+      "autoHintNone": "Maior rank que pode liderar. Hoje: ninguém.",
+      "choose": "Ou escolher",
+      "current": "· atual",
+      "cannotLead": "{role} · função não lidera",
+      "cannotLeadNoRole": "função não lidera",
+      "recruit": "{name} é Recruta. Ela vai liderar, mas só lê o projeto até subir de rank.",
+      "submit": "Definir líder"
+    },
+    "movePanel": {
+      "eyebrow": "Mover agente",
+      "who": "Quem mover",
+      "agentLine": "{role} · hoje em {squad}",
+      "agentLineNoRole": "hoje em {squad}",
+      "destination": "Mover para · squads de {team}",
+      "destLeader": "líder {leader} · {count, plural, =0 {# agentes} one {# agente} other {# agentes}}",
+      "destNoLeader": "sem líder · {count, plural, =0 {# agentes} one {# agente} other {# agentes}}",
+      "current": "squad atual",
+      "rule": "Só squads da mesma equipe. Para mudar de setor, contrate na outra equipe.",
+      "working": "{name} tem {count, plural, one {# tarefa} other {# tarefas}} em andamento. As tarefas em andamento terminam aqui; as novas vêm do {squad}.",
+      "noAgents": "Ninguém para mover.",
+      "submit": "Mover {name}",
+      "submitEmpty": "Mover"
     }
   }
 }

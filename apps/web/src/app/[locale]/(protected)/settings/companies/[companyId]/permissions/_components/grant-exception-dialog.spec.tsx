@@ -24,6 +24,8 @@ const agent = (id: string, name: string, rank: 'recruit' | 'specialist') => ({
   iconFace: 1,
   iconScheme: 'a' as const,
   roleTitle: null,
+  canLeadSquad: false,
+  hiredAt: '2026-10-01T15:00:00.000Z',
   status: 'idle' as const,
 })
 

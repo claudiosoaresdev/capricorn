@@ -17,35 +17,37 @@ import { useSpending } from '@/hooks/use-spending'
 import { useTeams } from '@/hooks/use-teams'
 import { agentChatHref } from '@/lib/company/paths'
 
+import { ChangeLeaderPanel } from './change-leader-panel'
+import { MoveAgentPanel } from './move-agent-panel'
+import { NewSquadSheet } from './new-squad-sheet'
+import { NewTeamDialog } from './new-team-dialog'
 import { OrgChart } from './org-chart'
 import { SquadPanel } from './squad-panel'
 
-const noop = () => {}
-
-export type TeamsViewProps = {
-  /** "Nova equipe" / "Criar primeira equipe" (janela da Task 5). */
-  onNewTeam?: () => void
-  /** "Novo squad" na equipe do squad aberto (ou na primeira). */
-  onNewSquad?: (teamId: string) => void
-  /** "Trocar" o líder do squad. */
-  onChangeLeader?: (squadId: string) => void
-  /** "Mover para…" de um membro, "Mover agente" (`null`) ou "Mover alguém para cá". */
-  onMoveAgent?: (agentId: string | null, targetSquadId?: string) => void
-}
+/** O painel de ação aberto no lugar do painel do squad. */
+type Action =
+  | { kind: 'newTeam' }
+  | { kind: 'newSquad'; teamId: string }
+  | { kind: 'leader'; squadId: string }
+  | {
+      kind: 'move'
+      /** Fixo pelo menu do membro; `null` = escolher no painel. */
+      agentId: string | null
+      /** O squad aberto quando o painel abriu. */
+      fromSquadId: string
+      /** "Mover alguém para cá". */
+      targetSquadId?: string
+    }
 
 /**
  * Equipes e squads (Paper "Organograma · Padrão"): cabeçalho com a contagem
  * ("{n} agentes · {e} equipes · {s} squads"), o organograma e o painel do
  * squad escolhido em `?squad=<id>` (padrão: o primeiro). Dono e Admin veem
  * "Novo squad" e "Nova equipe"; Membro vê "Só Dono e Admin mudam equipes e
- * squads.". As janelas de criar, trocar líder e mover chegam pelas props.
+ * squads.". "Nova equipe", "Novo squad", "Trocar" (líder) e "Mover agente"
+ * abrem o painel de ação no lugar do painel do squad.
  */
-export function TeamsView({
-  onNewTeam = noop,
-  onNewSquad = noop,
-  onChangeLeader = noop,
-  onMoveAgent = noop,
-}: TeamsViewProps = {}) {
+export function TeamsView() {
   const t = useTranslations('teams')
   const { company } = useCurrentCompany()
   const canManage = useCompanyPermissions(company)?.manageTeams ?? false
@@ -55,6 +57,7 @@ export function TeamsView({
   const [squadParam, setSquadParam] = useQueryState('squad')
   /** O squad cujo painel foi fechado (escolher um squad abre de novo). */
   const [closedId, setClosedId] = useState<string | null>(null)
+  const [action, setAction] = useState<Action | null>(null)
 
   if (teams.isError) {
     return (
@@ -91,9 +94,64 @@ export function TeamsView({
     entries.reduce((sum, { squad }) => sum + squad.agents.length, 0)
 
   const select = (squadId: string) => {
+    setAction(null)
     setClosedId(null)
     void setSquadParam(squadId)
   }
+  // as equipes só carregam com a empresa escolhida
+  const companyId = company!.companyId
+  const closeAction = () => setAction(null)
+  const onNewTeam = () => setAction({ kind: 'newTeam' })
+  const teamOfSquad = (squadId: string) =>
+    entries.find((entry) => entry.squad.id === squadId)
+
+  function actionPanel(current: Action) {
+    switch (current.kind) {
+      case 'newTeam':
+        return (
+          <NewTeamDialog
+            companyId={companyId}
+            teams={list}
+            onClose={closeAction}
+          />
+        )
+      case 'newSquad': {
+        const team = list.find((item) => item.id === current.teamId)
+        return team ? (
+          <NewSquadSheet
+            companyId={companyId}
+            team={team}
+            onClose={closeAction}
+            onCreated={select}
+          />
+        ) : null
+      }
+      case 'leader': {
+        const entry = teamOfSquad(current.squadId)
+        return entry ? (
+          <ChangeLeaderPanel
+            companyId={companyId}
+            squad={entry.squad}
+            onClose={closeAction}
+          />
+        ) : null
+      }
+      case 'move': {
+        const entry = teamOfSquad(current.targetSquadId ?? current.fromSquadId)
+        return entry ? (
+          <MoveAgentPanel
+            companyId={companyId}
+            team={entry.team}
+            agentId={current.agentId}
+            fromSquadId={current.fromSquadId}
+            targetSquadId={current.targetSquadId}
+            onClose={closeAction}
+          />
+        ) : null
+      }
+    }
+  }
+  const actionView = action ? actionPanel(action) : null
 
   return (
     <div className="flex flex-1 flex-col lg:flex-row">
@@ -117,7 +175,12 @@ export function TeamsView({
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => onNewSquad((selected?.team ?? list[0]!).id)}
+                  onClick={() =>
+                    setAction({
+                      kind: 'newSquad',
+                      teamId: (selected?.team ?? list[0]!).id,
+                    })
+                  }
                   className="gap-1.5 bg-surface text-xs text-text"
                 >
                   <PlusIcon aria-hidden="true" className="size-3" />
@@ -159,20 +222,28 @@ export function TeamsView({
         />
       </section>
 
-      {open ? (
-        <SquadPanel
-          key={open.squad.id}
-          team={open.team}
-          squad={open.squad}
-          spending={spending.data?.squads.find(
-            (squad) => squad.id === open.squad.id,
-          )}
-          canManage={canManage}
-          onClose={() => setClosedId(open.squad.id)}
-          onChangeLeader={onChangeLeader}
-          onMoveAgent={onMoveAgent}
-        />
-      ) : null}
+      {actionView ??
+        (open ? (
+          <SquadPanel
+            key={open.squad.id}
+            team={open.team}
+            squad={open.squad}
+            spending={spending.data?.squads.find(
+              (squad) => squad.id === open.squad.id,
+            )}
+            canManage={canManage}
+            onClose={() => setClosedId(open.squad.id)}
+            onChangeLeader={(squadId) => setAction({ kind: 'leader', squadId })}
+            onMoveAgent={(agentId, targetSquadId) =>
+              setAction({
+                kind: 'move',
+                agentId,
+                fromSquadId: open.squad.id,
+                targetSquadId,
+              })
+            }
+          />
+        ) : null)}
     </div>
   )
 }

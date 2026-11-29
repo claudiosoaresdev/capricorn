@@ -1,8 +1,11 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
+import type { OnUrlUpdateFunction } from 'nuqs/adapters/testing'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { teamsQueryKey } from '@/hooks/use-teams'
 import { api } from '@/lib/api/client'
 import type { CompanyRole, TeamsResponse } from '@/lib/api/types'
+import { queryClient } from '@/lib/query-client'
 import { getCurrentUser } from '@/services/session.service'
 import { useCompanyStore } from '@/stores/company-store'
 import { useProjectStore } from '@/stores/project-store'
@@ -16,7 +19,9 @@ import { TeamsView } from './teams-view'
 
 vi.mock('@/services/session.service', () => ({ getCurrentUser: vi.fn() }))
 vi.mock('next/navigation', () => ({ useParams: () => ({}) }))
-vi.mock('@/lib/api/client', () => ({ api: { get: vi.fn() } }))
+vi.mock('@/lib/api/client', () => ({
+  api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn() },
+}))
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ href, children, ...props }: { href: string; children: unknown }) => (
     <a href={href} {...props}>
@@ -46,14 +51,14 @@ function renderView(
   role: CompanyRole = 'owner',
   options: {
     searchParams?: string
-    props?: Parameters<typeof TeamsView>[0]
+    onUrlUpdate?: OnUrlUpdateFunction
   } = {},
 ) {
   vi.mocked(getCurrentUser).mockResolvedValue(sessionAs(role, ['p1']))
-  return renderWithProviders(<TeamsView {...options.props} />, {
-    searchParams: options.searchParams,
-  })
+  return renderWithProviders(<TeamsView />, options)
 }
+
+const aside = (name: string) => screen.findByRole('complementary', { name })
 
 describe('TeamsView', () => {
   beforeEach(() => {
@@ -68,9 +73,7 @@ describe('TeamsView', () => {
   })
 
   it('cabeçalho, organograma e o primeiro squad aberto no painel', async () => {
-    const onNewTeam = vi.fn()
-    const onNewSquad = vi.fn()
-    renderView('owner', { props: { onNewTeam, onNewSquad } })
+    renderView('owner')
 
     expect(
       await screen.findByRole('heading', {
@@ -87,22 +90,13 @@ describe('TeamsView', () => {
     })
     expect(await within(aside).findByText('US$ 42 de 120')).toBeDefined()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Novo squad' }))
-    expect(onNewSquad).toHaveBeenCalledWith('t1')
-    fireEvent.click(screen.getAllByRole('button', { name: 'Nova equipe' })[0]!)
-    expect(onNewTeam).toHaveBeenCalled()
     expect(
       screen.queryByText('Só Dono e Admin mudam equipes e squads.'),
     ).toBeNull()
   })
 
   it('o squad da URL abre no painel; escolher outro troca; fechar esconde', async () => {
-    const onChangeLeader = vi.fn()
-    const onMoveAgent = vi.fn()
-    renderView('admin', {
-      searchParams: '?squad=s3',
-      props: { onChangeLeader, onMoveAgent },
-    })
+    renderView('admin', { searchParams: '?squad=s3' })
     const docs = await screen.findByRole('complementary', {
       name: 'Squad Docs',
     })
@@ -110,14 +104,6 @@ describe('TeamsView', () => {
     expect(
       screen.getByRole('button', { name: /^Docs/, pressed: true }),
     ).toBeDefined()
-    fireEvent.click(within(docs).getByRole('button', { name: 'Trocar' }))
-    expect(onChangeLeader).toHaveBeenCalledWith('s3')
-    fireEvent.click(within(docs).getByRole('button', { name: 'Mover agente' }))
-    expect(onMoveAgent).toHaveBeenCalledWith(null)
-
-    // "Novo squad" vai para a equipe do squad aberto (sem callback: nada)
-    fireEvent.click(screen.getByRole('button', { name: 'Novo squad' }))
-
     fireEvent.click(screen.getByRole('button', { name: /^Conteúdo/ }))
     expect(
       await screen.findByRole('complementary', { name: 'Squad Conteúdo' }),
@@ -168,18 +154,21 @@ describe('TeamsView', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Criar primeira equipe' }),
     )
+    expect(await aside('Nova equipe')).toBeDefined()
   })
 
   it('equipe sem squads: sem painel; "Novo squad" vai para a primeira equipe', async () => {
     teams = teamsResponse({ teams: [technologyTeam([])] })
-    const onNewSquad = vi.fn()
-    renderView('owner', { props: { onNewSquad } })
+    renderView('owner')
     expect(
       await screen.findByText('1 agente · 1 equipe · 0 squads'),
     ).toBeDefined()
     expect(screen.queryByRole('complementary')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Novo squad' }))
-    expect(onNewSquad).toHaveBeenCalledWith('t2')
+    const sheet = await aside('Novo squad')
+    expect(
+      (within(sheet).getByLabelText('Equipe') as HTMLInputElement).value,
+    ).toBe('Tecnologia')
   })
 
   it('sem projeto: "Pedir à Capri" leva à ficha da Capri', async () => {
@@ -205,6 +194,111 @@ describe('TeamsView', () => {
     expect(await screen.findByText('0 agentes · nenhuma equipe')).toBeDefined()
     expect(screen.queryByRole('link', { name: 'Pedir à Capri' })).toBeNull()
   })
+
+  it('"Nova equipe" e "Novo squad" abrem no lugar do painel; Cancelar volta', async () => {
+    renderView('owner', { searchParams: '?squad=s3' })
+    await aside('Squad Docs')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Nova equipe' })[0]!)
+    const newTeam = await aside('Nova equipe')
+    expect(
+      screen.queryByRole('complementary', { name: 'Squad Docs' }),
+    ).toBeNull()
+    fireEvent.click(within(newTeam).getByRole('button', { name: 'Cancelar' }))
+    expect(await aside('Squad Docs')).toBeDefined()
+
+    // "Novo squad" vai para a equipe do squad aberto
+    fireEvent.click(screen.getByRole('button', { name: 'Novo squad' }))
+    const sheet = await aside('Novo squad')
+    expect(
+      (within(sheet).getByLabelText('Equipe') as HTMLInputElement).value,
+    ).toBe('Tecnologia')
+    // escolher um squad no organograma fecha o painel de ação
+    fireEvent.click(screen.getByRole('button', { name: /^Conteúdo/ }))
+    expect(await aside('Squad Conteúdo')).toBeDefined()
+  })
+
+  it('squad criado abre no painel', async () => {
+    vi.mocked(api.post).mockResolvedValueOnce({ data: { id: 's2' } })
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>()
+    renderView('owner', { onUrlUpdate })
+    await aside('Squad Lançamentos')
+    fireEvent.click(screen.getByRole('button', { name: 'Novo squad' }))
+    const sheet = await aside('Novo squad')
+    fireEvent.change(within(sheet).getByLabelText('Nome do squad'), {
+      target: { value: 'Squad Mídia paga' },
+    })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Criar squad' }))
+    expect(await aside('Squad Conteúdo')).toBeDefined()
+    expect(onUrlUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ queryString: '?squad=s2' }),
+    )
+  })
+
+  it('"Trocar", "Mover para…", "Mover agente" e "Mover alguém para cá"', async () => {
+    renderView('owner')
+    const launches = await aside('Squad Lançamentos')
+    fireEvent.click(within(launches).getByRole('button', { name: 'Trocar' }))
+    const leader = await aside('Líder · Squad Lançamentos')
+    fireEvent.click(within(leader).getByRole('button', { name: 'Fechar' }))
+
+    fireEvent.click(
+      within(await aside('Squad Lançamentos')).getByRole('button', {
+        name: 'Mover agente',
+      }),
+    )
+    let move = await aside('Mover agente')
+    expect(within(move).getByText('Quem mover')).toBeDefined()
+    fireEvent.click(within(move).getByRole('button', { name: 'Cancelar' }))
+
+    const panel = await aside('Squad Lançamentos')
+    fireEvent.pointerDown(
+      within(panel).getByRole('button', { name: 'Ações de Kim' }),
+      { button: 0, ctrlKey: false },
+    )
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Mover para…' }),
+    )
+    move = await aside('Mover agente')
+    expect(within(move).getByRole('heading', { name: 'Kim' })).toBeDefined()
+    expect(within(move).queryByText('Quem mover')).toBeNull()
+    fireEvent.click(within(move).getByRole('button', { name: 'Cancelar' }))
+
+    fireEvent.click(screen.getByRole('button', { name: /^Conteúdo/ }))
+    const content = await aside('Squad Conteúdo')
+    fireEvent.click(
+      within(content).getByRole('button', { name: 'Mover alguém para cá' }),
+    )
+    move = await aside('Mover agente')
+    expect(
+      within(move)
+        .getByRole('radio', { name: /^Squad Conteúdo/ })
+        .getAttribute('aria-checked'),
+    ).toBe('true')
+  })
+
+  it.each([
+    ['Nova equipe', 'Nova equipe'],
+    ['Novo squad', null],
+    ['Trocar', null],
+    ['Mover agente', null],
+  ])(
+    'os dados mudam com "%s" aberto: some o que sumiu',
+    async (button, stays) => {
+      renderView('owner')
+      const launches = await aside('Squad Lançamentos')
+      fireEvent.click(
+        within(launches).queryByRole('button', { name: button }) ??
+          screen.getAllByRole('button', { name: button })[0]!,
+      )
+      teams = teamsResponse({ teams: [] })
+      await act(() =>
+        queryClient.invalidateQueries({ queryKey: teamsQueryKey('c1') }),
+      )
+      await screen.findByText('Por enquanto, só a Capri.')
+      if (stays) expect(await aside(stays)).toBeDefined()
+      else expect(screen.queryByRole('complementary')).toBeNull()
+    },
+  )
 
   it('falha ao carregar: tenta de novo', async () => {
     teams = new Error('x')

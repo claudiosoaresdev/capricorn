@@ -194,6 +194,10 @@ export type AgentCard = {
   iconFace: number
   iconScheme: AgentIconScheme
   roleTitle: string | null
+  /** A função lidera squad (`false` sem função). */
+  canLeadSquad: boolean
+  /** ISO; desempate do líder automático (contratado primeiro). */
+  hiredAt: string
   status: AgentStatus
 }
 

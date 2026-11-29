@@ -8,6 +8,8 @@ export const agentCard = (over: Partial<AgentCard> = {}): AgentCard => ({
   iconFace: 2,
   iconScheme: 'a',
   roleTitle: 'Redator (copy)',
+  canLeadSquad: false,
+  hiredAt: '2026-10-01T15:00:00.000Z',
   status: 'working',
   ...over,
 })
@@ -27,6 +29,7 @@ const vera = agentCard({
   iconFace: 1,
   iconScheme: 'b',
   roleTitle: 'Líder de marketing',
+  canLeadSquad: true,
 })
 const dante = agentCard()
 const kim = agentCard({
@@ -41,6 +44,8 @@ const iara = agentCard({
   name: 'Iara',
   rank: 'recruit',
   roleTitle: 'Estrategista de campanha',
+  canLeadSquad: true,
+  hiredAt: '2026-11-20T15:00:00.000Z',
   status: 'new',
 })
 

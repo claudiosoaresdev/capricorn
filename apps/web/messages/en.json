@@ -49,7 +49,11 @@
       "project_exists": "This folder is already a company project.",
       "folder_not_found": "Folder not found",
       "exception_already_revoked": "This exception was already revoked.",
-      "exception_exists": "This agent already has this exception in this project."
+      "exception_exists": "This agent already has this exception in this project.",
+      "team_exists": "This sector already has a team.",
+      "role_cannot_lead": "This agent's role can't lead.",
+      "squad_other_team": "Only squads in the same team. To change sector, hire in the other team.",
+      "not_squad_member": "This agent is not in this squad."
     },
     "rateLimited": {
       "title": "Too many attempts",
@@ -1394,6 +1398,68 @@
       "noLeaderTitle": "No one in this squad can lead.",
       "noLeaderText": "{count, plural, =0 {The squad is empty.} one {{names}'s role doesn't lead.} other {The roles of {names} don't lead.}} New squad tasks wait until there is a leader.",
       "moveHere": "Move someone here"
+    },
+    "actions": {
+      "close": "Close",
+      "cancel": "Cancel",
+      "saving": "Saving…"
+    },
+    "newTeamPanel": {
+      "eyebrow": "New team",
+      "title": "Which sector?",
+      "description": "Each team is a sector. Sectors that already have a team are disabled.",
+      "exists": "already exists",
+      "existsFull": "There is already a {sector} team.",
+      "roles": "Roles: {roles}",
+      "info": "The team starts empty. Then create a squad and hire.",
+      "submit": "Create {sector} team",
+      "submitEmpty": "Create team",
+      "noneLeft": "Every sector already has a team."
+    },
+    "newSquadPanel": {
+      "eyebrow": "New squad",
+      "team": "Team",
+      "name": "Squad name",
+      "namePlaceholder": "Paid media squad",
+      "nameRequired": "Enter the squad name.",
+      "members": "Who joins",
+      "memberFrom": "· from {squad}",
+      "membersHint": "You can create it empty and hire later.",
+      "noAgents": "No one in this team yet.",
+      "leaderPreview": "Automatic leader: {name}, highest rank that can lead.",
+      "limit": "Monthly limit",
+      "optional": "· optional",
+      "limitHint": "With no limit of its own, the squad uses the company's limit.",
+      "submit": "Create squad"
+    },
+    "leaderPanel": {
+      "eyebrow": "Leader · {squad}",
+      "title": "Who leads?",
+      "description": "The leader receives the squad tasks and splits them among the agents.",
+      "auto": "Automatic",
+      "autoHint": "Highest rank that can lead. Today: {name}.",
+      "autoHintNone": "Highest rank that can lead. Today: no one.",
+      "choose": "Or choose",
+      "current": "· current",
+      "cannotLead": "{role} · role can't lead",
+      "cannotLeadNoRole": "role can't lead",
+      "recruit": "{name} is a Recruit. They will lead, but only read the project until they rank up.",
+      "submit": "Set leader"
+    },
+    "movePanel": {
+      "eyebrow": "Move agent",
+      "who": "Who to move",
+      "agentLine": "{role} · now in {squad}",
+      "agentLineNoRole": "now in {squad}",
+      "destination": "Move to · {team} squads",
+      "destLeader": "leader {leader} · {count, plural, one {# agent} other {# agents}}",
+      "destNoLeader": "no leader · {count, plural, one {# agent} other {# agents}}",
+      "current": "current squad",
+      "rule": "Only squads in the same team. To change sector, hire in the other team.",
+      "working": "{name} has {count, plural, one {# task} other {# tasks}} in progress. Tasks in progress finish here; new ones come from {squad}.",
+      "noAgents": "No one to move.",
+      "submit": "Move {name}",
+      "submitEmpty": "Move"
     }
   }
 }
