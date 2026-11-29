@@ -394,6 +394,7 @@ describe('runs.listActiveByAgent (em memória)', () => {
 
 describe('plans (em memória)', () => {
   const NOW = new Date('2026-11-29T12:00:00Z')
+  const at = (minute: number) => new Date(NOW.getTime() + minute * 60_000)
   const draft = (
     overrides: Partial<Parameters<typeof repos.plans.createDraft>[0]> = {},
   ) =>
@@ -528,6 +529,61 @@ describe('plans (em memória)', () => {
     expect(listed.currentRun).toMatchObject({ id: 'run-t1' })
     expect((await repos.plans.findTaskByRun('run-t1'))?.id).toBe(task.id)
     expect(await repos.plans.findTaskByRun('nada')).toBeNull()
+  })
+
+  it('lista as do topo por n e depois as subtarefas pelo n da mãe e pelo n delas', async () => {
+    await draft()
+    const [first, second] = (await repos.plans.listByProject('p1'))[0]!.tasks
+    await repos.plans.createSubtasks(second!.id, [
+      { title: '2.1', detail: '', assigneeId: 'a1', createdAt: NOW },
+    ])
+    await repos.plans.createSubtasks(first!.id, [
+      { title: '1.1', detail: '', assigneeId: 'a1', createdAt: at(5) },
+      { title: '1.2', detail: '', assigneeId: 'a1', createdAt: at(-5) },
+    ])
+
+    const listed = (await repos.plans.listByProject('p1'))[0]!.tasks
+
+    expect(listed.map((t) => t.title)).toEqual([
+      'T1',
+      'T2',
+      '1.1',
+      '1.2',
+      '2.1',
+    ])
+  })
+
+  it('updateTask: guarda pela execução atual e campos undefined não mudam', async () => {
+    await draft()
+    const task = (await repos.plans.listByProject('p1'))[0]!.tasks[0]!
+
+    expect(
+      await repos.plans.updateTask(
+        task.id,
+        { status: 'working', currentRunId: 'run-1' },
+        { status: ['pending'], currentRunId: null },
+      ),
+    ).toBe(true)
+    expect(
+      await repos.plans.updateTask(
+        task.id,
+        { status: 'reviewing' },
+        { currentRunId: 'run-velho' },
+      ),
+    ).toBe(false)
+    expect(
+      await repos.plans.updateTask(task.id, {
+        squadId: undefined,
+        attempts: 1,
+      }),
+    ).toBe(true)
+
+    expect(repos.data.tasks.get(task.id)).toMatchObject({
+      status: 'working',
+      currentRunId: 'run-1',
+      squadId: 's1',
+      attempts: 1,
+    })
   })
 
   it('createSubtasks numera as filhas 1..k e continua na rodada seguinte', async () => {
@@ -670,6 +726,10 @@ describe('feed (em memória)', () => {
 
     expect(await repos.feed.markMentionsDelivered(['m-old'], 'run-1')).toBe(1)
     expect(await repos.feed.markMentionsDelivered(['m-old'], 'run-2')).toBe(0)
+    // post reenviado: a mesma (post, agente) não se repete
+    await repos.feed.createMentions([
+      { postId: 'post-1', threadId: 'th1', projectId: 'p1', agentId: 'a1' },
+    ])
     expect(
       (await repos.feed.listPendingMentions()).map((m) => m.agentId),
     ).toEqual(['a1'])

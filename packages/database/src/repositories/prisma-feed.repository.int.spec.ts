@@ -239,6 +239,14 @@ describe('feed mentions', () => {
       world.projectId,
     )
     const post = await feed.createPost(aPost(thread.id))
+    await prisma.agent.create({
+      data: {
+        id: 'agent-2',
+        companyId: world.companyId,
+        name: 'Iara',
+        nameKey: 'iara',
+      },
+    })
     await feed.createMentions([
       {
         postId: post!.id,
@@ -251,7 +259,7 @@ describe('feed mentions', () => {
         postId: post!.id,
         threadId: thread.id,
         projectId: world.projectId,
-        agentId: world.agentId,
+        agentId: 'agent-2',
         createdAt: minutesFrom(NOW, 1),
       },
     ])
@@ -274,5 +282,24 @@ describe('feed mentions', () => {
       second!.id,
     ])
     await feed.createMentions([])
+  })
+
+  it('a retried post does not repeat its mentions', async () => {
+    const thread = await feed.findOrCreateGeneral(
+      world.companyId,
+      world.projectId,
+    )
+    const post = await feed.createPost(aPost(thread.id))
+    const mention = {
+      postId: post!.id,
+      threadId: thread.id,
+      projectId: world.projectId,
+      agentId: world.agentId,
+    }
+
+    await feed.createMentions([mention])
+    await feed.createMentions([mention, mention])
+
+    expect(await feed.listPendingMentions()).toHaveLength(1)
   })
 })

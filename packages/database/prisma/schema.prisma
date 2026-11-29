@@ -671,6 +671,7 @@ enum TaskOutcome {
 }
 
 // Plano proposto pela Capri (`propose_plan`) no chat dela; a API conduz as tarefas (spec §15, marco 5).
+// Um só rascunho por chat: índice parcial "Plan_one_draft_per_chat", criado à mão na migração.
 model Plan {
   id                String     @id @default(uuid())
   companyId         String
@@ -814,5 +815,6 @@ model FeedMention {
   thread         FeedThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
   agent          Agent      @relation(fields: [agentId], references: [id], onDelete: Cascade)
 
+  @@unique([postId, agentId])
   @@index([agentId, deliveredRunId])
 }

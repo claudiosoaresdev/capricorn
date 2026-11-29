@@ -101,6 +101,7 @@ export interface FeedRepository {
   ): Promise<PostRecord[]>
   /** Grava o post; `null` = `eventId` repetido (reenvio do runner), nada gravado. */
   createPost(post: NewPost): Promise<PostRecord | null>
+  /** Grava as menções; a mesma (post, agente) de novo é ignorada. */
   createMentions(rows: readonly NewMention[]): Promise<void>
   /** Menções ainda não entregues, da mais antiga para a mais nova. */
   listPendingMentions(): Promise<MentionRecord[]>
@@ -206,7 +207,11 @@ export function createPrismaFeedRepository(
         return row ? toPost(row) : null
       },
       async createMentions(rows) {
-        await prisma.feedMention.createMany({ data: [...rows] })
+        // post reenviado: a mesma menção (post, agente) não se repete
+        await prisma.feedMention.createMany({
+          data: [...rows],
+          skipDuplicates: true,
+        })
       },
       async listPendingMentions() {
         const rows = await prisma.feedMention.findMany({

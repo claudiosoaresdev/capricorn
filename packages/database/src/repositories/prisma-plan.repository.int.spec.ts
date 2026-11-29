@@ -7,6 +7,7 @@ import {
   createPrismaPlanRepository,
   type NewPlan,
   type NewTask,
+  PlanDraftConflictError,
   PlanSlugTakenError,
 } from './prisma-plan.repository.ts'
 import { createPrismaRunRepositories } from './prisma-run.repository.ts'
@@ -209,6 +210,60 @@ describe('plans.createDraft', () => {
 
     expect((await plans.findById(started.id))?.status).toBe('running')
     expect((await plans.findById(other.id))?.status).toBe('awaiting_start')
+  })
+
+  it('a concurrent draft of the same chat loses with PlanDraftConflictError', async () => {
+    const repos = createPrismaAgentRepositories(prisma)
+    await aProposalRun('run-p2')
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    let inserted!: () => void
+    const insertedA = new Promise<void>((resolve) => (inserted = resolve))
+
+    // A grava o rascunho e segura a transação aberta; B tenta no mesmo chat e espera o índice
+    const a = repos.transaction(async (tx) => {
+      const plan = await tx.plans.createDraft({ ...aPlan(), tasks: [] })
+      inserted()
+      await gate
+      return plan
+    })
+    await insertedA
+    const b = plans.createDraft({
+      ...aPlan({ proposedByRunId: 'run-p2', slug: 'outro' }),
+      tasks: [],
+    })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    release()
+
+    const [resultA, resultB] = await Promise.allSettled([a, b])
+    expect(resultA.status).toBe('fulfilled')
+    expect(resultB).toMatchObject({
+      status: 'rejected',
+      reason: expect.any(PlanDraftConflictError),
+    })
+    expect(await prisma.plan.count()).toBe(1)
+  })
+
+  it('concurrent drafts of a chat always leave one awaiting_start', async () => {
+    for (const i of [2, 3, 4, 5]) await aProposalRun(`run-p${i}`)
+
+    const results = await Promise.allSettled(
+      [1, 2, 3, 4, 5].map((i) =>
+        plans.createDraft({
+          ...aPlan({ proposedByRunId: `run-p${i}`, slug: `p${i}` }),
+          tasks: [],
+        }),
+      ),
+    )
+
+    for (const r of results) {
+      if (r.status === 'rejected') {
+        expect(r.reason).toBeInstanceOf(PlanDraftConflictError)
+      }
+    }
+    expect(
+      await prisma.plan.count({ where: { status: 'AWAITING_START' } }),
+    ).toBe(1)
   })
 
   it('slug is unique per project', async () => {
@@ -417,6 +472,82 @@ describe('plans tasks', () => {
       await plans.updateTask(parentId, { status: 'done' }, { status: [] }),
     ).toBe(false)
     expect(await plans.updateTask('nada', { status: 'done' })).toBe(false)
+  })
+
+  it('updateTask guard on the current run: compare-and-set with status', async () => {
+    await runs.create({
+      id: 'run-t1',
+      companyId: world.companyId,
+      projectId: world.projectId,
+      agentId: world.agentId,
+      chatId: null,
+      taskId: parentId,
+    })
+    expect(
+      await plans.updateTask(
+        parentId,
+        { status: 'working', currentRunId: 'run-t1' },
+        { status: ['pending'], currentRunId: null },
+      ),
+    ).toBe(true)
+    // outra execução: perde, mesmo com o status certo
+    expect(
+      await plans.updateTask(
+        parentId,
+        { status: 'reviewing' },
+        { status: ['working'], currentRunId: 'run-velho' },
+      ),
+    ).toBe(false)
+    expect(
+      await plans.updateTask(
+        parentId,
+        { status: 'reviewing', currentRunId: null },
+        { currentRunId: 'run-t1' },
+      ),
+    ).toBe(true)
+    // campo undefined no patch não muda nada
+    expect(
+      await plans.updateTask(parentId, { leaderId: undefined, attempts: 2 }),
+    ).toBe(true)
+    const task = (await plans.listByProject(world.projectId))[0]!.tasks[0]!
+    expect(task).toMatchObject({
+      status: 'reviewing',
+      currentRunId: null,
+      attempts: 2,
+    })
+  })
+
+  it('lists top-level tasks by n, then subtasks grouped by parent n and n', async () => {
+    const tasks = (await plans.listByProject(world.projectId))[0]!.tasks
+    const second = tasks.find((t) => t.n === 2)!
+    // subtarefas da 2 antes das da 1, com datas fora de ordem
+    await plans.createSubtasks(second.id, [
+      { title: '2.1', detail: '', assigneeId: world.agentId, createdAt: NOW },
+    ])
+    await plans.createSubtasks(parentId, [
+      {
+        title: '1.1',
+        detail: '',
+        assigneeId: world.agentId,
+        createdAt: minutesFrom(NOW, 5),
+      },
+      {
+        title: '1.2',
+        detail: '',
+        assigneeId: world.agentId,
+        createdAt: minutesFrom(NOW, -5),
+      },
+    ])
+
+    const listed = (await plans.listByProject(world.projectId))[0]!.tasks
+
+    expect(listed.map((t) => t.title)).toEqual([
+      'Tarefa 1',
+      'Tarefa 2',
+      '1.1',
+      '1.2',
+      '2.1',
+    ])
   })
 
   it('createSubtasks numbers children 1..k under the parent', async () => {

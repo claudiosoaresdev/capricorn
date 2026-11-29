@@ -18,6 +18,7 @@ import { INTERACTIVE_TRANSACTION } from './transaction-options.ts'
 import { isUniqueViolation } from './unique-violation.ts'
 
 const PLAN_SLUG_UNIQUE = 'Plan_projectId_slug_key'
+const ONE_DRAFT_PER_CHAT = 'Plan_one_draft_per_chat'
 
 /** Planos que ainda andam ou podem voltar a andar (o varredor olha só estes). */
 const ACTIVE_PLAN_STATUSES = [
@@ -33,6 +34,40 @@ export class PlanSlugTakenError extends Error {
     super('Já existe um plano com esse slug no projeto.')
     this.name = 'PlanSlugTakenError'
   }
+}
+
+/**
+ * Outro rascunho do mesmo chat foi gravado ao mesmo tempo (dois `propose_plan` concorrentes):
+ * nada fica gravado; o rascunho que venceu vale.
+ */
+export class PlanDraftConflictError extends Error {
+  constructor() {
+    super('Outro rascunho deste chat foi gravado ao mesmo tempo.')
+    this.name = 'PlanDraftConflictError'
+  }
+}
+
+/** Guarda do `updateTask`: compara e troca pelo status e/ou pela execução atual. */
+export type TaskGuard = {
+  status?: readonly TaskStatus[]
+  /** A execução atual tem de ser esta (`null` = sem execução). */
+  currentRunId?: string | null
+}
+
+/**
+ * Ordem das tarefas de um plano: as do topo primeiro, por `n`; depois as subtarefas, agrupadas
+ * pelo `n` da mãe e, dentro do grupo, pelo `n` delas.
+ */
+export function sortPlanTasks<
+  T extends Pick<TaskRecord, 'id' | 'parentId' | 'n'>,
+>(tasks: readonly T[]): T[] {
+  const nById = new Map(tasks.map((t) => [t.id, t.n]))
+  const key = (t: T) =>
+    t.parentId === null ? [0, t.n, 0] : [1, nById.get(t.parentId)!, t.n]
+  return [...tasks].sort((a, b) => {
+    const [ka, kb] = [key(a), key(b)]
+    return ka[0]! - kb[0]! || ka[1]! - kb[1]! || ka[2]! - kb[2]!
+  })
 }
 
 export type PlanRecord = {
@@ -173,11 +208,15 @@ export type PlanWithTasks = PlanRecord & { tasks: TaskWithRun[] }
 export interface PlanRepository {
   /**
    * Grava o rascunho (`awaiting_start`) com as tarefas e, na mesma transação, marca `replaced` o
-   * rascunho anterior do mesmo chat. Slug já usado no projeto → `PlanSlugTakenError` (nada fica).
+   * rascunho anterior do mesmo chat. Slug já usado no projeto → `PlanSlugTakenError`; outro
+   * rascunho do chat gravado ao mesmo tempo → `PlanDraftConflictError` (nos dois, nada fica).
    */
   createDraft(input: NewPlan & { tasks: NewTask[] }): Promise<PlanRecord>
   findById(id: string): Promise<PlanRecord | null>
-  /** Planos do projeto, do mais novo para o mais antigo, com as tarefas (e a execução atual de cada). */
+  /**
+   * Planos do projeto, do mais novo para o mais antigo, com as tarefas na ordem de `sortPlanTasks`
+   * (e a execução atual de cada).
+   */
   listByProject(projectId: string): Promise<PlanWithTasks[]>
   /** Planos em `running`, `paused`, `no_credit` ou `failed`, do mais antigo para o mais novo. */
   listActive(): Promise<PlanWithTasks[]>
@@ -187,12 +226,11 @@ export interface PlanRepository {
     from: readonly PlanStatus[],
     patch: PlanUpdate,
   ): Promise<boolean>
-  /** Aplica `patch`; com `guard.status`, só se o status atual está nele (`false` = perdeu). */
-  updateTask(
-    id: string,
-    patch: TaskUpdate,
-    guard?: { status?: readonly TaskStatus[] },
-  ): Promise<boolean>
+  /**
+   * Aplica `patch` (campos `undefined` não mudam); com guarda, só se o status atual está em
+   * `guard.status` e/ou a execução atual é `guard.currentRunId` (`false` = perdeu).
+   */
+  updateTask(id: string, patch: TaskUpdate, guard?: TaskGuard): Promise<boolean>
   /** Cria as subtarefas sob `parentId`, numeradas depois das que a mãe já tem (1..k na primeira vez). */
   createSubtasks(
     parentId: string,
@@ -270,7 +308,7 @@ function toPlanWithTasks(
   const { tasks, ...plan } = row
   return {
     ...toPlan(plan),
-    tasks: tasks.map(({ currentRun, ...task }) => ({
+    tasks: sortPlanTasks(tasks).map(({ currentRun, ...task }) => ({
       ...toTask(task),
       currentRun: currentRun && toRun(currentRun),
     })),
@@ -296,7 +334,6 @@ function toPlanData(patch: PlanUpdate) {
 const WITH_TASKS = {
   tasks: {
     include: { currentRun: true },
-    orderBy: [{ createdAt: 'asc' }, { n: 'asc' }],
   },
 } satisfies Prisma.PlanInclude
 
@@ -329,6 +366,9 @@ export function createPrismaPlanRepository(
         } catch (error) {
           if (isUniqueViolation(error, PLAN_SLUG_UNIQUE)) {
             throw new PlanSlugTakenError()
+          }
+          if (isUniqueViolation(error, ONE_DRAFT_PER_CHAT)) {
+            throw new PlanDraftConflictError()
           }
           throw error
         }
@@ -368,6 +408,9 @@ export function createPrismaPlanRepository(
             id,
             ...(guard.status && {
               status: { in: guard.status.map((s) => toPrismaEnum(s)) },
+            }),
+            ...(guard.currentRunId !== undefined && {
+              currentRunId: guard.currentRunId,
             }),
           },
           data: toTaskData(patch),

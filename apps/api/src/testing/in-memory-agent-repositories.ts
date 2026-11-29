@@ -32,6 +32,7 @@ import {
   type RunnerRecord,
   type RunnerRequestRecord,
   type RunRecord,
+  sortPlanTasks,
   type SpendingLimitRecord,
   SquadNameTakenError,
   type TaskRecord,
@@ -191,19 +192,18 @@ export function createInMemoryAgentRepositories(
     }
   }
 
-  /** O plano com as tarefas (topo e subtarefas, por criação e número) e a execução atual de cada. */
+  /** O plano com as tarefas (na ordem de `sortPlanTasks`, como no banco) e a execução atual de cada. */
   const withTasks = (plan: PlanRecord): PlanWithTasks => ({
     ...structuredClone(plan),
-    tasks: [...data.tasks.values()]
-      .filter((t) => t.planId === plan.id)
-      .sort((a, b) => byCreatedAt(a, b) || a.n - b.n)
-      .map((t) => {
-        const run = t.currentRunId ? data.runs.get(t.currentRunId) : undefined
-        return {
-          ...structuredClone(t),
-          currentRun: run ? { ...run } : null,
-        }
-      }),
+    tasks: sortPlanTasks(
+      [...data.tasks.values()].filter((t) => t.planId === plan.id),
+    ).map((t) => {
+      const run = t.currentRunId ? data.runs.get(t.currentRunId) : undefined
+      return {
+        ...structuredClone(t),
+        currentRun: run ? { ...run } : null,
+      }
+    }),
   })
   const newTask = (
     fields: Pick<TaskRecord, 'planId' | 'n' | 'kind' | 'title' | 'acceptance'> &
@@ -965,10 +965,17 @@ export function createInMemoryAgentRepositories(
       },
       async updateTask(id, patch, guard = {}) {
         const task = data.tasks.get(id)
-        if (!task || (guard.status && !guard.status.includes(task.status))) {
+        if (
+          !task ||
+          (guard.status && !guard.status.includes(task.status)) ||
+          (guard.currentRunId !== undefined &&
+            task.currentRunId !== guard.currentRunId)
+        ) {
           return false
         }
-        Object.assign(task, structuredClone(patch))
+        // como o Prisma: campo `undefined` no patch não muda nada
+        const defined = Object.entries(patch).filter(([, v]) => v !== undefined)
+        Object.assign(task, structuredClone(Object.fromEntries(defined)))
         return true
       },
       async createSubtasks(parentId, subtasks) {
@@ -1084,6 +1091,11 @@ export function createInMemoryAgentRepositories(
       },
       async createMentions(rows) {
         for (const { id, createdAt, ...row } of rows) {
+          // como o único (post, agente) do banco: post reenviado não repete a menção
+          const repeated = data.feedMentions.some(
+            (m) => m.postId === row.postId && m.agentId === row.agentId,
+          )
+          if (repeated) continue
           data.feedMentions.push({
             ...row,
             id: id ?? nextId('mention'),
