@@ -496,7 +496,7 @@ Definidos no handoff do Paper (26/11/2026). Seguem o padrão `{ code, message }`
   matriz do projeto é **não pode de vez**: o agente recebe "sem permissão neste projeto" e **não** nasce pedido.
   Só o "!" (e a ação acima do rank) vira pedido na Sua vez. Isto muda o §7: o `@capricorn/authz` ganha `deny`
   (`decideAgentAction` devolve `allow | ask | deny`). Ordem: `—` do projeto ganha de tudo; exceção "Sempre para"
-  libera o que seria `ask`; `hire` continua sempre `ask`.
+  libera o que seria `ask`; `hire` continua sempre `ask` (revertido em 29/11, ver abaixo).
 - **Como o claude -p pergunta [decisão do Claude, testada no CLI 2.1.332]:** `--permission-mode manual` com
   `--permission-prompt-tool` apontando para um MCP local do runner (HTTP em `127.0.0.1`, um caminho com token por
   execução, `--mcp-config` + `--strict-mcp-config`). O `dontAsk` nega sozinho e nunca chama a tool, por isso
@@ -537,7 +537,9 @@ Definidos no handoff do Paper (26/11/2026). Seguem o padrão `{ code, message }`
 - **Exceção manual pela tela:** Dono e Admin podem dar uma exceção direto na tela de permissões, sem esperar um
   pedido do agente.
 - **Quando vale:** na próxima execução. A API calcula os níveis a cada `chat.message` e o runner não guarda cache;
-  a mensagem que já está na fila do runner leva os níveis de quando foi enviada.
+  a mensagem que já está na fila do runner leva os níveis de quando foi enviada. Os **pedidos de permissão durante
+  a execução** são recalculados pela API (`record-runner-event`): uma mudança `!`→`✓`/`—` já vale no próximo pedido
+  da execução em andamento. Só o desligamento de Bash/Read (`--disallowedTools`) espera a próxima execução.
 - **Recusa no chat:** a mensagem de "sem permissão neste projeto" ganha um link para a tela de permissões.
 
 ## 16. Marcos sugeridos
