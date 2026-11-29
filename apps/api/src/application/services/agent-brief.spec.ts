@@ -65,6 +65,7 @@ describe('buildBrief', () => {
       modelId: 'haiku-5.5',
       workModelId: 'haiku-5.5',
       squadName: 'Lançamentos',
+      squadLeaderName: null,
       profile,
     })
   })
@@ -123,6 +124,7 @@ describe('buildBrief', () => {
       sector: 'board',
       personality: null,
       squadName: null,
+      squadLeaderName: null,
       modelId: 'sonnet-5.5',
       profile: { company: [], people: [], work: [] },
     })

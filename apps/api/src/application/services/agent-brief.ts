@@ -50,6 +50,8 @@ export function buildBrief(
     modelId: modelFor(detail.modelId, detail.rank),
     workModelId: modelFor(detail.workModelId, detail.rank),
     squadName: detail.squadName,
+    // o líder efetivo entra com o despacho de planos (marco 5, Task 12)
+    squadLeaderName: null,
     profile: detail.memoryProfile ?? EMPTY_PROFILE,
     ...(hiring && { hiring }),
   }

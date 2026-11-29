@@ -165,6 +165,15 @@ export class RecordRunnerEvent {
     if (event.type === 'runner.reply') {
       return this.recordReply(runnerId, event)
     }
+    if (
+      event.type === 'feed.post' ||
+      event.type === 'task.subtasks' ||
+      event.type === 'task.complete' ||
+      event.type === 'plan.proposed'
+    ) {
+      // gravados com os planos e o feed (marco 5, Task 12): até lá, confirmados e ignorados
+      return 'ignored'
+    }
     const { runId, seq } = event.payload
     const run = await this.deps.runs.findById(runId)
     if (!run || !ACTIVE.includes(run.status)) return 'ignored'

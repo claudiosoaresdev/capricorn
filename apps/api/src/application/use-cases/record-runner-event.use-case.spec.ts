@@ -282,6 +282,73 @@ describe('RecordRunnerEvent', () => {
     expect(agentMessages()[0]).toMatchObject({ text: '', status: 'failed' })
   })
 
+  it('plan and feed events are acked and ignored until plans are recorded', async () => {
+    const events: RecordableRunnerEvent[] = [
+      {
+        id: 'ev-post',
+        type: 'feed.post',
+        payload: {
+          type: 'feed.post',
+          runId: 'run-1',
+          agentId: 'agent-1',
+          kind: 'message',
+          text: 'Oi',
+          targetSquadId: null,
+        },
+      },
+      {
+        id: 'ev-subtasks',
+        type: 'task.subtasks',
+        payload: {
+          type: 'task.subtasks',
+          runId: 'run-1',
+          taskId: 't1',
+          subtasks: [{ title: 'Tela', detail: '', assigneeId: 'agent-1' }],
+        },
+      },
+      {
+        id: 'ev-complete',
+        type: 'task.complete',
+        payload: {
+          type: 'task.complete',
+          runId: 'run-1',
+          taskId: 't1',
+          outcome: 'done',
+          note: '',
+        },
+      },
+      {
+        id: 'ev-plan',
+        type: 'plan.proposed',
+        payload: {
+          type: 'plan.proposed',
+          runId: 'run-1',
+          agentId: 'agent-1',
+          plan: {
+            title: 'Plano',
+            summary: '',
+            estimateUsd: 1,
+            estimateMinutes: 10,
+            tasks: [
+              {
+                n: 1,
+                title: 'Tela',
+                acceptance: 'Abre',
+                squadId: 's1',
+                dependsOn: [],
+              },
+            ],
+          },
+        },
+      },
+    ]
+    for (const event of events) {
+      expect(await useCase.execute('runner-1', event)).toBe('ignored')
+    }
+    expect(repos.data.runEvents.size).toBe(0)
+    expect(published).toHaveLength(0)
+  })
+
   it('eventos de execução já terminada são ignorados (sem segunda mensagem)', async () => {
     await useCase.execute('runner-1', finished())
 

@@ -19,7 +19,10 @@ import type {
 } from '../application/ports/outbound/key-vault.port.js'
 import type { RunnerConfig } from '../domain/runner-config.js'
 import { CAPRI_BRIEF } from '../testing/agent-brief.js'
-import { createContainer } from './container.js'
+import {
+  createContainer,
+  TASK_ASSIGN_UNSUPPORTED_MESSAGE,
+} from './container.js'
 
 type Json = { id: string; type: string; payload: Record<string, unknown> }
 
@@ -367,6 +370,43 @@ describe('createContainer', () => {
       },
     ])
     expect(saved[0]?.projects.map((p) => p.projectId)).toEqual(['p1', 'p2'])
+
+    stop.abort()
+    await running
+  })
+
+  it('acks task.assign without running anything yet', async () => {
+    const server = await startServer(true)
+    const { container, stop, logs } = setup(server.url, 'refresh-0')
+    const running = container.startRunner()
+    await waitFor(() => server.connections[0]?.inbox.length === 1)
+    const conn = server.connections[0]!
+    conn.socket.send(
+      JSON.stringify({
+        id: 'cmd-task',
+        type: 'task.assign',
+        payload: {
+          type: 'task.assign',
+          runId: 'run-task',
+          projectId: 'p1',
+          agentId: 'a1',
+          planId: 'pl1',
+          taskId: 't1',
+          threadId: 'th1',
+          role: 'work',
+          prompt: 'Faça a subtarefa',
+          agent: CAPRI_BRIEF,
+          permissions: PERMISSIONS,
+          workspace: { slug: 'x', branch: 'capricorn/plan-x' },
+          resumeSessionId: null,
+          squadMembers: [],
+        },
+      }),
+    )
+    await waitFor(() => conn.inbox.some((m) => m.type === 'ack'))
+
+    expect(conn.inbox.filter((m) => m.type.startsWith('run.'))).toEqual([])
+    expect(logs).toContain(TASK_ASSIGN_UNSUPPORTED_MESSAGE)
 
     stop.abort()
     await running

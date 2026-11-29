@@ -204,6 +204,7 @@ describe('SendChatMessage', () => {
       modelId: 'sonnet-5.5',
       workModelId: 'haiku-5.5',
       squadName: 'Lançamentos',
+      squadLeaderName: null,
       profile,
     })
   })

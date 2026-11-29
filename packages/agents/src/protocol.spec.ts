@@ -7,12 +7,17 @@ import {
   cloudAckSchema,
   type CloudCommand,
   cloudCommandSchema,
+  type FeedPostEvent,
   type FolderInspectCommand,
   type FolderPickCommand,
+  type PlanProposedEvent,
   type ProjectLinkCommand,
   type RunEvent,
   runnerEventSchema,
   type RunnerReplyEvent,
+  type TaskAssignCommand,
+  type TaskCompleteEvent,
+  type TaskSubtasksEvent,
 } from './protocol'
 
 const agent = {
@@ -27,6 +32,7 @@ const agent = {
   modelId: 'sonnet-5.5',
   workModelId: 'sonnet-5.5',
   squadName: null,
+  squadLeaderName: null,
   profile: { company: [], people: [], work: [] },
 }
 
@@ -260,6 +266,7 @@ describe('tipos inferidos', () => {
   it('keep the literal type of the envelope so Extract narrows instead of never', () => {
     expectTypeOf<CloudCommand['type']>().toEqualTypeOf<
       | 'chat.message'
+      | 'task.assign'
       | 'run.cancel'
       | 'folder.pick'
       | 'folder.inspect'
@@ -411,5 +418,190 @@ describe('open project protocol', () => {
       ProjectLinkCommand['payload']['projectId']
     >().toEqualTypeOf<string>()
     expectTypeOf<RunnerReplyEvent['payload']['ok']>().toEqualTypeOf<boolean>()
+  })
+})
+
+describe('plan protocol', () => {
+  const taskAssign = (role: string) => ({
+    id: 'c1',
+    type: 'task.assign',
+    payload: {
+      type: 'task.assign',
+      runId: 'r1',
+      projectId: 'p1',
+      agentId: 'a1',
+      planId: 'pl1',
+      taskId: 't1',
+      threadId: 'th1',
+      role,
+      prompt: 'Faça a subtarefa',
+      agent,
+      permissions: chatMessage.payload.permissions,
+      workspace: {
+        slug: 'central-de-ajuda',
+        branch: 'capricorn/plan-central-de-ajuda',
+      },
+      resumeSessionId: null,
+      squadMembers: [{ agentId: 'a2', name: 'Vex' }],
+    },
+  })
+
+  const event = <T extends { type: string }>(payload: T) => ({
+    id: 'e1',
+    type: payload.type,
+    payload,
+  })
+
+  const feedPost = (kind: string, targetSquadId: string | null) =>
+    event({
+      type: 'feed.post',
+      runId: 'r1',
+      agentId: 'a1',
+      kind,
+      text: 'Preciso de ajuda com o banco',
+      targetSquadId,
+    })
+
+  const subtasks = (count: number) =>
+    event({
+      type: 'task.subtasks',
+      runId: 'r1',
+      taskId: 't1',
+      subtasks: Array.from({ length: count }, (_, i) => ({
+        title: `Parte ${i + 1}`,
+        detail: 'Detalhe',
+        assigneeId: 'a2',
+      })),
+    })
+
+  const proposed = (dependsOn: number[]) =>
+    event({
+      type: 'plan.proposed',
+      runId: 'r1',
+      agentId: 'a1',
+      plan: {
+        title: 'Central de ajuda',
+        summary: 'Uma central',
+        estimateUsd: 2,
+        estimateMinutes: 30,
+        tasks: [
+          {
+            n: 1,
+            title: 'Tela',
+            acceptance: 'Abre',
+            squadId: 's1',
+            dependsOn: [],
+          },
+          {
+            n: 2,
+            title: 'Busca',
+            acceptance: 'Acha',
+            squadId: 's1',
+            dependsOn,
+          },
+        ],
+      },
+    })
+
+  it('cloudCommandSchema accepts task.assign for every role and refuses role boss', () => {
+    for (const role of [
+      'distribute',
+      'work',
+      'review',
+      'verify',
+      'document',
+      'reply',
+    ]) {
+      expect(cloudCommandSchema.safeParse(taskAssign(role)).success).toBe(true)
+    }
+    expect(cloudCommandSchema.safeParse(taskAssign('boss')).success).toBe(false)
+  })
+
+  it('task.assign accepts a reply without plan, task nor workspace', () => {
+    const command = taskAssign('reply')
+    expect(
+      cloudCommandSchema.safeParse({
+        ...command,
+        payload: {
+          ...command.payload,
+          planId: null,
+          taskId: null,
+          workspace: null,
+          resumeSessionId: 'sess-1',
+        },
+      }).success,
+    ).toBe(true)
+  })
+
+  it('runnerEventSchema accepts feed.post and refuses help_request without targetSquadId', () => {
+    expect(runnerEventSchema.safeParse(feedPost('message', null)).success).toBe(
+      true,
+    )
+    expect(
+      runnerEventSchema.safeParse(feedPost('decision', null)).success,
+    ).toBe(true)
+    expect(
+      runnerEventSchema.safeParse(feedPost('help_request', 's2')).success,
+    ).toBe(true)
+    expect(
+      runnerEventSchema.safeParse(feedPost('help_request', null)).success,
+    ).toBe(false)
+    expect(runnerEventSchema.safeParse(feedPost('report', null)).success).toBe(
+      false,
+    )
+  })
+
+  it('refuses a feed.post longer than 4000 characters', () => {
+    const post = feedPost('message', null)
+    expect(
+      runnerEventSchema.safeParse({
+        ...post,
+        payload: { ...post.payload, text: 'x'.repeat(4001) },
+      }).success,
+    ).toBe(false)
+  })
+
+  it('task.subtasks takes 1 to 8 subtasks', () => {
+    expect(runnerEventSchema.safeParse(subtasks(1)).success).toBe(true)
+    expect(runnerEventSchema.safeParse(subtasks(8)).success).toBe(true)
+    expect(runnerEventSchema.safeParse(subtasks(9)).success).toBe(false)
+    expect(runnerEventSchema.safeParse(subtasks(0)).success).toBe(false)
+  })
+
+  it('task.complete takes done or rework with a note', () => {
+    const complete = (outcome: string) =>
+      event({
+        type: 'task.complete',
+        runId: 'r1',
+        taskId: 't1',
+        outcome,
+        note: 'Falta o teste',
+      })
+    expect(runnerEventSchema.safeParse(complete('done')).success).toBe(true)
+    expect(runnerEventSchema.safeParse(complete('rework')).success).toBe(true)
+    expect(runnerEventSchema.safeParse(complete('maybe')).success).toBe(false)
+  })
+
+  it('plan.proposed validates the plan and refuses an invalid dependsOn', () => {
+    expect(runnerEventSchema.safeParse(proposed([1])).success).toBe(true)
+    expect(runnerEventSchema.safeParse(proposed([2])).success).toBe(false)
+  })
+
+  it('exposes the plan command and event types', () => {
+    expectTypeOf<TaskAssignCommand['payload']['role']>().toEqualTypeOf<
+      'distribute' | 'work' | 'review' | 'verify' | 'document' | 'reply'
+    >()
+    expectTypeOf<FeedPostEvent['payload']['kind']>().toEqualTypeOf<
+      'message' | 'help_request' | 'decision'
+    >()
+    expectTypeOf<
+      TaskSubtasksEvent['payload']['taskId']
+    >().toEqualTypeOf<string>()
+    expectTypeOf<TaskCompleteEvent['payload']['outcome']>().toEqualTypeOf<
+      'done' | 'rework'
+    >()
+    expectTypeOf<
+      PlanProposedEvent['payload']['plan']['title']
+    >().toEqualTypeOf<string>()
   })
 })

@@ -51,6 +51,10 @@ export interface ContainerOptions {
 }
 
 const SHUTDOWN_TIMEOUT_MS = 5000
+
+/** Este runner ainda não executa passos de plano (`task.assign`). */
+export const TASK_ASSIGN_UNSUPPORTED_MESSAGE =
+  'Este runner ainda não executa tarefas de plano (task.assign).'
 /** Limite das chamadas ao `git` ao ler a pasta. O seletor de pastas não tem limite. */
 const GIT_TIMEOUT_MS = 10_000
 
@@ -140,6 +144,10 @@ export function createContainer(options: ContainerOptions): CliDeps {
           return linkProject.execute(command)
         case 'approval.resolved':
           return resolveApproval.execute(command)
+        case 'task.assign':
+          // executar o passo do plano é da Task 11 (marco 5): até lá, confirma sem rodar
+          logger.warn(TASK_ASSIGN_UNSUPPORTED_MESSAGE)
+          return Promise.resolve()
       }
     })
     try {
