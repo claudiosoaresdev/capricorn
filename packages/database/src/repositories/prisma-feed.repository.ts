@@ -78,6 +78,16 @@ export type NewMention = Omit<
 }
 
 /**
+ * Uma menção feita por pessoa que ainda não teve resposta: pendente (`run: null`, o agente está
+ * ocupado ou esperando a vez) ou entregue a uma execução na fila ou rodando.
+ */
+export type OpenMention = {
+  agentId: string
+  run: { id: string; status: 'queued' | 'running' } | null
+  createdAt: Date
+}
+
+/**
  * Uma resposta (`reply`) que terminou (concluída, falhou ou cancelada) e ainda não foi dada na
  * thread: nem o post do varredor (`eventId` `reply:{runId}` ou `reply-failed:{runId}`), nem uma
  * mensagem ou decisão do próprio agente com `feed_post` nessa execução.
@@ -120,6 +130,11 @@ export interface FeedRepository {
   listPendingMentions(): Promise<MentionRecord[]>
   /** Marca como entregues pela execução `runId` as que ainda estão pendentes; devolve quantas. */
   markMentionsDelivered(ids: readonly string[], runId: string): Promise<number>
+  /**
+   * As menções da thread feitas por pessoa ainda sem resposta (`OpenMention`), da mais antiga
+   * para a mais nova. A entregue a uma execução que terminou sai (a resposta já vem no post).
+   */
+  listOpenMentions(threadId: string): Promise<OpenMention[]>
   /** As respostas (`reply`) com thread que terminaram e ainda não foram dadas (`UnpostedReply`), da mais antiga para a mais nova. */
   listUnpostedReplies(): Promise<UnpostedReply[]>
 }
@@ -249,6 +264,33 @@ export function createPrismaFeedRepository(
           data: { deliveredRunId: runId },
         })
         return count
+      },
+      async listOpenMentions(threadId) {
+        const rows = await prisma.$queryRaw<
+          {
+            agentId: string
+            runId: string | null
+            status: 'QUEUED' | 'RUNNING' | null
+            createdAt: Date
+          }[]
+        >`
+          SELECT m."agentId", r."id" AS "runId", r."status", m."createdAt"
+          FROM "FeedMention" m
+          JOIN "FeedPost" p ON p."id" = m."postId"
+          LEFT JOIN "Run" r ON r."id" = m."deliveredRunId"
+          WHERE m."threadId" = ${threadId}
+            AND p."authorKind" = 'PERSON'::"FeedAuthorKind"
+            AND (m."deliveredRunId" IS NULL
+              OR r."status" IN ('QUEUED'::"RunStatus", 'RUNNING'::"RunStatus"))
+          ORDER BY m."createdAt", m."id"`
+        return rows.map(({ agentId, runId, status, createdAt }) => ({
+          agentId,
+          run:
+            runId === null
+              ? null
+              : { id: runId, status: fromPrismaEnum(status!) },
+          createdAt,
+        }))
       },
       async listUnpostedReplies() {
         const rows = await prisma.$queryRaw<{ id: string; help: boolean }[]>`

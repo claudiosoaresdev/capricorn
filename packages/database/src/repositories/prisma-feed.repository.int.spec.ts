@@ -321,6 +321,110 @@ describe('feed mentions', () => {
   })
 })
 
+describe('feed open mentions', () => {
+  it('listOpenMentions: person mentions of the thread still waiting or with a live reply', async () => {
+    const thread = await feed.findOrCreateGeneral(
+      world.companyId,
+      world.projectId,
+    )
+    const other = await feed.createTaskThread(
+      world.companyId,
+      world.projectId,
+      taskId,
+    )
+    for (const [id, name] of [
+      ['a-2', 'Iara'],
+      ['a-3', 'Kim'],
+      ['a-4', 'Bia'],
+    ] as const) {
+      await prisma.agent.create({
+        data: { id, companyId: world.companyId, name, nameKey: id },
+      })
+    }
+    const person = await feed.createPost(
+      aPost(thread.id, {
+        authorKind: 'person',
+        authorAgentId: null,
+        authorUserId: world.userId,
+      }),
+    )
+    const byAgent = await feed.createPost(aPost(thread.id))
+    const elsewhere = await feed.createPost(
+      aPost(other.id, {
+        authorKind: 'person',
+        authorAgentId: null,
+        authorUserId: world.userId,
+      }),
+    )
+    const run = (
+      id: string,
+      agentId: string,
+      status: 'RUNNING' | 'QUEUED' | 'COMPLETED',
+    ) =>
+      prisma.run.create({
+        data: {
+          id,
+          companyId: world.companyId,
+          projectId: world.projectId,
+          agentId,
+          threadId: thread.id,
+          taskRole: 'reply',
+          status,
+        },
+      })
+    await run('r-run', world.agentId, 'RUNNING')
+    await run('r-queue', 'a-2', 'QUEUED')
+    await run('r-done', 'a-3', 'COMPLETED')
+    const mention = (
+      postId: string,
+      threadId: string,
+      agentId: string,
+      minute: number,
+    ) => ({
+      postId,
+      threadId,
+      projectId: world.projectId,
+      agentId,
+      createdAt: minutesFrom(NOW, minute),
+    })
+    await feed.createMentions([
+      mention(person!.id, thread.id, world.agentId, 1),
+      mention(person!.id, thread.id, 'a-2', 2),
+      mention(person!.id, thread.id, 'a-3', 3),
+      mention(person!.id, thread.id, 'a-4', 4),
+      // menção feita por agente (pedido de ajuda) e de outra thread: fora
+      mention(byAgent!.id, thread.id, 'a-2', 5),
+      mention(elsewhere!.id, other.id, 'a-4', 6),
+    ])
+    const ids = new Map(
+      (await feed.listPendingMentions()).map((m) => [
+        `${m.postId}:${m.agentId}`,
+        m.id,
+      ]),
+    )
+    await feed.markMentionsDelivered(
+      [ids.get(`${person!.id}:${world.agentId}`)!],
+      'r-run',
+    )
+    await feed.markMentionsDelivered([ids.get(`${person!.id}:a-2`)!], 'r-queue')
+    await feed.markMentionsDelivered([ids.get(`${person!.id}:a-3`)!], 'r-done')
+
+    expect(await feed.listOpenMentions(thread.id)).toStrictEqual([
+      {
+        agentId: world.agentId,
+        run: { id: 'r-run', status: 'running' },
+        createdAt: minutesFrom(NOW, 1),
+      },
+      {
+        agentId: 'a-2',
+        run: { id: 'r-queue', status: 'queued' },
+        createdAt: minutesFrom(NOW, 2),
+      },
+      { agentId: 'a-4', run: null, createdAt: minutesFrom(NOW, 4) },
+    ])
+  })
+})
+
 describe('feed replies', () => {
   /** Uma execução de resposta (`reply`) na thread, já com status e texto. */
   async function replyRun(

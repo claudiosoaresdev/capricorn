@@ -311,3 +311,64 @@ describe('runEvents', () => {
     expect(await runEvents.listAfter('run-2', 0)).toHaveLength(1)
   })
 })
+
+describe('runEvents.latestActivity', () => {
+  beforeEach(async () => {
+    for (const id of ['run-1', 'run-2', 'run-3'])
+      await runs.create(aRun({ id }))
+  })
+
+  const tool = (id: string, runId: string, seq: number, summary: string) =>
+    anEvent({
+      id,
+      runId,
+      seq,
+      type: 'run.tool',
+      payload: { type: 'run.tool', runId, seq, name: 'Bash', summary },
+      createdAt: minutesFrom(NOW, seq),
+    })
+
+  it('per run: the last tool summary (text after it does not count), or the start', async () => {
+    await runEvents.insertIgnoringDuplicate(
+      anEvent({ id: 's1', seq: 0, type: 'run.started' }),
+    )
+    await runEvents.insertIgnoringDuplicate(
+      tool('t1', 'run-1', 1, 'Lendo app/page.tsx'),
+    )
+    await runEvents.insertIgnoringDuplicate(
+      tool('t2', 'run-1', 2, 'Rodando npm run build'),
+    )
+    await runEvents.insertIgnoringDuplicate(
+      anEvent({ id: 'd3', seq: 3, type: 'run.delta', payload: { text: 'ok' } }),
+    )
+    // fora do stream (seq -1): não é atividade
+    await runEvents.insertIgnoringDuplicate(
+      anEvent({ id: 'p', seq: -1, type: 'run.tool', payload: {} }),
+    )
+    await runEvents.insertIgnoringDuplicate(
+      anEvent({
+        id: 's2',
+        runId: 'run-2',
+        seq: 0,
+        type: 'run.started',
+        createdAt: minutesFrom(NOW, 5),
+      }),
+    )
+    await runEvents.insertIgnoringDuplicate(
+      anEvent({ id: 'd2', runId: 'run-2', seq: 1, type: 'run.delta' }),
+    )
+
+    const activity = await runEvents.latestActivity(['run-1', 'run-2', 'run-3'])
+
+    expect(activity).toStrictEqual(
+      new Map([
+        [
+          'run-1',
+          { summary: 'Rodando npm run build', at: minutesFrom(NOW, 2) },
+        ],
+        ['run-2', { summary: null, at: minutesFrom(NOW, 5) }],
+      ]),
+    )
+    expect(await runEvents.latestActivity([])).toStrictEqual(new Map())
+  })
+})
