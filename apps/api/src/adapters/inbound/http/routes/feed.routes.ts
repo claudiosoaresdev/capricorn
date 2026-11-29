@@ -138,7 +138,7 @@ export const feedRoutes: FastifyPluginAsyncZod<FeedRoutesOptions> = async (
         tags,
         security: bearerSecurity,
         summary:
-          'Os posts da thread, mais antigos primeiro (até 50; com `after`, os seguintes)',
+          'Os posts da thread, mais antigos primeiro (até 50; com `after` e `afterId`, os seguintes)',
         description: `Erros: ${THREAD_NOT_FOUND}, 422 \`invalid_request\` (\`after\` não é uma data ISO).`,
         params: threadParams,
         querystring: z.object({
@@ -146,6 +146,11 @@ export const feedRoutes: FastifyPluginAsyncZod<FeedRoutesOptions> = async (
             .datetime({ offset: true })
             .optional()
             .describe('Só os posts depois desta data (ISO).'),
+          afterId: idParam
+            .optional()
+            .describe(
+              'Com `after`: o id do último post visto (cursor data + id, sem pular posts do mesmo milissegundo).',
+            ),
         }),
         response: { 200: z.object({ posts: z.array(postView) }) },
       },
@@ -158,6 +163,7 @@ export const feedRoutes: FastifyPluginAsyncZod<FeedRoutesOptions> = async (
           request.query.after === undefined
             ? undefined
             : new Date(request.query.after),
+        afterId: request.query.afterId,
       }),
   )
 

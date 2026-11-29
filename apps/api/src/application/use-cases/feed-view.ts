@@ -72,7 +72,10 @@ export async function openThread(
   return thread
 }
 
-/** Quem escreve no feed da empresa: os agentes (com rosto) e os squads, lidos uma vez. */
+/**
+ * Quem escreve no feed da empresa: os agentes (com rosto) e os squads, lidos uma vez; as pessoas,
+ * buscadas uma vez cada por pedido.
+ */
 export interface FeedAuthors {
   agent(agentId: string | null): AgentMini | null
   squadName(squadId: string): string | undefined
@@ -97,9 +100,19 @@ export async function loadFeedAuthors(
     ),
   )
   const squadNames = new Map(squads.map((s) => [s.id, s.name]))
-  const personName = async (userId: string | null) =>
-    (userId === null ? null : await deps.users.findById(userId))?.name ??
-    PERSON_FALLBACK_NAME
+  // uma busca por pessoa neste pedido, por mais posts que ela tenha
+  const people = new Map<string, Promise<string>>()
+  const personName = (userId: string | null): Promise<string> => {
+    if (userId === null) return Promise.resolve(PERSON_FALLBACK_NAME)
+    let name = people.get(userId)
+    if (!name) {
+      name = deps.users
+        .findById(userId)
+        .then((person) => person?.name ?? PERSON_FALLBACK_NAME)
+      people.set(userId, name)
+    }
+    return name
+  }
   const agent = (agentId: string | null): AgentMini | null => {
     const card = agentId === null ? undefined : agents.get(agentId)
     if (!card) return null

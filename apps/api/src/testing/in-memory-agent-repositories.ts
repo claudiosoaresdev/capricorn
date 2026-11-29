@@ -1115,12 +1115,18 @@ export function createInMemoryAgentRepositories(
         const thread = data.feedThreads.get(id)
         return thread ? { ...thread } : null
       },
-      async listPosts(threadId, { after, limit }) {
+      async listPosts(threadId, { after, afterId, limit }) {
         const posts = data.feedPosts
           .filter((p) => p.threadId === threadId)
           .sort(byCreatedAt)
+        // cursor (data, id), como no banco: os do mesmo milissegundo depois do id entram
+        const isAfter = (p: PostRecord, at: Date) =>
+          p.createdAt > at ||
+          (afterId !== undefined &&
+            p.createdAt.getTime() === at.getTime() &&
+            p.id > afterId)
         const page = after
-          ? posts.filter((p) => p.createdAt > after).slice(0, limit)
+          ? posts.filter((p) => isAfter(p, after)).slice(0, limit)
           : posts.slice(-limit)
         return page.map((p) => ({ ...p }))
       },
@@ -1184,10 +1190,17 @@ export function createInMemoryAgentRepositories(
           .filter(
             (run) =>
               run.taskRole === 'reply' &&
-              run.status === 'completed' &&
+              ['completed', 'failed', 'cancelled'].includes(run.status) &&
               run.threadId !== null &&
-              /\S/.test(run.resultText ?? '') &&
-              !data.feedPosts.some((post) => post.runId === run.id),
+              // já respondida: o post do varredor ou a mensagem/decisão do próprio agente
+              !data.feedPosts.some(
+                (post) =>
+                  post.eventId === `reply:${run.id}` ||
+                  post.eventId === `reply-failed:${run.id}` ||
+                  (post.runId === run.id &&
+                    post.authorKind === 'agent' &&
+                    (post.type === 'message' || post.type === 'decision')),
+              ),
           )
           .sort(byCreatedAt)
           .map((run) => ({

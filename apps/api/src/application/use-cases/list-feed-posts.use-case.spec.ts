@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { FEED_PAGE_SIZE } from '@capricorn/agents'
 import { AuthError } from '@capricorn/auth'
@@ -20,6 +20,7 @@ import { ListFeedPosts } from './list-feed-posts.use-case.js'
 let repos: InMemoryAgentRepositories
 let world: FeedWorld
 let useCase: ListFeedPosts
+let deps: ReturnType<typeof planDeps>
 
 const input = (
   overrides: Partial<Parameters<ListFeedPosts['execute']>[0]> = {},
@@ -35,9 +36,8 @@ const input = (
 beforeEach(async () => {
   repos = createInMemoryAgentRepositories()
   world = await seedFeedWorld(repos)
-  useCase = new ListFeedPosts(
-    planDeps(repos, { audit: new RecordingAuditLog() }),
-  )
+  deps = planDeps(repos, { audit: new RecordingAuditLog() })
+  useCase = new ListFeedPosts(deps)
 })
 
 describe('ListFeedPosts', () => {
@@ -59,6 +59,39 @@ describe('ListFeedPosts', () => {
     expect(after.posts).toHaveLength(FEED_PAGE_SIZE)
     expect(after.posts[0]!.text).toBe('post 3')
     expect(after.posts.at(-1)!.text).toBe(`post ${FEED_PAGE_SIZE + 2}`)
+  })
+
+  it('a cursor (date, id) does not skip posts of the same millisecond', async () => {
+    for (const id of ['post-a', 'post-b', 'post-c']) {
+      await seedPost(repos, world.searchThread.id, 1, { id, text: id })
+    }
+    const at = new Date('2026-11-29T12:01:00Z')
+
+    const { posts } = await useCase.execute(
+      input({ after: at, afterId: 'post-a' }),
+    )
+    const dateOnly = await useCase.execute(input({ after: at }))
+
+    expect(posts.map((p) => p.id)).toEqual(['post-b', 'post-c'])
+    expect(dateOnly.posts).toEqual([])
+  })
+
+  it('each person is looked up once per request', async () => {
+    const findById = vi.spyOn(deps.users, 'findById')
+    for (const minute of [1, 2, 3]) {
+      await seedPost(repos, world.searchThread.id, minute, {
+        authorKind: 'person',
+        authorAgentId: null,
+        authorUserId: 'user-ana',
+      })
+    }
+
+    const { posts } = await useCase.execute(input())
+
+    expect(posts.map((p) => p.author)).toEqual(
+      Array(3).fill({ kind: 'person', name: 'Ana' }),
+    )
+    expect(findById).toHaveBeenCalledTimes(1)
   })
 
   it('each post as the feed reads it: agent, person, system, target squad and approval', async () => {

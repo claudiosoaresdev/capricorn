@@ -13,6 +13,11 @@ import {
 export interface ListFeedPostsInput extends ThreadInput {
   /** Só os posts depois desta data (a consulta a cada 5 s); sem ela, a última página. */
   readonly after?: Date
+  /**
+   * Com `after`: o id do último post visto. O cursor vira (data, id) e os posts do mesmo
+   * milissegundo depois dele não se perdem. Sem `after`, é ignorado.
+   */
+  readonly afterId?: string
 }
 
 export interface ListFeedPostsDeps extends FeedViewDeps {
@@ -32,6 +37,7 @@ export class ListFeedPosts {
     const [posts, authors] = await Promise.all([
       this.deps.feed.listPosts(thread.id, {
         after: input.after,
+        afterId: input.afterId,
         limit: FEED_PAGE_SIZE,
       }),
       loadFeedAuthors(this.deps, input.companyId),

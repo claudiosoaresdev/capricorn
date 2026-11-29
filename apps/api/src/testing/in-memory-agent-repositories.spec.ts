@@ -802,11 +802,11 @@ describe('feed (em memória)', () => {
     ).toEqual(['a1'])
   })
 
-  it('listUnpostedReplies: respostas concluídas com texto e sem post, marcando o pedido de ajuda', async () => {
+  it('listUnpostedReplies: respostas que terminaram e ainda não foram dadas, marcando o pedido de ajuda', async () => {
     const reply = (
       id: string,
       fields: Partial<{
-        status: 'completed' | 'failed'
+        status: 'completed' | 'failed' | 'cancelled' | 'running'
         resultText: string | null
         taskRole: 'reply' | 'work'
         threadId: string | null
@@ -834,27 +834,41 @@ describe('feed (em memória)', () => {
         finishedAt: null,
         ...fields,
       })
+    const post = (
+      fields: Partial<Parameters<typeof repos.feed.createPost>[0]>,
+    ) =>
+      repos.feed.createPost({
+        threadId: 'th1',
+        type: 'message',
+        authorKind: 'agent',
+        text: 'post',
+        ...fields,
+      })
     reply('r-new', { createdAt: at(5) })
     reply('r-help')
+    reply('r-approval', { createdAt: at(6) })
+    reply('r-failed', { status: 'failed', createdAt: at(7) })
+    reply('r-cancelled', { status: 'cancelled', createdAt: at(8) })
+    reply('r-system', { createdAt: at(9) })
     reply('r-posted')
-    reply('r-null', { resultText: null })
-    reply('r-blank', { resultText: ' \n ' })
-    reply('r-failed', { status: 'failed' })
+    reply('r-warned', { status: 'failed' })
+    reply('r-said')
+    reply('r-decided')
+    reply('r-running', { status: 'running' })
     reply('r-work', { taskRole: 'work' })
     reply('r-orphan', { threadId: null })
-    await repos.feed.createPost({
-      threadId: 'th1',
-      type: 'message',
-      authorKind: 'agent',
-      text: 'já postei',
-      runId: 'r-posted',
+    await post({ type: 'approval', runId: 'r-approval' })
+    // um post de sistema com o runId não é a resposta
+    await post({ type: 'system', authorKind: 'system', runId: 'r-system' })
+    await post({ runId: 'r-posted', eventId: 'reply:r-posted' })
+    await post({
+      type: 'system',
+      authorKind: 'system',
+      eventId: 'reply-failed:r-warned',
     })
-    const help = await repos.feed.createPost({
-      threadId: 'th1',
-      type: 'help_request',
-      authorKind: 'agent',
-      text: 'ajuda',
-    })
+    await post({ runId: 'r-said' })
+    await post({ type: 'decision', runId: 'r-decided' })
+    const help = await post({ type: 'help_request', text: 'ajuda' })
     await repos.feed.createMentions([
       {
         id: 'm-help',
@@ -885,7 +899,35 @@ describe('feed (em memória)', () => {
     ).toEqual([
       ['r-help', true],
       ['r-new', false],
+      ['r-approval', false],
+      ['r-failed', false],
+      ['r-cancelled', false],
+      ['r-system', false],
     ])
+  })
+
+  it('listPosts com cursor (data, id) não pula os do mesmo milissegundo', async () => {
+    for (const id of ['post-a', 'post-b', 'post-c']) {
+      await repos.feed.createPost({
+        id,
+        threadId: 'th1',
+        type: 'message',
+        authorKind: 'agent',
+        text: id,
+        createdAt: at(1),
+      })
+    }
+
+    const page = await repos.feed.listPosts('th1', {
+      after: at(1),
+      afterId: 'post-a',
+      limit: 5,
+    })
+
+    expect(page.map((p) => p.id)).toEqual(['post-b', 'post-c'])
+    expect(
+      await repos.feed.listPosts('th1', { after: at(1), limit: 5 }),
+    ).toEqual([])
   })
 
   it('transaction desfaz planos e feed junto', async () => {

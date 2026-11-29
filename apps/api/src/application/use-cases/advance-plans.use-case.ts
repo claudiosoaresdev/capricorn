@@ -19,6 +19,7 @@ import {
   type MachineTask,
   stepPlan,
 } from '../services/plan-machine.js'
+import { throwAll } from '../services/round-errors.js'
 import {
   assertCanSpend,
   type SpendingGateDeps,
@@ -85,13 +86,7 @@ type Group = { update: UpdateAction; tail: MachineAction[] }
 /** `stop`: guarda perdida (o plano para nesta rodada); `failed`: tarefa de cima falhou aqui. */
 type Outcome = 'applied' | 'stop' | 'failed'
 
-/** Relança os erros da rodada: um como está, vários juntos. */
-function throwAll(errors: readonly unknown[]): void {
-  if (errors.length === 1) throw errors[0]
-  if (errors.length > 1) {
-    throw new AggregateError(errors, 'falhas ao avançar os planos')
-  }
-}
+const ROUND_FAILED = 'falhas ao avançar os planos'
 
 /**
  * O varredor dos planos (a cada 5 s, e na hora ao iniciar um plano): para cada plano ativo monta
@@ -120,7 +115,7 @@ export class AdvancePlans {
         errors.push(error)
       }
     }
-    throwAll(errors)
+    throwAll(errors, ROUND_FAILED)
   }
 
   /** Um passo de um plano só (ex.: logo depois de iniciar). Plano que não anda: nada. */
@@ -133,7 +128,7 @@ export class AdvancePlans {
       plans.find((p) => p.id === planId)!,
       errors,
     )
-    throwAll(errors)
+    throwAll(errors, ROUND_FAILED)
   }
 
   private async step(plan: PlanWithTasks, errors: unknown[]): Promise<void> {

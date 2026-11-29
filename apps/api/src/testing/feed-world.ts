@@ -84,7 +84,7 @@ export async function seedPost(
   repos: InMemoryAgentRepositories,
   threadId: string,
   minute: number,
-  fields: Partial<Omit<PostRecord, 'id' | 'threadId' | 'createdAt'>> = {},
+  fields: Partial<Omit<PostRecord, 'threadId' | 'createdAt'>> = {},
 ): Promise<PostRecord> {
   return (await repos.feed.createPost({
     threadId,

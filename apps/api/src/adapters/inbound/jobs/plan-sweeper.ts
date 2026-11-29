@@ -1,3 +1,4 @@
+import { throwAll } from '../../../application/services/round-errors.js'
 import type { SweeperLog } from './approval-sweeper.js'
 
 /** Intervalo do varredor dos planos (marco 5: decisão 1a). */
@@ -53,10 +54,7 @@ export function planRound(
           errors.push(error)
         }
       }
-      if (errors.length === 1) throw errors[0]
-      if (errors.length > 1) {
-        throw new AggregateError(errors, 'falhas na rodada dos planos')
-      }
+      throwAll(errors, 'falhas na rodada dos planos')
     },
   }
 }

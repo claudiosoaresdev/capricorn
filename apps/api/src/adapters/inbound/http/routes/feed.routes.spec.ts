@@ -130,7 +130,7 @@ describe('feed routes', () => {
     })
   })
 
-  it('GET posts after a timestamp; an invalid date → 422', async () => {
+  it('GET posts after a timestamp (and id); an invalid date → 422', async () => {
     const token = await ana('owner')
     for (const minute of [1, 2, 3]) {
       await seedPost(t.agents, world.general.id, minute)
@@ -151,6 +151,20 @@ describe('feed routes', () => {
     expect(after.json().posts.map((p: { text: string }) => p.text)).toEqual([
       'post 2',
       'post 3',
+    ])
+    // cursor (data, id): o post do mesmo milissegundo depois do id entra
+    const twin = await seedPost(t.agents, world.general.id, 3, {
+      id: 'zz-twin',
+      text: 'gêmeo',
+    })
+    const third = after.json().posts[1]
+    const cursor = await t.call({
+      method: 'GET',
+      url: `${url}?after=${third.createdAt}&afterId=${third.id}`,
+      token,
+    })
+    expect(cursor.json().posts.map((p: { id: string }) => p.id)).toEqual([
+      twin.id,
     ])
     expect(invalid.statusCode).toBe(422)
     expect(invalid.json()).toMatchObject({ code: 'invalid_request' })

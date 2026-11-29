@@ -223,19 +223,87 @@ describe('DispatchMentions', () => {
     expect(replies()).toHaveLength(1)
   })
 
-  it('a reply that failed or ended without text posts nothing', async () => {
+  it('a reply that failed, was cancelled or ended without text: a system line says so, once', async () => {
     await mention(world.searchThread.id, 'vex', 1)
     await mention(world.general.id, 'capri', 2)
+    await mention(world.general.id, 'iara', 3)
+    await mention(world.general.id, 'bia', 4)
     await useCase.execute()
-    const [vex, capri] = replies()
+    const [vex, capri, iara, bia] = replies()
     finishReply(vex!.runId, '   ')
+    finishReply(bia!.runId, null)
     repos.data.runs.get(capri!.runId)!.status = 'failed'
+    repos.data.runs.get(iara!.runId)!.status = 'cancelled'
+    repos.data.agents.delete('iara')
+
+    await useCase.execute()
+    await useCase.execute()
+
+    const lines = repos.data.feedPosts.filter((p) => p.type === 'system')
+    expect(lines).toEqual([
+      expect.objectContaining({
+        threadId: world.searchThread.id,
+        authorKind: 'system',
+        authorAgentId: null,
+        text: 'Vex não conseguiu responder.',
+        runId: vex!.runId,
+        eventId: `reply-failed:${vex!.runId}`,
+        createdAt: PLAN_NOW,
+      }),
+      expect.objectContaining({
+        threadId: world.general.id,
+        text: 'Capri não conseguiu responder.',
+      }),
+      // quem saiu da empresa: o nome genérico
+      expect.objectContaining({
+        threadId: world.general.id,
+        text: 'Agente não conseguiu responder.',
+      }),
+      expect.objectContaining({ text: 'Bia não conseguiu responder.' }),
+    ])
+    expect(
+      repos.data.feedPosts.filter((p) => p.authorKind === 'agent'),
+    ).toEqual([])
+  })
+
+  it('a reply run whose permission request posted with its runId still gets its answer posted', async () => {
+    await mention(world.searchThread.id, 'vex', 1)
+    await useCase.execute()
+    const runId = replies()[0]!.runId
+    // o pedido de permissão da execução foi para a thread com o runId (Task 12)
+    await seedPost(repos, world.searchThread.id, 2, {
+      type: 'approval',
+      approvalId: 'a-perm',
+      runId,
+      text: 'Vex pediu para rodar pnpm test',
+    })
+    finishReply(runId, 'Rodei os testes: verdes.')
+
+    await useCase.execute()
+
+    expect(repos.data.feedPosts.at(-1)).toMatchObject({
+      type: 'message',
+      authorAgentId: 'vex',
+      text: 'Rodei os testes: verdes.',
+      eventId: `reply:${runId}`,
+    })
+  })
+
+  it('the agent already answered with feed_post in the reply run: nothing more is posted', async () => {
+    await mention(world.searchThread.id, 'vex', 1)
+    await useCase.execute()
+    const runId = replies()[0]!.runId
+    await seedPost(repos, world.searchThread.id, 2, {
+      runId,
+      text: 'Já respondi aqui.',
+    })
+    finishReply(runId, 'Respondi na thread.')
 
     await useCase.execute()
 
     expect(
-      repos.data.feedPosts.filter((p) => p.authorKind === 'agent'),
-    ).toEqual([])
+      repos.data.feedPosts.filter((p) => p.runId === runId).map((p) => p.text),
+    ).toEqual(['Já respondi aqui.'])
   })
 
   it('runner offline: the reply waits queued for the runner, the mention is delivered', async () => {

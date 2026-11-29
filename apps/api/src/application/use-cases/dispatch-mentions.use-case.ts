@@ -9,6 +9,8 @@ import type {
 } from '@capricorn/database'
 
 import { ConflictError, PaymentRequiredError } from '../errors.js'
+import { ROLE_FALLBACK_TITLE } from '../services/agent-brief.js'
+import { throwAll } from '../services/round-errors.js'
 import {
   assertCanSpend,
   type SpendingGateDeps,
@@ -38,20 +40,18 @@ export interface DispatchMentionsDeps
 /** As menções já foram levadas por outra execução enquanto esta era montada: desfaz, sem erro. */
 class MentionsTaken extends Error {}
 
-/** Relança os erros da rodada: um como está, vários juntos. */
-function throwAll(errors: readonly unknown[]): void {
-  if (errors.length === 1) throw errors[0]
-  if (errors.length > 1) {
-    throw new AggregateError(errors, 'falhas ao responder as menções')
-  }
-}
+/** A linha do sistema quando a resposta não veio (falhou, cancelada ou sem texto). */
+export const replyFailedText = (agent: string) =>
+  `${agent} não conseguiu responder.`
 
 /**
  * A rodada das menções do feed (no varredor dos planos, depois dele):
  *
- * 1. Cada resposta (`reply`) concluída que ainda não virou post vira um post do agente na thread,
- *    com o texto final da execução: `decision` quando a execução levou um pedido de ajuda
- *    (`help_request`) ao líder, senão `message`. Post de agente nunca cria menção.
+ * 1. Cada resposta (`reply`) que terminou e ainda não foi dada vira um post na thread. Concluída com
+ *    texto: post do agente com o texto final, `decision` quando a execução levou um pedido de ajuda
+ *    (`help_request`) ao líder, senão `message` (post de agente nunca cria menção). Falhou, foi
+ *    cancelada ou terminou sem texto: a linha do sistema "{agente} não conseguiu responder.", para
+ *    a pessoa não ficar sem resposta. Os dois com `eventId` fixo (não repetem).
  * 2. As menções pendentes, juntas por (agente, thread), viram uma execução `reply` por grupo, com
  *    os últimos posts da thread no pedido. Agente com execução na fila ou rodando espera a próxima
  *    rodada (1 por agente). Projeto sem computador ou sem crédito: a menção espera, em silêncio.
@@ -86,10 +86,25 @@ export class DispatchMentions {
         errors.push(error)
       }
     }
-    throwAll(errors)
+    throwAll(errors, 'falhas ao responder as menções')
   }
 
   private async post({ run, answersHelpRequest }: UnpostedReply) {
+    // agora, não quando terminou: quem consulta com `after` ainda vê o post
+    const createdAt = this.deps.clock.now()
+    if (run.status !== 'completed' || !/\S/.test(run.resultText ?? '')) {
+      const agent = await this.deps.agents.findDetail(run.agentId)
+      await this.deps.feed.createPost({
+        threadId: run.threadId!,
+        type: 'system',
+        authorKind: 'system',
+        text: replyFailedText(agent?.name ?? ROLE_FALLBACK_TITLE),
+        runId: run.id,
+        eventId: `reply-failed:${run.id}`,
+        createdAt,
+      })
+      return
+    }
     await this.deps.feed.createPost({
       threadId: run.threadId!,
       type: answersHelpRequest ? 'decision' : 'message',
@@ -98,8 +113,7 @@ export class DispatchMentions {
       text: run.resultText!,
       runId: run.id,
       eventId: `reply:${run.id}`,
-      // agora, não quando terminou: quem consulta com `after` ainda vê o post
-      createdAt: this.deps.clock.now(),
+      createdAt,
     })
   }
 
