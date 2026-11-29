@@ -544,6 +544,7 @@ model Run {
   @@index([agentId, status])
   @@index([projectId])
   @@index([companyId, createdAt])
+  @@index([taskRole, status]) // respostas do feed que ainda não viraram post
 }
 
 // Stream de eventos da execução, para replay e auditoria (o RunLog da spec). O id é o do envelope.
@@ -801,6 +802,7 @@ model FeedPost {
   mentions      FeedMention[]
 
   @@index([threadId, createdAt])
+  @@index([runId])
 }
 
 // Menção a um agente num post; `deliveredRunId` = a execução que levou a menção ao agente.

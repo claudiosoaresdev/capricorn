@@ -7,6 +7,7 @@ import type {
   Prisma,
 } from '../generated/client.ts'
 import { fromPrismaEnum, toPrismaEnum } from './enum-mapping.ts'
+import { type RunRecord, toRun } from './prisma-run.repository.ts'
 
 export type FeedAuthorKindName = 'agent' | 'person' | 'system'
 
@@ -76,6 +77,13 @@ export type NewMention = Omit<
   createdAt?: Date
 }
 
+/** Uma resposta (`reply`) que terminou com texto e ainda não virou post na thread. */
+export type UnpostedReply = {
+  run: RunRecord
+  /** A execução levou a menção de um pedido de ajuda (`help_request`): a resposta é a decisão. */
+  answersHelpRequest: boolean
+}
+
 export interface FeedRepository {
   /** A thread Geral do projeto; criada na primeira vez (uma só, mesmo com chamadas concorrentes). */
   findOrCreateGeneral(
@@ -107,6 +115,11 @@ export interface FeedRepository {
   listPendingMentions(): Promise<MentionRecord[]>
   /** Marca como entregues pela execução `runId` as que ainda estão pendentes; devolve quantas. */
   markMentionsDelivered(ids: readonly string[], runId: string): Promise<number>
+  /**
+   * Execuções `reply` concluídas, com texto e thread, que ainda não têm post com o seu `runId`
+   * (da mais antiga para a mais nova).
+   */
+  listUnpostedReplies(): Promise<UnpostedReply[]>
 }
 
 export type PrismaFeedRepository = { feed: FeedRepository }
@@ -226,6 +239,29 @@ export function createPrismaFeedRepository(
           data: { deliveredRunId: runId },
         })
         return count
+      },
+      async listUnpostedReplies() {
+        const rows = await prisma.$queryRaw<{ id: string; help: boolean }[]>`
+          SELECT r."id", EXISTS (
+            SELECT 1 FROM "FeedMention" m JOIN "FeedPost" p ON p."id" = m."postId"
+            WHERE m."deliveredRunId" = r."id" AND p."type" = 'HELP_REQUEST'::"FeedPostType"
+          ) AS "help"
+          FROM "Run" r
+          WHERE r."taskRole" = 'reply' AND r."status" = 'COMPLETED'::"RunStatus"
+            AND r."threadId" IS NOT NULL AND r."resultText" ~ '[^[:space:]]'
+            AND NOT EXISTS (SELECT 1 FROM "FeedPost" p WHERE p."runId" = r."id")
+          ORDER BY r."createdAt", r."id"`
+        const runs = new Map(
+          (
+            await prisma.run.findMany({
+              where: { id: { in: rows.map((row) => row.id) } },
+            })
+          ).map((row) => [row.id, toRun(row)]),
+        )
+        return rows.map((row) => ({
+          run: runs.get(row.id)!,
+          answersHelpRequest: row.help,
+        }))
       },
     },
   }

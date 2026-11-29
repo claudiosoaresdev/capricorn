@@ -303,3 +303,98 @@ describe('feed mentions', () => {
     expect(await feed.listPendingMentions()).toHaveLength(1)
   })
 })
+
+describe('feed replies', () => {
+  /** Uma execução de resposta (`reply`) na thread, já com status e texto. */
+  async function replyRun(
+    id: string,
+    threadId: string | null,
+    fields: {
+      status?: 'COMPLETED' | 'FAILED' | 'RUNNING'
+      resultText?: string | null
+      taskRole?: string
+      createdAt?: Date
+    } = {},
+  ) {
+    await prisma.run.create({
+      data: {
+        id,
+        companyId: world.companyId,
+        projectId: world.projectId,
+        agentId: world.agentId,
+        chatId: null,
+        threadId,
+        taskRole: fields.taskRole ?? 'reply',
+        status: fields.status ?? 'COMPLETED',
+        resultText:
+          fields.resultText === undefined ? 'Feito.' : fields.resultText,
+        createdAt: fields.createdAt ?? NOW,
+      },
+    })
+  }
+
+  it('listUnpostedReplies: completed replies with text and no post yet, oldest first, flagging help requests', async () => {
+    const thread = await feed.findOrCreateGeneral(
+      world.companyId,
+      world.projectId,
+    )
+    await replyRun('reply-new', thread.id, {
+      createdAt: minutesFrom(NOW, 2),
+    })
+    await replyRun('reply-help', thread.id, { createdAt: NOW })
+    // fora: já postada, sem texto, só espaços, falhou, rodando, outro papel, thread apagada
+    await replyRun('reply-posted', thread.id)
+    await feed.createPost(aPost(thread.id, { runId: 'reply-posted' }))
+    await replyRun('reply-null', thread.id, { resultText: null })
+    await replyRun('reply-blank', thread.id, { resultText: '  \n ' })
+    await replyRun('reply-failed', thread.id, { status: 'FAILED' })
+    await replyRun('reply-running', thread.id, { status: 'RUNNING' })
+    await replyRun('work-run', thread.id, { taskRole: 'work' })
+    await replyRun('reply-orphan', null)
+    // a menção de um pedido de ajuda entregue à `reply-help`; uma mensagem comum à `reply-new`
+    const help = await feed.createPost(
+      aPost(thread.id, { type: 'help_request', authorKind: 'agent' }),
+    )
+    const plain = await feed.createPost(aPost(thread.id))
+    await feed.createMentions([
+      {
+        postId: help!.id,
+        threadId: thread.id,
+        projectId: world.projectId,
+        agentId: world.agentId,
+      },
+      {
+        postId: plain!.id,
+        threadId: thread.id,
+        projectId: world.projectId,
+        agentId: world.agentId,
+      },
+    ])
+    const [helpMention, plainMention] = await feed.listPendingMentions()
+    await feed.markMentionsDelivered([helpMention!.id], 'reply-help')
+    await feed.markMentionsDelivered([plainMention!.id], 'reply-new')
+
+    const replies = await feed.listUnpostedReplies()
+
+    expect(
+      replies.map(({ run, answersHelpRequest }) => [
+        run.id,
+        answersHelpRequest,
+      ]),
+    ).toEqual([
+      ['reply-help', true],
+      ['reply-new', false],
+    ])
+    expect(replies[0]!.run).toMatchObject({
+      taskRole: 'reply',
+      status: 'completed',
+      threadId: thread.id,
+      resultText: 'Feito.',
+      costUsd: 0,
+    })
+  })
+
+  it('listUnpostedReplies is empty when nothing is waiting', async () => {
+    expect(await feed.listUnpostedReplies()).toEqual([])
+  })
+})
