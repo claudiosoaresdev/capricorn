@@ -191,4 +191,26 @@ describe('defineAbilityForPerson', () => {
     expect(member.can('create', 'PermissionException')).toBe(false)
     expect(member.can('revoke', 'PermissionException')).toBe(false)
   })
+
+  it('admin can create and update Team and Squad', () => {
+    const admin = defineAbilityForPerson(person('admin'))
+
+    expect(admin.can('create', 'Team')).toBe(true)
+    expect(admin.can('update', 'Team')).toBe(true)
+    expect(admin.can('create', 'Squad')).toBe(true)
+    expect(admin.can('update', 'Squad')).toBe(true)
+  })
+
+  it('member cannot create Team nor update Squad', () => {
+    const member = defineAbilityForPerson(person('member'))
+
+    expect(member.can('create', 'Team')).toBe(false)
+    expect(member.can('update', 'Squad')).toBe(false)
+  })
+
+  it('owner can update Squad', () => {
+    expect(defineAbilityForPerson(person('owner')).can('update', 'Squad')).toBe(
+      true,
+    )
+  })
 })

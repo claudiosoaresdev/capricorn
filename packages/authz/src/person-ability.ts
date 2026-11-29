@@ -28,6 +28,7 @@ export function defineAbilityForPerson(ctx: PersonContext): PersonAbility {
     can('update', 'Budget')
     can('read', 'AuditLog')
     can('update', 'ModelRankTable')
+    can(['create', 'update'], ['Team', 'Squad'])
 
     cannot('create', 'Invite', { role: 'owner' })
     cannot(['update', 'delete'], 'Membership', { role: 'owner' })

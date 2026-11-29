@@ -74,6 +74,8 @@ export type PersonSubject =
   | 'Budget'
   | 'AuditLog'
   | 'ModelRankTable'
+  | 'Team'
+  | 'Squad'
 
 export type PersonAbility = MongoAbility<
   [PersonAction, PersonSubject | ForcedSubject<PersonSubject>]

@@ -288,8 +288,8 @@ o runner avisa "Faça login no Claude Code pelo terminal" e não roda tarefas. C
 - **Equipe = setor** (Marketing, Financeiro…). **Squad = time de trabalho dentro de uma equipe**, com 1 **líder**
   (o agente de maior rank com função `canLeadSquad`, ou escolhido por Dono/Admin) **[decisão do Claude]**.
 - A **Capri** recebe pedidos no chat dela, quebra em **tarefas** com squad responsável, critério de aceite e
-  dependências — um **plano** (que termina com o passo **Documentar**, produto.md). Plano é um **workflow Mastra**
-  com suspend/resume nos pontos de aprovação.
+  dependências — um **plano** (que termina com o passo **Documentar**, produto.md). Plano é uma **máquina de
+  estados na API**, não um workflow Mastra (emenda de 29/11/2026, ver "Decisões do marco 5" no §15).
 - O **líder** recebe a tarefa do squad e distribui entre os agentes dele (subtarefas). Agentes pedem ajuda a outro
   squad postando no feed com menção; quem decide se o outro squad ajuda é o líder dele.
 - **Verificação:** ninguém verifica o próprio trabalho; revisor é Especialista+ que não fez a entrega, ou teste
@@ -371,7 +371,7 @@ o runner avisa "Faça login no Claude Code pelo terminal" e não roda tarefas. C
 
 ## 13. Dados (Prisma, resumo)
 
-Novos modelos (nomes indicativos): `Team` (equipe/setor), `Squad`, `SquadMember`, `AgentRole` (funções próprias
+Novos modelos (nomes indicativos): `Team` (equipe/setor), `Squad`, `SquadMember` (não existe: vale `Agent.squadId`, ver §15 marco 5), `AgentRole` (funções próprias
 da empresa; as do catálogo vêm do código), campos novos em `Agent` (`iconFace`, `iconScheme`, `sector`, `roleId`,
 `personality` Json, `modelId`, `squadId`), `Runner`, `ProjectRunner`, `Chat`, `ChatMessage`, `Task` (com
 `planId`, squad, responsável, status, `sessionId`), `Plan`, `FeedThread`, `FeedPost`, `Run` (execução, custo,
@@ -399,29 +399,35 @@ do último divisor). Lá ficam telas, estados, textos exatos e lacunas.
 
 Definidos no handoff do Paper (26/11/2026). Seguem o padrão `{ code, message }` da API.
 
-| HTTP | Código                     | Quando                                                                   |
-| ---- | -------------------------- | ------------------------------------------------------------------------ |
-| 409  | `project_without_runner`   | Projeto sem computador: chat, indexação, busca e métricas não rodam      |
-| —    | `CLAUDE_LOGIN_REQUIRED`    | Claude Code sem login no terminal; a execução termina `failed`           |
-| 403  | `forbidden`                | Papel sem permissão (contratar, editar ficha, mudar limite, mover Capri) |
-| 422  | `squad_required`           | Contratação sem squad                                                    |
-| 410  | `approval_expired`         | Sua vez expirou (24 h)                                                   |
-| 409  | `approval_already_decided` | Outra pessoa já decidiu o pedido                                         |
-| 409  | `approval_undo_closed`     | Desfazer depois dos 30 s, ou por quem não decidiu                        |
-| 409  | `name_taken`               | Nome de agente já usado na empresa                                       |
-| 409  | `team_exists`              | A empresa já tem equipe desse setor                                      |
-| 409  | `squad_name_taken`         | Nome de squad já usado                                                   |
-| 422  | `role_cannot_lead`         | Líder escolhido com função que não pode liderar                          |
-| 413  | `file_too_large`           | Documento enviado ao conhecimento acima do limite                        |
-| 402  | `spending_limit_reached`   | Limite do mês em 100%: execuções e gastos pausam                         |
-| 422  | `limit_above_company`      | Limite do squad maior que o da empresa                                   |
-| 401  | `connector_expired`        | Token do conector de anúncio expirou; reconectar no computador           |
-| 422  | `model_above_rank`         | Modelo escolhido na ficha acima do rank do agente                        |
-| 422  | `name_fixed`               | Tentativa de renomear a Capri (nome fixo)                                |
-| 409  | `runner_offline`           | Abrir pasta sem o runner deste computador ligado                         |
-| 409  | `project_exists`           | A pasta escolhida já é um projeto da empresa (`project.exists`)          |
-| 422  | `folder_not_found`         | Caminho que não existe ou não é pasta no computador                      |
-| 403  | `FS_PERMISSION`            | O runner não tem permissão de leitura na pasta (`EACCES`)                |
+| HTTP | Código                     | Quando                                                                    |
+| ---- | -------------------------- | ------------------------------------------------------------------------- |
+| 409  | `project_without_runner`   | Projeto sem computador: chat, indexação, busca e métricas não rodam       |
+| —    | `CLAUDE_LOGIN_REQUIRED`    | Claude Code sem login no terminal; a execução termina `failed`            |
+| 403  | `forbidden`                | Papel sem permissão (contratar, editar ficha, mudar limite, mover Capri)  |
+| 422  | `squad_required`           | Contratação sem squad                                                     |
+| 410  | `approval_expired`         | Sua vez expirou (24 h)                                                    |
+| 409  | `approval_already_decided` | Outra pessoa já decidiu o pedido                                          |
+| 409  | `approval_undo_closed`     | Desfazer depois dos 30 s, ou por quem não decidiu                         |
+| 409  | `name_taken`               | Nome de agente já usado na empresa                                        |
+| 409  | `team_exists`              | A empresa já tem equipe desse setor                                       |
+| 409  | `squad_name_taken`         | Nome de squad já usado                                                    |
+| 422  | `role_cannot_lead`         | Líder escolhido com função que não pode liderar                           |
+| 413  | `file_too_large`           | Documento enviado ao conhecimento acima do limite                         |
+| 402  | `spending_limit_reached`   | Limite do mês em 100%: execuções e gastos pausam                          |
+| 422  | `limit_above_company`      | Limite do squad maior que o da empresa                                    |
+| 401  | `connector_expired`        | Token do conector de anúncio expirou; reconectar no computador            |
+| 422  | `model_above_rank`         | Modelo escolhido na ficha acima do rank do agente                         |
+| 422  | `name_fixed`               | Tentativa de renomear a Capri (nome fixo)                                 |
+| 409  | `runner_offline`           | Abrir pasta sem o runner deste computador ligado                          |
+| 409  | `project_exists`           | A pasta escolhida já é um projeto da empresa (`project.exists`)           |
+| 422  | `folder_not_found`         | Caminho que não existe ou não é pasta no computador                       |
+| 403  | `FS_PERMISSION`            | O runner não tem permissão de leitura na pasta (`EACCES`)                 |
+| 422  | `squad_other_team`         | Mover agente para squad de outra equipe (setor diferente)                 |
+| 422  | `not_squad_member`         | Líder escolhido, ou tarefa dada, a agente que não é do squad              |
+| 409  | `plan_not_awaiting_start`  | Iniciar um plano que não está esperando o início (já iniciado ou trocado) |
+| 409  | `plan_finished`            | Cancelar ou mexer em plano que já terminou                                |
+| 409  | `task_not_paused`          | Retomar tarefa que não está pausada                                       |
+| 409  | `task_not_failed`          | Tentar de novo uma tarefa que não falhou                                  |
 
 ## 15. Escopo dos clientes, Sua vez e limites
 
@@ -495,8 +501,8 @@ Definidos no handoff do Paper (26/11/2026). Seguem o padrão `{ code, message }`
 - **Três níveis por (agente, projeto, ação) [escolha do Claudio]:** ✓ pode, ! pede Sua vez, — não pode. O "—" da
   matriz do projeto é **não pode de vez**: o agente recebe "sem permissão neste projeto" e **não** nasce pedido.
   Só o "!" (e a ação acima do rank) vira pedido na Sua vez. Isto muda o §7: o `@capricorn/authz` ganha `deny`
-  (`decideAgentAction` devolve `allow | ask | deny`). Ordem: `—` do projeto ganha de tudo; exceção "Sempre para"
-  libera o que seria `ask`; `hire` continua sempre `ask` (revertido em 29/11, ver abaixo).
+  (`decideAgentAction` devolve `allow | ask | deny`). Ordem: `—` do projeto ganha de tudo (revertido em 29/11, ver abaixo); exceção "Sempre para"
+  libera o que seria `ask`; `hire` continua sempre `ask`.
 - **Como o claude -p pergunta [decisão do Claude, testada no CLI 2.1.332]:** `--permission-mode manual` com
   `--permission-prompt-tool` apontando para um MCP local do runner (HTTP em `127.0.0.1`, um caminho com token por
   execução, `--mcp-config` + `--strict-mcp-config`). O `dontAsk` nega sozinho e nunca chama a tool, por isso
@@ -542,6 +548,50 @@ Definidos no handoff do Paper (26/11/2026). Seguem o padrão `{ code, message }`
   da execução em andamento. Só o desligamento de Bash/Read (`--disallowedTools`) espera a próxima execução.
 - **Recusa no chat:** a mensagem de "sem permissão neste projeto" ganha um link para a tela de permissões.
 
+**Decisões do marco 5 · Equipes, squads, Capri e feed (29/11/2026):**
+
+- **Orquestração [escolha do Claudio]:** o plano é uma máquina de estados na API (`Plan`/`Task` no banco, varredor de
+  5 s que manda `task.assign` quando as dependências ficam prontas); o runner só executa os passos que recebe. **Emenda
+  do §8:** "Plano é um workflow Mastra com suspend/resume" vira "Plano é uma máquina de estados na API". A pausa por
+  aprovação é o status `paused_no_approval` da tarefa, não um suspend.
+- **`task.cancel` do §5.2** = `run.cancel` da execução do passo (cada passo tem uma execução).
+- **Subtarefa** é uma `Task` com `parentId`; o `SquadMember` do §13 não existe, vale `Agent.squadId`.
+- **Iniciar e cancelar plano [escolha do Claudio]:** quem pode aprovar no projeto (Membro incluso).
+- **Líder [escolha do Claudio]:** distribui o trabalho numa execução com `assign_subtasks`; squad de um agente → o líder
+  faz sozinho, sem execução de revisão. Líder automático = maior rank com função que lidera, empate pelo `hiredAt` mais
+  antigo; Dono e Admin podem fixar o líder (`manual`), que cai para o automático se sair do squad ou a função não
+  liderar.
+- **Fechar a tarefa [escolha do Claudio]:** cada subtarefa termina com um post `report`; com todas prontas, o líder roda
+  `complete_task(done|rework)`; no máximo 2 reprovas e depois Falhou. A reprovação do passo Verificar também conta
+  para o teto de 2.
+- **Verificar [escolha do Claudio]:** a Capri sempre termina o plano com "Verificar os critérios"; o revisor é
+  Especialista+ de qualquer squad que não entregou nada no plano; sem candidato → "Sem revisor"; teste automatizado
+  verde vale como evidência quando o aceite é um teste.
+- **Documentar [escolha do Claudio]:** a Capri escreve ou atualiza `docs/funcionalidades/{slug}.md` pela `claude_code` e
+  o plano fecha Concluído (o status da ficha fica para depois).
+- **Permissão que expira numa tarefa de plano [escolha do Claudio]:** o pedido bloqueante que expira faz a API mandar
+  `run.cancel` (não uma recusa); a execução termina e a tarefa fica "Pausado · Sem aprovação". O pedido continua na
+  Sua vez; "Retomar e pedir de novo" despacha de novo (`--resume`) e o agente pede de novo (+24 h). O que não depende
+  continua.
+- **Capri planeja [escolha do Claudio]:** ela decide quando planejar; `propose_plan` cria um rascunho; "Ajustar" = mensagem
+  nova à Capri, que chama `propose_plan` de novo e substitui o rascunho.
+- **Pedido de ajuda entre squads [escolha do Claudio]:** é só um post `help_request` que vira orientação para o líder do
+  outro squad. Só **menção de pessoa** e **`help_request` ao líder de outro squad** disparam execução a partir do feed;
+  post de agente com @ não dispara (evita conversa sem fim entre agentes).
+- **Worktree [escolha do Claudio]:** uma worktree e uma branch por plano, em `~/.capricorn/worktrees/<projectId>/<slug>`
+  com branch `capricorn/plan-<slug>`, fora do repositório (a pasta só tem o que o git rastreia, então o `.env` não vai
+  junto). Fecha o §17 "worktree por tarefa ou na pasta". Projeto sem git não roda plano ("O projeto não usa git:
+  planos precisam de git."). A worktree fica depois do plano; PR e limpeza ficam para depois.
+- **Cancelar [escolha do Claudio]:** só "Cancelar plano". A orientação pelo chat direto (§9.1) fica para depois.
+- **Sem crédito:** tarefas pausam por "Sem crédito" e voltam sozinhas quando o crédito volta.
+- **Regras do builder:** 1 execução por agente por vez (o resto "Na fila"); 1 nova tentativa automática antes de
+  Falhou (`MAX_TASK_ATTEMPTS = 2`); `MAX_REWORKS = 2`, `MAX_SUBTASKS = 8`, `MAX_PLAN_TASKS = 12` (de trabalho, antes de
+  Verificar e Documentar); feed e painel do plano por consulta a cada 5 s (`FEED_PAGE_SIZE = 50`); lista do @ =
+  agentes com tarefa no projeto + Capri; nome de squad único na empresa; sem notificação de menção; filtros do feed
+  e "Pedir resumo à Capri" sob demanda ficam para depois (o resumo do fim do plano fica).
+- **Equipes e squads:** só Dono e Admin criam e mudam equipes e squads (`Team`/`Squad` no `authz`); mover agente só
+  entre squads da mesma equipe (para mudar de setor, contrata-se na outra equipe).
+
 ## 16. Marcos sugeridos
 
 Cada marco vira um plano próprio (`superpowers:writing-plans`):
@@ -560,7 +610,7 @@ Cada marco vira um plano próprio (`superpowers:writing-plans`):
 
 - SSE ou WebSocket para os clientes; formato exato das mensagens do protocolo (respeitando a seção 5.2).
 - Estratégia de chunking por tipo de arquivo; tamanho dos pedaços.
-- Worktree por tarefa ou trabalho direto na pasta.
+- ~~Worktree por tarefa ou trabalho direto na pasta.~~ Decidido no marco 5: uma worktree por plano (§15).
 - Mecanismo de materializar skills por agente no Claude Code (conferir flags da versão instalada).
 - Banco de nomes e textos dos eixos de personalidade.
 - Detalhes de UI dentro do que o Paper define.
