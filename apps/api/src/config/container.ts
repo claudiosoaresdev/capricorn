@@ -76,6 +76,8 @@ import { CancelRun } from '../application/use-cases/cancel-run.use-case.js'
 import { CreateProject } from '../application/use-cases/create-project.use-case.js'
 import { CreateRole } from '../application/use-cases/create-role.use-case.js'
 import { CreateRunnerRequest } from '../application/use-cases/create-runner-request.use-case.js'
+import { CreateSquad } from '../application/use-cases/create-squad.use-case.js'
+import { CreateTeam } from '../application/use-cases/create-team.use-case.js'
 import { DecideApproval } from '../application/use-cases/decide-approval.use-case.js'
 import { DrawHire } from '../application/use-cases/draw-hire.use-case.js'
 import { GetAgent } from '../application/use-cases/get-agent.use-case.js'
@@ -99,6 +101,7 @@ import { RevokePermissionException } from '../application/use-cases/revoke-permi
 import { SendChatMessage } from '../application/use-cases/send-chat-message.use-case.js'
 import { SetPermissionCell } from '../application/use-cases/set-permission-cell.use-case.js'
 import { SetSpendingLimit } from '../application/use-cases/set-spending-limit.use-case.js'
+import { SetSquadLeader } from '../application/use-cases/set-squad-leader.use-case.js'
 import { StreamRunEvents } from '../application/use-cases/stream-run-events.use-case.js'
 import { UndoApproval } from '../application/use-cases/undo-approval.use-case.js'
 import { UpdateAgent } from '../application/use-cases/update-agent.use-case.js'
@@ -151,6 +154,9 @@ export interface AgentUseCases {
   readonly createRole: CreateRole
   readonly drawHire: DrawHire
   readonly listTeams: ListTeams
+  readonly createTeam: CreateTeam
+  readonly createSquad: CreateSquad
+  readonly setSquadLeader: SetSquadLeader
   readonly hireAgent: HireAgent
   readonly getAgent: GetAgent
   readonly updateAgent: UpdateAgent
@@ -274,6 +280,9 @@ function createAgentUseCases(
     createRole: new CreateRole({ agentRoles: agents.agentRoles, clock, ids }),
     drawHire: new DrawHire({ ...agents, random }),
     listTeams: new ListTeams(agents),
+    createTeam: new CreateTeam({ ...agents, audit: authDeps.audit }),
+    createSquad: new CreateSquad({ ...agents, audit: authDeps.audit }),
+    setSquadLeader: new SetSquadLeader({ ...agents, audit: authDeps.audit }),
     hireAgent: new HireAgent({
       ...agents,
       audit: authDeps.audit,

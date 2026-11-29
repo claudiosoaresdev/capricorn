@@ -115,6 +115,9 @@ describe('OpenAPI (/docs)', () => {
       ['roles', 'post'],
       ['hires/draw', 'post'],
       ['teams', 'get'],
+      ['teams', 'post'],
+      ['squads', 'post'],
+      ['squads/{squadId}/leader', 'put'],
       ['agents', 'post'],
     ] as const) {
       const operation = doc.paths[`${base}/${path}`]![method]!

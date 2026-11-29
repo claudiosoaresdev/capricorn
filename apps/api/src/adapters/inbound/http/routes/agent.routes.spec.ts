@@ -177,6 +177,7 @@ describe('rotas de contratação', () => {
     const teams = await t.call({ method: 'GET', url: `${BASE}/teams`, token })
     expect(teams.statusCode).toBe(200)
     expect(teams.json()).toEqual({
+      capri: null,
       teams: [
         {
           id: expect.any(String),
@@ -187,6 +188,10 @@ describe('rotas de contratação', () => {
               id: agent.squadId,
               name: 'Core',
               leader: { id: agent.id, name: 'Iara', rank: 'recruit' },
+              leaderMode: 'auto',
+              leaderSetByName: null,
+              createdByName: null,
+              createdAt: expect.any(String),
               agents: [
                 {
                   id: agent.id,
@@ -195,6 +200,7 @@ describe('rotas de contratação', () => {
                   iconFace: 4,
                   iconScheme: 'a',
                   roleTitle: 'Arquiteto de software',
+                  status: 'new',
                 },
               ],
             },
@@ -214,7 +220,7 @@ describe('rotas de contratação', () => {
     })
 
     expect(response.statusCode).toBe(200)
-    expect(response.json()).toEqual({ teams: [] })
+    expect(response.json()).toEqual({ capri: null, teams: [] })
   })
 
   it('hire without squad → 422 squad_required', async () => {

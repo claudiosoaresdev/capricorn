@@ -31,6 +31,7 @@ import {
   SquadNameTakenError,
   TeamExistsError,
   type TeamTree,
+  type TeamTreeAgent,
   type TeamTreePerson,
 } from '@capricorn/database'
 
@@ -126,6 +127,19 @@ export function createInMemoryAgentRepositories(
     userId ? { userId, name: data.userNames.get(userId) ?? userId } : null
   const runsOf = (agentId: string) =>
     [...data.runs.values()].filter((r) => r.agentId === agentId)
+  const treeAgent = (a: InMemoryAgent): TeamTreeAgent => ({
+    id: a.id,
+    name: a.name,
+    rank: a.rank ?? 'recruit',
+    iconFace: a.iconFace ?? null,
+    iconScheme: a.iconScheme ?? null,
+    roleId: a.roleId ?? null,
+    hiredAt: a.hiredAt ?? EPOCH,
+    activeRuns: runsOf(a.id).filter(
+      (r) => r.status === 'queued' || r.status === 'running',
+    ).length,
+    hasRuns: runsOf(a.id).length > 0,
+  })
   /** O squad cujo líder manual saiu volta ao automático. */
   const resetPinnedLeader = (
     left: (agentId: string) => boolean,
@@ -475,6 +489,12 @@ export function createInMemoryAgentRepositories(
             }
           : null
       },
+      async findCapri(companyId) {
+        const capri = [...data.agents.values()].find(
+          (a) => a.companyId === companyId && a.roleId === 'board.director',
+        )
+        return capri ? treeAgent(capri) : null
+      },
       async setLeader({ squadId, mode, leaderId, setByUserId }) {
         const squad = data.squads.get(squadId)
         if (!squad) throw new Error(`squad ${squadId} não existe`)
@@ -513,19 +533,7 @@ export function createInMemoryAgentRepositories(
                 createdBy: person(squad.createdByUserId),
                 agents: [...data.agents.values()]
                   .filter((a) => a.squadId === squad.id)
-                  .map((a) => ({
-                    id: a.id,
-                    name: a.name,
-                    rank: a.rank ?? 'recruit',
-                    iconFace: a.iconFace ?? null,
-                    iconScheme: a.iconScheme ?? null,
-                    roleId: a.roleId ?? null,
-                    hiredAt: a.hiredAt ?? EPOCH,
-                    activeRuns: runsOf(a.id).filter(
-                      (r) => r.status === 'queued' || r.status === 'running',
-                    ).length,
-                    hasRuns: runsOf(a.id).length > 0,
-                  }))
+                  .map(treeAgent)
                   .sort((x, y) => x.hiredAt.getTime() - y.hiredAt.getTime()),
               })),
           }))

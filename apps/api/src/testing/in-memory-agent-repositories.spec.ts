@@ -113,6 +113,22 @@ describe('teams (em memória)', () => {
     }
   }
 
+  it('findCapri acha a Capri da empresa fora de qualquer squad', async () => {
+    repos.data.agents.set('capri', {
+      id: 'capri',
+      companyId: 'c1',
+      name: 'Capri',
+      roleId: 'board.director',
+    })
+
+    expect(await repos.teams.findCapri('c1')).toMatchObject({
+      id: 'capri',
+      roleId: 'board.director',
+      hasRuns: false,
+    })
+    expect(await repos.teams.findCapri('c2')).toBeNull()
+  })
+
   it('createTeam recusa a segunda equipe do setor', async () => {
     const created = await repos.teams.createTeam({
       companyId: 'c1',

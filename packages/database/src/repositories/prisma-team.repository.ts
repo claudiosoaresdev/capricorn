@@ -1,6 +1,6 @@
 import type { LeaderMode, Sector } from '@capricorn/agents'
 
-import type { PrismaClient } from '../generated/client.ts'
+import type { Prisma, PrismaClient } from '../generated/client.ts'
 import { fromPrismaEnum } from './enum-mapping.ts'
 import {
   type AgentRankName,
@@ -86,6 +86,8 @@ export interface TeamRepository {
     monthlyLimitUsd: number | null
   }): Promise<{ id: string }>
   findSquad(id: string): Promise<SquadRecord | null>
+  /** A Capri da empresa (função `board.director`); ela não fica em squad nenhum. */
+  findCapri(companyId: string): Promise<TeamTreeAgent | null>
   /** Grava o líder; `mode: 'auto'` limpa o `leaderId`. */
   setLeader(input: {
     squadId: string
@@ -105,6 +107,34 @@ export type PrismaTeamRepository = {
 }
 
 const ACTIVE_RUN_STATUSES = ['QUEUED', 'RUNNING'] as const
+
+const CAPRI_ROLE_ID = 'board.director'
+
+const AGENT_SELECT = {
+  id: true,
+  name: true,
+  rank: true,
+  iconFace: true,
+  iconScheme: true,
+  roleId: true,
+  hiredAt: true,
+  runs: { take: 1, select: { id: true } },
+  _count: {
+    select: {
+      runs: { where: { status: { in: [...ACTIVE_RUN_STATUSES] } } },
+    },
+  },
+} satisfies Prisma.AgentSelect
+
+type AgentRow = Prisma.AgentGetPayload<{ select: typeof AGENT_SELECT }>
+
+const toTreeAgent = ({ runs, _count, ...agent }: AgentRow): TeamTreeAgent => ({
+  ...agent,
+  rank: fromPrismaEnum(agent.rank),
+  iconScheme: agent.iconScheme as TeamTreeAgent['iconScheme'],
+  activeRuns: _count.runs,
+  hasRuns: runs.length > 0,
+})
 
 const toPerson = (
   user: { id: string; name: string } | null,
@@ -186,6 +216,13 @@ export function createPrismaTeamRepository(
         })
         return row && { ...row, leaderMode: fromPrismaEnum(row.leaderMode) }
       },
+      async findCapri(companyId) {
+        const row = await prisma.agent.findFirst({
+          where: { companyId, roleId: CAPRI_ROLE_ID },
+          select: AGENT_SELECT,
+        })
+        return row && toTreeAgent(row)
+      },
       async setLeader({ squadId, mode, leaderId, setByUserId }) {
         await prisma.squad.update({
           where: { id: squadId },
@@ -240,23 +277,7 @@ export function createPrismaTeamRepository(
                 createdBy: { select: { id: true, name: true } },
                 agents: {
                   orderBy: { hiredAt: 'asc' },
-                  select: {
-                    id: true,
-                    name: true,
-                    rank: true,
-                    iconFace: true,
-                    iconScheme: true,
-                    roleId: true,
-                    hiredAt: true,
-                    runs: { take: 1, select: { id: true } },
-                    _count: {
-                      select: {
-                        runs: {
-                          where: { status: { in: [...ACTIVE_RUN_STATUSES] } },
-                        },
-                      },
-                    },
-                  },
+                  select: AGENT_SELECT,
                 },
               },
             },
@@ -271,13 +292,7 @@ export function createPrismaTeamRepository(
               leaderMode: fromPrismaEnum(squad.leaderMode),
               leaderSetBy: toPerson(leaderSetBy),
               createdBy: toPerson(createdBy),
-              agents: agents.map(({ runs, _count, ...agent }) => ({
-                ...agent,
-                rank: fromPrismaEnum(agent.rank),
-                iconScheme: agent.iconScheme as TeamTreeAgent['iconScheme'],
-                activeRuns: _count.runs,
-                hasRuns: runs.length > 0,
-              })),
+              agents: agents.map(toTreeAgent),
             }),
           ),
         }))

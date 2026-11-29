@@ -326,6 +326,35 @@ describe('teams.findSquad', () => {
   })
 })
 
+describe('teams.findCapri', () => {
+  it('finds the Capri outside any squad, with run flags; none in other companies', async () => {
+    await prisma.agent.create({
+      data: {
+        id: 'a-capri',
+        companyId: 'company-acme',
+        name: 'Capri',
+        nameKey: 'capri',
+        rank: 'LEGEND',
+        roleId: 'board.director',
+        hiredAt: minutes(0),
+      },
+    })
+
+    expect(await teams.findCapri('company-acme')).toStrictEqual({
+      id: 'a-capri',
+      name: 'Capri',
+      rank: 'legend',
+      iconFace: null,
+      iconScheme: null,
+      roleId: 'board.director',
+      hiredAt: minutes(0),
+      activeRuns: 0,
+      hasRuns: false,
+    })
+    expect(await teams.findCapri('company-beta')).toBeNull()
+  })
+})
+
 describe('teams.setLeader', () => {
   it('manual then auto clears leaderId', async () => {
     const { launches } = await seedLaunches()

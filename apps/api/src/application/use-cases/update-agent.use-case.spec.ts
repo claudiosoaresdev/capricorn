@@ -7,6 +7,7 @@ import { NameTakenError } from '@capricorn/database'
 
 import { abilityOf, seedAgent } from '../../testing/hiring-world.js'
 import { createInMemoryAgentRepositories } from '../../testing/in-memory-agent-repositories.js'
+import { seedTeamWorld } from '../../testing/team-world.js'
 import { ConflictError, UnprocessableError } from '../errors.js'
 import { UpdateAgent, type UpdateAgentInput } from './update-agent.use-case.js'
 
@@ -232,6 +233,136 @@ describe('UpdateAgent', () => {
     const detail = await update(useCase, {})
 
     expect(detail).toMatchObject({ id: 'agent-1', name: 'Iara', canEdit: true })
+    expect(audit.events).toEqual([])
+  })
+})
+
+describe('UpdateAgent · mover de squad', () => {
+  function world() {
+    const repos = createInMemoryAgentRepositories()
+    const audit = new RecordingAuditLog()
+    const useCase = new UpdateAgent({
+      ...repos,
+      audit,
+      users: { findById: async () => null },
+    })
+    seedTeamWorld(repos)
+    return { repos, audit, useCase }
+  }
+  const move = (
+    useCase: UpdateAgent,
+    agentId: string,
+    squadId: string,
+    ability = abilityOf('admin'),
+  ) => update(useCase, { squadId }, { agentId, ability })
+
+  it('member moving → 403 with the teams message, without writing', async () => {
+    const { repos, audit, useCase } = world()
+
+    await expect(
+      move(useCase, 'kim', 'content', abilityOf('member')),
+    ).rejects.toEqual(
+      new AuthError('forbidden', 'Só Dono e Admin mudam equipes e squads.'),
+    )
+    expect(repos.data.agents.get('kim')!.squadId).toBe('launches')
+    expect(audit.events).toEqual([])
+  })
+
+  it('moves to a squad of the same team, returns the new squad and audits agent.moved', async () => {
+    const { repos, audit, useCase } = world()
+
+    const detail = await move(useCase, 'kim', 'content')
+
+    expect(detail.squad).toEqual({ id: 'content', name: 'Conteúdo' })
+    expect(repos.data.agents.get('kim')!.squadId).toBe('content')
+    expect(audit.events).toEqual([
+      event(
+        'agent.moved',
+        { fromSquadId: 'launches', toSquadId: 'content' },
+        'kim',
+      ),
+    ])
+  })
+
+  it('moving the pinned leader out turns the squad back to auto and the next leader is computed', async () => {
+    const { repos, useCase } = world()
+    await repos.teams.setLeader({
+      squadId: 'launches',
+      mode: 'manual',
+      leaderId: 'bia',
+      setByUserId: 'u1',
+    })
+
+    await move(useCase, 'bia', 'content')
+
+    expect(repos.data.squads.get('launches')).toMatchObject({
+      leaderMode: 'auto',
+      leaderId: null,
+    })
+  })
+
+  it('moving to the current squad audits nothing', async () => {
+    const { repos, audit, useCase } = world()
+    await repos.teams.setLeader({
+      squadId: 'launches',
+      mode: 'manual',
+      leaderId: 'bia',
+      setByUserId: 'u1',
+    })
+
+    const detail = await move(useCase, 'bia', 'launches')
+
+    expect(detail.squad?.id).toBe('launches')
+    expect(repos.data.squads.get('launches')!.leaderMode).toBe('manual')
+    expect(audit.events).toEqual([])
+  })
+
+  it('a rename and a move in the same patch are both applied and audited', async () => {
+    const { audit, useCase } = world()
+
+    await update(
+      useCase,
+      { name: 'Kimberly', squadId: 'content' },
+      { agentId: 'kim' },
+    )
+
+    expect(audit.events.map((e) => e.action)).toEqual([
+      'agent.renamed',
+      'agent.moved',
+    ])
+  })
+
+  it('moving Capri → 403', async () => {
+    const { repos, audit, useCase } = world()
+
+    await expect(move(useCase, 'capri', 'launches')).rejects.toEqual(
+      new AuthError('forbidden', 'Só Dono e Admin mudam equipes e squads.'),
+    )
+    expect(repos.data.agents.get('capri')!.squadId).toBeUndefined()
+    expect(audit.events).toEqual([])
+  })
+
+  it('squad of another company or unknown → 404', async () => {
+    const { repos, useCase } = world()
+
+    for (const squadId of ['beta-squad', 'nada']) {
+      await expect(move(useCase, 'kim', squadId)).rejects.toEqual(
+        new AuthError('not_found', 'Squad não encontrado.'),
+      )
+    }
+    expect(repos.data.agents.get('kim')!.squadId).toBe('launches')
+  })
+
+  it('squad of another team → 422 squad_other_team', async () => {
+    const { repos, audit, useCase } = world()
+
+    await expect(move(useCase, 'kim', 'core')).rejects.toEqual(
+      new UnprocessableError(
+        'squad_other_team',
+        'Só squads da mesma equipe. Para mudar de setor, contrate na outra equipe.',
+      ),
+    )
+    expect(repos.data.agents.get('kim')!.squadId).toBe('launches')
     expect(audit.events).toEqual([])
   })
 })

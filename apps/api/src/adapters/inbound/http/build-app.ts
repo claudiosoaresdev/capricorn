@@ -31,6 +31,7 @@ import { projectRoutes } from './routes/project.routes.js'
 import { projectPermissionRoutes } from './routes/project-permission.routes.js'
 import { runnerRequestRoutes } from './routes/runner-request.routes.js'
 import { spendingRoutes } from './routes/spending.routes.js'
+import { teamRoutes } from './routes/team.routes.js'
 
 // Mensagens padrão do Zod (campos sem texto próprio) em pt-BR nos 422. A configuração é global
 // do Zod: roda uma vez, ao carregar o módulo, e não a cada `buildApp`.
@@ -130,12 +131,17 @@ export async function buildApp({
       listRoles: container.agents.listRoles,
       createRole: container.agents.createRole,
       drawHire: container.agents.drawHire,
-      listTeams: container.agents.listTeams,
       hireAgent: container.agents.hireAgent,
       getAgent: container.agents.getAgent,
       updateAgent: container.agents.updateAgent,
       listAgentHistory: container.agents.listAgentHistory,
       listAgentEvents: container.agents.listAgentEvents,
+    })
+    await api.register(teamRoutes, {
+      listTeams: container.agents.listTeams,
+      createTeam: container.agents.createTeam,
+      createSquad: container.agents.createSquad,
+      setSquadLeader: container.agents.setSquadLeader,
     })
     await api.register(approvalRoutes, {
       listApprovals: container.agents.listApprovals,

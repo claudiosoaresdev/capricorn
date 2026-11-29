@@ -23,6 +23,25 @@ export const formatUsd = (amount: number) => `US$ ${usdFormat.format(amount)}`
 export const limitAboveCompanyMessage = (companyLimitUsd: number) =>
   `Não pode passar de ${formatUsd(companyLimitUsd)}, o limite da empresa.`
 
+/**
+ * O limite de um squad não passa do da empresa (sem limite da empresa, passa tudo): senão 422
+ * `limit_above_company`.
+ */
+export async function assertSquadLimitFits(
+  deps: { readonly spending: Pick<SpendingRepository, 'listLimits'> },
+  companyId: string,
+  limitUsd: number,
+): Promise<void> {
+  const limits = await deps.spending.listLimits(companyId)
+  const companyLimit = limits.find((l) => l.squadId === null)
+  if (companyLimit && limitUsd > companyLimit.amountUsd) {
+    throw new UnprocessableError(
+      'limit_above_company',
+      limitAboveCompanyMessage(companyLimit.amountUsd),
+    )
+  }
+}
+
 export interface SetSpendingLimitDeps extends GetSpendingDeps {
   readonly spending: GetSpendingDeps['spending'] &
     Pick<SpendingRepository, 'setLimit'>
@@ -54,7 +73,9 @@ export class SetSpendingLimit {
     }
     if (squadId !== null) {
       await this.assertSquadOfCompany(companyId, squadId)
-      if (amountUsd !== null) await this.assertWithinCompany(input, amountUsd)
+      if (amountUsd !== null) {
+        await assertSquadLimitFits(this.deps, companyId, amountUsd)
+      }
     }
 
     const { previousUsd } = await this.deps.spending.setLimit({
@@ -92,19 +113,5 @@ export class SetSpendingLimit {
       team.squads.some((squad) => squad.id === squadId),
     )
     if (!found) throw new AuthError('not_found', SQUAD_NOT_FOUND_MESSAGE)
-  }
-
-  private async assertWithinCompany(
-    input: SetSpendingLimitInput,
-    amountUsd: number,
-  ): Promise<void> {
-    const limits = await this.deps.spending.listLimits(input.companyId)
-    const companyLimit = limits.find((l) => l.squadId === null)
-    if (companyLimit && amountUsd > companyLimit.amountUsd) {
-      throw new UnprocessableError(
-        'limit_above_company',
-        limitAboveCompanyMessage(companyLimit.amountUsd),
-      )
-    }
   }
 }
