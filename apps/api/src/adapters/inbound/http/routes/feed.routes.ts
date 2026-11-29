@@ -31,6 +31,24 @@ const agentMini = z.object({
   iconScheme: z.enum(['a', 'b']),
 })
 
+const respondingView = z.object({
+  agentId: z.string(),
+  agentName: z
+    .string()
+    .describe('O nome do agente; "Agente" se ele saiu da empresa.'),
+  state: z
+    .enum(['waiting', 'queued', 'working'])
+    .describe(
+      '`waiting`: a menção ainda não foi entregue (o agente está ocupado em outra coisa ou esperando a vez); `queued`: a resposta está na fila; `working`: respondendo.',
+    ),
+  summary: z
+    .string()
+    .nullable()
+    .describe(
+      'Respondendo: a última ferramenta (ex.: "Lendo app/page.tsx"); `null` nos outros estados ou antes da primeira ferramenta.',
+    ),
+})
+
 const postView = z.object({
   id: z.string(),
   type: z.enum(FEED_POST_TYPES),
@@ -159,7 +177,16 @@ export const feedRoutes: FastifyPluginAsyncZod<FeedRoutesOptions> = async (
               'Com `after`: o id do último post visto (cursor data + id, sem pular posts do mesmo milissegundo).',
             ),
         }),
-        response: { 200: z.object({ posts: z.array(postView) }) },
+        response: {
+          200: z.object({
+            posts: z.array(postView),
+            responding: z
+              .array(respondingView)
+              .describe(
+                'Os agentes que uma pessoa mencionou nesta thread e ainda não responderam (um por agente, na ordem da primeira menção). Sai quando a resposta termina. Vem em toda consulta, com ou sem `after`.',
+              ),
+          }),
+        },
       },
     },
     async (request) =>

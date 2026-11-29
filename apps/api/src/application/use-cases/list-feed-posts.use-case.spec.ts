@@ -14,7 +14,7 @@ import {
   type InMemoryAgentRepositories,
 } from '../../testing/in-memory-agent-repositories.js'
 import { abilityOf } from '../../testing/people.js'
-import { planDeps } from '../../testing/plan-world.js'
+import { PLAN_NOW, planDeps } from '../../testing/plan-world.js'
 import { ListFeedPosts } from './list-feed-posts.use-case.js'
 
 let repos: InMemoryAgentRepositories
@@ -208,6 +208,92 @@ describe('ListFeedPosts', () => {
       { kind: 'agent', agent: null },
       { kind: 'person', userId: null, name: 'Pessoa' },
     ])
+  })
+
+  it('who is answering the people: waiting, queued or working with the last tool', async () => {
+    const thread = world.searchThread.id
+    const ask = await seedPost(repos, thread, 1, {
+      authorKind: 'person',
+      authorAgentId: null,
+      authorUserId: 'user-ana',
+      text: '@Vex @Iara @Kim @Bia @Rui, como está?',
+    })
+    const again = await seedPost(repos, thread, 2, {
+      authorKind: 'person',
+      authorAgentId: null,
+      authorUserId: 'user-ana',
+      text: '@Vex, e a busca?',
+    })
+    // pedido de ajuda de agente: não é pessoa esperando
+    const help = await seedPost(repos, thread, 3, { type: 'help_request' })
+    const mention = (postId: string, agentId: string, minute: number) => ({
+      postId,
+      threadId: thread,
+      projectId: 'p1',
+      agentId,
+      createdAt: new Date(PLAN_NOW.getTime() + minute * 60_000),
+    })
+    await repos.feed.createMentions([
+      mention(ask.id, 'vex', 1),
+      mention(ask.id, 'iara', 1),
+      mention(ask.id, 'kim', 1),
+      mention(ask.id, 'bia', 1),
+      mention(ask.id, 'quem-saiu', 1),
+      mention(again.id, 'vex', 2),
+      mention(help.id, 'vera', 3),
+    ])
+    const reply = async (
+      agentId: string,
+      status: 'queued' | 'running' | 'completed',
+    ) => {
+      const run = await repos.runs.create({
+        companyId: 'acme',
+        projectId: 'p1',
+        agentId,
+        chatId: null,
+        threadId: thread,
+        taskRole: 'reply',
+      })
+      await repos.runs.update(run.id, { status })
+      const ids = repos.data.feedMentions
+        .filter((m) => m.agentId === agentId && m.postId === ask.id)
+        .map((m) => m.id)
+      await repos.feed.markMentionsDelivered(ids, run.id)
+      return run.id
+    }
+    const vexRun = await reply('vex', 'running')
+    await reply('iara', 'queued')
+    await reply('kim', 'completed')
+    await reply('quem-saiu', 'running')
+    await repos.runEvents.insertIgnoringDuplicate({
+      id: 'vex-tool',
+      runId: vexRun,
+      seq: 1,
+      type: 'run.tool',
+      payload: { summary: 'Lendo app/page.tsx' },
+    })
+
+    const { responding } = await useCase.execute(input())
+
+    // a segunda menção ao Vex (ainda pendente) não repete: vale a execução rodando
+    expect(responding).toStrictEqual([
+      {
+        agentId: 'vex',
+        agentName: 'Vex',
+        state: 'working',
+        summary: 'Lendo app/page.tsx',
+      },
+      { agentId: 'iara', agentName: 'Iara', state: 'queued', summary: null },
+      { agentId: 'bia', agentName: 'Bia', state: 'waiting', summary: null },
+      {
+        agentId: 'quem-saiu',
+        agentName: 'Agente',
+        state: 'working',
+        summary: null,
+      },
+    ])
+    const general = await useCase.execute(input({ threadId: world.general.id }))
+    expect(general.responding).toEqual([])
   })
 
   it('a thread of another project, or unknown → 404', async () => {

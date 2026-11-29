@@ -9,6 +9,7 @@ import {
   pauseOnExpiredApproval,
   seedPlan,
   seedPlanWorld,
+  seedTaskRun,
   setTask,
   topTask,
 } from '../../../../testing/plan-world.js'
@@ -67,8 +68,55 @@ describe('plan routes', () => {
     expect(view.tasks[0]).toMatchObject({
       squad: { id: 'launches', name: 'Lançamentos' },
       queued: false,
+      activity: null,
       pausedApproval: null,
       subtasks: [],
+    })
+    expect(view).toMatchObject({ working: 0, queued: 0 })
+  })
+
+  it('GET shows what each agent is doing now, in tasks and subtasks', async () => {
+    const token = await ana('member', ['p1'])
+    const work = topTask(t.agents, plan.id, 1)
+    setTask(t.agents, work.id, { status: 'working', leaderId: 'iara' })
+    const [sub] = await t.agents.plans.createSubtasks(work.id, [
+      { title: 'Texto', detail: '', assigneeId: 'kim' },
+    ])
+    seedTaskRun(t.agents, work, {
+      id: 'run-iara',
+      agentId: 'iara',
+      role: 'distribute',
+      status: 'running',
+    })
+    seedTaskRun(t.agents, sub!, {
+      id: 'run-kim',
+      agentId: 'kim',
+      role: 'work',
+      status: 'queued',
+    })
+    await t.agents.runEvents.insertIgnoringDuplicate({
+      id: 'tool-1',
+      runId: 'run-iara',
+      seq: 1,
+      type: 'run.tool',
+      payload: { summary: 'Rodando npm run build' },
+    })
+
+    const response = await t.call({ method: 'GET', url: base(), token })
+
+    const [view] = response.json()
+    expect(view).toMatchObject({ working: 1, queued: 1 })
+    expect(view.tasks[0].activity).toStrictEqual({
+      agentId: 'iara',
+      agentName: 'Iara',
+      state: 'working',
+      summary: 'Rodando npm run build',
+      at: expect.any(String),
+    })
+    expect(view.tasks[0].subtasks[0].activity).toMatchObject({
+      agentId: 'kim',
+      state: 'queued',
+      summary: null,
     })
   })
 

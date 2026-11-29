@@ -20,6 +20,7 @@ import {
   type CloudCommandRecord,
   type MentionRecord,
   NameTakenError,
+  type OpenMention,
   type PermissionExceptionRecord,
   type PlanRecord,
   PlanSlugTakenError,
@@ -1185,6 +1186,31 @@ export function createInMemoryAgentRepositories(
         }
         return count
       },
+      async listOpenMentions(threadId) {
+        return data.feedMentions
+          .filter(
+            (m) =>
+              m.threadId === threadId &&
+              data.feedPosts.some(
+                (p) => p.id === m.postId && p.authorKind === 'person',
+              ),
+          )
+          .sort(byCreatedAt)
+          .flatMap((m): OpenMention[] => {
+            if (m.deliveredRunId === null) {
+              return [{ agentId: m.agentId, run: null, createdAt: m.createdAt }]
+            }
+            const run = data.runs.get(m.deliveredRunId)
+            if (run?.status !== 'queued' && run?.status !== 'running') return []
+            return [
+              {
+                agentId: m.agentId,
+                run: { id: run.id, status: run.status },
+                createdAt: m.createdAt,
+              },
+            ]
+          })
+      },
       async listUnpostedReplies() {
         return [...data.runs.values()]
           .filter(
@@ -1535,6 +1561,28 @@ export function createInMemoryAgentRepositories(
           }
         }
         return count
+      },
+      async latestActivity(runIds) {
+        const activity = new Map<string, { summary: string | null; at: Date }>()
+        const events = [...data.runEvents.values()]
+          .filter(
+            (e) =>
+              runIds.includes(e.runId) &&
+              e.seq >= 0 &&
+              (e.type === 'run.tool' || e.type === 'run.started'),
+          )
+          .sort((a, b) => a.seq - b.seq)
+        // a última por seq vence
+        for (const e of events) {
+          activity.set(e.runId, {
+            summary:
+              e.type === 'run.tool'
+                ? (e.payload as { summary: string }).summary
+                : null,
+            at: e.createdAt,
+          })
+        }
+        return activity
       },
     },
   }

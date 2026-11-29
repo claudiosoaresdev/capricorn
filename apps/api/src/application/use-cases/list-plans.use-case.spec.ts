@@ -68,6 +68,8 @@ describe('ListPlans', () => {
       estimateUsd: 5,
       estimateMinutes: 30,
       costUsd: 0,
+      working: 0,
+      queued: 0,
       createdAt: plan.createdAt.toISOString(),
       startedAt: null,
       finishedAt: null,
@@ -94,10 +96,119 @@ describe('ListPlans', () => {
       reworks: 0,
       failureReason: null,
       queued: false,
+      activity: null,
       pausedApproval: null,
       threadId: null,
       subtasks: [],
     })
+  })
+
+  it('GET plans shows what each agent is doing now and counts working and queued', async () => {
+    const work = topTask(repos, plan.id, 1)
+    setTask(repos, work.id, { status: 'working', leaderId: 'iara' })
+    const [kim, bia, gone] = await repos.plans.createSubtasks(work.id, [
+      { title: 'Texto', detail: '', assigneeId: 'kim' },
+      { title: 'Anúncio', detail: '', assigneeId: 'bia' },
+      { title: 'Saiu', detail: '', assigneeId: 'quem-saiu' },
+    ])
+    seedTaskRun(repos, kim!, {
+      id: 'run-kim',
+      agentId: 'kim',
+      role: 'work',
+      status: 'queued',
+    })
+    seedTaskRun(repos, bia!, {
+      id: 'run-bia',
+      agentId: 'bia',
+      role: 'work',
+      status: 'running',
+    })
+    // rodando, sem evento ainda: o início da execução
+    seedTaskRun(repos, gone!, {
+      id: 'run-gone',
+      agentId: 'quem-saiu',
+      role: 'work',
+      status: 'running',
+    })
+    // a mãe: começou, nenhuma ferramenta ainda
+    seedTaskRun(repos, work, {
+      id: 'run-iara',
+      agentId: 'iara',
+      role: 'distribute',
+      status: 'running',
+    })
+    const at = (minute: number) =>
+      new Date(PLAN_NOW.getTime() + minute * 60_000)
+    const event = (
+      id: string,
+      runId: string,
+      seq: number,
+      type: string,
+      payload: Record<string, unknown> = {},
+    ) =>
+      repos.runEvents.insertIgnoringDuplicate({
+        id,
+        runId,
+        seq,
+        type,
+        payload: { type, runId, seq, ...payload },
+        createdAt: at(seq),
+      })
+    await event('i0', 'run-iara', 0, 'run.started')
+    await event('b0', 'run-bia', 0, 'run.started')
+    await event('b1', 'run-bia', 1, 'run.tool', {
+      name: 'Read',
+      summary: 'Lendo app/page.tsx',
+    })
+    await event('b2', 'run-bia', 2, 'run.tool', {
+      name: 'Bash',
+      summary: 'Rodando npm run build',
+    })
+    // o texto depois da ferramenta não apaga o que ela está fazendo
+    await event('b3', 'run-bia', 3, 'run.delta', { text: 'Pronto' })
+    // a execução atual terminou: nada ao vivo
+    seedTaskRun(repos, topTask(repos, plan.id, 3), {
+      id: 'run-doc',
+      agentId: 'capri',
+      role: 'document',
+      status: 'completed',
+    })
+
+    const [view] = await useCase.execute(input())
+
+    const [top, , document] = view!.tasks
+    expect(top!.activity).toStrictEqual({
+      agentId: 'iara',
+      agentName: 'Iara',
+      state: 'working',
+      summary: null,
+      at: at(0).toISOString(),
+    })
+    expect(top!.subtasks.map((s) => s.activity)).toStrictEqual([
+      {
+        agentId: 'kim',
+        agentName: 'Kim',
+        state: 'queued',
+        summary: null,
+        at: PLAN_NOW.toISOString(),
+      },
+      {
+        agentId: 'bia',
+        agentName: 'Bia',
+        state: 'working',
+        summary: 'Rodando npm run build',
+        at: at(2).toISOString(),
+      },
+      {
+        agentId: 'quem-saiu',
+        agentName: 'Agente',
+        state: 'working',
+        summary: null,
+        at: PLAN_NOW.toISOString(),
+      },
+    ])
+    expect(document!.activity).toBeNull()
+    expect(view).toMatchObject({ working: 3, queued: 1 })
   })
 
   it('GET plans marks queued runs', async () => {
