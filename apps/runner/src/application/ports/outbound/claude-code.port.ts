@@ -25,6 +25,11 @@ export interface ClaudeRunPermission extends ClaudePermission {
 export interface ClaudeRunRequest {
   readonly prompt: string
   readonly cwd: string
+  /**
+   * Pasta do projeto do usuário, quando o `cwd` é outra (a worktree do plano): as regras do `.env`
+   * valem também lá, pelo caminho absoluto.
+   */
+  readonly projectPath?: string | undefined
   readonly model?: string | undefined
   readonly resumeSessionId?: string | undefined
   /** Ferramentas liberadas sem perguntar (`--allowedTools`). */

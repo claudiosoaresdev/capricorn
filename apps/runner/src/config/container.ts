@@ -133,7 +133,11 @@ export function createContainer(options: ContainerOptions): CliDeps {
       permissionServer,
     }
     const handle = new HandleChatMessage(runDeps)
-    const handleTask = new HandleTaskAssign({ ...runDeps, workspace })
+    const handleTask = new HandleTaskAssign({
+      ...runDeps,
+      workspace,
+      warn: (message) => logger.warn(message),
+    })
     const resolveApproval = new ResolveApproval(pending)
     const cancel = new CancelRun(runs)
     const pick = new PickFolder({ picker, link })

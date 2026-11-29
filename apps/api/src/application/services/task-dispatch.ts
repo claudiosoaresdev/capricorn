@@ -1,6 +1,7 @@
 import {
   buildTaskPrompt,
   PLAN_BRANCH_PREFIX,
+  planCommitMessage,
   type TaskAssignCommand,
   type TaskPromptInput,
   type TaskRunRole,
@@ -150,6 +151,7 @@ export async function prepareDispatch(
     input.role === 'distribute' ? squadOf(teams, input.task!.squadId) : null
   const runId = deps.ids.next()
   const { plan, task } = input
+  const prompt = await promptOf(deps, input, squad)
   const command: TaskAssignCommand = {
     id: deps.ids.next(),
     type: 'task.assign',
@@ -162,11 +164,20 @@ export async function prepareDispatch(
       taskId: task?.id ?? null,
       threadId: input.threadId,
       role: input.role,
-      prompt: buildTaskPrompt(await promptOf(deps, input, squad)),
+      prompt: buildTaskPrompt(prompt),
       agent,
       permissions,
       workspace: plan
-        ? { slug: plan.slug, branch: PLAN_BRANCH_PREFIX + plan.slug }
+        ? {
+            slug: plan.slug,
+            branch: PLAN_BRANCH_PREFIX + plan.slug,
+            // a tarefa de cima pelo número; o título é o do passo (o da subtarefa, se for)
+            commitMessage: planCommitMessage(
+              plan.title,
+              prompt.task.n,
+              prompt.subtask?.title ?? prompt.task.title,
+            ),
+          }
         : null,
       resumeSessionId: input.resume ? (task?.sessionId ?? null) : null,
       squadMembers:

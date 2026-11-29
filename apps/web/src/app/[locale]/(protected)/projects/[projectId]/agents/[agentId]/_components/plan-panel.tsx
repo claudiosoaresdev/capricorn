@@ -268,6 +268,9 @@ export function PlanPanel({
               <p className="font-mono text-2xs leading-xs font-medium text-text-muted">
                 {plan.branch}
               </p>
+              <p className="font-mono text-2xs leading-xs font-medium break-all text-text-muted">
+                {plan.worktreePath}
+              </p>
               {plan.summary ? (
                 <p className="text-md leading-md text-text">{plan.summary}</p>
               ) : null}

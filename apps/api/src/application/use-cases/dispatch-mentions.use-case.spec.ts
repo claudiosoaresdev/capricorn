@@ -111,6 +111,9 @@ describe('DispatchMentions', () => {
       workspace: {
         slug: 'central-de-ajuda',
         branch: 'capricorn/plan-central-de-ajuda',
+        commitMessage: expect.stringMatching(
+          /^Central de ajuda: tarefa \d+ · /,
+        ),
       },
     })
     expect(reply!.prompt).toContain('Busca em português')

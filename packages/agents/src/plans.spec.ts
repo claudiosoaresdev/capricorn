@@ -13,7 +13,9 @@ import {
   PLAN_BRANCH_PREFIX,
   PLAN_SLUG_PATTERN,
   PLAN_STATUSES,
+  planCommitMessage,
   planProposalSchema,
+  planWorktreePath,
   slugForPlan,
   subtaskAssignmentSchema,
   TASK_KINDS,
@@ -101,9 +103,22 @@ describe('constants', () => {
       review: ['complete_task', 'feed_post'],
       verify: ['complete_task', 'feed_post'],
       document: ['complete_task'],
-      reply: ['feed_post'],
+      reply: [],
     })
     expect(TASK_ROLE_TOOLS.document).not.toContain('feed_post')
+  })
+
+  it('reply has no tools: the answer is the final text of the run', () => {
+    expect(TASK_ROLE_TOOLS.reply).toEqual([])
+  })
+
+  it('the worktree path and the commit message of a plan', () => {
+    expect(planWorktreePath('p1', 'central-de-ajuda')).toBe(
+      '~/.capricorn/worktrees/p1/central-de-ajuda',
+    )
+    expect(planCommitMessage('Central de ajuda', 2, 'Tela de busca')).toBe(
+      'Central de ajuda: tarefa 2 · Tela de busca',
+    )
   })
 })
 

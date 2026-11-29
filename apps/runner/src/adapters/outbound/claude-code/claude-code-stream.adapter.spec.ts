@@ -197,6 +197,45 @@ describe('ClaudeCodeStream', () => {
     ])
   })
 
+  it('in a plan worktree, also denies the .env of the project folder by absolute path (//abs)', async () => {
+    const tmp = (await import('node:os')).tmpdir()
+    const [delta] = await collect(
+      adapter().run(
+        request('echo-args', {
+          cwd: tmp,
+          projectPath: '/home/ana/projeto/',
+          permission: PERMISSION,
+        }),
+      ),
+    )
+    const args = JSON.parse((delta as { text: string }).text) as string[]
+    const from = args.indexOf('--disallowedTools')
+
+    expect(args.slice(from, from + 10)).toEqual([
+      '--disallowedTools',
+      'Read(./.env)',
+      'Read(./.env.*)',
+      'Read(**/.env)',
+      'Read(**/.env.*)',
+      'Read(//home/ana/projeto/.env)',
+      'Read(//home/ana/projeto/.env.*)',
+      'Read(//home/ana/projeto/**/.env)',
+      'Read(//home/ana/projeto/**/.env.*)',
+      '--setting-sources',
+    ])
+  })
+
+  it('running in the project folder itself, the relative .env rules are enough', async () => {
+    const [same] = await collect(
+      adapter().run(request('echo-args', { projectPath: `${process.cwd()}/` })),
+    )
+    const [none] = await collect(adapter().run(request('echo-args')))
+    for (const delta of [same, none]) {
+      const args = JSON.parse((delta as { text: string }).text) as string[]
+      expect(args.filter((arg) => arg.startsWith('Read(//'))).toEqual([])
+    }
+  })
+
   it('without READ denied, there is no Read(**) rule', async () => {
     const [delta] = await collect(
       adapter().run(request('echo-args', { permission: PERMISSION })),

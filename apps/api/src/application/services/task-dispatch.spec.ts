@@ -105,6 +105,7 @@ describe('dispatchTask', () => {
       workspace: {
         slug: 'central-de-ajuda',
         branch: 'capricorn/plan-central-de-ajuda',
+        commitMessage: 'Central de ajuda: tarefa 1 · Tarefa 1',
       },
       resumeSessionId: null,
       squadMembers: [
@@ -348,6 +349,10 @@ describe('dispatchTask', () => {
     expect(payload.squadMembers).toEqual([])
     expect(payload.prompt).toContain('Tarefa 1: Tarefa 1\nAceite: Aceite 1')
     expect(payload.prompt).toContain('Subtarefa: Escrever o FAQ\nDez perguntas')
+    // o commit da subtarefa: o número da mãe e o título da subtarefa
+    expect(payload.workspace?.commitMessage).toBe(
+      'Central de ajuda: tarefa 1 · Escrever o FAQ',
+    )
     expect(repos.data.tasks.get(subtask!.id)!.currentRunId).toBe(runId)
   })
 

@@ -221,6 +221,7 @@ const setup = (
         ensured.push(input)
         return Promise.resolve(`/wt/${input.slug}`)
       },
+      commit: () => Promise.reject(new Error('git quebrado')),
     },
     fetch: fetchFake,
     logger: {
@@ -398,7 +399,11 @@ describe('createContainer', () => {
           prompt: 'Faça a subtarefa',
           agent: CAPRI_BRIEF,
           permissions: PERMISSIONS,
-          workspace: { slug: 'x', branch: 'capricorn/plan-x' },
+          workspace: {
+            slug: 'x',
+            branch: 'capricorn/plan-x',
+            commitMessage: 'X: tarefa 1 · Tela',
+          },
           resumeSessionId: null,
           squadMembers: [],
         },
@@ -407,7 +412,10 @@ describe('createContainer', () => {
 
   it('runs task.assign in the plan worktree; a resent task.assign for a finished run is acked and ignored', async () => {
     const server = await startServer(true)
-    const { container, stop, ensured, signals } = setup(server.url, 'refresh-0')
+    const { container, stop, ensured, signals, logs } = setup(
+      server.url,
+      'refresh-0',
+    )
     const running = container.startRunner()
     await waitFor(() => server.connections[0]?.inbox.length === 1)
     const conn = server.connections[0]!
@@ -439,6 +447,10 @@ describe('createContainer', () => {
         status: 'completed',
       }),
     ])
+    // o commit na branch do plano falhou: vira aviso no terminal, a execução segue concluída
+    expect(logs).toContain(
+      'Não deu para fazer o commit da execução run-task na branch do plano: git quebrado',
+    )
 
     stop.abort()
     await running

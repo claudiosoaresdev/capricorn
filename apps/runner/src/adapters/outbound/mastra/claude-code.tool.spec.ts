@@ -60,6 +60,8 @@ describe('createClaudeCodeTool', () => {
     expect(claude.requests[0]).toMatchObject({
       prompt: 'Qual o framework?',
       cwd,
+      // sem a pasta do projeto, ela é o próprio cwd
+      projectPath: cwd,
       model: 'haiku',
       allowedTools: ['Read', 'Grep', 'Glob'],
       permission: null,
@@ -246,6 +248,24 @@ describe('createClaudeCodeTool', () => {
     await tool.execute({ prompt: 'mais' })
     expect(claude.requests[0]!.resumeSessionId).toBe('sess-old')
     expect(claude.requests[1]).not.toHaveProperty('resumeSessionId')
+  })
+
+  it('in a plan worktree, every call carries the project folder (for the .env rules)', async () => {
+    const claude = new FakeClaudeCode([claudeResult()])
+    await createClaudeCodeTool(
+      claude,
+      '/wt/p1/login',
+      'haiku',
+      new AbortController().signal,
+      () => {},
+      null,
+      null,
+      cwd,
+    ).execute({ prompt: 'x' })
+    expect(claude.requests[0]).toMatchObject({
+      cwd: '/wt/p1/login',
+      projectPath: cwd,
+    })
   })
 
   it('without a session to resume, no call resumes', async () => {

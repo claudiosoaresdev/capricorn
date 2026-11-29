@@ -74,6 +74,7 @@ const planView = z.object({
   summary: z.string(),
   slug: z.string(),
   branch: z.string(),
+  worktreePath: z.string(),
   status: z.enum(PLAN_STATUSES),
   estimateUsd: z.number(),
   estimateMinutes: z.number().int(),

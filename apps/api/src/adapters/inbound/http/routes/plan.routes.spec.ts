@@ -53,6 +53,7 @@ describe('plan routes', () => {
       id: plan.id,
       status: 'awaiting_start',
       branch: 'capricorn/plan-central-de-ajuda',
+      worktreePath: '~/.capricorn/worktrees/p1/central-de-ajuda',
       fichaPath: 'docs/funcionalidades/central-de-ajuda.md',
       createdAt: plan.createdAt.toISOString(),
       startedAt: null,

@@ -2,6 +2,7 @@ import {
   FICHA_DIR,
   PLAN_BRANCH_PREFIX,
   type PlanStatus,
+  planWorktreePath,
   type TaskKind,
   type TaskStatus,
 } from '@capricorn/agents'
@@ -85,6 +86,8 @@ export interface PlanView {
   summary: string
   slug: string
   branch: string
+  /** A worktree do plano no computador do runner (`~/.capricorn/worktrees/<projectId>/<slug>`). */
+  worktreePath: string
   status: PlanStatus
   estimateUsd: number
   estimateMinutes: number
@@ -257,6 +260,7 @@ export async function presentPlans(
       summary: plan.summary,
       slug: plan.slug,
       branch: PLAN_BRANCH_PREFIX + plan.slug,
+      worktreePath: planWorktreePath(plan.projectId, plan.slug),
       status: plan.status,
       estimateUsd: plan.estimateUsd,
       estimateMinutes: plan.estimateMinutes,

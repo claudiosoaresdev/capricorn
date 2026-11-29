@@ -217,9 +217,12 @@ describe('MastraAgentBrain', () => {
       }),
     )
 
-    await collect(brain.reply(input({ permission })))
+    await collect(
+      brain.reply({ ...input({ permission }), projectPath: '/home/ana/app' }),
+    )
 
     expect(claude.requests[0]).toMatchObject({
+      projectPath: '/home/ana/app',
       permission: {
         ...permission.session,
         denyReads: false,

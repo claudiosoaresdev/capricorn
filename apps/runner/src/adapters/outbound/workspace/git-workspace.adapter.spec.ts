@@ -51,7 +51,10 @@ function fakeGit(answers: Record<string, Answer>) {
   return { exec, calls }
 }
 
-const IS_REPO = { [`${PROJECT} rev-parse --is-inside-work-tree`]: 'true\n' }
+const IS_REPO = {
+  [`${PROJECT} rev-parse --is-inside-work-tree`]: 'true\n',
+  [`${PROJECT} worktree prune`]: '',
+}
 
 describe('GitWorkspace', () => {
   it('ensure creates the worktree with a new branch', async () => {
@@ -63,18 +66,49 @@ describe('GitWorkspace', () => {
       [`${PROJECT} worktree add -b capricorn/plan-login-novo ${PATH}`]: '',
     })
     expect(await new GitWorkspace(exec, BASE).ensure(INPUT)).toBe(PATH)
-    expect(calls.at(-1)).toBe(
+    // o prune (não destrutivo) vem logo antes do add, só quando o caminho não é worktree
+    expect(calls.slice(-2)).toEqual([
+      `${PROJECT} worktree prune`,
       `${PROJECT} worktree add -b capricorn/plan-login-novo ${PATH}`,
-    )
+    ])
   })
 
-  it('ensure reuses an existing worktree', async () => {
+  it('ensure reuses an existing worktree (no prune)', async () => {
     const { exec, calls } = fakeGit({
       ...IS_REPO,
       [`${PATH} rev-parse --show-prefix`]: '\n',
     })
     expect(await new GitWorkspace(exec, BASE).ensure(INPUT)).toBe(PATH)
     expect(calls).toHaveLength(2)
+    expect(calls).not.toContain(`${PROJECT} worktree prune`)
+  })
+
+  it('commit adds everything and commits as the agent, hooks off, only with changes', async () => {
+    const { exec, calls } = fakeGit({
+      [`${PATH} status --porcelain`]: ' M src/a.ts\n?? src/b.ts\n',
+      [`${PATH} add -A`]: '',
+      [`${PATH} -c user.name=Iara (Capricorn) -c user.email=agentes@capricorn.local -c commit.gpgsign=false commit --no-verify --quiet -m Login: tarefa 1 · Tela`]:
+        '',
+    })
+    const workspace = new GitWorkspace(exec, BASE)
+    expect(
+      await workspace.commit({
+        path: PATH,
+        message: 'Login: tarefa 1 · Tela',
+        agentName: 'Iara',
+      }),
+    ).toBe(true)
+    expect(calls).toHaveLength(3)
+
+    const clean = fakeGit({ [`${PATH} status --porcelain`]: '' })
+    expect(
+      await new GitWorkspace(clean.exec, BASE).commit({
+        path: PATH,
+        message: 'x',
+        agentName: 'Iara',
+      }),
+    ).toBe(false)
+    expect(clean.calls).toEqual([`${PATH} status --porcelain`])
   })
 
   it('a folder inside another repository is not the worktree', async () => {
@@ -160,7 +194,7 @@ describe('GitWorkspace', () => {
     expect(calls.filter((call) => call.includes('worktree add'))).toHaveLength(
       1,
     )
-    expect(calls).toHaveLength(4)
+    expect(calls).toHaveLength(5)
 
     // depois de pronta, a próxima chamada confere de novo (e reusa)
     calls.length = 0
@@ -248,6 +282,42 @@ describe('GitWorkspace with real git (temporary repository)', () => {
     const { stdout: branch } = await git(path, 'branch', '--show-current')
     expect(branch.trim()).toBe('capricorn/plan-login-novo')
     expect(await workspace.ensure(input)).toBe(path)
+
+    // a pasta da worktree foi apagada à mão: o prune limpa o registro e o add cria de novo
+    await rm(path, { recursive: true, force: true })
+    expect(await new GitWorkspace(nodeExecFile(), base).ensure(input)).toBe(
+      path,
+    )
+    const { stdout: again2 } = await git(path, 'branch', '--show-current')
+    expect(again2.trim()).toBe('capricorn/plan-login-novo')
+
+    // commit na branch do plano, como o agente, sem mexer na pasta do usuário
+    await writeFile(join(path, 'nova.txt'), 'feito\n')
+    const ws = new GitWorkspace(nodeExecFile(), base)
+    expect(
+      await ws.commit({
+        path,
+        message: 'Login: tarefa 1 · Tela',
+        agentName: 'Iara',
+      }),
+    ).toBe(true)
+    expect(await ws.commit({ path, message: 'nada', agentName: 'Iara' })).toBe(
+      false,
+    )
+    const { stdout: log } = await git(
+      repo,
+      'log',
+      '-1',
+      '--format=%an <%ae>|%s',
+      'capricorn/plan-login-novo',
+    )
+    expect(log.trim()).toBe(
+      'Iara (Capricorn) <agentes@capricorn.local>|Login: tarefa 1 · Tela',
+    )
+    const { stdout: mine } = await git(repo, 'status', '--porcelain')
+    expect(mine.trim()).toBe('')
+    const { stdout: head } = await git(repo, 'branch', '--show-current')
+    expect(head.trim()).toBe('main')
 
     const other = await tempDir()
     await expect(

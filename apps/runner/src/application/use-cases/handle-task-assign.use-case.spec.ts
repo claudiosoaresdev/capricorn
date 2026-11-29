@@ -21,6 +21,7 @@ import type {
   PermissionServerRun,
 } from '../ports/outbound/permission-server.port.js'
 import {
+  type WorkspaceCommit,
   WorkspaceError,
   type WorkspaceInput,
   type WorkspacePort,
@@ -69,7 +70,11 @@ const assign = (
     prompt: 'Divida a tarefa 1',
     agent: { ...CAPRI_BRIEF, agentId: 'agent-1' },
     permissions: PERMISSIONS,
-    workspace: { slug: 'login-novo', branch: 'capricorn/plan-login-novo' },
+    workspace: {
+      slug: 'login-novo',
+      branch: 'capricorn/plan-login-novo',
+      commitMessage: 'Login novo: tarefa 1 · Tela',
+    },
     resumeSessionId: 'sess-0',
     squadMembers: SQUAD,
     ...overrides,
@@ -117,8 +122,11 @@ const setup = (
   options: {
     script?: Script
     ensure?: (input: WorkspaceInput) => Promise<string>
+    commit?: (input: WorkspaceCommit) => Promise<boolean>
   } = {},
 ) => {
+  const commits: WorkspaceCommit[] = []
+  const warnings: string[] = []
   const events: OutboxEventPayload[] = []
   const inputs: AgentReplyInput[] = []
   const ensured: WorkspaceInput[] = []
@@ -140,6 +148,10 @@ const setup = (
     ensure: (input) => {
       ensured.push(input)
       return options.ensure ? options.ensure(input) : Promise.resolve(WORKTREE)
+    },
+    commit: (input) => {
+      commits.push(input)
+      return options.commit ? options.commit(input) : Promise.resolve(true)
     },
   }
   const permissionServer: PermissionServerPort = {
@@ -168,15 +180,22 @@ const setup = (
     runs,
     permissionServer,
   }
-  const handle = new HandleTaskAssign({ ...deps, workspace })
+  const handle = new HandleTaskAssign({
+    ...deps,
+    workspace,
+    warn: (message) => warnings.push(message),
+  })
   const chatHandle = new HandleChatMessage(deps)
   return {
     handle,
     chatHandle,
+    runs,
     events,
     inputs,
     ensured,
     opened,
+    commits,
+    warnings,
     closed: () => closed,
   }
 }
@@ -200,6 +219,8 @@ describe('HandleTaskAssign', () => {
       agentId: 'agent-1',
       brief: { ...CAPRI_BRIEF, agentId: 'agent-1' },
       cwd: WORKTREE,
+      // a pasta do usuário vai junto: as regras do `.env` valem lá pelo caminho absoluto
+      projectPath: '/home/ana/projeto',
       text: 'Divida a tarefa 1',
       history: [],
       tools: TASK_ROLE_TOOLS.distribute,
@@ -254,10 +275,92 @@ describe('HandleTaskAssign', () => {
     expect(ensured).toEqual([])
     expect(inputs[0]).toMatchObject({
       cwd: '/home/ana/projeto',
-      tools: ['feed_post'],
+      projectPath: '/home/ana/projeto',
+      tools: [],
       squadMembers: [],
       resumeSessionId: null,
     })
+  })
+
+  it('a completed plan run commits the worktree on the plan branch before run.finished', async () => {
+    const order: string[] = []
+    const { handle, events, commits, warnings } = setup({
+      commit: () => {
+        order.push(`commit after ${events.at(-1)!.type}`)
+        return Promise.resolve(true)
+      },
+    })
+
+    await handle.execute(assign('r1', { role: 'work' }))
+
+    expect(commits).toEqual([
+      {
+        path: WORKTREE,
+        message: 'Login novo: tarefa 1 · Tela',
+        agentName: CAPRI_BRIEF.name,
+      },
+    ])
+    expect(order).toEqual(['commit after run.delta'])
+    expect(events.at(-1)).toMatchObject({ status: 'completed' })
+    expect(warnings).toEqual([])
+  })
+
+  it('no commit when the run fails, is cancelled or has no plan worktree', async () => {
+    const failed = setup({
+      script: async function* () {
+        yield done({ error: 'Falhou' })
+      },
+    })
+    await failed.handle.execute(assign('r1'))
+    expect(failed.commits).toEqual([])
+    expect(failed.events.at(-1)).toMatchObject({ status: 'failed' })
+
+    const noPlan = setup()
+    await noPlan.handle.execute(
+      assign('r2', {
+        role: 'reply',
+        planId: null,
+        taskId: null,
+        workspace: null,
+      }),
+    )
+    expect(noPlan.commits).toEqual([])
+
+    const g = gate()
+    const aborted = setup({
+      script: async function* (input) {
+        g.open()
+        await new Promise<void>((resolve) =>
+          input.signal.addEventListener('abort', () => resolve(), {
+            once: true,
+          }),
+        )
+        yield done()
+      },
+    })
+    const cancelled = aborted.handle.execute(assign('r3'))
+    await g.promise
+    aborted.runs.cancel('r3')
+    await cancelled
+    expect(aborted.commits).toEqual([])
+    expect(aborted.events.at(-1)).toMatchObject({ status: 'cancelled' })
+  })
+
+  it('a commit that fails only warns: the run stays completed', async () => {
+    const { handle, events, warnings } = setup({
+      commit: () => Promise.reject(new Error('index.lock')),
+    })
+    await handle.execute(assign('r1'))
+    expect(events.at(-1)).toMatchObject({ status: 'completed' })
+    expect(warnings).toEqual([
+      'Não deu para fazer o commit da execução r1 na branch do plano: index.lock',
+    ])
+
+    const odd = setup({ commit: () => Promise.reject('sem Error') })
+    await odd.handle.execute(assign('r2'))
+    expect(odd.warnings).toEqual([
+      'Não deu para fazer o commit da execução r2 na branch do plano: sem Error',
+    ])
   })
 
   it('subtasks and completion events go out before run.finished with the command taskId', async () => {

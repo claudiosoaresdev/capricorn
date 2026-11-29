@@ -81,6 +81,8 @@ const taskAssignPayload = z.object({
     .object({
       slug: z.string().max(60).regex(PLAN_SLUG_PATTERN),
       branch: z.string(),
+      /** O commit que o runner faz na branch ao fim de uma execução concluída com mudanças. */
+      commitMessage: z.string().min(1).max(500),
     })
     .refine(
       (workspace) => workspace.branch === PLAN_BRANCH_PREFIX + workspace.slug,

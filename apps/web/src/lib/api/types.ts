@@ -595,6 +595,8 @@ export type PlanView = {
   summary: string
   slug: string
   branch: string
+  /** A worktree do plano no computador do runner (onde os agentes trabalham). */
+  worktreePath: string
   status: PlanStatus
   estimateUsd: number
   estimateMinutes: number

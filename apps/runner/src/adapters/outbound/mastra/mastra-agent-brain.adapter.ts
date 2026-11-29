@@ -120,6 +120,7 @@ export class MastraAgentBrain implements AgentBrainPort {
               (event) => queue.push({ from: 'tool', event }),
               input.permission,
               input.resumeSessionId,
+              input.projectPath,
             ),
             update_profile: createUpdateProfileTool((profile) =>
               push({ kind: 'profile', profile }),

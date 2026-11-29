@@ -9,7 +9,15 @@ import {
 
 export interface HandleTaskAssignDeps extends RunExecutionDeps {
   readonly workspace: WorkspacePort
+  /** Aviso no terminal do runner (ex.: o commit na branch do plano falhou). */
+  readonly warn?: (message: string) => void
 }
+
+/** Aviso quando o commit na branch do plano falha (a execução continua concluída). */
+export const commitFailedMessage = (runId: string, error: unknown) =>
+  `Não deu para fazer o commit da execução ${runId} na branch do plano: ${
+    error instanceof Error ? error.message : String(error)
+  }`
 
 /**
  * Executa um passo de plano (ou a resposta numa thread, `reply`) com o ciclo de {@link executeRun}.
@@ -21,6 +29,9 @@ export interface HandleTaskAssignDeps extends RunExecutionDeps {
  * - Eventos fora do `seq`, antes do `run.finished`: `feed` → `feed.post`, `subtasks` → `task.subtasks` e
  *   `completion` → `task.complete` (os dois com o `taskId` do comando; sem `taskId`, ignorados) e `profile` →
  *   `agent.profile`.
+ * - Commit: execução de plano (com `workspace`) que termina `completed` faz commit do que mudou na
+ *   worktree (`workspace.commitMessage`, como `<agente> (Capricorn)`), antes do `run.finished`; sem
+ *   mudanças, nada. Nunca `push`. Commit que falha só vira aviso: a execução continua concluída.
  * - Reenvio (Review Focus 1): um `runId` que está rodando ou que este processo já terminou não roda de
  *   novo; `execute` resolve na hora e o link manda o `ack`.
  */
@@ -105,6 +116,21 @@ export class HandleTaskAssign {
         resumeSessionId,
       },
       onChunk,
+      ...(workspace === null
+        ? {}
+        : {
+            onCompleted: async (cwd: string) => {
+              try {
+                await this.deps.workspace.commit({
+                  path: cwd,
+                  message: workspace.commitMessage,
+                  agentName: agent.name,
+                })
+              } catch (error) {
+                this.deps.warn?.(commitFailedMessage(runId, error))
+              }
+            },
+          }),
     })
   }
 }

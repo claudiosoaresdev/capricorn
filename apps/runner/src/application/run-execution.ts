@@ -63,7 +63,15 @@ export interface RunExecutionInput {
   readonly permissions: AgentPermissions
   /** Pasta onde o agente trabalha, a partir da pasta do projeto (a própria ou a worktree do plano). */
   readonly cwd: (projectPath: string) => Promise<string>
-  readonly brainInput: Omit<AgentReplyInput, 'cwd' | 'permission' | 'signal'>
+  readonly brainInput: Omit<
+    AgentReplyInput,
+    'cwd' | 'projectPath' | 'permission' | 'signal'
+  >
+  /**
+   * Chamado com o `cwd` quando o cérebro termina sem erro e sem cancelamento, antes do
+   * `run.finished` `completed` (ex.: o commit na branch do plano). Não pode rejeitar.
+   */
+  readonly onCompleted?: (cwd: string) => Promise<void>
   /** Cada saída de tool (perfil, plano, feed…), na ordem, antes do `run.finished`. */
   readonly onChunk: (chunk: RunSideChunk) => void
 }
@@ -183,6 +191,7 @@ async function reply(
     const chunks = deps.brain.reply({
       ...input.brainInput,
       cwd,
+      projectPath: project.path,
       signal,
       permission: {
         session: { mcpConfig: session.mcpConfig, toolName: session.toolName },
@@ -190,7 +199,12 @@ async function reply(
       },
     })
     for await (const chunk of chunks) {
-      if (chunk.kind === 'done') return chunk
+      if (chunk.kind === 'done') {
+        if (chunk.error === undefined && !signal.aborted) {
+          await input.onCompleted?.(cwd)
+        }
+        return chunk
+      }
       if (chunk.kind === 'text') emit({ type: 'run.delta', text: chunk.text })
       else if (chunk.kind === 'tool')
         emit({ type: 'run.tool', name: chunk.name, summary: chunk.summary })

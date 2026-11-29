@@ -53,6 +53,7 @@ export const createClaudeCodeTool = (
   emit: (event: ClaudeToolEvent) => void,
   permission: ClaudeCodePermission | null = null,
   resumeSessionId: string | null = null,
+  projectPath: string = cwd,
 ) => {
   let resume = resumeSessionId
   return {
@@ -71,6 +72,7 @@ export const createClaudeCodeTool = (
       for await (const event of claude.run({
         prompt,
         cwd,
+        projectPath,
         model,
         ...(resumeThis === null ? {} : { resumeSessionId: resumeThis }),
         allowedTools:

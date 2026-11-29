@@ -71,6 +71,10 @@ describe('PlanPanel', () => {
       'Aguardando início· 5 tarefas · 4 squads · nada rodando',
     )
     expect(screen.getByText('capricorn/plan-central-de-ajuda')).toBeDefined()
+    // onde o trabalho fica no computador: a worktree do plano, com os commits na branch
+    expect(
+      screen.getByText('~/.capricorn/worktrees/p1/central-de-ajuda'),
+    ).toBeDefined()
     expect(
       screen.getByText(
         'Guias de primeiros passos, busca em português e o visual do site.',

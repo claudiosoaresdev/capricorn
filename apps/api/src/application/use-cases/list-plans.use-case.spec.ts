@@ -63,6 +63,7 @@ describe('ListPlans', () => {
       summary: 'Uma central de ajuda no site.',
       slug: 'central-de-ajuda',
       branch: 'capricorn/plan-central-de-ajuda',
+      worktreePath: '~/.capricorn/worktrees/p1/central-de-ajuda',
       status: 'running',
       estimateUsd: 5,
       estimateMinutes: 30,

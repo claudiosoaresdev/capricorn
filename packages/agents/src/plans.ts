@@ -59,7 +59,8 @@ export const TASK_ROLE_TOOLS: Record<TaskRunRole, readonly AgentTool[]> = {
   review: ['complete_task', 'feed_post'],
   verify: ['complete_task', 'feed_post'],
   document: ['complete_task'],
-  reply: ['feed_post'],
+  // a resposta é o texto final da execução (`resultText`): nenhuma tool de feed
+  reply: [],
 }
 
 /** 1 nova tentativa automática antes de Falhou. */
@@ -72,6 +73,19 @@ export const MAX_PLAN_TASKS = 12
 export const VERIFY_TASK_TITLE = 'Verificar os critérios'
 export const DOCUMENT_TASK_TITLE = 'Documentar'
 export const PLAN_BRANCH_PREFIX = 'capricorn/plan-'
+/** Onde ficam as worktrees dos planos no computador do runner (`<dir>/<projectId>/<slug>`). */
+export const PLAN_WORKTREES_DIR = '~/.capricorn/worktrees'
+
+/** A worktree de um plano, como a tela mostra (o caminho é determinístico). */
+export const planWorktreePath = (projectId: string, slug: string) =>
+  `${PLAN_WORKTREES_DIR}/${projectId}/${slug}`
+
+/** Mensagem do commit que o runner faz na branch do plano ao fim de uma execução concluída. */
+export const planCommitMessage = (
+  planTitle: string,
+  n: number,
+  title: string,
+) => `${planTitle}: tarefa ${n} · ${title}`
 export const FICHA_DIR = 'docs/funcionalidades'
 export const NO_GIT_MESSAGE = 'O projeto não usa git: planos precisam de git.'
 

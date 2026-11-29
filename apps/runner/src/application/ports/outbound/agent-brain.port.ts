@@ -63,6 +63,11 @@ export interface AgentReplyInput {
   /** Quem responde: o cérebro monta o agente por este resumo (vem no `chat.message`). */
   readonly brief: AgentBrief
   readonly cwd: string
+  /**
+   * Pasta do projeto do usuário. Na worktree do plano é diferente do `cwd`: a leitura do `.env`
+   * dela também é negada, pelo caminho absoluto.
+   */
+  readonly projectPath?: string
   readonly text: string
   readonly history: readonly BrainHistoryMessage[]
   /** `null`: o Claude Code só lê, sem perguntar nada. */

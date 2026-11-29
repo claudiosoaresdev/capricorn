@@ -8,6 +8,7 @@ import {
 } from '@capricorn/agents'
 
 import {
+  type WorkspaceCommit,
   WorkspaceError,
   type WorkspaceInput,
   type WorkspacePort,
@@ -21,13 +22,19 @@ export const INVALID_WORKSPACE_MESSAGE = 'A worktree do plano é inválida.'
 export const WORKTREE_FAILED_MESSAGE = 'Não deu para criar a worktree do plano.'
 
 const MAX_SLUG_LENGTH = 60
+/** E-mail dos commits dos agentes na branch do plano. */
+export const AGENT_COMMIT_EMAIL = 'agentes@capricorn.local'
+
 /** O `projectId` vira uma pasta: só letras, dígitos, `_` e `-`. */
 const PROJECT_ID_PATTERN = /^[A-Za-z0-9_-]+$/
 
 /**
  * Uma worktree por plano em `<baseDir>/<projectId>/<slug>`, na branch `capricorn/plan-<slug>`.
- * Só roda `rev-parse`, `show-ref` e `worktree add` (sem shell, com os `SAFE_GIT_ARGS`): nunca
- * mexe na pasta nem na branch atual do usuário. Chamadas ao mesmo caminho enquanto uma está em
+ * Só roda `rev-parse`, `show-ref`, `worktree prune`, `worktree add` e, na worktree, `status`, `add` e
+ * `commit` (sem shell, com os `SAFE_GIT_ARGS`, hooks desligados): nunca mexe na pasta nem na branch
+ * atual do usuário e nunca faz `push`. Antes do `worktree add` numa pasta que não é worktree, o
+ * `worktree prune` (não destrutivo) limpa o registro de uma worktree cuja pasta foi apagada — sem
+ * isso o git recusa a branch "já em uso" nela. Chamadas ao mesmo caminho enquanto uma está em
  * andamento recebem a mesma promessa (três execuções do plano não criam a worktree juntas).
  */
 export class GitWorkspace implements WorkspacePort {
@@ -90,6 +97,7 @@ export class GitWorkspace implements WorkspacePort {
       ? ['worktree', 'add', path, branch]
       : ['worktree', 'add', '-b', branch, path]
     try {
+      await this.git(projectPath, 'worktree', 'prune')
       await this.git(projectPath, ...add)
     } catch (error) {
       const said = String((error as { stderr?: unknown }).stderr ?? '').trim()
@@ -100,6 +108,30 @@ export class GitWorkspace implements WorkspacePort {
       )
     }
     return path
+  }
+
+  async commit({
+    path,
+    message,
+    agentName,
+  }: WorkspaceCommit): Promise<boolean> {
+    if ((await this.git(path, 'status', '--porcelain')) === '') return false
+    await this.git(path, 'add', '-A')
+    await this.git(
+      path,
+      '-c',
+      `user.name=${agentName} (Capricorn)`,
+      '-c',
+      `user.email=${AGENT_COMMIT_EMAIL}`,
+      '-c',
+      'commit.gpgsign=false',
+      'commit',
+      '--no-verify',
+      '--quiet',
+      '-m',
+      message,
+    )
+    return true
   }
 
   /**

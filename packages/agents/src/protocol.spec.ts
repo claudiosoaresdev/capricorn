@@ -444,6 +444,7 @@ describe('plan protocol', () => {
       workspace: {
         slug: 'central-de-ajuda',
         branch: 'capricorn/plan-central-de-ajuda',
+        commitMessage: 'Central de ajuda: tarefa 1 · Tela',
       },
       resumeSessionId: null,
       squadMembers: [{ agentId: 'a2', name: 'Vex' }],
@@ -523,10 +524,16 @@ describe('plan protocol', () => {
 
   it('task.assign refuses a slug outside the pattern and a branch that does not match', () => {
     const command = taskAssign('work')
-    const withWorkspace = (workspace: { slug: string; branch: string }) =>
+    const withWorkspace = (
+      workspace: { slug: string; branch: string },
+      commitMessage = 'Plano: tarefa 1 · Tela',
+    ) =>
       cloudCommandSchema.safeParse({
         ...command,
-        payload: { ...command.payload, workspace },
+        payload: {
+          ...command.payload,
+          workspace: { ...workspace, commitMessage },
+        },
       }).success
     expect(
       withWorkspace({ slug: '../..', branch: 'capricorn/plan-../..' }),
@@ -555,6 +562,12 @@ describe('plan protocol', () => {
         branch: `capricorn/plan-${'x'.repeat(60)}`,
       }),
     ).toBe(true)
+    const valid = {
+      slug: 'central-de-ajuda',
+      branch: 'capricorn/plan-central-de-ajuda',
+    }
+    expect(withWorkspace(valid, '')).toBe(false)
+    expect(withWorkspace(valid, 'x'.repeat(501))).toBe(false)
   })
 
   it('task.assign accepts a reply without plan, task nor workspace', () => {
