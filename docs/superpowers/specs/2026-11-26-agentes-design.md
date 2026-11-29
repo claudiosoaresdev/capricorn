@@ -428,6 +428,7 @@ Definidos no handoff do Paper (26/11/2026). Seguem o padrão `{ code, message }`
 | 409  | `plan_finished`            | Cancelar ou mexer em plano que já terminou                                |
 | 409  | `task_not_paused`          | Retomar tarefa que não está pausada                                       |
 | 409  | `task_not_failed`          | Tentar de novo uma tarefa que não falhou                                  |
+| 409  | `agent_gone`               | Retomar ou tentar de novo um passo cujo agente saiu (ou nenhum o faz)     |
 
 ## 15. Escopo dos clientes, Sua vez e limites
 

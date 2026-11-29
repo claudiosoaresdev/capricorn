@@ -143,6 +143,38 @@ describe('RetryTask', () => {
     expect(assigns().map((a) => a.taskId)).toEqual([kim!.id])
   })
 
+  it('retrying one failed subtask retries its failed siblings of the round too, and the mother stays with them', async () => {
+    const mother = work({ status: 'failed', failureReason: 'caiu' })
+    const [first, second, done] = await children(mother, [
+      'failed',
+      'failed',
+      'done',
+    ])
+
+    await useCase.execute(input(first!.id))
+
+    expect(assigns().map((a) => a.taskId)).toEqual([first!.id, second!.id])
+    expect(subtasksOf(repos, mother.id).map((s) => s.status)).toEqual([
+      'working',
+      'working',
+      'done',
+    ])
+    // o passo seguinte não derruba a mãe de novo: nenhuma filha da rodada falhou
+    expect(topTask(repos, plan.id, 1).status).toBe('working')
+    expect(done!.status).toBe('done')
+  })
+
+  it('a subtask of an earlier round cannot be retried → 409 task_not_failed', async () => {
+    const mother = work({ status: 'failed', failureReason: 'caiu' })
+    const [old] = await children(mother, ['failed'])
+    setTask(repos, mother.id, { reworks: 1 })
+
+    await expect(useCase.execute(input(old!.id))).rejects.toEqual(
+      new ConflictError('task_not_failed', TASK_NOT_FAILED_MESSAGE),
+    )
+    expect(assigns()).toEqual([])
+  })
+
   it('a mother failed by her children retries every failed child of the round', async () => {
     const mother = work({ status: 'failed', failureReason: 'caiu' })
     const [first, second] = await children(mother, ['failed', 'failed'])
@@ -176,10 +208,11 @@ describe('RetryTask', () => {
       failureReason: null,
     })
     const [assign] = assigns()
+    // a sessão era da Kim: a Iara começa outra
     expect(assign).toMatchObject({
       role: 'distribute',
       agentId: 'iara',
-      resumeSessionId: 'sess-1',
+      resumeSessionId: null,
     })
     expect(assign!.prompt).toContain('Orientação: Mais curto')
   })
@@ -196,20 +229,28 @@ describe('RetryTask', () => {
       attempts: 0,
       failureReason: null,
     })
-    // a revisão é de quem distribuiu
+    // a revisão é de quem distribuiu, na sessão dela
     expect(assigns()).toEqual([
-      expect.objectContaining({ role: 'review', agentId: 'kim' }),
+      expect.objectContaining({
+        role: 'review',
+        agentId: 'kim',
+        resumeSessionId: 'sess-1',
+      }),
     ])
   })
 
   it('failed at the rework limit opens a fresh round with the last note', async () => {
     const mother = work({ status: 'reviewing' })
     await children(mother, ['done'])
+    // como a máquina deixa no teto: a nota da última reprova em `reworkNote`; o squad cresceu
+    // desde que a tarefa era solo, então o líder distribui
     setTask(repos, mother.id, {
-      status: 'failed',
+      ...FAILED,
+      solo: true,
       reworks: MAX_REWORKS,
       outcome: 'rework',
       outcomeNote: 'Faltou o FAQ',
+      reworkNote: 'Faltou o FAQ',
       failureReason: reworksReason(MAX_REWORKS + 1),
     })
 
@@ -217,6 +258,7 @@ describe('RetryTask', () => {
 
     expect(topTask(repos, plan.id, 1)).toMatchObject({
       status: 'distributing',
+      solo: false,
       reworks: MAX_REWORKS + 1,
       reworkNote: 'Faltou o FAQ',
       outcome: null,
@@ -224,17 +266,28 @@ describe('RetryTask', () => {
       failureReason: null,
     })
     const [assign] = assigns()
-    expect(assign).toMatchObject({ role: 'distribute', agentId: 'iara' })
+    // rodada nova: sessão nova
+    expect(assign).toMatchObject({
+      role: 'distribute',
+      agentId: 'iara',
+      resumeSessionId: null,
+    })
     expect(assign!.prompt).toContain('Orientação: Faltou o FAQ')
   })
 
-  it('a solo task at the rework limit (reproved by Verificar) gets a new solo subtask', async () => {
-    const mother = work({ status: 'working', solo: true, leaderId: 'kim' })
+  it('a task of a squad of one at the rework limit (reproved by Verificar) gets a new solo subtask', async () => {
+    // Conteúdo só tem a Vera (e ninguém que lidere agora): ela faz sozinha
+    const mother = work({
+      status: 'working',
+      squadId: 'content',
+      leaderId: 'vera',
+    })
     await children(mother, ['done'])
     setTask(repos, mother.id, {
       status: 'failed',
       reworks: MAX_REWORKS,
-      reworkNote: 'Nota antiga',
+      // a nota da reprova do Verificar, como a máquina deixa no teto
+      reworkNote: 'Faltou o FAQ',
       outcome: 'done',
       failureReason: reworksReason(MAX_REWORKS + 1),
     })
@@ -243,23 +296,23 @@ describe('RetryTask', () => {
 
     expect(topTask(repos, plan.id, 1)).toMatchObject({
       status: 'working',
+      solo: true,
       reworks: MAX_REWORKS + 1,
-      // a reprova veio do Verificar: a nota que havia fica
-      reworkNote: 'Nota antiga',
+      reworkNote: 'Faltou o FAQ',
     })
     const subs = subtasksOf(repos, mother.id)
     expect(subs.map((s) => [s.round, s.assigneeId, s.title])).toEqual([
       [0, 'kim', 'Sub 1'],
-      [MAX_REWORKS + 1, 'iara', 'Tarefa 1'],
+      [MAX_REWORKS + 1, 'vera', 'Tarefa 1'],
     ])
-    // o passo seguinte despacha a subtarefa nova
-    expect(assigns()).toEqual([
-      expect.objectContaining({
-        taskId: subs[1]!.id,
-        role: 'work',
-        agentId: 'iara',
-      }),
-    ])
+    // o passo seguinte despacha a subtarefa nova, com a nota
+    const [assign] = assigns()
+    expect(assign).toMatchObject({
+      taskId: subs[1]!.id,
+      role: 'work',
+      agentId: 'vera',
+    })
+    expect(assign!.prompt).toContain('Orientação: Faltou o FAQ')
   })
 
   it('without a leader now, the leader who had the task; a solo task without anyone → 409 agent_gone', async () => {

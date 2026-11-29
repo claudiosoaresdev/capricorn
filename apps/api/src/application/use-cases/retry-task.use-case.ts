@@ -11,11 +11,11 @@ import { agentGoneReason } from '../services/task-dispatch.js'
 import {
   agentOfRole,
   childrenOf,
-  leaderNow,
   noteOfRole,
   openPlanToRedispatch,
   type PlanTaskRedispatchDeps,
   redispatch,
+  squadNow,
   type Unit,
 } from './plan-task-redispatch.js'
 import {
@@ -61,23 +61,36 @@ export class RetryTask {
       TASK_NOT_FAILED_MESSAGE,
     )
     if (task.status !== 'failed') throw conflict
-    return redispatch(this.deps, input, plan, await this.unitsOf(plan, task), {
-      planFrom: 'failed',
-      conflict,
-      resumedAfterExpiry: false,
-      audit: { action: 'task.retried', metadata: {} },
-    })
+    return redispatch(
+      this.deps,
+      input,
+      plan,
+      await this.unitsOf(plan, task, conflict),
+      {
+        planFrom: 'failed',
+        conflict,
+        resumedAfterExpiry: false,
+        audit: { action: 'task.retried', metadata: {} },
+      },
+    )
   }
 
   private async unitsOf(
     plan: PlanWithTasks,
     task: TaskWithRun,
+    conflict: ConflictError,
   ): Promise<Unit[]> {
     switch (task.kind) {
       case 'subtask': {
         const mother = plan.tasks.find((t) => t.id === task.parentId)!
+        // subtarefa de uma rodada já reprovada não volta: a rodada de agora é outra
+        if (task.round !== mother.reworks) throw conflict
+        // as irmãs da rodada que falharam voltam juntas: senão a mãe cairia de novo pela outra
+        const failed = childrenOf(plan, mother).filter(
+          (c) => c.status === 'failed',
+        )
         return [
-          leaf(plan, task, 'work'),
+          ...failed.map((c) => leaf(plan, c, 'work')),
           ...(mother.status === 'failed' ? [followChildren(mother)] : []),
         ]
       }
@@ -101,8 +114,8 @@ export class RetryTask {
     }
     if (atReworkLimit(task)) return this.freshRound(plan, task)
     if (children.length === 0) {
-      const leader = (await leaderNow(this.deps, plan, task)) ?? task.leaderId
-      return [distribute(plan, task, leader, {})]
+      const squad = await squadNow(this.deps, plan, task)
+      return [distribute(plan, task, squad?.leader?.id ?? task.leaderId, {})]
     }
     if (children.every((c) => c.status === 'done')) {
       return [
@@ -110,10 +123,12 @@ export class RetryTask {
           task,
           from: 'failed',
           patch: { ...RETRY_PATCH, status: 'reviewing' },
+          // quem distribuiu revisa, na sessão dele
           dispatch: {
             role: 'review',
             agentId: task.leaderId,
             note: null,
+            resume: true,
           },
         },
       ]
@@ -126,14 +141,12 @@ export class RetryTask {
     plan: PlanWithTasks,
     task: TaskWithRun,
   ): Promise<Unit[]> {
-    const round = {
-      reworks: task.reworks + 1,
-      // a reprova do líder deixa a nota no resultado; a do Verificar já não deixa
-      reworkNote:
-        task.outcome === 'rework' ? task.outcomeNote : task.reworkNote,
-    }
-    const leader = (await leaderNow(this.deps, plan, task)) ?? task.leaderId
-    if (task.solo) {
+    // a máquina deixa a nota da última reprova (do líder ou do Verificar) em `reworkNote`
+    const round = { reworks: task.reworks + 1, reworkNote: task.reworkNote }
+    const squad = await squadNow(this.deps, plan, task)
+    const leader = squad?.leader?.id ?? task.leaderId
+    // como a máquina: squad de um agora, o líder faz sozinho
+    if (squad?.agents.length === 1) {
       if (leader === null) {
         throw new ConflictError('agent_gone', agentGoneReason(null))
       }
@@ -146,12 +159,18 @@ export class RetryTask {
             ...round,
             status: 'working',
             leaderId: leader,
+            solo: true,
           },
           spawnSolo: leader,
         },
       ]
     }
-    return [distribute(plan, { ...task, ...round }, leader, round)]
+    return [
+      distribute(plan, { ...task, ...round }, leader, {
+        ...round,
+        solo: false,
+      }),
+    ]
   }
 }
 
@@ -160,7 +179,7 @@ const atReworkLimit = (task: TaskWithRun) =>
   task.reworks >= MAX_REWORKS &&
   task.failureReason === reworksReason(task.reworks + 1)
 
-/** A folha (subtarefa, Verificar ou Documentar) faz o mesmo papel de novo. */
+/** A folha (subtarefa, Verificar ou Documentar) faz o mesmo papel de novo, na sessão dela. */
 function leaf(plan: PlanWithTasks, task: TaskWithRun, role: TaskRunRole): Unit {
   return {
     task,
@@ -170,6 +189,7 @@ function leaf(plan: PlanWithTasks, task: TaskWithRun, role: TaskRunRole): Unit {
       role,
       agentId: agentOfRole(task, role),
       note: noteOfRole(plan, task, role),
+      resume: true,
     },
   }
 }
@@ -183,7 +203,10 @@ function followChildren(task: TaskWithRun): Unit {
   }
 }
 
-/** O líder (de agora) distribui de novo, com a nota da reprova da rodada. */
+/**
+ * O líder (de agora) distribui de novo, com a nota da reprova da rodada, numa sessão nova: o
+ * líder pode ter mudado, e a sessão da tarefa pode ser de outro agente.
+ */
 function distribute(
   plan: PlanWithTasks,
   task: TaskWithRun,
@@ -203,6 +226,7 @@ function distribute(
       role: 'distribute',
       agentId: leader,
       note: noteOfRole(plan, task, 'distribute'),
+      resume: false,
     },
   }
 }

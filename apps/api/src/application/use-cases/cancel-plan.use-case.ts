@@ -1,9 +1,4 @@
-import {
-  PLAN_STATUSES,
-  type RunCancelCommand,
-  TASK_STATUSES,
-  type TaskStatus,
-} from '@capricorn/agents'
+import { PLAN_STATUSES, type RunCancelCommand } from '@capricorn/agents'
 import type { AuditLog } from '@capricorn/auth'
 import type { FeedRepository } from '@capricorn/database'
 
@@ -28,15 +23,6 @@ import {
   type PlanViewDeps,
 } from './plan-view.js'
 
-/** Tarefas que terminaram (entregues, falhas ou já canceladas): ficam como estão. */
-const CLOSED_TASK_STATUSES: readonly TaskStatus[] = [
-  'done',
-  'failed',
-  'cancelled',
-]
-const OPEN_TASK_STATUSES = TASK_STATUSES.filter(
-  (s) => !CLOSED_TASK_STATUSES.includes(s),
-)
 const OPEN_PLAN_STATUSES = PLAN_STATUSES.filter(
   (s) => !FINISHED_PLAN_STATUSES.includes(s),
 )
@@ -83,14 +69,12 @@ export class CancelPlan {
       if (!cancelled) {
         throw new ConflictError('plan_finished', PLAN_FINISHED_MESSAGE)
       }
-      for (const task of plan.tasks) {
-        await tx.plans.updateTask(
-          task.id,
-          { status: 'cancelled' },
-          { status: OPEN_TASK_STATUSES },
-        )
-      }
-      // relido depois de travar as tarefas: pega também a execução que um passo despachou agora
+      // pelo plano no banco, não pela leitura de antes: pega a subtarefa que o líder acabou de
+      // gravar. Em Postgres, a que entrou enquanto este update esperava a mãe destravar não está
+      // na foto dele; o segundo pega (e mais nenhuma nasce: a mãe já está cancelada)
+      await tx.plans.cancelOpenTasks(plan.id)
+      await tx.plans.cancelOpenTasks(plan.id)
+      // relido com as tarefas travadas: as execuções vivas de agora, inclusive a recém-despachada
       const current = (await tx.plans.listByProject(plan.projectId)).find(
         (p) => p.id === plan.id,
       )!

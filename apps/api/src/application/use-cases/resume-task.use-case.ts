@@ -83,6 +83,8 @@ function resumeUnit(plan: PlanWithTasks, task: TaskWithRun): Unit {
       role,
       agentId: agentOfRole(task, role),
       note: noteOfRole(plan, task, role),
+      // o agente do papel pendente é o da execução que parou: a sessão é dele
+      resume: true,
     },
   }
 }

@@ -9,6 +9,7 @@ import type {
 } from '@capricorn/database'
 
 import { ConflictError } from '../errors.js'
+import type { ErrorLogPort } from '../ports/outbound/error-log.port.js'
 import {
   assertCanSpend,
   type SpendingGateDeps,
@@ -47,6 +48,7 @@ export interface PlanTaskRedispatchDeps
   readonly agentRoles: TaskDispatchDeps['agentRoles']
   readonly projects: PlanViewDeps['projects'] & TaskDispatchDeps['projects']
   readonly advancePlans: Pick<AdvancePlans, 'advance'>
+  readonly log: ErrorLogPort
   readonly audit: AuditLog
 }
 
@@ -56,11 +58,16 @@ export interface Unit {
   /** A guarda: a tarefa ainda neste status e sem execução atual. */
   readonly from: TaskStatus
   readonly patch: TaskUpdate
-  /** O papel a despachar, com `--resume` da sessão da tarefa. */
+  /** O papel a despachar (numa execução nova). */
   readonly dispatch?: {
     readonly role: TaskRunRole
     readonly agentId: string | null
     readonly note: string | null
+    /**
+     * Retoma a sessão da tarefa (`--resume`). Só quando quem recebe é o dono dela (o mesmo agente
+     * do passo que parou): a sessão de outro agente nunca passa adiante.
+     */
+    readonly resume: boolean
   }
   /** Squad de um: a subtarefa nova do líder (o passo seguinte a despacha). */
   readonly spawnSolo?: string
@@ -112,7 +119,7 @@ export async function openPlanToRedispatch(
 /**
  * Grava os passos destravados numa transação só e entrega os despachos depois: para cada um, o
  * `update` com a guarda (status e nenhuma execução atual), o despacho (execução nova, `runId`
- * novo, `resumeSessionId` da sessão da tarefa) e a subtarefa solo; o plano volta a `running` a
+ * novo, `resumeSessionId` da sessão da tarefa quando ela é do agente) e a subtarefa solo; o plano volta a `running` a
  * partir de `planFrom`. Antes, as leituras do despacho e o portão do gasto (402 sem crédito) e
  * o agente do papel (saiu → 409 `agent_gone`). Guarda perdida (outro clique, ou o varredor
  * mexeu antes) desfaz tudo e dá `conflict`. Depois, a auditoria e o passo do plano na hora.
@@ -173,7 +180,7 @@ export async function redispatch(
     outcome: 'success',
     metadata: { planId: plan.id, ...options.audit.metadata },
   })
-  await advanceQuietly(deps.advancePlans, plan.id)
+  await advanceQuietly(deps, plan.id)
   return loadPlanView(deps, input)
 }
 
@@ -185,7 +192,7 @@ async function prepare(
   squads: readonly SquadView[],
   now: Date,
 ): Promise<PreparedDispatch> {
-  const { role, agentId, note } = unit.dispatch!
+  const { role, agentId, note, resume } = unit.dispatch!
   if (agentId === null) {
     throw new ConflictError('agent_gone', agentGoneReason(null))
   }
@@ -204,7 +211,7 @@ async function prepare(
       threadId: thread.id,
       role,
       agentId,
-      resume: true,
+      resume,
       note,
       resumedAfterExpiry,
     })
@@ -221,14 +228,14 @@ async function prepare(
   return prepared
 }
 
-/** O líder de agora do squad da tarefa (`null` sem squad ou sem líder). */
-export async function leaderNow(
+/** O squad da tarefa como está agora (líder de fato e membros); `undefined` se sumiu. */
+export async function squadNow(
   deps: Pick<PlanTaskRedispatchDeps, 'teams' | 'agentRoles'>,
   plan: PlanWithTasks,
   task: TaskWithRun,
-): Promise<string | null> {
+): Promise<SquadView | undefined> {
   const squads = (await loadTeamViews(deps, plan.companyId)).flatMap(
     (t) => t.squads,
   )
-  return squads.find((s) => s.id === task.squadId)?.leader?.id ?? null
+  return squads.find((s) => s.id === task.squadId)
 }

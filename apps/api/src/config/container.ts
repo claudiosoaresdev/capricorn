@@ -70,6 +70,7 @@ import {
 import { SystemClock } from '../adapters/outbound/system/system-clock.adapter.js'
 import { UuidIdGenerator } from '../adapters/outbound/system/uuid-id-generator.adapter.js'
 import type { AgentRepositories } from '../application/ports/outbound/agent-repositories.port.js'
+import type { ErrorLogPort } from '../application/ports/outbound/error-log.port.js'
 import type { RandomPort } from '../application/ports/outbound/random.port.js'
 import { RunHub } from '../application/services/run-hub.js'
 import { AdvancePlans } from '../application/use-cases/advance-plans.use-case.js'
@@ -231,6 +232,16 @@ export function logEmailPreview(
   }
 }
 
+/** Erro que não volta para quem pediu (ex.: o passo do plano depois de iniciar): uma linha. */
+export function errorLog(write: (line: string) => void): ErrorLogPort {
+  return {
+    error(message, error) {
+      const detail = error instanceof Error ? error.message : String(error)
+      write(`[api] ${message}: ${detail}\n`)
+    },
+  }
+}
+
 /** E-mail em segundo plano que falhou: método e mensagem, sem o destinatário. */
 export function logEmailFailure(
   write: (line: string) => void,
@@ -291,7 +302,11 @@ function createAgentUseCases(
     ids,
   }
   const advancePlans = new AdvancePlans(planDeps)
-  const planActions = { ...planDeps, advancePlans }
+  const planActions = {
+    ...planDeps,
+    advancePlans,
+    log: errorLog(process.stderr.write.bind(process.stderr)),
+  }
   return {
     runHub,
     createProject: new CreateProject({

@@ -1053,6 +1053,19 @@ export function createInMemoryAgentRepositories(
             }
           })
       },
+      async cancelOpenTasks(planId) {
+        let count = 0
+        for (const t of data.tasks.values()) {
+          if (
+            t.planId === planId &&
+            !['done', 'failed', 'cancelled'].includes(t.status)
+          ) {
+            t.status = 'cancelled'
+            count++
+          }
+        }
+        return count
+      },
       async countWaitingLeader(companyId) {
         const counts = new Map<string, number>()
         for (const t of data.tasks.values()) {

@@ -4,6 +4,7 @@ import type { FeedRepository } from '@capricorn/database'
 import { ConflictError } from '../errors.js'
 import type { AgentRepositories } from '../ports/outbound/agent-repositories.port.js'
 import type { ClockPort } from '../ports/outbound/clock.port.js'
+import type { ErrorLogPort } from '../ports/outbound/error-log.port.js'
 import { systemPostText } from '../services/feed-posts.js'
 import type { AdvancePlans } from './advance-plans.use-case.js'
 import {
@@ -21,11 +22,15 @@ import {
 } from './plan-view.js'
 import { PROJECT_WITHOUT_RUNNER_MESSAGE } from './send-chat-message.use-case.js'
 
+const notAwaitingStart = () =>
+  new ConflictError('plan_not_awaiting_start', PLAN_NOT_AWAITING_START_MESSAGE)
+
 export interface StartPlanDeps extends PlanViewDeps, RunnerOfProjectDeps {
   readonly feed: PlanViewDeps['feed'] &
     Pick<FeedRepository, 'findOrCreateGeneral' | 'createTaskThread'>
   readonly transaction: AgentRepositories['transaction']
   readonly advancePlans: Pick<AdvancePlans, 'advance'>
+  readonly log: ErrorLogPort
   readonly audit: AuditLog
   readonly clock: ClockPort
 }
@@ -42,6 +47,8 @@ export class StartPlan {
 
   async execute(input: PlanInput): Promise<PlanView> {
     const plan = await openPlanToRun(this.deps, input)
+    // já começou ou foi substituído: isso vale antes do computador (a transição confere de novo)
+    if (plan.status !== 'awaiting_start') throw notAwaitingStart()
     const { runnerId } = await runnerOfProject(this.deps, plan.projectId)
     if (runnerId === null) {
       throw new ConflictError(
@@ -57,12 +64,7 @@ export class StartPlan {
         ['awaiting_start'],
         { status: 'running', startedByUserId: input.userId, startedAt: now },
       )
-      if (!started) {
-        throw new ConflictError(
-          'plan_not_awaiting_start',
-          PLAN_NOT_AWAITING_START_MESSAGE,
-        )
-      }
+      if (!started) throw notAwaitingStart()
       const general = await tx.feed.findOrCreateGeneral(
         plan.companyId,
         plan.projectId,
@@ -99,7 +101,7 @@ export class StartPlan {
       outcome: 'success',
       metadata: { projectId: plan.projectId, slug: plan.slug },
     })
-    await advanceQuietly(this.deps.advancePlans, plan.id)
+    await advanceQuietly(this.deps, plan.id)
     return loadPlanView(this.deps, input)
   }
 }

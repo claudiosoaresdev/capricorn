@@ -606,6 +606,8 @@ describe('stepPlan · work task reviewing', () => {
           currentRunId: null,
           status: 'failed',
           failureReason: reworksReason(MAX_REWORKS + 1),
+          // a nota fica para o "Tentar de novo" abrir a rodada seguinte com ela
+          reworkNote: 'De novo',
         },
       },
       {
@@ -1065,6 +1067,7 @@ describe('stepPlan · verify', () => {
     expect(updateOf(actions, 't2')?.patch).toEqual({
       status: 'failed',
       failureReason: '3 reprovas',
+      reworkNote: 'Não',
     })
     expect(ofKind(actions, 'post')).toContainEqual({
       kind: 'post',

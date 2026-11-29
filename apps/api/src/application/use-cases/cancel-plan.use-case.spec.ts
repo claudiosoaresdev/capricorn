@@ -186,6 +186,38 @@ describe('CancelPlan', () => {
     expect(repos.data.plans.get(plan.id)!.status).toBe('cancelled')
   })
 
+  it('a subtask the leader created between the read and the transaction is cancelled too, and its run stopped', async () => {
+    const work = midPlan()
+    const late = new CancelPlan({
+      ...deps,
+      users: {
+        // o líder grava as subtarefas (e uma já despachada) depois da leitura do plano
+        findById: async (id) => {
+          const [sub] = await repos.plans.createSubtasks(work.id, [
+            { title: 'Tarde', detail: '', assigneeId: 'kim' },
+          ])
+          setTask(repos, sub!.id, { status: 'working' })
+          seedTaskRun(repos, sub!, {
+            id: 'run-tarde',
+            agentId: 'kim',
+            role: 'work',
+            status: 'queued',
+          })
+          return deps.users.findById(id)
+        },
+      },
+    })
+
+    await late.execute(input())
+
+    expect(subtasksOf(repos, work.id).map((s) => s.status)).toEqual([
+      'cancelled',
+    ])
+    expect(commands('run.cancel').map((c) => c.payload)).toEqual([
+      { type: 'run.cancel', runId: 'run-tarde' },
+    ])
+  })
+
   it('cancel twice → 409 plan_finished; a finished plan too', async () => {
     await useCase.execute(input())
     await expect(useCase.execute(input())).rejects.toEqual(

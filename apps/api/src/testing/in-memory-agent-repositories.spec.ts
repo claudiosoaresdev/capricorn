@@ -679,6 +679,10 @@ describe('plans (em memória)', () => {
       new Map([['s1', 1]]),
     )
     expect(await repos.plans.countWaitingLeader('outra')).toEqual(new Map())
+
+    await repos.plans.updateTask(sub!.id, { status: 'done' })
+    expect(await repos.plans.cancelOpenTasks(plan.id)).toBe(2)
+    expect(await repos.plans.cancelOpenTasks(plan.id)).toBe(0)
   })
 })
 

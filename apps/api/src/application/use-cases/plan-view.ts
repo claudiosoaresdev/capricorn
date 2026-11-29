@@ -19,6 +19,7 @@ import type {
   TeamRepository,
 } from '@capricorn/database'
 
+import type { ErrorLogPort } from '../ports/outbound/error-log.port.js'
 import { ROLE_FALLBACK_TITLE } from '../services/agent-brief.js'
 import type { PermissionApprovalPayload } from '../services/agent-permissions.js'
 import { permissionPostText } from '../services/feed-posts.js'
@@ -189,17 +190,20 @@ export async function loadPlanView(
 }
 
 /**
- * Depois de gravar, o passo do plano na hora. Falhar aqui não desfaz o que a pessoa fez: o
- * varredor tenta de novo em 5 s (e põe o erro no log).
+ * Depois de gravar, o passo do plano na hora. Falhar aqui não desfaz o que a pessoa fez: o erro
+ * vai para o log e o varredor tenta de novo em 5 s.
  */
 export async function advanceQuietly(
-  advancePlans: { advance(planId: string): Promise<void> },
+  deps: {
+    readonly advancePlans: { advance(planId: string): Promise<void> }
+    readonly log: ErrorLogPort
+  },
   planId: string,
 ): Promise<void> {
   try {
-    await advancePlans.advance(planId)
-  } catch {
-    // o varredor tenta de novo na próxima rodada
+    await deps.advancePlans.advance(planId)
+  } catch (error) {
+    deps.log.error(`plano ${planId}: o passo depois da ação falhou`, error)
   }
 }
 

@@ -191,7 +191,17 @@ export function planDeps(
     clock: { now: () => PLAN_NOW },
     ids: { next: () => `id-${++ids}` },
   }
-  return { ...base, advancePlans: new AdvancePlans(base) }
+  return {
+    ...base,
+    advancePlans: new AdvancePlans(base),
+    /** O que `advanceQuietly` engoliu (a mensagem e o erro). */
+    log: {
+      errors: [] as [string, unknown][],
+      error(message: string, error: unknown) {
+        this.errors.push([message, error])
+      },
+    },
+  }
 }
 
 /**

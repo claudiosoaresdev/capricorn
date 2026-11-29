@@ -153,6 +153,24 @@ describe('StartPlan', () => {
     expect(repos.data.plans.get(plan.id)!.status).toBe('replaced')
   })
 
+  it('a plan already started in a project without a computer → 409 plan_not_awaiting_start, not project_without_runner', async () => {
+    const other = await seedPlan(repos, {
+      projectId: 'p2',
+      chatId: 'chat-2',
+      slug: 'app',
+      status: 'running',
+    })
+
+    await expect(
+      useCase.execute(input({ projectId: 'p2', planId: other.id })),
+    ).rejects.toEqual(
+      new ConflictError(
+        'plan_not_awaiting_start',
+        PLAN_NOT_AWAITING_START_MESSAGE,
+      ),
+    )
+  })
+
   it('member of the project can start, member outside → 404', async () => {
     const outsider = abilityOf('member', ['p2'], 'user-duda')
     await expect(
@@ -209,8 +227,9 @@ describe('StartPlan', () => {
   })
 
   it('a first step that fails does not undo the start (the sweeper tries again)', async () => {
+    const deps = planDeps(repos, { audit, hub })
     const failing = new StartPlan({
-      ...planDeps(repos, { audit, hub }),
+      ...deps,
       advancePlans: {
         advance: () => Promise.reject(new Error('runner caiu')),
       },
@@ -220,5 +239,12 @@ describe('StartPlan', () => {
 
     expect(view.status).toBe('running')
     expect(view.tasks[0]!.status).toBe('pending')
+    // o erro vai para o log
+    expect(deps.log.errors).toEqual([
+      [
+        `plano ${plan.id}: o passo depois da ação falhou`,
+        new Error('runner caiu'),
+      ],
+    ])
   })
 })

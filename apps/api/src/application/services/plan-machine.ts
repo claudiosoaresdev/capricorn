@@ -378,9 +378,11 @@ class PlanStepper {
   /** Reprovação (do líder ou do Verificar): de volta ao líder com a nota, ou Falhou no teto. */
   private rework(t: Live, note: string | null): void {
     if (t.reworks >= MAX_REWORKS) {
+      // a nota da última reprova fica: o "Tentar de novo" abre a rodada seguinte com ela
       this.update(t, {
         status: 'failed',
         failureReason: reworksReason(t.reworks + 1),
+        reworkNote: note,
       })
       this.post(
         t,
