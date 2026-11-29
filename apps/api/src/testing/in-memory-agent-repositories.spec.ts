@@ -242,8 +242,14 @@ describe('teams (em memória)', () => {
       leaderId: null,
     })
 
+    // kim está em `content`: volta para `launches`, é fixado e "muda" para o mesmo squad
+    expect(
+      await repos.teams.moveAgent({ agentId: 'kim', squadId: launches }),
+    ).toEqual({ fromSquadId: content })
     await pin(launches, 'kim')
-    await repos.teams.moveAgent({ agentId: 'kim', squadId: launches })
+    expect(
+      await repos.teams.moveAgent({ agentId: 'kim', squadId: launches }),
+    ).toEqual({ fromSquadId: launches })
     expect(await repos.teams.findSquad(launches)).toMatchObject({
       leaderMode: 'manual',
       leaderId: 'kim',
@@ -256,6 +262,19 @@ describe('teams (em memória)', () => {
     await expect(
       repos.teams.moveAgent({ agentId: 'nada', squadId: launches }),
     ).rejects.toThrow('agente nada não existe')
+  })
+
+  it('moveAgent do líder fixo para outro squad limpa o líder do squad de origem', async () => {
+    const { launches, content } = await seed()
+    await pin(launches, 'kim')
+
+    await repos.teams.moveAgent({ agentId: 'kim', squadId: content })
+
+    expect(await repos.teams.findSquad(launches)).toMatchObject({
+      leaderMode: 'auto',
+      leaderId: null,
+    })
+    expect(repos.data.squads.get(launches)!.leaderSetByUserId).toBeNull()
   })
 
   it('listTree traz o líder fixo, quem fixou e criou, e as execuções do agente', async () => {
