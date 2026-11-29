@@ -1,17 +1,20 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { CompanyRole } from '@/lib/api/types'
+import type { CompanyRole, ProjectPermissionsView } from '@/lib/api/types'
+import { listTeams } from '@/services/agents.service'
 import {
   getProjectPermissions,
+  grantException,
   revokeException,
+  setPermissionCell,
 } from '@/services/project-permissions.service'
 import { listProjects } from '@/services/projects.service'
 import { getCurrentUser } from '@/services/session.service'
 import { useCompanyStore } from '@/stores/company-store'
 import { useProjectStore } from '@/stores/project-store'
 import { apiError } from '@/testing/api-error'
-import { sessionAs } from '@/testing/hire-fixtures'
+import { marketingTeams, sessionAs } from '@/testing/hire-fixtures'
 import {
   defaultMatrix,
   exceptionItem,
@@ -25,9 +28,12 @@ import { AgentPermissionsView } from './agent-permissions-view'
 vi.mock('next/navigation', () => ({ useParams: () => ({ companyId: 'c1' }) }))
 vi.mock('@/services/session.service', () => ({ getCurrentUser: vi.fn() }))
 vi.mock('@/services/projects.service', () => ({ listProjects: vi.fn() }))
+vi.mock('@/services/agents.service', () => ({ listTeams: vi.fn() }))
 vi.mock('@/services/project-permissions.service', () => ({
   getProjectPermissions: vi.fn(),
   revokeException: vi.fn(),
+  setPermissionCell: vi.fn(),
+  grantException: vi.fn(),
 }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
@@ -36,14 +42,22 @@ const session = vi.mocked(getCurrentUser)
 const projects = vi.mocked(listProjects)
 const getPermissions = vi.mocked(getProjectPermissions)
 const revoke = vi.mocked(revokeException)
+const setCell = vi.mocked(setPermissionCell)
+const grant = vi.mocked(grantException)
+const teams = vi.mocked(listTeams)
 
+/** O rótulo de cada célula: o do botão (editável) ou o da própria célula. */
 const cellsOf = (rank: string) => {
   const header = screen.getByRole('rowheader', { name: new RegExp(rank) })
   const row = header.closest('tr')
   if (!row) throw new Error(rank)
   return within(row)
     .getAllByRole('cell')
-    .map((cell) => cell.getAttribute('aria-label'))
+    .map(
+      (cell) =>
+        cell.querySelector('button')?.getAttribute('aria-label') ??
+        cell.getAttribute('aria-label'),
+    )
 }
 
 const pip = exceptionItem({
@@ -55,9 +69,19 @@ const pip = exceptionItem({
   reason: 'rank_dropped',
 })
 
-function renderView(role: CompanyRole = 'owner') {
+function renderView(role: CompanyRole = 'owner', searchParams?: string) {
   session.mockResolvedValue(sessionAs(role, role === 'member' ? ['p1'] : []))
-  return renderWithProviders(<AgentPermissionsView companyId="c1" />)
+  return renderWithProviders(<AgentPermissionsView companyId="c1" />, {
+    searchParams,
+  })
+}
+
+const withMatrix = (
+  change: (matrix: ProjectPermissionsView['matrix']) => void,
+) => {
+  const matrix = defaultMatrix()
+  change(matrix)
+  return permissionsView({ matrix })
 }
 
 describe('AgentPermissionsView', () => {
@@ -66,14 +90,18 @@ describe('AgentPermissionsView', () => {
     useCompanyStore.setState({ lastCompanyId: null })
     useProjectStore.setState({ lastProjectIdByCompany: { c1: 'p2' } })
     projects.mockResolvedValue(threeProjects())
+    teams.mockResolvedValue(marketingTeams)
+    // o cmdk rola o item ativo para a vista; o jsdom não tem scrollIntoView
+    Element.prototype.scrollIntoView = vi.fn()
     const matrix = defaultMatrix()
     matrix.ELITE.PUSH = 'deny'
+    matrix.ELITE.MERGE = 'deny'
     getPermissions.mockResolvedValue(
       permissionsView({ matrix, exceptions: [exceptionItem()], fallen: [pip] }),
     )
   })
 
-  it('matriz do projeto atual: ✓, "Pede" e "—" por rank e ação', async () => {
+  it('matriz do projeto atual: ✓, ! e — por rank e ação', async () => {
     renderView()
 
     expect(
@@ -84,7 +112,9 @@ describe('AgentPermissionsView', () => {
       screen.getByRole('heading', { name: 'Permissões dos agentes' }),
     ).toBeDefined()
     expect(
-      screen.getByText(/Neste projeto você só pode tirar permissões/),
+      screen.getByText(
+        'O padrão vem do rank. Clique numa célula para trocar: ✓ pode, ! pede na Sua vez, — não pode. A mudança vale na próxima vez que o agente rodar.',
+      ),
     ).toBeDefined()
     expect(
       (screen.getByRole('combobox', { name: 'Projeto' }) as HTMLSelectElement)
@@ -104,16 +134,29 @@ describe('AgentPermissionsView', () => {
     ])
     // acima do rank vira pedido na Sua vez
     expect(cellsOf('Operador')).toEqual([
-      'Pode',
-      'Pode',
-      'Pede',
-      'Pede',
-      'Pede',
-      'Pede',
-      'Pede',
+      'Operador · Lê: pode. Clique para mudar para pede na Sua vez.',
+      'Operador · Edita: pode. Clique para mudar para pede na Sua vez.',
+      'Operador · Comandos: pede na Sua vez. Clique para mudar para não pode.',
+      'Operador · Push: pede na Sua vez. Clique para mudar para não pode.',
+      'Operador · Merge: pede na Sua vez. Segue o rank.',
+      'Operador · Planos: pede na Sua vez. Segue o rank.',
+      'Operador · Contratar: sempre pede na Sua vez.',
     ])
     // o projeto tirou o push da Elite
-    expect(cellsOf('Elite')[3]).toBe('Não pode')
+    expect(cellsOf('Elite')[3]).toBe(
+      'Elite · Push: não pode. Clique para mudar para pode.',
+    )
+    expect(cellsOf('Elite')[4]).toBe('Elite · Merge: não pode. Segue o rank.')
+    // Merge, Planos e Contratar seguem o rank: não são botões
+    expect(
+      screen.queryByRole('button', { name: /Merge|Planos|Contratar/ }),
+    ).toBeNull()
+    expect(
+      screen.getByText(
+        'Merge, Planos e Contratar seguem o rank e não mudam por projeto. Contratar sempre pede na Sua vez.',
+      ),
+    ).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Dar exceção' })).toBeDefined()
     expect(screen.queryByText(/só leitura/)).toBeNull()
     expect(screen.queryByText(/Você é Membro/)).toBeNull()
   })
@@ -147,7 +190,9 @@ describe('AgentPermissionsView', () => {
     ).toBeDefined()
     expect(screen.getByText('Exceções neste projeto · 3')).toBeDefined()
     expect(
-      screen.getByText('Marcado por Ana em 20/11 · cai se Rook perder rank'),
+      screen.getByText(
+        'Dada por Ana em 20/11 · vale enquanto Rook for Especialista ou mais',
+      ),
     ).toBeDefined()
 
     const rook = screen.getByRole('button', {
@@ -201,6 +246,128 @@ describe('AgentPermissionsView', () => {
       ),
     ).toBeDefined()
     expect(screen.queryByRole('button', { name: /Revogar/ })).toBeNull()
+    // sem botões na matriz nem "Dar exceção"
+    expect(screen.queryByRole('button', { name: /Clique para/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Dar exceção' })).toBeNull()
+    expect(cellsOf('Recruta')[0]).toBe('Recruta · Lê: pode.')
+    expect(cellsOf('Recruta')[4]).toBe(
+      'Recruta · Merge: pede na Sua vez. Segue o rank.',
+    )
+  })
+
+  it('Dono clica numa célula: grava o próximo nível e mostra o que voltou', async () => {
+    getPermissions.mockResolvedValue(
+      withMatrix((matrix) => {
+        matrix.RECRUIT.EDIT = 'deny'
+      }),
+    )
+    let finish = (_: ProjectPermissionsView) => {}
+    setCell.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    renderView()
+
+    const cell = await screen.findByRole('button', {
+      name: 'Recruta · Edita: não pode. Clique para mudar para pode.',
+    })
+    fireEvent.click(cell)
+
+    await waitFor(() =>
+      expect(setCell).toHaveBeenCalledWith('c1', 'p2', {
+        rank: 'RECRUIT',
+        action: 'EDIT',
+        level: 'allow',
+      }),
+    )
+    // já mostra o próximo enquanto grava
+    expect(
+      await screen.findByRole('button', {
+        name: 'Recruta · Edita: pode. Clique para mudar para pede na Sua vez.',
+      }),
+    ).toBeDefined()
+
+    const saved = withMatrix((matrix) => {
+      matrix.RECRUIT.EDIT = 'allow'
+    })
+    getPermissions.mockResolvedValue(saved)
+    finish(saved)
+
+    await waitFor(() => expect(getPermissions).toHaveBeenCalledTimes(2))
+    expect(cellsOf('Recruta')[1]).toBe(
+      'Recruta · Edita: pode. Clique para mudar para pede na Sua vez.',
+    )
+  })
+
+  it('falha ao gravar a célula: toast e a célula volta', async () => {
+    setCell.mockRejectedValueOnce(apiError(500, 'boom'))
+    renderView()
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Recruta · Lê: pode. Clique para mudar para pede na Sua vez.',
+      }),
+    )
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Não deu para salvar a mudança. Tente de novo.',
+      ),
+    )
+    expect(cellsOf('Recruta')[0]).toBe(
+      'Recruta · Lê: pode. Clique para mudar para pede na Sua vez.',
+    )
+  })
+
+  it('falha conhecida ao gravar a célula: a mensagem do código', async () => {
+    setCell.mockRejectedValueOnce(apiError(403, 'forbidden'))
+    renderView()
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Lenda · Push: pode. Clique para mudar para pede na Sua vez.',
+      }),
+    )
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Você não tem permissão para fazer isso.',
+      ),
+    )
+  })
+
+  it('Dar exceção: abre o diálogo, grava e a lista recarrega', async () => {
+    grant.mockResolvedValueOnce({ id: 'e9' })
+    renderView()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Dar exceção' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Dar exceção' })
+    fireEvent.click(within(dialog).getByRole('combobox', { name: 'Agente' }))
+    fireEvent.click(await screen.findByRole('option', { name: /Vera/ }))
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Comandos' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dar exceção' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(grant).toHaveBeenCalledWith('c1', 'p2', {
+      agentId: 'a9',
+      action: 'RUN_COMMAND',
+    })
+    await waitFor(() => expect(getPermissions).toHaveBeenCalledTimes(2))
+  })
+
+  it('?projectId na URL escolhe o projeto', async () => {
+    renderView('owner', '?projectId=p3')
+
+    await waitFor(() => expect(getPermissions).toHaveBeenCalledWith('c1', 'p3'))
+    expect(getPermissions).not.toHaveBeenCalledWith('c1', 'p2')
+    expect(
+      (
+        (await screen.findByRole('combobox', {
+          name: 'Projeto',
+        })) as HTMLSelectElement
+      ).value,
+    ).toBe('p3')
   })
 
   it('as que caíram: selo "Caiu" ou "Revogada"', async () => {

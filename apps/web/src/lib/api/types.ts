@@ -321,6 +321,22 @@ export type PermissionMatrix = Record<
   Record<MatrixAction, MatrixDecision>
 >
 
+/** As colunas que o projeto muda (`PUT …/permissions/matrix`); Merge, Planos e Contratar seguem o rank. */
+export type EditableMatrixAction = 'READ' | 'EDIT' | 'RUN_COMMAND' | 'PUSH'
+
+/** `PUT …/permissions/matrix`: o nível já escolhido (o clique manda o próximo). */
+export type SetPermissionCellInput = {
+  rank: MatrixRank
+  action: EditableMatrixAction
+  level: MatrixDecision
+}
+
+/** `POST …/permissions/exceptions`. */
+export type GrantExceptionInput = {
+  agentId: string
+  action: EditableMatrixAction
+}
+
 /** Uma exceção "Sempre para" do projeto; datas em ISO, `agentRank` é o de hoje. */
 export type PermissionExceptionItem = {
   id: string

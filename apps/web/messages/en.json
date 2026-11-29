@@ -48,7 +48,8 @@
       "runner_offline": "Turn on the runner on this computer to open a folder.",
       "project_exists": "This folder is already a company project.",
       "folder_not_found": "Folder not found",
-      "exception_already_revoked": "This exception was already revoked."
+      "exception_already_revoked": "This exception was already revoked.",
+      "exception_exists": "This agent already has this exception in this project."
     },
     "rateLimited": {
       "title": "Too many attempts",
@@ -743,7 +744,7 @@
     },
     "permissions": {
       "title": "Agent permissions",
-      "description": "The default comes from the rank. In this project you can only take permissions away. What the agent can't do becomes a request in Your turn.",
+      "description": "The default comes from the rank. Click a cell to change it: ✓ can, ! asks in Your turn, — can't. The change applies the next time the agent runs.",
       "memberNote": "You're a Member: you can look, but only Owners and Admins change permissions and exceptions.",
       "project": "Project",
       "noProject": "No project",
@@ -767,16 +768,25 @@
         "plan": "Plans",
         "hire": "Hire"
       },
-      "cell": {
-        "allow": "Can",
-        "deny": "Can't",
-        "ask": "Asks"
+      "states": {
+        "allow": "can",
+        "ask": "asks in Your turn",
+        "deny": "can't"
       },
+      "cellLabel": "{rank} · {action}: {state}. Click to change to {next}.",
+      "cellTooltip": "{rank} · {action}: {state}",
+      "cellNext": "Click for: {next}",
+      "readCellLabel": "{rank} · {action}: {state}.",
+      "lockedCellLabel": "{rank} · {action}: {state}. Follows the rank.",
+      "hireCellLabel": "{rank} · {action}: always asks in Your turn.",
+      "lockedHint": "Merge, Plans and Hire follow the rank and don't change per project. Hire always asks in Your turn.",
+      "saveError": "Couldn't save the change. Try again.",
       "exceptions": {
         "title": "Exceptions in this project · {count}",
         "empty": "No exceptions in this project.",
+        "grant": "Grant exception",
         "active": "{agent} · {rank} can {action}",
-        "grantedBy": "Set by {person} on {date} · drops if {agent} loses rank",
+        "grantedBy": "Granted by {person} on {date} · valid while {agent} is {rank} or above",
         "revoke": "Revoke",
         "revokeLabel": "Revoke: {agent} can {action}",
         "fallenTitle": "{agent} · {rank} could {action}",
@@ -794,6 +804,18 @@
           "PLAN": "plan",
           "HIRE": "hire"
         }
+      },
+      "grant": {
+        "title": "Grant exception",
+        "description": "The agent takes the action without asking in this project, even where the matrix says can't. Valid while it doesn't drop in rank.",
+        "agent": "Agent",
+        "agentPlaceholder": "Choose an agent",
+        "noAgents": "No agents in the company.",
+        "action": "Action",
+        "note": "Applies the next time the agent runs.",
+        "cancel": "Cancel",
+        "confirm": "Grant exception",
+        "error": "Couldn't grant the exception. Try again."
       }
     },
     "notMember": "You are not part of this company."

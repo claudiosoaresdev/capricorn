@@ -33,6 +33,7 @@ export const apiErrorCodes = [
   'project_exists',
   'folder_not_found',
   'exception_already_revoked',
+  'exception_exists',
 ] as const
 
 export type ApiErrorCode = (typeof apiErrorCodes)[number]

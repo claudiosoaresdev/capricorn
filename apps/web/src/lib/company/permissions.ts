@@ -34,6 +34,10 @@ export type CompanyPermissions = {
   openFolder: boolean
   /** "Revogar" uma exceção "Sempre para" do projeto (Dono/Admin). */
   revokeException: boolean
+  /** Clicar nas células editáveis da matriz do projeto (Dono/Admin). */
+  editPermissions: boolean
+  /** "Dar exceção" no projeto (Dono/Admin). */
+  grantException: boolean
 }
 
 /**
@@ -76,5 +80,7 @@ export function companyPermissions(
     editLimits: ability.can('update', 'Budget'),
     openFolder: ability.can('create', 'Project'),
     revokeException: ability.can('revoke', 'PermissionException'),
+    editPermissions: ability.can('update', 'ProjectRankRestriction'),
+    grantException: ability.can('create', 'PermissionException'),
   }
 }

@@ -3,10 +3,13 @@
 import { useState } from 'react'
 import { useFormatter, useTranslations } from 'next-intl'
 
+import { useMutationState } from '@tanstack/react-query'
 import { cn } from 'cn'
-import { CheckIcon, LockIcon } from 'lucide-react'
+import { CheckIcon, LockIcon, PlusIcon } from 'lucide-react'
+import { parseAsString, useQueryState } from 'nuqs'
 import { toast } from 'sonner'
 
+import { nextPermissionLevel } from '@capricorn/agents'
 import { AGENT_ACTIONS, RANK_ORDER, RANKS } from '@capricorn/authz'
 
 import { AgentFace } from '@/components/agent-face'
@@ -25,44 +28,65 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { useCompanyPermissions } from '@/hooks/use-company-permissions'
 import { useCurrentCompany } from '@/hooks/use-current-company'
 import { useCurrentProject } from '@/hooks/use-current-project'
 import { useProjectPermissions } from '@/hooks/use-project-permissions'
 import { useProjects } from '@/hooks/use-projects'
 import { useRevokeException } from '@/hooks/use-revoke-exception'
-import { errorMessageKey } from '@/lib/api/errors'
+import {
+  setPermissionCellMutationKey,
+  useSetPermissionCell,
+} from '@/hooks/use-set-permission-cell'
+import { errorCodeOf, errorMessageKey } from '@/lib/api/errors'
 import type {
   AgentRank,
+  EditableMatrixAction,
   MatrixAction,
   MatrixDecision,
   MatrixRank,
   PermissionExceptionItem,
+  SetPermissionCellInput,
 } from '@/lib/api/types'
 
 import { SettingsHeader } from '../../../../_components/settings-header'
+import {
+  EDITABLE_ACTIONS,
+  GrantExceptionDialog,
+} from './grant-exception-dialog'
 
 const lowerRank = (rank: MatrixRank) => rank.toLowerCase() as AgentRank
 const upper = <T extends string>(value: T) =>
   value.toUpperCase() as Uppercase<T>
+const lowerAction = (action: MatrixAction) =>
+  action.toLowerCase() as Lowercase<MatrixAction>
 
-/** Marca da célula (Paper): caixa marcada, "Pede" ou "—". Só leitura. */
+const isEditable = (action: MatrixAction): action is EditableMatrixAction =>
+  (EDITABLE_ACTIONS as readonly string[]).includes(action)
+
+/**
+ * Marca da célula (Paper): ✓ pode, ! pede na Sua vez, — não pode. Nas colunas
+ * que seguem o rank (`locked`), a marca fica apagada.
+ */
 function CellMark({
   value,
-  muted,
+  locked,
 }: {
   value: MatrixDecision
-  /** Membro: a caixa fica cinza (não muda nada). */
-  muted: boolean
+  locked: boolean
 }) {
-  const t = useTranslations('company.permissions.cell')
   if (value === 'allow') {
     return (
       <span
         aria-hidden="true"
         className={cn(
           'mx-auto flex size-4 items-center justify-center rounded-[3px] text-on-primary',
-          muted ? 'bg-text-muted' : 'bg-primary',
+          locked ? 'bg-text-disabled' : 'bg-primary',
         )}
       >
         <CheckIcon className="size-2.5" strokeWidth={3.5} />
@@ -71,17 +95,27 @@ function CellMark({
   }
   if (value === 'ask') {
     return (
-      <Badge
+      <span
         aria-hidden="true"
-        shape="tag"
-        className="h-5 bg-primary-bg px-[7px] text-xs font-semibold text-primary-text"
+        className={cn(
+          'mx-auto flex size-4 items-center justify-center rounded-[3px] border-[1.5px] font-sans text-[11px] leading-3 font-bold',
+          locked
+            ? 'border-border-hover text-text-muted'
+            : 'border-warn bg-warn-bg text-warn-text',
+        )}
       >
-        {t('ask')}
-      </Badge>
+        !
+      </span>
     )
   }
   return (
-    <span aria-hidden="true" className="text-sm text-text-muted">
+    <span
+      aria-hidden="true"
+      className={cn(
+        'text-sm leading-sm',
+        locked ? 'text-text-disabled' : 'text-text-muted',
+      )}
+    >
       —
     </span>
   )
@@ -119,6 +153,7 @@ function ExceptionRow({
       person: item.grantedByName,
       date: day(item.createdAt),
       agent,
+      rank,
     })
   }
 
@@ -177,19 +212,113 @@ function ExceptionRow({
   )
 }
 
+/** Célula clicável (Lê, Edita, Comandos, Push): cicla pode → pede → não pode. */
+function EditableCell({
+  rank,
+  action,
+  value,
+  onCycle,
+}: {
+  rank: AgentRank
+  action: EditableMatrixAction
+  value: MatrixDecision
+  onCycle: (level: MatrixDecision) => void
+}) {
+  const t = useTranslations('company.permissions')
+  const next = nextPermissionLevel(value)
+  const names = {
+    rank: t(`ranks.${rank}`),
+    action: t(`actions.${lowerAction(action)}`),
+    state: t(`states.${value}`),
+    next: t(`states.${next}`),
+  }
+  return (
+    <TableCell className="h-11 px-0 py-0 text-center">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            aria-label={t('cellLabel', names)}
+            onClick={() => onCycle(next)}
+            className="mx-auto h-8 w-10 rounded-sm border border-transparent p-0 hover:border-border-hover hover:bg-tint-hover focus-visible:border-transparent focus-visible:shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-focus)] focus-visible:ring-0 dark:hover:bg-tint-hover"
+          >
+            <CellMark value={value} locked={false} />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent className="flex-col items-start gap-0.5 rounded-sm bg-text px-2.5 py-2 whitespace-nowrap shadow-[0_8px_20px_#16121C24] [&>svg]:hidden">
+          <span className="text-xs font-semibold text-on-dark">
+            {t('cellTooltip', names)}
+          </span>
+          <span className="text-xs text-text-disabled">
+            {t('cellNext', names)}
+          </span>
+        </TooltipContent>
+      </Tooltip>
+    </TableCell>
+  )
+}
+
+/** Célula só de leitura: Membro, ou as colunas que seguem o rank. */
+function ReadCell({
+  rank,
+  action,
+  value,
+  locked,
+}: {
+  rank: AgentRank
+  action: MatrixAction
+  value: MatrixDecision
+  locked: boolean
+}) {
+  const t = useTranslations('company.permissions')
+  const names = {
+    rank: t(`ranks.${rank}`),
+    action: t(`actions.${lowerAction(action)}`),
+    state: t(`states.${value}`),
+  }
+  let label: string
+  if (action === 'HIRE') label = t('hireCellLabel', names)
+  else if (locked) label = t('lockedCellLabel', names)
+  else label = t('readCellLabel', names)
+  return (
+    <TableCell
+      aria-label={label}
+      title={label}
+      className={cn('h-11 px-0 py-0 text-center', locked && 'bg-fill-1')}
+    >
+      <CellMark value={value} locked={locked} />
+    </TableCell>
+  )
+}
+
 function PermissionsBody({
   companyId,
   projectId,
   canRevoke,
+  canEdit,
+  canGrant,
 }: {
   companyId: string
   projectId: string
   canRevoke: boolean
+  canEdit: boolean
+  canGrant: boolean
 }) {
   const t = useTranslations('company.permissions')
   const tCommon = useTranslations('common')
   const permissions = useProjectPermissions(companyId, projectId)
   const revoke = useRevokeException(companyId, projectId)
+  const setCell = useSetPermissionCell(companyId, projectId)
+  // o nível escolhido aparece na hora; se a gravação falhar, a célula volta
+  const pending = useMutationState({
+    filters: {
+      mutationKey: setPermissionCellMutationKey(companyId, projectId),
+      status: 'pending',
+    },
+    select: (mutation) => mutation.state.variables as SetPermissionCellInput,
+  })
+  const [granting, setGranting] = useState(false)
 
   if (permissions.isPending) {
     return <Skeleton className="h-64 w-full" />
@@ -211,78 +340,135 @@ function PermissionsBody({
         toast.error(tCommon(errorMessageKey(error)))
       },
     })
+  const valueOf = (rank: MatrixRank, action: MatrixAction) =>
+    [...pending]
+      .reverse()
+      .find((input) => input.rank === rank && input.action === action)?.level ??
+    matrix[rank][action]
+  const onCycle = (input: SetPermissionCellInput) =>
+    setCell.mutate(input, {
+      onError: (error) => {
+        toast.error(
+          errorCodeOf(error) === 'unknown'
+            ? t('saveError')
+            : tCommon(errorMessageKey(error)),
+        )
+      },
+    })
 
   return (
     <>
-      <Table variant="outline" className="min-w-[600px]">
-        <TableCaption className="sr-only">{t('caption')}</TableCaption>
-        <TableHeader>
-          <TableRow>
-            <TableHead
-              scope="col"
-              className="sticky left-0 h-9 w-[168px] bg-fill-1 px-3 font-mono text-2xs font-normal tracking-caps uppercase"
-            >
-              {t('rank')}
-            </TableHead>
-            {AGENT_ACTIONS.map((action) => (
+      <div className="flex flex-col gap-2.5">
+        <Table variant="outline" className="min-w-[600px]">
+          <TableCaption className="sr-only">{t('caption')}</TableCaption>
+          <TableHeader>
+            <TableRow>
               <TableHead
-                key={action}
                 scope="col"
-                className="h-9 w-[82px] px-0 text-center text-xs font-semibold"
+                className="sticky left-0 h-9 w-[168px] bg-fill-1 px-3 font-mono text-2xs font-normal tracking-caps uppercase"
               >
-                {t(`actions.${action}`)}
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {RANKS.map((rank) => (
-            <TableRow key={rank}>
-              <TableHead
-                scope="row"
-                className="sticky left-0 h-11 bg-surface px-3 py-0"
-              >
-                <span
-                  className={cn(
-                    'flex items-center gap-2 text-sm font-semibold',
-                    RANK_TEXT[rank],
-                  )}
-                >
-                  <span aria-hidden="true" className="font-mono text-2xs">
-                    {'▮'.repeat(RANK_ORDER[rank] + 1)}
-                  </span>
-                  {t(`ranks.${rank}`)}
-                </span>
+                {t('rank')}
               </TableHead>
               {AGENT_ACTIONS.map((action) => {
-                const value = matrix[upper(rank)][upper(action) as MatrixAction]
+                const locked = !isEditable(upper(action) as MatrixAction)
                 return (
-                  <TableCell
+                  <TableHead
                     key={action}
-                    aria-label={t(`cell.${value}`)}
-                    className="h-11 px-0 py-0 text-center"
+                    scope="col"
+                    className={cn(
+                      'h-9 w-[82px] px-0 text-center text-xs font-semibold',
+                      locked ? 'bg-fill-2 text-text-muted' : 'text-text',
+                    )}
                   >
-                    <CellMark value={value} muted={!canRevoke} />
-                  </TableCell>
+                    <span className="inline-flex items-center gap-1">
+                      {locked ? (
+                        <LockIcon aria-hidden="true" className="size-2.5" />
+                      ) : null}
+                      {t(`actions.${action}`)}
+                    </span>
+                  </TableHead>
                 )
               })}
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {RANKS.map((rank) => (
+              <TableRow key={rank}>
+                <TableHead
+                  scope="row"
+                  className="sticky left-0 h-11 bg-surface px-3 py-0"
+                >
+                  <span
+                    className={cn(
+                      'flex items-center gap-2 text-sm font-semibold',
+                      RANK_TEXT[rank],
+                    )}
+                  >
+                    <span aria-hidden="true" className="font-mono text-2xs">
+                      {'▮'.repeat(RANK_ORDER[rank] + 1)}
+                    </span>
+                    {t(`ranks.${rank}`)}
+                  </span>
+                </TableHead>
+                {AGENT_ACTIONS.map((lower) => {
+                  const action = upper(lower) as MatrixAction
+                  const value = valueOf(upper(rank), action)
+                  return canEdit && isEditable(action) ? (
+                    <EditableCell
+                      key={action}
+                      rank={rank}
+                      action={action}
+                      value={value}
+                      onCycle={(level) =>
+                        onCycle({ rank: upper(rank), action, level })
+                      }
+                    />
+                  ) : (
+                    <ReadCell
+                      key={action}
+                      rank={rank}
+                      action={action}
+                      value={value}
+                      locked={!isEditable(action)}
+                    />
+                  )
+                })}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        <p className="flex items-center gap-1.5 text-xs leading-xs text-text-muted">
+          <LockIcon aria-hidden="true" className="size-3 shrink-0" />
+          {t('lockedHint')}
+        </p>
+      </div>
 
       <section
         aria-labelledby="permission-exceptions"
         className="flex flex-col gap-2"
       >
-        <h2
-          id="permission-exceptions"
-          className="font-mono text-2xs tracking-caps text-text-muted uppercase"
-        >
-          {t('exceptions.title', {
-            count: exceptions.length + fallen.length,
-          })}
-        </h2>
+        <div className="flex min-h-7 items-center justify-between gap-3">
+          <h2
+            id="permission-exceptions"
+            className="font-mono text-2xs tracking-caps text-text-muted uppercase"
+          >
+            {t('exceptions.title', {
+              count: exceptions.length + fallen.length,
+            })}
+          </h2>
+          {canGrant ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setGranting(true)}
+              className="h-7 gap-1.5 rounded-sm border-border bg-surface px-2.5 text-xs font-semibold text-text"
+            >
+              <PlusIcon aria-hidden="true" className="size-3" />
+              {t('exceptions.grant')}
+            </Button>
+          ) : null}
+        </div>
         {exceptions.length + fallen.length === 0 ? (
           <p className="text-sm text-text-muted">{t('exceptions.empty')}</p>
         ) : (
@@ -301,15 +487,25 @@ function PermissionsBody({
           </ul>
         )}
       </section>
+
+      {canGrant ? (
+        <GrantExceptionDialog
+          companyId={companyId}
+          projectId={projectId}
+          open={granting}
+          onOpenChange={setGranting}
+        />
+      ) : null}
     </>
   )
 }
 
 /**
  * Configurações › {empresa} › Permissões dos agentes (Paper "Permissões dos
- * agentes · Matriz"): a matriz de um projeto (o padrão de cada rank menos o
- * que o projeto tirou; acima do rank vira "Pede"), só leitura, e as exceções
- * "Sempre para" com "Revogar" (Dono/Admin). O seletor começa no projeto atual.
+ * agentes · Editar"): a matriz de um projeto e as exceções "Sempre para".
+ * Dono/Admin clicam nas células Lê/Edita/Comandos/Push (grava na hora), dão
+ * e revogam exceções; Membro só vê. Merge, Planos e Contratar seguem o rank.
+ * O projeto vem de `?projectId=` (o link do chat) ou é o projeto atual.
  */
 export function AgentPermissionsView({ companyId }: { companyId: string }) {
   const t = useTranslations('company.permissions')
@@ -317,7 +513,7 @@ export function AgentPermissionsView({ companyId }: { companyId: string }) {
   const can = useCompanyPermissions(company)
   const projects = useProjects(companyId)
   const current = useCurrentProject()
-  const [chosen, setChosen] = useState<string>()
+  const [chosen, setChosen] = useQueryState('projectId', parseAsString)
   const projectId = chosen ?? current.project?.id
   const list = projects.data ?? []
   const canRevoke = can?.revokeException ?? false
@@ -328,7 +524,7 @@ export function AgentPermissionsView({ companyId }: { companyId: string }) {
         size="sm"
         aria-label={t('project')}
         value={projectId}
-        onChange={(event) => setChosen(event.target.value)}
+        onChange={(event) => void setChosen(event.target.value)}
         className="[&_select]:h-7 [&_select]:border-0 [&_select]:bg-fill-2 [&_select]:pl-2.5 [&_select]:font-mono [&_select]:text-2xs [&_select]:text-text"
       >
         {list.map((project) => (
@@ -340,16 +536,19 @@ export function AgentPermissionsView({ companyId }: { companyId: string }) {
     ) : null
 
   let body
-  if (current.isPending) {
+  if (current.isPending && !chosen) {
     body = <Skeleton className="h-64 w-full" />
   } else if (!projectId) {
     body = <p className="text-sm text-text-muted">{t('noProject')}</p>
   } else {
     body = (
       <PermissionsBody
+        key={projectId}
         companyId={companyId}
         projectId={projectId}
         canRevoke={canRevoke}
+        canEdit={can?.editPermissions ?? false}
+        canGrant={can?.grantException ?? false}
       />
     )
   }

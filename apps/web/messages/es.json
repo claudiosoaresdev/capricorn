@@ -48,7 +48,8 @@
       "runner_offline": "Enciende el runner en esta computadora para abrir una carpeta.",
       "project_exists": "Esta carpeta ya es un proyecto de la empresa.",
       "folder_not_found": "Carpeta no encontrada",
-      "exception_already_revoked": "Esta excepción ya fue revocada."
+      "exception_already_revoked": "Esta excepción ya fue revocada.",
+      "exception_exists": "Este agente ya tiene esta excepción en este proyecto."
     },
     "rateLimited": {
       "title": "Demasiados intentos",
@@ -743,7 +744,7 @@
     },
     "permissions": {
       "title": "Permisos de los agentes",
-      "description": "El estándar viene del rango. En este proyecto solo puedes quitar permisos. Lo que el agente no puede hacer se vuelve un pedido en Tu turno.",
+      "description": "El estándar viene del rango. Haz clic en una celda para cambiarla: ✓ puede, ! pide en Tu turno, — no puede. El cambio vale la próxima vez que el agente se ejecute.",
       "memberNote": "Eres Miembro: puedes ver, pero solo Dueño y Admin cambian permisos y excepciones.",
       "project": "Proyecto",
       "noProject": "Ningún proyecto",
@@ -767,16 +768,25 @@
         "plan": "Planes",
         "hire": "Contratar"
       },
-      "cell": {
-        "allow": "Puede",
-        "deny": "No puede",
-        "ask": "Pide"
+      "states": {
+        "allow": "puede",
+        "ask": "pide en Tu turno",
+        "deny": "no puede"
       },
+      "cellLabel": "{rank} · {action}: {state}. Haz clic para cambiar a {next}.",
+      "cellTooltip": "{rank} · {action}: {state}",
+      "cellNext": "Clic para: {next}",
+      "readCellLabel": "{rank} · {action}: {state}.",
+      "lockedCellLabel": "{rank} · {action}: {state}. Sigue el rango.",
+      "hireCellLabel": "{rank} · {action}: siempre pide en Tu turno.",
+      "lockedHint": "Merge, Planes y Contratar siguen el rango y no cambian por proyecto. Contratar siempre pide en Tu turno.",
+      "saveError": "No se pudo guardar el cambio. Intenta de nuevo.",
       "exceptions": {
         "title": "Excepciones en este proyecto · {count}",
         "empty": "Ninguna excepción en este proyecto.",
+        "grant": "Dar excepción",
         "active": "{agent} · {rank} puede {action}",
-        "grantedBy": "Marcado por {person} el {date} · cae si {agent} pierde rango",
+        "grantedBy": "Dada por {person} el {date} · vale mientras {agent} sea {rank} o más",
         "revoke": "Revocar",
         "revokeLabel": "Revocar: {agent} puede {action}",
         "fallenTitle": "{agent} · {rank} podía {action}",
@@ -794,6 +804,18 @@
           "PLAN": "planificar",
           "HIRE": "contratar"
         }
+      },
+      "grant": {
+        "title": "Dar excepción",
+        "description": "El agente hace la acción sin pedir en este proyecto, incluso donde la matriz dice no puede. Vale mientras no baje de rango.",
+        "agent": "Agente",
+        "agentPlaceholder": "Elige un agente",
+        "noAgents": "Ningún agente en la empresa.",
+        "action": "Acción",
+        "note": "Vale la próxima vez que el agente se ejecute.",
+        "cancel": "Cancelar",
+        "confirm": "Dar excepción",
+        "error": "No se pudo dar la excepción. Intenta de nuevo."
       }
     },
     "notMember": "No formas parte de esta empresa."

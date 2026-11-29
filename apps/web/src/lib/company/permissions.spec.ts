@@ -82,4 +82,15 @@ describe('companyPermissions (espelho do CASL de @capricorn/authz)', () => {
       false,
     )
   })
+
+  it('Dono e Admin editam a matriz e dão exceções; Membro não', () => {
+    for (const role of ['owner', 'admin'] as const) {
+      const can = companyPermissions('u1', company(role))
+      expect(can.editPermissions).toBe(true)
+      expect(can.grantException).toBe(true)
+    }
+    const member = companyPermissions('u1', company('member'))
+    expect(member.editPermissions).toBe(false)
+    expect(member.grantException).toBe(false)
+  })
 })

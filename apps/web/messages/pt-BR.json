@@ -48,7 +48,8 @@
       "runner_offline": "Ligue o runner neste computador para abrir uma pasta.",
       "project_exists": "Esta pasta já é um projeto da empresa.",
       "folder_not_found": "Pasta não encontrada",
-      "exception_already_revoked": "Esta exceção já foi revogada."
+      "exception_already_revoked": "Esta exceção já foi revogada.",
+      "exception_exists": "Este agente já tem essa exceção neste projeto."
     },
     "rateLimited": {
       "title": "Muitas tentativas",
@@ -743,7 +744,7 @@
     },
     "permissions": {
       "title": "Permissões dos agentes",
-      "description": "O padrão vem do rank. Neste projeto você só pode tirar permissões. O que o agente não pode vira pedido na Sua vez.",
+      "description": "O padrão vem do rank. Clique numa célula para trocar: ✓ pode, ! pede na Sua vez, — não pode. A mudança vale na próxima vez que o agente rodar.",
       "memberNote": "Você é Membro: dá para ver, mas só Dono e Admin mudam permissões e exceções.",
       "project": "Projeto",
       "noProject": "Nenhum projeto",
@@ -767,16 +768,25 @@
         "plan": "Planos",
         "hire": "Contratar"
       },
-      "cell": {
-        "allow": "Pode",
-        "deny": "Não pode",
-        "ask": "Pede"
+      "states": {
+        "allow": "pode",
+        "ask": "pede na Sua vez",
+        "deny": "não pode"
       },
+      "cellLabel": "{rank} · {action}: {state}. Clique para mudar para {next}.",
+      "cellTooltip": "{rank} · {action}: {state}",
+      "cellNext": "Clique para: {next}",
+      "readCellLabel": "{rank} · {action}: {state}.",
+      "lockedCellLabel": "{rank} · {action}: {state}. Segue o rank.",
+      "hireCellLabel": "{rank} · {action}: sempre pede na Sua vez.",
+      "lockedHint": "Merge, Planos e Contratar seguem o rank e não mudam por projeto. Contratar sempre pede na Sua vez.",
+      "saveError": "Não deu para salvar a mudança. Tente de novo.",
       "exceptions": {
         "title": "Exceções neste projeto · {count}",
         "empty": "Nenhuma exceção neste projeto.",
+        "grant": "Dar exceção",
         "active": "{agent} · {rank} pode {action}",
-        "grantedBy": "Marcado por {person} em {date} · cai se {agent} perder rank",
+        "grantedBy": "Dada por {person} em {date} · vale enquanto {agent} for {rank} ou mais",
         "revoke": "Revogar",
         "revokeLabel": "Revogar: {agent} pode {action}",
         "fallenTitle": "{agent} · {rank} podia {action}",
@@ -794,6 +804,18 @@
           "PLAN": "planejar",
           "HIRE": "contratar"
         }
+      },
+      "grant": {
+        "title": "Dar exceção",
+        "description": "O agente faz a ação sem pedir neste projeto, mesmo onde a matriz diz não pode. Vale enquanto ele não cair de rank.",
+        "agent": "Agente",
+        "agentPlaceholder": "Escolha um agente",
+        "noAgents": "Nenhum agente na empresa.",
+        "action": "Ação",
+        "note": "Vale na próxima vez que o agente rodar.",
+        "cancel": "Cancelar",
+        "confirm": "Dar exceção",
+        "error": "Não deu para dar a exceção. Tente de novo."
       }
     },
     "notMember": "Você não faz parte desta empresa."
