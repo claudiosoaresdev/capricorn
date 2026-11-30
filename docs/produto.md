@@ -122,7 +122,7 @@ Cada pessoa pode silenciar por projeto.
 
 ## Tema
 
-Segue o sistema operacional (claro ou Night City); cada pessoa pode fixar um nas configurações.
+Claro por padrão. Cada pessoa pode trocar para Night City (escuro) ou seguir o sistema operacional no seletor de tema.
 
 ## Idioma e nomes
 

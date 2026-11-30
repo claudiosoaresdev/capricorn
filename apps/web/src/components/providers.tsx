@@ -42,7 +42,8 @@ export function Providers({
       <ThemeProvider
         // `class` para o shadcn, `data-theme` para @capricorn/design-tokens
         attribute={['class', 'data-theme']}
-        defaultTheme="system"
+        // claro por padrão; seguir o sistema é escolha de cada pessoa no seletor de tema
+        defaultTheme="light"
         enableSystem
         disableTransitionOnChange
       >
