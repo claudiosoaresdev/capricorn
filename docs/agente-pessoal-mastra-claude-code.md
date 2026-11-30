@@ -6,15 +6,16 @@
 
 Em 2026 surgiu uma categoria de **agentes pessoais sempre ligados**: rodam na nuvem, agem sozinhos, falam com o usuário por chat e, em alguns casos, iniciam o contato.
 
-| Produto                    | Origem              | Resumo                                                                                                                                |
-| -------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Gemini Tasks (antes Spark) | Google              | Tarefas em segundo plano no app Gemini: e-mail, agenda, reservas, ligações (Duplex), compras com Google Pay.                          |
-| dots                       | OpenAI              | Agentes sempre ativos no ChatGPT (lançados em 29/09/2026), cada um com computador e navegador na nuvem, 4.000+ apps via plugins.      |
-| Claude Duet                | Anthropic           | Agente proativo (preview desde 21/10/2026), manda mensagem primeiro, roda tarefas em VM própria, pede aprovação. Fila de espera, EUA. |
-| Grok Bot                   | xAI                 | Beta de agosto/2026, "colega" em computador de nuvem persistente. Preço incerto.                                                      |
-| Meta Muse                  | Meta                | Agente pessoal (08/09/2026), app e WhatsApp, VM segura com agente "Sentinel" que monitora as ações.                                   |
-| OpenClaw                   | Open source         | Assistente pessoal ativo por mensageiros, multi-modelo, inclusive local.                                                              |
-| Hermes Agent               | Nous Research (MIT) | Agente open source com "learning loop": cria skills e mantém modelo do usuário entre sessões.                                         |
+| Produto                    | Origem              | Resumo                                                                                                                                                                                   |
+| -------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gemini Tasks (antes Spark) | Google              | Tarefas em segundo plano no app Gemini: e-mail, agenda, reservas, ligações (Duplex), compras com Google Pay.                                                                             |
+| dots                       | OpenAI              | Agentes sempre ativos no ChatGPT (lançados em 29/09/2026), cada um com computador e navegador na nuvem, 4.000+ apps via plugins.                                                         |
+| Claude Duet                | Anthropic           | Agente proativo (preview desde 21/10/2026), manda mensagem primeiro, roda tarefas em VM própria, pede aprovação. Fila de espera, EUA.                                                    |
+| Grok Bot                   | xAI                 | Beta de agosto/2026, "colega" em computador de nuvem persistente. Preço incerto.                                                                                                         |
+| Meta Muse                  | Meta                | Agente pessoal (08/09/2026), app e WhatsApp, VM segura com agente "Sentinel" que monitora as ações.                                                                                      |
+| OpenClaw                   | Open source         | Assistente pessoal ativo por mensageiros, multi-modelo, inclusive local.                                                                                                                 |
+| OpenBot                    | Nightly Labs        | Workspace desktop local-first de agentes persistentes (Codex, Claude Code e outros), com filas, mensagens entre agentes e navegador. Ver [referencia-openbot.md](referencia-openbot.md). |
+| Hermes Agent               | Nous Research (MIT) | Agente open source com "learning loop": cria skills e mantém modelo do usuário entre sessões.                                                                                            |
 
 Diferença central em relação ao Claude Code no terminal:
 

@@ -23,8 +23,8 @@
 
 ## A ideia
 
-A referência é o **OpenClaw**, o assistente pessoal open source que age sozinho e conversa por chat. A inspiração
-vem da **Capricorn** de _Cyberpunk: Edgerunners_: uma IA feita de muitas mentes numa só. Aqui, essas mentes são
+A referência é o [**OpenBot**](https://github.com/nightly-labs/openbot), um workspace local-first de colegas de IA
+persistentes, cada um com workspace, fila e mensagens entre agentes. A inspiração vem da **Capricorn** de _Cyberpunk: Edgerunners_: uma IA feita de muitas mentes numa só. Aqui, essas mentes são
 agentes organizados como uma empresa:
 
 ```
@@ -33,6 +33,10 @@ Empresa → Equipes → Squads → Agentes
 
 A **Capri** já vem contratada como Diretoria. Você pede, ela monta o plano, os líderes de squad distribuem as
 tarefas e os agentes trabalham em paralelo, cada plano numa `git worktree` própria.
+
+> **OpenBot vs. Capricorn.** O OpenBot é um bom lugar para conviver com colegas de IA, com acesso total e sem pedir
+> aprovação a cada ação. O Capricorn testa como **governar uma empresa deles**: hierarquia, permissões por rank e
+> aprovação humana no meio. A análise completa está em [`docs/referencia-openbot.md`](docs/referencia-openbot.md).
 
 ## Como funciona
 
